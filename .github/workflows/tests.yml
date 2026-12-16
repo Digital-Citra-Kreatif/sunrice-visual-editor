@@ -10,6 +10,35 @@ defaults:
     shell: bash
 
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring, dom, sqlite3, pdo_sqlite, gd, intl
+          coverage: none
+
+      - name: Install dependencies
+        run: .github/run.sh install composer install --no-interaction --prefer-dist --no-ansi
+        env:
+          COMPOSER_AUTH: '{"github-oauth": {"github.com": "${{ github.token }}"}}'
+
+      - name: Lint
+        if: ${{ !cancelled() }}
+        run: .github/run.sh lint composer lint
+
+      - name: Analyse
+        if: ${{ !cancelled() }}
+        run: .github/run.sh analyse composer analyse -- --no-progress --no-ansi
+
+      - name: Report failures
+        if: failure()
+        run: .github/run.sh --report
+
   tests:
     name: tests (${{ matrix.php }}, Sunrice ${{ matrix.sunrice }})
     runs-on: ubuntu-latest
@@ -45,17 +74,9 @@ jobs:
       - name: Which Sunrice
         run: composer show 'sunrice/*' --no-ansi
 
-      - name: Lint
-        if: ${{ !cancelled() }}
-        run: .github/run.sh lint composer lint
-
-      - name: Analyse
-        if: ${{ !cancelled() }}
-        run: .github/run.sh analyse composer analyse -- --no-progress --no-ansi
-
       - name: Test
         if: ${{ !cancelled() }}
-        run: .github/run.sh test composer test -- --colors=never
+        run: .github/run.sh test composer test -- --parallel --processes=4 --colors=never
 
       # The workbench is the site developers run by hand: build it and ask
       # it for the homepage, so `testbench serve` is known to work.
@@ -90,7 +111,7 @@ jobs:
 
       - name: Round-trip test
         if: ${{ !cancelled() }}
-        run: .github/run.sh spike composer spike
+        run: .github/run.sh spike composer spike -- --jobs=4
 
       # The same for stylesheets; once with Bootstrap, Bulma, Pico and normalize.css too.
       - name: Fetch other people's stylesheets
@@ -101,7 +122,7 @@ jobs:
 
       - name: 'Round-trip test: stylesheets'
         if: ${{ !cancelled() }}
-        run: .github/run.sh spike-css composer spike:css
+        run: .github/run.sh spike-css composer spike:css -- --jobs=4
         env:
           SPIKE_DEPS: ${{ github.workspace }}/.ci/deps
 

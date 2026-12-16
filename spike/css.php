@@ -89,191 +89,267 @@ function stripped(string $selector): string
     return strtolower((string) preg_replace(['~/\*.*?\*/~s', '/\s+/', '/["\']/', '/::/'], ['', '', '', ':'], $selector));
 }
 
+$checkFile = function (string $key, string $path) use ($deps): array {
+    static $library = null;
+    $name = $key === 'fixtures' ? basename($path) : basename(dirname($path, str_contains($path, '/dist/') ? 3 : (str_contains($path, '/css/') ? 2 : 1))).'/'.basename($path);
+    $source = (string) file_get_contents($path);
+    $started = hrtime(true);
+    $sheet = Stylesheet::read($source);
+    $ms = round((hrtime(true) - $started) / 1e6, 2);
+
+    $rules = $sheet->all();
+    $withBlock = array_values(array_filter($rules, fn (Rule $rule) => $rule->open !== null));
+    $declarations = [];
+    foreach ($rules as $rule) {
+        foreach ($rule->declarations as $declaration) {
+            $declarations[] = [$rule, $declaration];
+        }
+    }
+    $row = ['file' => $name, 'bytes' => strlen($source), 'rules' => count($rules), 'declarations' => count($declarations), 'ms' => $ms, 'failures' => [], 'edits' => []];
+    $fail = function (string $what) use (&$row): void {
+        if (count($row['failures']) < 12) {
+            $row['failures'][] = $what;
+        }
+    };
+
+    // 1. Everything is where it is said to be.
+    $placed = 0;
+    foreach ($rules as $rule) {
+        $ok = substr($source, $rule->start, strlen($rule->prelude)) === $rule->prelude
+            && ($rule->open === null ? true : $source[$rule->open] === '{' && ($rule->close === strlen($source) || $source[$rule->close] === '}'))
+            && $rule->start < $rule->close && $rule->close <= $rule->end;
+        $ok ? $placed++ : $fail('rule "'.substr($rule->prelude, 0, 60).'" is not where it is said to be');
+    }
+    foreach ($declarations as [$rule, $declaration]) {
+        $ok = substr($source, $declaration->start, strlen($declaration->property)) === $declaration->property
+            && substr($source, $declaration->valueStart, $declaration->valueEnd - $declaration->valueStart) === $declaration->value
+            && $declaration->start > $rule->open && $declaration->end <= $rule->close
+            && $declaration->valueEnd <= $declaration->end && $declaration->end - $declaration->valueEnd <= 1 + strspn($source, " \t\r\n", $declaration->valueEnd);
+        $ok ? $placed++ : $fail("declaration {$declaration->property} of \"".substr($rule->prelude, 0, 40).'" is not where it is said to be');
+    }
+    $row['placed'] = [$placed, count($rules) + count($declarations)];
+
+    // 2. Changes.
+    $record = function (string $edit, ?string $error, string $where) use (&$row, $fail): void {
+        $row['edits'][$edit] ??= ['tried' => 0, 'passed' => 0];
+        $row['edits'][$edit]['tried']++;
+        $error === null ? $row['edits'][$edit]['passed']++ : $fail("{$edit} at {$where}: {$error}");
+    };
+    $entry = ['file' => $name, 'path' => $path, 'rules' => [], 'edits' => []];
+    // What a browser would list: rules with a selector, not those of @keyframes, not at-rules.
+    // Each with where its block starts: the browser is shown the file with a mark there,
+    // and says by the marks which of its rules is which of these.
+    $listed = new SplObjectStorage;
+    foreach ($rules as $rule) {
+        if (! $rule->isAt() && ! str_ends_with((string) $rule->parent?->at(), 'keyframes')) {
+            $listed[$rule] = count($entry['rules']);
+            $entry['rules'][] = ['at' => $rule->open + 1, 'selector' => stripped($rule->prelude)];
+        }
+    }
+
+    foreach (sampled($declarations) as [$rule, $declaration]) {
+        $where = substr($rule->prelude, 0, 40).' { '.$declaration->property.' }';
+        $inBrowser = isset($listed[$rule]);
+
+        // A value set: only the value's bytes change.
+        try {
+            $out = $sheet->withValue($declaration, 'inherit');
+            $expected = substr($source, 0, $declaration->valueStart).'inherit'.substr($source, $declaration->valueEnd);
+            $record('set a value', $out === $expected ? null : 'other bytes changed', $where);
+            if ($inBrowser) {
+                $entry['edits'][] = ['kind' => 'set', 'index' => $listed[$rule], 'rule' => stripped($rule->prelude), 'property' => $declaration->property, 'at' => $declaration->valueStart, 'remove' => $declaration->valueEnd - $declaration->valueStart, 'insert' => 'inherit'];
+            }
+        } catch (CssRejected $e) {
+            $record('set a value', $e->getMessage(), $where);
+        }
+
+        // A declaration taken out: it goes, with its semicolon and the space that was its own.
+        try {
+            $out = $sheet->without($declaration);
+            // Either its whole line, when it had the line to itself, or itself and the spaces after it.
+            $newline = strrpos(substr($source, 0, $declaration->start), "\n");
+            $lineStart = $newline === false ? 0 : $newline + 1;
+            $lineEnd = strpos($source, "\n", $declaration->end);
+            $itsLine = $lineEnd === false ? null : substr($source, 0, $lineStart).substr($source, $lineEnd + 1);
+            $itself = substr($source, 0, $declaration->start).substr($source, $declaration->end + strspn($source, " \t", $declaration->end));
+            $alone = $lineEnd !== false && trim(substr($source, $lineStart, $lineEnd - $lineStart)) === trim(substr($source, $declaration->start, $declaration->end - $declaration->start));
+            $error = $out === ($alone ? $itsLine : $itself) ? null : 'more than the declaration went, or less';
+            [$prefix, $suffix] = common($source, $out);
+            $gone = substr($source, $prefix, strlen($source) - $prefix - $suffix);
+            $record('take a declaration out', $error, $where);
+            if ($inBrowser) {
+                $entry['edits'][] = ['kind' => 'remove', 'index' => $listed[$rule], 'rule' => stripped($rule->prelude), 'property' => $declaration->property, 'at' => $prefix, 'remove' => strlen($gone), 'insert' => ''];
+            }
+        } catch (CssRejected $e) {
+            $record('take a declaration out', $e->getMessage(), $where);
+        }
+
+        // A value that would end the declaration and start another rule: refused.
+        foreach (['red; } body { display: none', 'url(', '"unclosed', 'red /* unclosed'] as $breaking) {
+            try {
+                $sheet->withValue($declaration, $breaking);
+                $record('refuse a value that breaks out', 'it was accepted: '.$breaking, $where);
+            } catch (CssRejected) {
+                $record('refuse a value that breaks out', null, $where);
+            }
+            if ($row['edits']['refuse a value that breaks out']['tried'] > 4 * 40) {
+                break;   // Each is a full reading of the file: a few dozen declarations say as much as all of them.
+            }
+        }
+    }
+
+    foreach (sampled($withBlock) as $rule) {
+        $where = substr($rule->prelude, 0, 50);
+        // A declaration added: one piece put in, inside the rule's block.
+        try {
+            $out = $sheet->withDeclaration($rule, '--sve-probe', '1');
+            [$prefix, $suffix] = common($source, $out);
+            $put = substr($out, $prefix, strlen($out) - $prefix - $suffix);
+            $error = match (true) {
+                strlen($out) !== strlen($source) + strlen($put) => 'bytes were taken away',
+                ! str_contains($put, '--sve-probe') || trim(str_replace(['--sve-probe', ':', '1', ';'], '', $put)) !== '' => 'more than the declaration was put in: '.json_encode($put),
+                $prefix <= $rule->open || $prefix > $rule->close => 'it was put outside the block',
+                default => null,
+            };
+            $record('add a declaration', $error, $where);
+            if (isset($listed[$rule])) {
+                $entry['edits'][] = ['kind' => 'add', 'index' => $listed[$rule], 'rule' => stripped($rule->prelude), 'property' => '--sve-probe', 'at' => $prefix, 'remove' => 0, 'insert' => $put];
+            }
+        } catch (CssRejected $e) {
+            $record('add a declaration', $e->getMessage(), $where);
+        }
+    }
+
+    // A rule added to a block (a @media, say): one piece put in, at the end of that block.
+    foreach (sampled(array_values(array_filter($withBlock, fn (Rule $rule) => $rule->isAt() && $rule->close < strlen($source)))) as $block) {
+        $where = substr($block->prelude, 0, 50);
+        try {
+            $out = $sheet->withRuleIn($block, '.sve-probe', [['--sve-probe', '1']]);
+            [$prefix, $suffix] = common($source, $out);
+            $put = substr($out, $prefix, strlen($out) - $prefix - $suffix);
+            $error = match (true) {
+                strlen($out) !== strlen($source) + strlen($put) => 'bytes were taken away',
+                ! str_contains($put, '.sve-probe') || trim(str_replace(['.sve-probe', '--sve-probe', ':', '1', ';', '{', '}'], '', $put)) !== '' => 'more than the rule was put in: '.json_encode($put),
+                $prefix <= $block->open || $prefix > $block->close => 'it was put outside the block',
+                default => null,
+            };
+            $record('add a rule to a block', $error, $where);
+        } catch (CssRejected $e) {
+            $record('add a rule to a block', $e->getMessage(), $where);
+        }
+    }
+
+    // A rule added at the end: the file as it was, then the rule.
+    try {
+        $out = $sheet->withRule('.sve-probe', ['color' => 'red', 'margin' => '0']);
+        $unclosed = array_filter($rules, fn (Rule $rule) => $rule->open !== null && $rule->close === strlen($source)) !== [];
+        $record('add a rule', str_starts_with($out, $source) && ! $unclosed ? null : ($unclosed ? 'accepted in a file whose last block is not closed' : 'the file before it changed'), 'the end');
+    } catch (CssRejected $e) {
+        $unclosed = array_filter($rules, fn (Rule $rule) => $rule->open !== null && $rule->close === strlen($source)) !== [];
+        $record('add a rule', $unclosed ? null : $e->getMessage(), 'the end');
+    }
+
+    // 3. A library that parses CSS and writes it again: is what it writes the file?
+    $row['library'] = null;
+    if (is_dir($deps.'/PHP-CSS-Parser/src') && strlen($source) < 400_000) {
+        spl_autoload_register($library ??= function (string $class) use ($deps): void {
+            if (str_starts_with($class, 'Sabberworm\\CSS\\') && is_file($file = $deps.'/PHP-CSS-Parser/src/'.str_replace('\\', '/', substr($class, 15)).'.php')) {
+                require $file;
+            }
+        });
+        try {
+            $parsed = @(new Parser($source))->parse();
+            $compact = @$parsed->render(OutputFormat::createCompact());
+            $pretty = @$parsed->render(OutputFormat::createPretty());
+            $row['library'] = ['same' => $compact === $source || $pretty === $source || @$parsed->render() === $source, 'error' => null];
+        } catch (Throwable $e) {
+            $row['library'] = ['same' => false, 'error' => substr($e->getMessage(), 0, 80)];
+        }
+    }
+
+    return ['row' => $row, 'entry' => $entry, 'failed' => $row['failures'] !== []];
+};
+
+if (in_array('--worker', $argv, true)) {
+    $items = json_decode((string) stream_get_contents(STDIN), true, 512, JSON_THROW_ON_ERROR);
+    $out = [];
+    foreach ($items as $item) {
+        $result = $checkFile($item['key'], $item['path']);
+        $out[] = ['index' => $item['index'], 'key' => $item['key'], 'row' => $result['row'], 'entry' => $result['entry'], 'failed' => $result['failed']];
+    }
+    echo json_encode($out, JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
+    exit(0);
+}
+
+$jobs = max(1, (int) (getenv('SPIKE_JOBS') ?: 1));
+foreach ($argv as $arg) {
+    if (str_starts_with($arg, '--jobs=')) {
+        $jobs = max(1, (int) substr($arg, 7));
+    }
+}
+
+$tasks = [];
+foreach ($corpora as $key => [$title, $files]) {
+    foreach ($files as $path) {
+        $tasks[] = ['index' => count($tasks), 'key' => $key, 'path' => $path, 'bytes' => (int) filesize($path)];
+    }
+}
+
 $report = [];
 $plan = [];
 $failed = false;
 
-foreach ($corpora as $key => [$title, $files]) {
-    foreach ($files as $path) {
-        $name = $key === 'fixtures' ? basename($path) : basename(dirname($path, str_contains($path, '/dist/') ? 3 : (str_contains($path, '/css/') ? 2 : 1))).'/'.basename($path);
-        $source = (string) file_get_contents($path);
-        $started = hrtime(true);
-        $sheet = Stylesheet::read($source);
-        $ms = round((hrtime(true) - $started) / 1e6, 2);
+if ($jobs > 1 && count($tasks) > 1) {
+    $workerCount = min($jobs, count($tasks));
+    $sorted = $tasks;
+    usort($sorted, fn (array $a, array $b): int => $b['bytes'] <=> $a['bytes']);
+    $buckets = array_fill(0, $workerCount, []);
+    $loads = array_fill(0, $workerCount, 0);
+    foreach ($sorted as $task) {
+        $min = array_keys($loads, min($loads), true)[0];
+        $buckets[$min][] = $task;
+        $loads[$min] += $task['bytes'];
+    }
 
-        $rules = $sheet->all();
-        $withBlock = array_values(array_filter($rules, fn (Rule $rule) => $rule->open !== null));
-        $declarations = [];
-        foreach ($rules as $rule) {
-            foreach ($rule->declarations as $declaration) {
-                $declarations[] = [$rule, $declaration];
-            }
+    $procs = [];
+    foreach ($buckets as $i => $bucket) {
+        $proc = proc_open([PHP_BINARY, __FILE__, '--worker'], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        if (! is_resource($proc)) {
+            throw new RuntimeException('Could not start css spike worker '.$i);
         }
-        $row = ['file' => $name, 'bytes' => strlen($source), 'rules' => count($rules), 'declarations' => count($declarations), 'ms' => $ms, 'failures' => [], 'edits' => []];
-        $fail = function (string $what) use (&$row): void {
-            if (count($row['failures']) < 12) {
-                $row['failures'][] = $what;
-            }
-        };
+        fwrite($pipes[0], json_encode($bucket, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+        fclose($pipes[0]);
+        $procs[] = [$proc, $pipes[1], $pipes[2]];
+    }
 
-        // 1. Everything is where it is said to be.
-        $placed = 0;
-        foreach ($rules as $rule) {
-            $ok = substr($source, $rule->start, strlen($rule->prelude)) === $rule->prelude
-                && ($rule->open === null ? true : $source[$rule->open] === '{' && ($rule->close === strlen($source) || $source[$rule->close] === '}'))
-                && $rule->start < $rule->close && $rule->close <= $rule->end;
-            $ok ? $placed++ : $fail('rule "'.substr($rule->prelude, 0, 60).'" is not where it is said to be');
+    $resultsByIndex = [];
+    foreach ($procs as [$proc, $stdout, $stderr]) {
+        $out = (string) stream_get_contents($stdout);
+        $err = (string) stream_get_contents($stderr);
+        fclose($stdout);
+        fclose($stderr);
+        $code = proc_close($proc);
+        if ($code !== 0) {
+            fwrite(STDERR, $err);
+            exit($code);
         }
-        foreach ($declarations as [$rule, $declaration]) {
-            $ok = substr($source, $declaration->start, strlen($declaration->property)) === $declaration->property
-                && substr($source, $declaration->valueStart, $declaration->valueEnd - $declaration->valueStart) === $declaration->value
-                && $declaration->start > $rule->open && $declaration->end <= $rule->close
-                && $declaration->valueEnd <= $declaration->end && $declaration->end - $declaration->valueEnd <= 1 + strspn($source, " \t\r\n", $declaration->valueEnd);
-            $ok ? $placed++ : $fail("declaration {$declaration->property} of \"".substr($rule->prelude, 0, 40).'" is not where it is said to be');
+        foreach (json_decode($out, true, 512, JSON_THROW_ON_ERROR) as $item) {
+            $resultsByIndex[$item['index']] = $item;
         }
-        $row['placed'] = [$placed, count($rules) + count($declarations)];
+    }
 
-        // 2. Changes.
-        $record = function (string $edit, ?string $error, string $where) use (&$row, $fail): void {
-            $row['edits'][$edit] ??= ['tried' => 0, 'passed' => 0];
-            $row['edits'][$edit]['tried']++;
-            $error === null ? $row['edits'][$edit]['passed']++ : $fail("{$edit} at {$where}: {$error}");
-        };
-        $entry = ['file' => $name, 'path' => $path, 'rules' => [], 'edits' => []];
-        // What a browser would list: rules with a selector, not those of @keyframes, not at-rules.
-        // Each with where its block starts: the browser is shown the file with a mark there,
-        // and says by the marks which of its rules is which of these.
-        $listed = new SplObjectStorage;
-        foreach ($rules as $rule) {
-            if (! $rule->isAt() && ! str_ends_with((string) $rule->parent?->at(), 'keyframes')) {
-                $listed[$rule] = count($entry['rules']);
-                $entry['rules'][] = ['at' => $rule->open + 1, 'selector' => stripped($rule->prelude)];
-            }
-        }
-
-        foreach (sampled($declarations) as [$rule, $declaration]) {
-            $where = substr($rule->prelude, 0, 40).' { '.$declaration->property.' }';
-            $inBrowser = isset($listed[$rule]);
-
-            // A value set: only the value's bytes change.
-            try {
-                $out = $sheet->withValue($declaration, 'inherit');
-                $expected = substr($source, 0, $declaration->valueStart).'inherit'.substr($source, $declaration->valueEnd);
-                $record('set a value', $out === $expected ? null : 'other bytes changed', $where);
-                if ($inBrowser) {
-                    $entry['edits'][] = ['kind' => 'set', 'index' => $listed[$rule], 'rule' => stripped($rule->prelude), 'property' => $declaration->property, 'at' => $declaration->valueStart, 'remove' => $declaration->valueEnd - $declaration->valueStart, 'insert' => 'inherit'];
-                }
-            } catch (CssRejected $e) {
-                $record('set a value', $e->getMessage(), $where);
-            }
-
-            // A declaration taken out: it goes, with its semicolon and the space that was its own.
-            try {
-                $out = $sheet->without($declaration);
-                // Either its whole line, when it had the line to itself, or itself and the spaces after it.
-                $newline = strrpos(substr($source, 0, $declaration->start), "\n");
-                $lineStart = $newline === false ? 0 : $newline + 1;
-                $lineEnd = strpos($source, "\n", $declaration->end);
-                $itsLine = $lineEnd === false ? null : substr($source, 0, $lineStart).substr($source, $lineEnd + 1);
-                $itself = substr($source, 0, $declaration->start).substr($source, $declaration->end + strspn($source, " \t", $declaration->end));
-                $alone = $lineEnd !== false && trim(substr($source, $lineStart, $lineEnd - $lineStart)) === trim(substr($source, $declaration->start, $declaration->end - $declaration->start));
-                $error = $out === ($alone ? $itsLine : $itself) ? null : 'more than the declaration went, or less';
-                [$prefix, $suffix] = common($source, $out);
-                $gone = substr($source, $prefix, strlen($source) - $prefix - $suffix);
-                $record('take a declaration out', $error, $where);
-                if ($inBrowser) {
-                    $entry['edits'][] = ['kind' => 'remove', 'index' => $listed[$rule], 'rule' => stripped($rule->prelude), 'property' => $declaration->property, 'at' => $prefix, 'remove' => strlen($gone), 'insert' => ''];
-                }
-            } catch (CssRejected $e) {
-                $record('take a declaration out', $e->getMessage(), $where);
-            }
-
-            // A value that would end the declaration and start another rule: refused.
-            foreach (['red; } body { display: none', 'url(', '"unclosed', 'red /* unclosed'] as $breaking) {
-                try {
-                    $sheet->withValue($declaration, $breaking);
-                    $record('refuse a value that breaks out', 'it was accepted: '.$breaking, $where);
-                } catch (CssRejected) {
-                    $record('refuse a value that breaks out', null, $where);
-                }
-                if ($row['edits']['refuse a value that breaks out']['tried'] > 4 * 40) {
-                    break;   // Each is a full reading of the file: a few dozen declarations say as much as all of them.
-                }
-            }
-        }
-
-        foreach (sampled($withBlock) as $rule) {
-            $where = substr($rule->prelude, 0, 50);
-            // A declaration added: one piece put in, inside the rule's block.
-            try {
-                $out = $sheet->withDeclaration($rule, '--sve-probe', '1');
-                [$prefix, $suffix] = common($source, $out);
-                $put = substr($out, $prefix, strlen($out) - $prefix - $suffix);
-                $error = match (true) {
-                    strlen($out) !== strlen($source) + strlen($put) => 'bytes were taken away',
-                    ! str_contains($put, '--sve-probe') || trim(str_replace(['--sve-probe', ':', '1', ';'], '', $put)) !== '' => 'more than the declaration was put in: '.json_encode($put),
-                    $prefix <= $rule->open || $prefix > $rule->close => 'it was put outside the block',
-                    default => null,
-                };
-                $record('add a declaration', $error, $where);
-                if (isset($listed[$rule])) {
-                    $entry['edits'][] = ['kind' => 'add', 'index' => $listed[$rule], 'rule' => stripped($rule->prelude), 'property' => '--sve-probe', 'at' => $prefix, 'remove' => 0, 'insert' => $put];
-                }
-            } catch (CssRejected $e) {
-                $record('add a declaration', $e->getMessage(), $where);
-            }
-        }
-
-        // A rule added to a block (a @media, say): one piece put in, at the end of that block.
-        foreach (sampled(array_values(array_filter($withBlock, fn (Rule $rule) => $rule->isAt() && $rule->close < strlen($source)))) as $block) {
-            $where = substr($block->prelude, 0, 50);
-            try {
-                $out = $sheet->withRuleIn($block, '.sve-probe', [['--sve-probe', '1']]);
-                [$prefix, $suffix] = common($source, $out);
-                $put = substr($out, $prefix, strlen($out) - $prefix - $suffix);
-                $error = match (true) {
-                    strlen($out) !== strlen($source) + strlen($put) => 'bytes were taken away',
-                    ! str_contains($put, '.sve-probe') || trim(str_replace(['.sve-probe', '--sve-probe', ':', '1', ';', '{', '}'], '', $put)) !== '' => 'more than the rule was put in: '.json_encode($put),
-                    $prefix <= $block->open || $prefix > $block->close => 'it was put outside the block',
-                    default => null,
-                };
-                $record('add a rule to a block', $error, $where);
-            } catch (CssRejected $e) {
-                $record('add a rule to a block', $e->getMessage(), $where);
-            }
-        }
-
-        // A rule added at the end: the file as it was, then the rule.
-        try {
-            $out = $sheet->withRule('.sve-probe', ['color' => 'red', 'margin' => '0']);
-            $unclosed = array_filter($rules, fn (Rule $rule) => $rule->open !== null && $rule->close === strlen($source)) !== [];
-            $record('add a rule', str_starts_with($out, $source) && ! $unclosed ? null : ($unclosed ? 'accepted in a file whose last block is not closed' : 'the file before it changed'), 'the end');
-        } catch (CssRejected $e) {
-            $unclosed = array_filter($rules, fn (Rule $rule) => $rule->open !== null && $rule->close === strlen($source)) !== [];
-            $record('add a rule', $unclosed ? null : $e->getMessage(), 'the end');
-        }
-
-        // 3. A library that parses CSS and writes it again: is what it writes the file?
-        $row['library'] = null;
-        if (is_dir($deps.'/PHP-CSS-Parser/src') && strlen($source) < 400_000) {
-            spl_autoload_register($library ??= function (string $class) use ($deps): void {
-                if (str_starts_with($class, 'Sabberworm\\CSS\\') && is_file($file = $deps.'/PHP-CSS-Parser/src/'.str_replace('\\', '/', substr($class, 15)).'.php')) {
-                    require $file;
-                }
-            });
-            try {
-                $parsed = @(new Parser($source))->parse();
-                $compact = @$parsed->render(OutputFormat::createCompact());
-                $pretty = @$parsed->render(OutputFormat::createPretty());
-                $row['library'] = ['same' => $compact === $source || $pretty === $source || @$parsed->render() === $source, 'error' => null];
-            } catch (Throwable $e) {
-                $row['library'] = ['same' => false, 'error' => substr($e->getMessage(), 0, 80)];
-            }
-        }
-
-        $failed = $failed || $row['failures'] !== [];
-        $report[$key][] = $row;
-        $plan[] = $entry;
+    ksort($resultsByIndex);
+    foreach ($resultsByIndex as $item) {
+        $failed = $failed || $item['failed'];
+        $report[$item['key']][] = $item['row'];
+        $plan[] = $item['entry'];
+    }
+} else {
+    foreach ($tasks as $task) {
+        $result = $checkFile($task['key'], $task['path']);
+        $failed = $failed || $result['failed'];
+        $report[$task['key']][] = $result['row'];
+        $plan[] = $result['entry'];
     }
 }
 

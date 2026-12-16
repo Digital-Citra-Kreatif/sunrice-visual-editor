@@ -38,68 +38,146 @@ if (is_dir($laravel)) {
 }
 
 $classifier = new Classifier;
+
+$checkFile = function (string $key, string $name, string $path) use ($classifier): array {
+    $source = (string) file_get_contents($path);
+    $row = ['file' => $name, 'bytes' => strlen($source), 'opens' => false, 'reason' => null, 'identical' => false, 'compiles' => RoundTrip::phpError($source) === null];
+    $expectLocked = $key === 'edge' && str_starts_with(basename($name), 'locked-');
+    $expectStray = $key === 'edge' && str_starts_with(basename($name), 'stray-');
+    $fileFailed = false;
+
+    $started = hrtime(true);
+    try {
+        $template = Template::open($source);
+        $row['opens'] = true;
+        $row['identical'] = $template->print() === $source;
+        $row['strays'] = array_map(fn ($node) => $node->stray, $template->strays());
+    } catch (Unsupported $e) {
+        $row['reason'] = $e->getMessage();
+    }
+    $row['ms'] = round((hrtime(true) - $started) / 1e6, 2);
+
+    if ($row['opens']) {
+        $kinds = ['visual' => 0, 'field' => 0, 'label' => 0, 'expression' => 0, 'mixed' => 0, 'code' => 0];
+        $codeBytes = 0;
+        foreach ($template->root->walk() as $node) {
+            $kind = $classifier->classify($node);
+            if ($kind === null) {
+                continue;
+            }
+            // What sits inside a code block is part of that block.
+            for ($up = $node->parent; $up !== null; $up = $up->parent) {
+                if ($up->type === 'block' && $classifier->classify($up) === 'code') {
+                    continue 2;
+                }
+            }
+            $kinds[$kind]++;
+            if ($kind === 'code') {
+                $codeBytes += $node->end - $node->start;
+            }
+            if ($kind === 'mixed') {
+                foreach ($node->attrs as $attr) {
+                    $codeBytes += $attr['kind'] === 'code' ? $attr['end'] - $attr['start'] : 0;
+                }
+            }
+        }
+        $row['nodes'] = $kinds;
+        $row['codeBytes'] = $codeBytes;
+        $row['edits'] = RoundTrip::edits($source);
+        foreach ($row['edits'] as $edit) {
+            $fileFailed = $fileFailed || $edit['failures'] !== [];
+        }
+    }
+
+    // A stray- fixture has stray tags and the others have none.
+    $row['asExpected'] = $key === 'edge' ? ($expectLocked ? ! $row['opens'] : $row['opens'] && $row['identical'] && $expectStray === (($row['strays'] ?? []) !== [])) : null;
+    $fileFailed = $fileFailed || match ($key) {
+        'edge' => ! $row['asExpected'],
+        // Other people's templates may be refused; they must never open and print back differently.
+        'laravel' => $row['opens'] && ! $row['identical'],
+        default => ! ($row['opens'] && $row['identical'] && $row['compiles']),
+    };
+
+    return ['row' => $row, 'failed' => $fileFailed];
+};
+
+if (in_array('--worker', $argv, true)) {
+    $items = json_decode((string) stream_get_contents(STDIN), true, 512, JSON_THROW_ON_ERROR);
+    $out = [];
+    foreach ($items as $item) {
+        $result = $checkFile($item['key'], $item['name'], $item['path']);
+        $out[] = ['index' => $item['index'], 'key' => $item['key'], 'row' => $result['row'], 'failed' => $result['failed']];
+    }
+    echo json_encode($out, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+    exit(0);
+}
+
+$jobs = max(1, (int) (getenv('SPIKE_JOBS') ?: 1));
+foreach ($argv as $arg) {
+    if (str_starts_with($arg, '--jobs=')) {
+        $jobs = max(1, (int) substr($arg, 7));
+    }
+}
+
+$tasks = [];
+foreach ($corpora as $key => [$title, $directory]) {
+    foreach (RoundTrip::files($directory) as $name => $path) {
+        $tasks[] = ['index' => count($tasks), 'key' => $key, 'name' => $name, 'path' => $path, 'bytes' => (int) filesize($path)];
+    }
+}
+
 $report = [];
 $failed = false;
 
-foreach ($corpora as $key => [$title, $directory]) {
-    foreach (RoundTrip::files($directory) as $name => $path) {
-        $source = (string) file_get_contents($path);
-        $row = ['file' => $name, 'bytes' => strlen($source), 'opens' => false, 'reason' => null, 'identical' => false, 'compiles' => RoundTrip::phpError($source) === null];
-        $expectLocked = $key === 'edge' && str_starts_with(basename($name), 'locked-');
-        $expectStray = $key === 'edge' && str_starts_with(basename($name), 'stray-');
+if ($jobs > 1 && count($tasks) > 1) {
+    $workerCount = min($jobs, count($tasks));
+    $sorted = $tasks;
+    usort($sorted, fn (array $a, array $b): int => $b['bytes'] <=> $a['bytes']);
+    $buckets = array_fill(0, $workerCount, []);
+    $loads = array_fill(0, $workerCount, 0);
+    foreach ($sorted as $task) {
+        $min = array_keys($loads, min($loads), true)[0];
+        $buckets[$min][] = $task;
+        $loads[$min] += $task['bytes'];
+    }
 
-        $started = hrtime(true);
-        try {
-            $template = Template::open($source);
-            $row['opens'] = true;
-            $row['identical'] = $template->print() === $source;
-            $row['strays'] = array_map(fn ($node) => $node->stray, $template->strays());
-        } catch (Unsupported $e) {
-            $row['reason'] = $e->getMessage();
+    $procs = [];
+    foreach ($buckets as $i => $bucket) {
+        $proc = proc_open([PHP_BINARY, __FILE__, '--worker'], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        if (! is_resource($proc)) {
+            throw new RuntimeException('Could not start spike worker '.$i);
         }
-        $row['ms'] = round((hrtime(true) - $started) / 1e6, 2);
+        fwrite($pipes[0], json_encode($bucket, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+        fclose($pipes[0]);
+        $procs[] = [$proc, $pipes[1], $pipes[2]];
+    }
 
-        if ($row['opens']) {
-            $kinds = ['visual' => 0, 'field' => 0, 'label' => 0, 'expression' => 0, 'mixed' => 0, 'code' => 0];
-            $codeBytes = 0;
-            foreach ($template->root->walk() as $node) {
-                $kind = $classifier->classify($node);
-                if ($kind === null) {
-                    continue;
-                }
-                // What sits inside a code block is part of that block.
-                for ($up = $node->parent; $up !== null; $up = $up->parent) {
-                    if ($up->type === 'block' && $classifier->classify($up) === 'code') {
-                        continue 2;
-                    }
-                }
-                $kinds[$kind]++;
-                if ($kind === 'code') {
-                    $codeBytes += $node->end - $node->start;
-                }
-                if ($kind === 'mixed') {
-                    foreach ($node->attrs as $attr) {
-                        $codeBytes += $attr['kind'] === 'code' ? $attr['end'] - $attr['start'] : 0;
-                    }
-                }
-            }
-            $row['nodes'] = $kinds;
-            $row['codeBytes'] = $codeBytes;
-            $row['edits'] = RoundTrip::edits($source);
-            foreach ($row['edits'] as $edit) {
-                $failed = $failed || $edit['failures'] !== [];
-            }
+    $resultsByIndex = [];
+    foreach ($procs as [$proc, $stdout, $stderr]) {
+        $out = (string) stream_get_contents($stdout);
+        $err = (string) stream_get_contents($stderr);
+        fclose($stdout);
+        fclose($stderr);
+        $code = proc_close($proc);
+        if ($code !== 0) {
+            fwrite(STDERR, $err);
+            exit($code);
         }
+        foreach (json_decode($out, true, 512, JSON_THROW_ON_ERROR) as $item) {
+            $resultsByIndex[$item['index']] = $item;
+        }
+    }
 
-        // A stray- fixture has stray tags and the others have none.
-        $row['asExpected'] = $key === 'edge' ? ($expectLocked ? ! $row['opens'] : $row['opens'] && $row['identical'] && $expectStray === (($row['strays'] ?? []) !== [])) : null;
-        $failed = $failed || match ($key) {
-            'edge' => ! $row['asExpected'],
-            // Other people's templates may be refused; they must never open and print back differently.
-            'laravel' => $row['opens'] && ! $row['identical'],
-            default => ! ($row['opens'] && $row['identical'] && $row['compiles']),
-        };
-        $report[$key][] = $row;
+    ksort($resultsByIndex);
+    foreach ($resultsByIndex as $item) {
+        $failed = $failed || $item['failed'];
+        $report[$item['key']][] = $item['row'];
+    }
+} else {
+    foreach ($tasks as $task) {
+        $result = $checkFile($task['key'], $task['name'], $task['path']);
+        $failed = $failed || $result['failed'];
+        $report[$task['key']][] = $result['row'];
     }
 }
 

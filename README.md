@@ -326,9 +326,9 @@ Full numbers are in [spike/CSS_RESULTS.md](spike/CSS_RESULTS.md).
 
 ```bash
 composer install
-composer test      # Pest: the round-trip checks, the package, a seeded Sunrice site (the panel and the CMS)
-composer spike     # the round-trip report: adds Laravel's own views, rewrites spike/RESULTS.md
-composer spike:css # the same for stylesheets (spike/css-fetch.sh first adds Bootstrap, Bulma, Pico)
+composer test      # Pest: the round-trip checks, the package, a seeded Sunrice site (add `-- --parallel` to run in parallel)
+composer spike     # the round-trip report: adds Laravel's own views, rewrites spike/RESULTS.md (add `-- --jobs=4` for parallel)
+composer spike:css # the same for stylesheets (spike/css-fetch.sh first adds Bootstrap, Bulma, Pico; supports `-- --jobs=4`)
 composer lint      # Pint
 composer analyse   # Larastan
 
