@@ -31,7 +31,7 @@ final class Styles
             $source = $file->source();
             $readable = mb_check_encoding($source, 'UTF-8');
             $files[] = $this->about($file, $source) + ['reason' => $readable ? null : 'It is not UTF-8 text: save it as UTF-8 in a code editor first.'];
-            if ($class === null || $selector === null || ! $readable) {
+            if ($class === null || ! $readable) {
                 continue;
             }
             $sheet = Stylesheet::read($source);

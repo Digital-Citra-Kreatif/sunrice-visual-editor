@@ -66,8 +66,17 @@ jobs:
 
       # Sunrice's main branch is taken as a constraint for this install only (--with), inside the
       # "^0.x || dev-main" composer.json has: composer.json stays as it is, and the tests read it.
+      # Using the GitHub API (no-api: false) avoids Composer's GitDriver dropping branches whose
+      # commit subject contains "/HEAD " (matched by its remote-HEAD filter regex).
       - name: Install dependencies
-        run: .github/run.sh install composer ${{ matrix.sunrice == 'main' && 'update --with sunrice/admin:dev-main --with sunrice/cms:dev-main' || 'install' }} --no-interaction --prefer-dist --no-ansi
+        run: |
+          if [ "${{ matrix.sunrice }}" = "main" ]; then
+            mkdir -p .ci
+            php -r '$c = json_decode(file_get_contents("composer.json"), true); foreach ($c["repositories"] as &$r) { $r["no-api"] = false; } file_put_contents(".ci/composer-main.json", json_encode($c, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));'
+            COMPOSER=.ci/composer-main.json .github/run.sh install composer update --with sunrice/admin:dev-main --with sunrice/cms:dev-main --no-interaction --prefer-dist --no-ansi
+          else
+            .github/run.sh install composer install --no-interaction --prefer-dist --no-ansi
+          fi
         env:
           COMPOSER_AUTH: '{"github-oauth": {"github.com": "${{ github.token }}"}}'
 
