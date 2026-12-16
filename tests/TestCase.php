@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace Sunrice\VisualEditor\Tests;
 
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Filesystem\Filesystem;
+use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Orchestra\Testbench\TestCase as Orchestra;
 use Spatie\Honeypot\HoneypotServiceProvider;
 use Sunrice\Admin\AdminServiceProvider;
@@ -15,10 +16,63 @@ use Workbench\App\Providers\AdminPanelProvider;
 
 class TestCase extends Orchestra
 {
-    use RefreshDatabase;
+    use LazilyRefreshDatabase;
+
+    private static ?string $workerBasePath = null;
+
+    private static ?string $workerDatabase = null;
 
     /** Whether the editor is on for this test; set before the app boots. */
     protected bool $editorEnabled = true;
+
+    public static function applicationBasePath(): string
+    {
+        $token = getenv('TEST_TOKEN');
+        if ($token === false || $token === '') {
+            return parent::applicationBasePath();
+        }
+
+        if (self::$workerBasePath !== null && is_dir(self::$workerBasePath)) {
+            return self::$workerBasePath;
+        }
+
+        $source = parent::applicationBasePath();
+        $target = sys_get_temp_dir().'/sunrice-visual-editor-skeleton-'.$token.'-'.getmypid();
+        $files = new Filesystem;
+        $files->deleteDirectory($target);
+        $files->copyDirectory($source, $target);
+
+        self::$workerBasePath = $target;
+
+        register_shutdown_function(static function () use ($target): void {
+            (new Filesystem)->deleteDirectory($target);
+        });
+
+        return $target;
+    }
+
+    private static function workerDatabase(): string
+    {
+        if (self::$workerDatabase !== null && is_file(self::$workerDatabase)) {
+            return self::$workerDatabase;
+        }
+
+        $token = getenv('TEST_TOKEN');
+        $suffix = ($token !== false && $token !== '' ? $token.'-' : '').getmypid();
+        $path = sys_get_temp_dir().'/sunrice-visual-editor-db-'.$suffix.'.sqlite';
+        @unlink($path);
+        touch($path);
+
+        self::$workerDatabase = $path;
+
+        register_shutdown_function(static function () use ($path): void {
+            @unlink($path);
+            @unlink($path.'-wal');
+            @unlink($path.'-shm');
+        });
+
+        return $path;
+    }
 
     protected function getPackageProviders($app): array
     {
@@ -33,6 +87,11 @@ class TestCase extends Orchestra
 
     protected function defineEnvironment($app): void
     {
+        if ($app['config']->get('database.default') === 'sqlite'
+            && $app['config']->get('database.connections.sqlite.database') === ':memory:') {
+            $app['config']->set('database.connections.sqlite.database', self::workerDatabase());
+        }
+
         $app['config']->set('auth.providers.users.model', User::class);
         $app['config']->set('app.key', 'base64:2fl+Ktvkfl+Fve4Qp/sF3rJf2fDR2lHo4SY9mZhJb+s=');
         $app['config']->set('inertia.testing.ensure_pages_exist', false);

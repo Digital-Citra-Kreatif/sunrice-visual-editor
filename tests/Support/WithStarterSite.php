@@ -23,7 +23,7 @@ trait WithStarterSite
 
     protected function setUpStarterSite(): void
     {
-        $views = sys_get_temp_dir().'/sunrice-visual-editor-'.uniqid();
+        $views = sys_get_temp_dir().'/sunrice-visual-editor-'.getmypid().'-'.uniqid('', true);
         $this->templates = $views.'/cms';
         File::copyDirectory(StarterTemplates::directory(), $this->templates);
         // And what a site adds to them: a template for each kind of block of the demo content.

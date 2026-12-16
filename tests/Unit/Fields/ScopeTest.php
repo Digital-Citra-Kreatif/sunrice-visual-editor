@@ -163,8 +163,7 @@ it('knows what a template has at a place in it', function (string $path, ?string
         '$home' => 'text',
         '$page' => 'page',
     ]],
-    'the search page, in its search box' => ['search.blade.php', '<label', [
-        '$component' => 'group{results, query}',
+    'the search page, at its search box' => ['search.blade.php', '<x-sunrice-cms::search-box', [
         '$query' => 'text',
         '$results' => 'list<entry>',
         '$title' => 'text',
