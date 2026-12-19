@@ -81,6 +81,29 @@ await step('show the homepage in the frame', async () => {
     await frame.getByText('Templates you can see').waitFor();
 });
 
+await step('keep the toolbar and preview usable on narrow screens without changing desktop panels', async () => {
+    const tree = bar.getByRole('button', { name: 'Tree on the left' });
+    const code = bar.getByRole('button', { name: 'Code on the right' });
+    const pressed = (button) => button.getAttribute('aria-pressed');
+    const desktop = await Promise.all([pressed(tree), pressed(code)]);
+    for (const width of [768, 390]) {
+        await page.setViewportSize({ width, height: 850 });
+        await until('preview has room', async () => (await page.locator('.sve-canvas').boundingBox()).width >= width - 70);
+        const fits = await bar.evaluate((node) => {
+            const address = node.querySelector('.sve-address').getBoundingClientRect();
+            const open = node.querySelector('button[type=submit]').getBoundingClientRect();
+            return node.scrollWidth <= innerWidth && address.width >= 150 && open.right <= address.right + 1;
+        });
+        if (!fits) throw new Error('Toolbar overflow at ' + width);
+        await tree.click();
+        await code.click();
+        if (await pressed(tree) !== 'false' || await pressed(code) !== 'true') throw new Error('Expected only code open');
+        await code.click();
+    }
+    await page.setViewportSize({ width: 1440, height: 860 });
+    await until('desktop layout restored', async () => await pressed(tree) === desktop[0] && await pressed(code) === desktop[1]);
+});
+
 await step('open another page from the address field', async () => {
     await open('about');
     await frame.getByText('A page with a rich text body and no blocks.').waitFor();

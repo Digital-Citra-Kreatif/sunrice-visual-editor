@@ -43,6 +43,7 @@ const template = (path, source, version) => ({ path, source, version, origin: 's
 function environment() {
     const listeners = {};
     globalThis.window = {
+        matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
         location: { href: 'http://localhost/admin/visual-editor', origin: 'http://localhost' },
         localStorage: { getItem: () => null, setItem() {} },
         addEventListener(type, listener) { (listeners[type] ??= new Set()).add(listener); },

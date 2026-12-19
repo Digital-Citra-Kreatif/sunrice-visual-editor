@@ -1562,3 +1562,46 @@
 .sve-fields__group-head .sve-fields__links { margin: 0; }
 .sve-fields__example { margin-block: 0.75rem; font-size: 0.75rem; }
 .sve-fields__example pre { overflow: auto; max-height: 18rem; padding: 0.625rem; border-radius: 0.375rem; color: var(--foreground); background: var(--muted); font-size: 0.6875rem; line-height: 1.6; }
+
+/* Let toolbar groups wrap before they squeeze the address under another control. */
+.sve-shell--simple {
+    --sve-bar: auto;
+}
+
+.sve-bar {
+    flex-wrap: wrap;
+    min-height: 3rem;
+    padding-block: 0.375rem;
+    row-gap: 0.375rem;
+}
+
+.sve-address {
+    flex-basis: 12rem;
+    min-width: min(12rem, 100%);
+}
+
+@media (max-width: 50rem) {
+    .sve-bar {
+        gap: 0.375rem;
+        padding-inline: 0.5rem;
+    }
+
+    .sve-bar__link,
+    .sve-bar__back,
+    .sve-button,
+    .sve-modes__mode {
+        padding-inline: 0.5rem;
+    }
+
+    .sve-side--code > .sve-divider {
+        display: none;
+    }
+
+    .sve-shell--simple:not(.sve-shell--no-left) {
+        --sve-left: min(16rem, 100vw - var(--sve-rail));
+    }
+
+    .sve-shell--simple:not(.sve-shell--no-right) {
+        --sve-right: min(100vw - var(--sve-rail), clamp(19rem, 50vw, 25rem));
+    }
+}
