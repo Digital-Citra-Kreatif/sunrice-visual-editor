@@ -5,7 +5,9 @@ minor version may change behaviour; what changes is said here.
 
 ## Unreleased
 
-## 0.1.0 (2026-12-19)
+## 0.1.0 — release candidate, not tagged
+
+Before tagging, complete the one-day staging trial on a real client project described in [the release plan](EXECUTION_PLAN.md).
 
 - Wrap toolbar controls so the address field and Open button remain usable in narrow windows. Up to 50rem, the editor starts with both side panels folded and lets you open one at a time. Widening the window restores the saved desktop layout.
 - Republish the editor assets after updating with `php artisan vendor:publish --tag=sunrice-visual-editor-assets --force`.
