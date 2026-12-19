@@ -220,8 +220,26 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
     /** Bumped to read the open template from disk again. */
     const [readings, setReadings] = useState(0);
     /** Which sides are shown and how wide the code is: as the editor was left (lib/layout.ts). */
-    const [arranged, setArranged] = useState(readLayout);
-    useEffect(() => writeLayout(arranged), [arranged]);
+    // A narrow window gets temporary panels without changing the saved desktop layout.
+    const [desktop, setDesktop] = useState(readLayout);
+    useEffect(() => writeLayout(desktop), [desktop]);
+    const [panels, setPanels] = useState({ left: false, right: false, share: desktop.share });
+    const compactQuery = useMemo(() => window.matchMedia('(max-width: 50rem)'), []);
+    const [compact, setCompact] = useState(compactQuery.matches);
+    useEffect(() => {
+        const resize = () => setCompact(compactQuery.matches);
+        compactQuery.addEventListener('change', resize);
+        resize();
+        return () => compactQuery.removeEventListener('change', resize);
+    }, [compactQuery]);
+    const arranged = compact ? panels : desktop;
+    const setArranged = compact ? setPanels : setDesktop;
+    const showSide = (side: 'left' | 'right', shown?: boolean) => {
+        setArranged((now) => {
+            const next = siding(now, side, shown);
+            return compact && next[side] ? { ...next, left: side === 'left', right: side === 'right' } : next;
+        });
+    };
     const [codeTab, setCodeTab] = useState<CodeTab>('template');
     /** What the left side shows: the templates of the page, or the layers of the open one. Picking a template or an element brings its layers. */
     const [treeTab, setTreeTab] = useState<'templates' | 'layers'>('layers');
@@ -1323,7 +1341,7 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
                             type="button"
                             className="sve-shown__part"
                             aria-pressed={arranged.left}
-                            onClick={() => setArranged((now) => siding(now, 'left'))}
+                            onClick={() => showSide('left')}
                             aria-label="Tree on the left"
                             title={arranged.left ? 'Hide the tree' : 'Show the tree'}
                         >
@@ -1333,7 +1351,7 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
                             type="button"
                             className="sve-shown__part"
                             aria-pressed={arranged.right}
-                            onClick={() => setArranged((now) => siding(now, 'right'))}
+                            onClick={() => showSide('right')}
                             aria-label="Code on the right"
                             title={arranged.right ? 'Hide the code' : 'Show the code'}
                         >
@@ -1354,7 +1372,7 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
                     </a>
                 </header>
 
-                {!arranged.left && <Rail side="left" label="Tree" onOpen={() => setArranged((now) => siding(now, 'left', true))} />}
+                {!arranged.left && <Rail side="left" label="Tree" onOpen={() => showSide('left', true)} />}
                 <Side side="left" shown={arranged.left}>
                     <div className="sve-code-tabs" role="group" aria-label="What the tree shows">
                         <button type="button" className="sve-code-tabs__tab" aria-pressed={treeTab === 'templates'} onClick={() => setTreeTab('templates')} title="The templates that drew this page, and the others">
@@ -1371,7 +1389,7 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
                             Layers
                         </button>
                         <span className="sve-code-tabs__space" />
-                        <button type="button" className="sve-side__fold" onClick={() => setArranged((now) => siding(now, 'left', false))} aria-label="Fold the tree to the side" title="Fold the tree to the side">
+                        <button type="button" className="sve-side__fold" onClick={() => showSide('left', false)} aria-label="Fold the tree to the side" title="Fold the tree to the side">
                             <span aria-hidden="true">«</span>
                         </button>
                     </div>
@@ -1476,7 +1494,7 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
                     </div>
                 </main>
 
-                {!arranged.right && <Rail side="right" label="Code" onOpen={() => setArranged((now) => siding(now, 'right', true))} />}
+                {!arranged.right && <Rail side="right" label="Code" onOpen={() => showSide('right', true)} />}
                 <aside className="sve-side sve-side--right sve-side--code" hidden={!arranged.right} aria-label="Code">
                     <div
                         className="sve-divider"
@@ -1514,7 +1532,7 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
                             {jsUnsaved && <span className="sve-tab__dot" aria-label="not saved" />}
                         </button>
                         <span className="sve-code-tabs__space" />
-                        <button type="button" className="sve-side__fold sve-side__fold--right" onClick={() => setArranged((now) => siding(now, 'right', false))} aria-label="Fold the code to the side" title="Fold the code to the side">
+                        <button type="button" className="sve-side__fold sve-side__fold--right" onClick={() => showSide('right', false)} aria-label="Fold the code to the side" title="Fold the code to the side">
                             <span aria-hidden="true">»</span>
                         </button>
                     </div>
