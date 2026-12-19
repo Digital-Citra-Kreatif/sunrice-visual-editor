@@ -5,6 +5,13 @@ minor version may change behaviour; what changes is said here.
 
 ## Unreleased
 
+## 0.1.0 (2026-12-19)
+
+- Wrap toolbar controls so the address field and Open button remain usable in narrow windows. Up to 50rem, the editor starts with both side panels folded and lets you open one at a time. Widening the window restores the saved desktop layout.
+- Republish the editor assets after updating with `php artisan vendor:publish --tag=sunrice-visual-editor-assets --force`.
+
+### Development history
+
 - Requires Sunrice 0.8 (`^0.8 || dev-main`): `^0.5` only allowed 0.5.x, so the editor couldn't be installed beside Sunrice 0.6 or later.
 - **Fixed:** the **Undo** offered when a saved change breaks the page (or leaves something
   unpaired, or the page doesn't come back) could do nothing. It appears as the page comes
@@ -215,12 +222,6 @@ is a plugin of it. It no longer works with the older `sunrice/cms`
   could leave the code editor's own undo able to take the file's new text
   back, leaving the code saying what the file no longer did, and later
   clicks on the page putting the cursor at the end of the file.
-
-## 0.1.0 — not tagged yet
-
-The first version: everything in the plan's seven phases. It is tagged once
-it has been installed on a real project (see the end of
-[EXECUTION_PLAN.md](EXECUTION_PLAN.md)).
 
 ### What it does
 

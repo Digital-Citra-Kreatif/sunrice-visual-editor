@@ -22,8 +22,8 @@ writes the files themselves.
 
 ## Install
 
-The package is not on Packagist yet. Tell Composer where it is, then require
-it:
+Use `composer require sunrice/visual-editor:^0.1` once the first tag is
+available on Packagist. To track development directly from GitHub:
 
 ```bash
 composer config repositories.sunrice-visual-editor '{"type":"vcs","url":"https://github.com/Digital-Citra-Kreatif/sunrice-visual-editor","no-api":true}'
@@ -50,8 +50,7 @@ composer require sunrice/visual-editor:dev-main
 ```
 
 Replace `../sunrice-visual-editor` with the checkout's path. The install CI
-uses this path-repository workflow. Until a release is published on
-Packagist, use `dev-main`; a `^0.x` package requirement is not yet advertised.
+uses this path-repository workflow. Use `dev-main` for the version mapping shown above.
 
 Add its plugin to the panel, after the CMS's. The install command offers
 to, and `--plugins` does it without asking:
