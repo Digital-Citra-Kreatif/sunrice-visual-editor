@@ -158,6 +158,10 @@ content in the admin.
 
 **Room for the page.**
 
+- At 50rem or narrower the editor starts with both panels folded. Open
+  the tree or code one at a time. Folding the panel brings the preview
+  back into view. Widening the window restores the saved desktop layout.
+
 - « folds the tree to a narrow strip at the left edge, and » folds the
   right side to one at the right edge; a click on the strip opens it again.
   The two buttons in the top bar do the same. The page takes the room.
