@@ -104,6 +104,8 @@ afterEach(fn () => File::deleteDirectory(storage_path('app/sunrice-cms/template-
 
 it('registers its permissions with Sunrice, for roles to be given', function () {
     expect(collect(app(Panel::class)->getPermissions())->where('group', 'Visual editor')->pluck('label', 'name')->all())->toBe([
+        'visual-editor.layout-draft' => 'Save private layout drafts',
+        'visual-editor.layout-review' => 'Review assigned layout revisions',
         'visual-editor.open' => 'Open the visual editor',
         'visual-editor.edit' => 'Change templates and styles in the visual editor',
         'visual-editor.code' => 'Edit template code in the visual editor',

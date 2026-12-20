@@ -13,6 +13,7 @@ use Sunrice\VisualEditor\Http\Controllers\Api\StyleController;
 use Sunrice\VisualEditor\Http\Controllers\Api\TemplateController;
 use Sunrice\VisualEditor\Http\Controllers\Api\TemplateSearchController;
 use Sunrice\VisualEditor\Http\Controllers\EditorController;
+use Sunrice\VisualEditor\Http\Controllers\LayoutController;
 use Sunrice\VisualEditor\Http\Middleware\EditorAccess;
 
 // The panel's routes (VisualEditorPlugin, $panel->routes()): under the
@@ -62,4 +63,12 @@ Route::prefix('visual-editor/api')->name('visual-editor.api.')->middleware(Edito
     // The same for a place in text that is not saved: asked while code is typed, by those who may type it.
     Route::post('templates/{path}/fields', [TemplateController::class, 'fieldsAt'])->where('path', $path)->middleware(EditorAccess::class.':code')->name('templates.fields-at');
     Route::get('templates/{path}', [TemplateController::class, 'show'])->where('path', $path)->name('templates.show');
+});
+
+Route::prefix('visual-editor/layout')->name('visual-editor.layout.')->middleware([EditorAccess::class, 'throttle:180,1,sve-layout'])->group(function () {
+    Route::get('/', [LayoutController::class, 'show'])->name('show');
+    Route::post('save', [LayoutController::class, 'save'])->name('save');
+    Route::post('review', [LayoutController::class, 'review'])->name('review');
+    Route::get('preview-link', [LayoutController::class, 'previewLink'])->name('preview-link');
+    Route::get('preview/{revision}', [LayoutController::class, 'preview'])->middleware('signed:relative')->name('preview');
 });

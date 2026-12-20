@@ -1605,3 +1605,28 @@
         --sve-right: min(100vw - var(--sve-rail), clamp(19rem, 50vw, 25rem));
     }
 }
+
+/* Private layout drafts */
+.sve-layout-admin { max-width: 100rem; margin: 0 auto; padding: 1.25rem; }
+.sve-layout-header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.sve-layout-header h1 { font-size: 1.75rem; font-weight: 680; margin: .25rem 0; }
+.sve-layout-header a { text-decoration: underline; }
+.sve-layout-body { display: grid; grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr); gap: 1.25rem; }
+.sve-layout-body aside { min-width: 0; overflow-wrap: anywhere; }
+.sve-layout-body aside p { margin: .5rem 0; }
+.sve-layout-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; }
+.sve-layout-admin button { border: 1px solid color-mix(in srgb, currentColor 30%, transparent); border-radius: .4rem; padding: .3rem .6rem; }
+.sve-layout-admin button[aria-pressed="true"] { background: #175b49; color: white; }
+.sve-layout-admin button:disabled { opacity: .55; }
+.sve-layout-section { border: 1px solid color-mix(in srgb, currentColor 20%, transparent); border-radius: .4rem; padding: .6rem; margin: .55rem 0; }
+.sve-layout-section summary { cursor: pointer; }
+.sve-layout-fields { display: grid; gap: .6rem; margin-top: .65rem; }
+.sve-layout-admin label { display: grid; gap: .2rem; }
+.sve-layout-admin input, .sve-layout-admin textarea, .sve-layout-admin select { min-width: 0; border: 1px solid color-mix(in srgb, currentColor 30%, transparent); border-radius: .3rem; padding: .35rem; }
+.sve-layout-comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; min-width: 0; }
+.sve-layout-preview { min-width: 0; margin: 0; }
+.sve-layout-preview figcaption { overflow-wrap: anywhere; min-height: 2.5rem; }
+.sve-layout-preview iframe { display: block; border: 1px solid #ccd8d4; border-radius: .5rem; width: 100%; height: 65vh; min-height: 28rem; background: white; }
+@media (max-width: 800px) {
+    .sve-layout-body, .sve-layout-comparison { grid-template-columns: minmax(0, 1fr); }
+}

@@ -97,6 +97,8 @@ entry is live, and the panel's command palette (Cmd/Ctrl+K) finds the
 site's pages by title: **Edit About in the visual editor** opens the
 editor on that page.
 
+Run `php artisan migrate` before enabling the opt-in layout draft workflow.
+
 ## Where it is on
 
 | `APP_ENV` | `SUNRICE_VISUAL_EDITOR` | The editor is |

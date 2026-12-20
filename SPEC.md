@@ -8,7 +8,7 @@ Today a developer writes the templates in a code editor while fields and content
 
 ## Principles
 
-1. **The Blade file is the only copy of a template.** The editor reads the file, changes it and writes it back. Nothing about a template is stored in the database or in a second file. A developer can edit the same file in a code editor at any time.
+1. **The Blade file is the only copy of a template.** The legacy editor reads the file, changes it and writes it back. Opt-in layout drafts store typed section data independently of executable templates. A developer can edit the same file in a code editor at any time.
 2. **Lossless or code.** A file opens in the visual tree only if it can be read into a tree and written back byte for byte. What the tree can't hold is kept as code, exactly as written: one tag, or the whole file. The editor never writes a file it could not read back exactly.
 3. **An edit changes only what it names.** Adding a class changes one opening tag. Indentation, comments and everything else in the file stay as they were.
 4. **Nothing of the editor ships.** Saved templates contain no editor attributes, wrappers or runtime. Removing the package leaves a normal Sunrice site.
@@ -18,7 +18,7 @@ Today a developer writes the templates in a code editor while fields and content
 
 ### Package and installation
 
-- Composer package `sunrice/visual-editor`, requiring `sunrice/admin` (the panel) and `sunrice/cms`. It is a panel plugin (`VisualEditorPlugin`, which requires the CMS's plugin), added to the app's panel provider. Installing is `composer require`, adding the plugin (`php artisan sunrice:install --plugins`) and publishing the package's admin script. It has no migrations and no tables.
+- Composer package `sunrice/visual-editor`, requiring `sunrice/admin` (the panel) and `sunrice/cms`. It is a panel plugin (`VisualEditorPlugin`, which requires the CMS's plugin), added to the app's panel provider. Installing is `composer require`, adding the plugin (`php artisan sunrice:install --plugins`) and publishing the package's admin script. Layout drafts require the package migrations.
 - It adds one screen to the Sunrice admin, **Visual editor**, at `{admin}/visual-editor`, and one sidebar link.
 - Its admin script is prebuilt and committed, and uses the admin's own React through `window.Sunrice`, like any Sunrice package.
 
@@ -26,6 +26,7 @@ Today a developer writes the templates in a code editor while fields and content
 
 - The editor writes files that run PHP on the server, and those files live in the project's git repository. It is therefore a development tool: it is meant for a local or staging copy of the site, followed by a commit and a deploy.
 - `sunrice-visual-editor.enabled` turns it on. The default is on when `APP_ENV` is `local` and off otherwise; `SUNRICE_VISUAL_EDITOR=true` turns it on elsewhere.
+- Source saves are limited to isolated local, testing or explicitly enabled staging environments. The emergency read-only switch applies even there.
 - Who may open it, change things in it and write code in it is decided by its own permissions (see Permissions).
 - When it is off, the package registers no routes and changes nothing about how pages render, except the links to the site's custom CSS and script (see Styling).
 

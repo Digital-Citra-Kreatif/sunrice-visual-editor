@@ -26,6 +26,9 @@ return [
     // Emergency switch for every editor mutation, including layout mutations when opted in.
     'read_only' => env('SUNRICE_VISUAL_EDITOR_READ_ONLY', false),
 
+    // Single page and locale configured by a developer. See docs/safe-layout-publishing.md.
+    'layout' => null,
+
     /*
     |--------------------------------------------------------------------------
     | Backups

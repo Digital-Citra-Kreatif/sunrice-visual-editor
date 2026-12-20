@@ -1,0 +1,124 @@
+import { useEffect, useRef, useState } from 'react';
+import { layoutRequest, type PendingSave, type Revision, type Section } from './model';
+
+type Recovery = { base: string | null; tree: Section[]; pending: PendingSave | null };
+type SaveAnswer = { revision?: Revision; conflict?: Revision };
+
+function recover(key: string, editable: boolean): Recovery | null {
+    if (!editable) return null;
+    try {
+        const raw = sessionStorage.getItem(key);
+        return raw === null ? null : JSON.parse(raw) as Recovery;
+    } catch {
+        return null;
+    }
+}
+
+export function useDraft(key: string, editable: boolean, url: string, workspace: string, initial: Revision) {
+    const [recovery] = useState(() => recover(key, editable));
+    const [head, setHead] = useState(initial);
+    const [base, setBase] = useState(() => recovery ? recovery.base : initial.id);
+    const [tree, setTree] = useState(() => recovery?.tree ?? initial.tree);
+    const [pending, setPending] = useState<PendingSave | null>(() => recovery?.pending ?? null);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState('');
+    const [conflict, setConflict] = useState<Revision | null>(null);
+    const [undo, setUndo] = useState<Section[][]>([]);
+    const [redo, setRedo] = useState<Section[][]>([]);
+    const saving = useRef(false);
+    const dirty = editable && (base !== head.id || JSON.stringify(tree) !== JSON.stringify(head.tree) || pending !== null);
+    const [recoveryUnavailable, setRecoveryUnavailable] = useState(false);
+
+    useEffect(() => {
+        if (!editable) return;
+        try {
+            if (dirty) sessionStorage.setItem(key, JSON.stringify({ base, tree, pending }));
+            else sessionStorage.removeItem(key);
+        } catch {
+            setRecoveryUnavailable(true);
+        }
+        if (!dirty) return;
+        const warn = (event: BeforeUnloadEvent) => {
+            event.preventDefault();
+            event.returnValue = '';
+        };
+        window.addEventListener('beforeunload', warn);
+        return () => window.removeEventListener('beforeunload', warn);
+    }, [base, dirty, editable, key, pending, tree]);
+
+    async function save(copy?: string) {
+        if (!editable || saving.current || !dirty) return;
+        const body = copy ? { workspace: copy, operation: copy, base: null, tree } : pending ?? { workspace, base, operation: crypto.randomUUID(), tree };
+        saving.current = true;
+        setBusy(true);
+        setError('');
+        if (!copy) setPending(body);
+        try {
+            const result = await layoutRequest<SaveAnswer>(url, body);
+            if (result.conflict) {
+                setConflict(result.conflict);
+                setPending(null);
+            } else if (result.revision) {
+                if (copy) {
+                    sessionStorage.removeItem(key);
+                    const destination = new URL(location.href);
+                    destination.searchParams.set('copy', copy);
+                    window.location.assign(destination);
+                } else {
+                    setHead(result.revision);
+                    setBase(result.revision.id);
+                    setTree(current => current === body.tree ? result.revision!.tree : current);
+                    setPending(null);
+                    setConflict(null);
+                }
+            }
+        } catch (failure) {
+            setError(failure instanceof Error ? failure.message : 'The draft could not be saved.');
+        } finally {
+            saving.current = false;
+            setBusy(false);
+        }
+    }
+
+    useEffect(() => {
+        if (!dirty || busy || error || conflict) return;
+        const timer = window.setTimeout(() => void save(), 750);
+        return () => window.clearTimeout(timer);
+    }, [dirty, busy, error, conflict, tree, base, pending]);
+
+    function update(next: Section[]) {
+        setUndo(previous => [...previous.slice(-29), tree]);
+        setRedo([]);
+        setTree(next);
+        if (!pending) setError('');
+    }
+
+    function undoEdit() {
+        const previous = undo.at(-1);
+        if (!previous) return;
+        setRedo([...redo, tree]);
+        setUndo(undo.slice(0, -1));
+        setTree(previous);
+    }
+
+    function redoEdit() {
+        const next = redo.at(-1);
+        if (!next) return;
+        setUndo([...undo, tree]);
+        setRedo(redo.slice(0, -1));
+        setTree(next);
+    }
+
+    function useLatest() {
+        if (!conflict) return;
+        setHead(conflict);
+        setBase(conflict.id);
+        setTree(conflict.tree);
+        setConflict(null);
+        setUndo([]);
+        setRedo([]);
+        setError('');
+    }
+
+    return { head, tree, busy, dirty, error, conflict, recoveryUnavailable, canUndo: undo.length > 0, canRedo: redo.length > 0, save, update, undoEdit, redoEdit, useLatest };
+}

@@ -54,6 +54,9 @@ class VisualEditorServiceProvider extends ServiceProvider
 
         // The site's custom CSS and script are added to its pages whether or not the editor
         // is on: the deployed site has what was written on a local copy.
+        $this->loadViewsFrom(__DIR__.'/../resources/views', 'sunrice-visual-editor');
+        $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
+
         CustomCss::register();
         CustomJs::register();
     }
