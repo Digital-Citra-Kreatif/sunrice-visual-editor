@@ -52,6 +52,7 @@ env:
   # The database cache store on the workbench's SQLite file by name (see sunrice's own testbench.yaml).
   - DB_CACHE_CONNECTION=sqlite
   - SUNRICE_VISUAL_EDITOR=true
+  - SUNRICE_VISUAL_EDITOR_SOURCE_WRITES=true
   # The demo's users sign in with Sunrice-Demo-2026!, which the panel takes as strong; it isn't asked about known leaks.
   - SUNRICE_PASSWORD_UNCOMPROMISED=false
   # Agents may change templates with the editor's tools (the CMS's switch).

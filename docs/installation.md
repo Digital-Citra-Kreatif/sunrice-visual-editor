@@ -110,6 +110,8 @@ When it is off the plugin registers no routes, no permissions, no
 navigation and no admin script, and the package changes nothing about how
 pages are drawn but the [custom CSS and JS](styles.md) it adds to them.
 
+See [Safe layout publishing](safe-layout-publishing.md) for the source write policy and upgrade checklist.
+
 ## Who may use it
 
 Super Admins may do everything. For anyone else, give their role one of

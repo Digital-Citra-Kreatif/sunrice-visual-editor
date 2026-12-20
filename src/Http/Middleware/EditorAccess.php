@@ -7,11 +7,12 @@ namespace Sunrice\VisualEditor\Http\Middleware;
 use Closure;
 use Illuminate\Http\Request;
 use Sunrice\VisualEditor\Support\Access;
+use Sunrice\VisualEditor\Support\SourceWrites;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Lets a request to the editor's API through only for someone who has the
- * permission it takes: `EditorAccess::class.':edit'` for what changes a
+ * permission it takes: `EditorAccess::class.':source-edit'` for what changes a
  * file, nothing more than opening the editor for what reads. The API
  * answers a refusal as JSON; the editor's page (`:page`) with the panel's
  * own error page. The command palette's searches (`:search`) answer
@@ -24,8 +25,8 @@ final class EditorAccess
     {
         $permission = match ($needs) {
             'build' => Access::BUILD,
-            'code' => Access::CODE,
-            'edit' => Access::EDIT,
+            'code', 'source-code' => Access::CODE,
+            'source-edit' => Access::EDIT,
             default => Access::OPEN,
         };
         if (! Access::may($request->user(Access::guard()), $permission)) {
@@ -43,6 +44,10 @@ final class EditorAccess
                     default => 'You may not use the visual editor.',
                 },
             ], 403);
+        }
+
+        if (in_array($needs, ['source-edit', 'source-code', 'build'], true) && ! SourceWrites::allowed()) {
+            return response()->json(['reason' => 'source_read_only', 'message' => SourceWrites::MESSAGE], 403);
         }
 
         return $next($request);

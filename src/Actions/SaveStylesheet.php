@@ -9,6 +9,7 @@ use Sunrice\VisualEditor\Css\StylesheetNotFound;
 use Sunrice\VisualEditor\Css\ThemeRepository;
 use Sunrice\VisualEditor\Support\AssetSyntax;
 use Sunrice\VisualEditor\Support\Files;
+use Sunrice\VisualEditor\Support\SourceWrites;
 use Sunrice\VisualEditor\Support\SunriceBridge;
 use Sunrice\VisualEditor\Templates\Conflict;
 
@@ -35,6 +36,8 @@ final class SaveStylesheet
      */
     public function handle(string $path, string $expectedVersion, string $newSource): string
     {
+        SourceWrites::authorize();
+
         $file = $this->theme->find($path);
 
         return Files::locked($file->file, function () use ($file, $expectedVersion, $newSource): string {

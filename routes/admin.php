@@ -34,7 +34,7 @@ Route::prefix('visual-editor/api')->name('visual-editor.api.')->middleware(Edito
 Route::prefix('visual-editor/api')->name('visual-editor.api.')->middleware(EditorAccess::class)->group(function () {
     $path = '.+\.blade\.php';
     // What changes a file takes the permission to edit; whether it may bring code is the controller's to say.
-    $edit = EditorAccess::class.':edit';
+    $edit = EditorAccess::class.':source-edit';
 
     Route::get('inserts', InsertController::class)->name('inserts');
     // The site's build command, as configured: a permission of its own, apart from editing.
@@ -52,7 +52,7 @@ Route::prefix('visual-editor/api')->name('visual-editor.api.')->middleware(Edito
 
     // The site's custom script, loaded on every page (Rendering\CustomJs). It runs in visitors' browsers: writing it is code.
     Route::get('scripts/custom', [ScriptController::class, 'show'])->name('scripts.custom');
-    Route::put('scripts/custom', [ScriptController::class, 'save'])->middleware(EditorAccess::class.':code')->name('scripts.custom.save');
+    Route::put('scripts/custom', [ScriptController::class, 'save'])->middleware(EditorAccess::class.':source-code')->name('scripts.custom.save');
 
     Route::get('templates', [TemplateController::class, 'index'])->name('templates.index');
     Route::post('templates/{path}/operations', [TemplateController::class, 'operations'])->where('path', $path)->middleware($edit)->name('templates.operations');

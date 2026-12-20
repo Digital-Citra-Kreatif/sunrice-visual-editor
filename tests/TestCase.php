@@ -98,6 +98,7 @@ class TestCase extends Orchestra
         // No calls to Have I Been Pwned from the tests.
         $app['config']->set('sunrice-admin.auth.password_uncompromised', false);
         $app['config']->set('sunrice-visual-editor.enabled', $this->editorEnabled);
+        $app['config']->set('sunrice-visual-editor.source_writes', true);
     }
 
     protected function defineDatabaseMigrations(): void

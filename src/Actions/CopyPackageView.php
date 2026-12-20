@@ -7,6 +7,7 @@ namespace Sunrice\VisualEditor\Actions;
 use RuntimeException;
 use Sunrice\Admin\Activity\ActivityLog;
 use Sunrice\VisualEditor\Support\Files;
+use Sunrice\VisualEditor\Support\SourceWrites;
 use Sunrice\VisualEditor\Support\SunriceBridge;
 use Sunrice\VisualEditor\Templates\CopyRefused;
 use Sunrice\VisualEditor\Templates\TemplateNotFound;
@@ -30,6 +31,8 @@ final class CopyPackageView
      */
     public function handle(string $path): string
     {
+        SourceWrites::authorize();
+
         $view = $this->templates->find($path, 'package');
         if ($view->copyTo === null) {
             throw new CopyRefused("The CMS doesn't look for \"{$path}\" in the site, so a copy would never be used.");

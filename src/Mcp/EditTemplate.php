@@ -14,6 +14,7 @@ use Sunrice\VisualEditor\Blade\EditRejected;
 use Sunrice\VisualEditor\Blade\Operations;
 use Sunrice\VisualEditor\Guard\CodeGuard;
 use Sunrice\VisualEditor\Support\Access;
+use Sunrice\VisualEditor\Support\SourceWrites;
 use Sunrice\VisualEditor\Templates\Conflict;
 use Sunrice\VisualEditor\Templates\DoesNotCompile;
 use Sunrice\VisualEditor\Templates\TemplateNotFound;
@@ -57,6 +58,10 @@ class EditTemplate extends Tool
         // The CMS's switch for agents writing templates, which run code on the server: off unless the site turns it on.
         if (! filter_var(config('sunrice-cms.ai.templates', false), FILTER_VALIDATE_BOOL)) {
             return Response::error('This site does not let agents change templates (sunrice-cms.ai.templates, SUNRICE_AI_TEMPLATES=true, is off).');
+        }
+
+        if (! SourceWrites::allowed()) {
+            return Response::error(SourceWrites::MESSAGE);
         }
 
         $operations = [];

@@ -9,6 +9,7 @@ use Illuminate\View\Compilers\BladeCompiler;
 use Sunrice\Admin\Activity\ActivityLog;
 use Sunrice\VisualEditor\Blade\Syntax;
 use Sunrice\VisualEditor\Support\Files;
+use Sunrice\VisualEditor\Support\SourceWrites;
 use Sunrice\VisualEditor\Support\SunriceBridge;
 use Sunrice\VisualEditor\Templates\Conflict;
 use Sunrice\VisualEditor\Templates\DoesNotCompile;
@@ -41,6 +42,8 @@ final class SaveTemplate
      */
     public function handle(string $path, string $expectedVersion, string $newSource): string
     {
+        SourceWrites::authorize();
+
         $file = $this->templates->find($path);
 
         // One save at a time per file: the check and the write belong together.
