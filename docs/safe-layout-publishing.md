@@ -515,3 +515,68 @@ For the interaction check run the fidelity driver above with
 `RESPONSIVE=1 CANVAS_TOOLS=1`. This uses the signed private preview and
 the same disposable Almanac fixture. Run the regular responsive comparison
 separately without `CANVAS_TOOLS`.
+
+### Map published content in the private inspector
+
+Use an isolated local copy with the inline editor, library and import enabled.
+Keep activation off. The bindings pilot requires the same loopback host and
+client and local public disk as import. Add these keys inside the existing
+single-page `layout` configuration. Substitute handles from the actual
+published entry blueprint and grant designers only the fields they may read.
+
+```php
+'bindings' => true,
+'fields' => [
+    'title' => 'text',
+    'intro' => 'text',
+    'garden' => 'image',
+    'cover' => 'image',
+    'harvest' => 'cards',
+],
+'cards' => [
+    'harvest' => ['title' => 'crop', 'caption' => 'description'],
+],
+```
+
+1. Select a heading, paragraph, leaf list item, caption, button, image or
+   card group. Imported HTML uses the same inspector. Choose a source in
+   **Published CMS** or **Published image**. Text on the canvas becomes
+   read-only while mapped. Links keep their validated local paths.
+2. Check the locale and fallback. A mapping applies at every width.
+   A card group displays the visible published rows in CMS order and
+   keeps the original cards for unbinding. Use the group's style controls
+   for layout. Row contents are edited in the CMS.
+3. Wait for **Draft saved**, then **Compare**. The sandbox reads the
+   current publication. Reload the editor after publishing CMS changes.
+   A later publication can change every use of a field. Existing review
+   and revision checks still apply. Mapping never saves a CMS draft.
+4. Choose **Local** to restore the underlying copy or cards, or **Restore
+   original image** for the previous pinned image and alt settings.
+   Undo and redo work within this session. If a dependency disappears,
+   reload and restore local content or choose another available source.
+   An unavailable image requires a valid replacement or removing the layer.
+   Invalid references block save and signed preview.
+5. Only authorized title editors see the separate CMS draft control.
+   Use **Review in CMS** for publication. All other edits to CMS content
+   stay in the CMS. A saved CMS draft never substitutes for published text.
+
+Only the configured live translation and the CMS's normal shared fields
+are used. Text slots accept unconditional plain text or textarea fields,
+plus the entry title. Limits are 60 characters for button labels, 180 for
+headings and 1,000 for captions. Use an existing single media field pointing
+to a public, resizable, same-origin local image. Inline image access requires
+`sunrice.media.view`. A configured repeater needs 1–12 visible rows with
+distinct stable CMS row IDs, a plain title and an optional plain caption.
+The stored and expanded trees each have a 500-node ceiling. Layout saves
+with mappings require the inspector's page and locale scope key. Older
+trees remain readable. No schema creation, expressions, arbitrary URLs,
+nested repeaters, flexible blocks, custom field types or cross-entry lookups.
+
+Run `node tests/Browser/layout-bindings.mjs` with the loopback lab variables
+above and the example mapping. The fixture uses the published intro
+“A field guide to coastal gardens”, visible crops Dune carrots, Coastal kale
+and Sea fennel, a hidden row, garden ID 2 and a different cover image.
+Set `RECORD_IMPORT=1` to capture the interaction.
+With the same fixture, `CMS_BINDINGS=1 node tests/Browser/layout-import.mjs`
+also checks a styled HTML paste, saved heading, paragraph and link label,
+the unchanged link destination and restoration of prior edits.

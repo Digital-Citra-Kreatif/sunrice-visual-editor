@@ -7,6 +7,7 @@ namespace Sunrice\VisualEditor\Actions;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Sunrice\VisualEditor\Layout\Bindings;
 use Sunrice\VisualEditor\Layout\LayoutRenderer;
 use Sunrice\VisualEditor\Layout\Revisions;
 use Sunrice\VisualEditor\Layout\Scope;
@@ -18,13 +19,16 @@ final readonly class SaveLayoutDraft
     public function __construct(private SectionRegistry $registry, private LayoutRenderer $renderer) {}
 
     /** @return array<string, mixed> */
-    public function handle(Scope $scope, Authenticatable $user, string $workspace, ?string $base, string $operation, mixed $input): array
+    public function handle(Scope $scope, Authenticatable $user, string $workspace, ?string $base, string $operation, mixed $input, ?string $expectedScope = null): array
     {
         abort_unless(Scope::writable() && $scope->designer($user), 403);
         $published = SunriceBridge::layoutFields($scope, $user);
         abort_if($published === null, 404);
         $actor = Scope::actor($user);
         $tree = $this->registry->validate($input, $scope->fields);
+        if ($expectedScope !== null || Bindings::present($tree)) {
+            abort_unless($expectedScope === $scope->key(), 422, 'Page or language changed. Reload this workspace.');
+        }
         if (array_column($tree, 'element') !== []) {
             abort_unless(str_starts_with($workspace, 'f5ed1700-'), 403);
         }

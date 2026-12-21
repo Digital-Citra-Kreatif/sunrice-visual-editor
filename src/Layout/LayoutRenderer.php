@@ -52,8 +52,9 @@ final readonly class LayoutRenderer
     private function bound(array $nodes, array $fields): array
     {
         $dependencies = [];
+        $remaining = 500;
         foreach ($nodes as &$node) {
-            $this->bind($node, $fields, $dependencies);
+            $this->bind($node, $fields, $dependencies, $remaining);
         }
         unset($node);
         ksort($dependencies);
@@ -80,8 +81,17 @@ final readonly class LayoutRenderer
      * @param  array<string, mixed>  $fields
      * @param  array<array-key, mixed>  $dependencies
      */
-    private function bind(array &$node, array $fields, array &$dependencies): void
+    private function bind(array &$node, array $fields, array &$dependencies, int &$remaining): void
     {
+        if (--$remaining < 0) {
+            throw ValidationException::withMessages(['tree' => 'Use at most 500 layers including dynamic cards.']);
+        }
+        if (isset($node['bindings']['image'])) {
+            $node['field'] = $node['bindings']['image']['field'];
+            $node['media'] = $node['bindings']['image']['id'];
+            $node['alt'] = $node['bindings']['image']['alt'] ?? null;
+            $node['decorative'] = $node['bindings']['image']['decorative'] ?? false;
+        }
         if ($node['field'] !== null) {
             $field = $node['field'];
             $value = $dependencies[$field] ?? $fields[$field] ?? null;
@@ -92,15 +102,35 @@ final readonly class LayoutRenderer
                 }
                 $node['image'] = $value;
             } else {
-                if (! is_string($value)) {
+                if (! is_string($value) || (Bindings::enabled() && (trim($value) === '' || mb_strlen($value) > 180))) {
                     throw ValidationException::withMessages(['tree' => 'A text binding is unavailable in the published entry.']);
                 }
                 $node['title'] = $value;
             }
             $dependencies[$field] = $value;
         }
+        foreach ($node['bindings'] ?? [] as $slot => $key) {
+            if ($slot === 'image') {
+                continue;
+            }
+            $value = $fields[$key] ?? null;
+            if ($slot === 'cards' && is_array($value)) {
+                $node['children'] = array_map(static fn (array $row): array => $row + [
+                    'type' => 'card', 'spacing' => 'normal', 'field' => null, 'children' => [],
+                ], $value);
+            } elseif (in_array($slot, ['title', 'label', 'caption'], true) && is_string($value) && trim($value) !== '' && mb_strlen($value) <= match ($slot) {
+                'title' => 180,
+                'label' => 60,
+                default => 1000,
+            }) {
+                $node[$slot] = $value;
+            } else {
+                throw ValidationException::withMessages(['tree' => 'Published content changed. Reload and choose an available field or restore local content.']);
+            }
+            $dependencies[$key] = $value;
+        }
         foreach ($node['children'] as &$child) {
-            $this->bind($child, $fields, $dependencies);
+            $this->bind($child, $fields, $dependencies, $remaining);
         }
     }
 

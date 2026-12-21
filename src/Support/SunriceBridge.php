@@ -34,6 +34,7 @@ use Sunrice\Cms\Site\SiteCsp;
 use Sunrice\Cms\Support\Access as CmsAccess;
 use Sunrice\Cms\Support\SiteCache;
 use Sunrice\Cms\Support\Templates;
+use Sunrice\VisualEditor\Layout\Bindings;
 use Sunrice\VisualEditor\Layout\Scope;
 
 /**
@@ -94,12 +95,69 @@ final class SunriceBridge
     /** @return array<string, mixed> */
     private static function layoutValues(Scope $scope, EntryTranslation $translation): array
     {
-        $fields = array_intersect_key($translation->values(), $scope->fields);
-        if (($scope->fields['title'] ?? null) === 'text') {
-            $fields['title'] = $translation->title;
+        $values = $translation->values();
+        $schema = $translation->entry->schema();
+        $fields = ['@locale' => $scope->locale];
+        foreach ($scope->fields as $name => $kind) {
+            if (! preg_match('/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/D', $name)) {
+                continue;
+            }
+            if ($name === 'title' && $kind === 'text') {
+                $fields[$name] = $translation->title;
+
+                continue;
+            }
+            $field = $schema->field($name);
+            $value = $values[$name] ?? null;
+            if (! $field || $field->condition !== null) {
+                continue;
+            }
+            if ($kind === 'text' && self::plain($field) && is_string($value) && mb_strlen($value) <= 1000) {
+                $fields[$name] = $value;
+            } elseif ($kind === 'image' && $field->type === 'media' && $value instanceof Media) {
+                $fields[$name] = $value;
+            } elseif ($kind === 'cards' && $field->type === 'repeater' && Bindings::enabled()) {
+                $rows = self::layoutCards($field, $value);
+                if ($rows !== null) {
+                    $fields[$name] = $rows;
+                }
+            }
         }
 
-        return ['@locale' => $scope->locale, ...$fields];
+        return $fields;
+    }
+
+    private static function plain(?CmsField $field): bool
+    {
+        return $field !== null && $field->condition === null && in_array($field->type, ['text', 'textarea'], true);
+    }
+
+    /** @return list<array{id:string,title:string,caption:string}>|null */
+    private static function layoutCards(CmsField $field, mixed $value): ?array
+    {
+        $map = config('sunrice-visual-editor.layout.cards.'.$field->handle);
+        $schema = Schema::children($field);
+        if (! is_array($map) || ! isset($map['title']) || ! $value instanceof \Illuminate\Support\Collection || $value->isEmpty() || $value->count() > 12) {
+            return null;
+        }
+        foreach ($map as $slot => $key) {
+            if (! in_array($slot, ['title', 'caption'], true) || ! is_string($key) || ! preg_match('/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/D', $key) || ! self::plain($schema->field($key))) {
+                return null;
+            }
+        }
+        $cards = [];
+        foreach ($value as $row) {
+            $id = $row['_id'] ?? null;
+            $title = $row[$map['title']] ?? null;
+            $caption = isset($map['caption']) ? ($row[$map['caption']] ?? '') : '';
+            if (! is_string($id) || ! preg_match('/^[a-zA-Z0-9_-]{1,40}$/D', $id) || isset($cards[$id])
+                || ! is_string($title) || trim($title) === '' || mb_strlen($title) > 180 || ! is_string($caption) || mb_strlen($caption) > 1000) {
+                return null;
+            }
+            $cards[$id] = compact('id', 'title', 'caption');
+        }
+
+        return array_values($cards);
     }
 
     /** @return array{id: int, url: string, alt: string, width: ?int, height: ?int}|null */

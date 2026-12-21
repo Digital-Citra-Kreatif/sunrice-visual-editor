@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Library, Upgrade } from './Library';
 import { Canvas } from './Canvas';
 import { Sections } from './Sections';
-import { descendants, changes, type Inline, type Section, type Size } from './model';
+import { descendants, publishedCards, changes, type Inline, type Section, type Size } from './model';
 import type { useDraft } from './draft';
 import type { Props } from './Layouts';
 
@@ -51,7 +51,8 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
     const inspector = useRef<HTMLElement>(null);
     const { tree } = draft;
     const all = descendants(tree);
-    const current = all.find(node => node.id === selection) ?? tree[0];
+    const fallbackCards = new Set(all.flatMap(node => publishedCards(node, inline) ? node.children : []));
+    const current = all.find(node => node.id === selection && !fallbackCards.has(node)) ?? tree[0];
     const id = current?.id ?? '';
     const invalid = all.find(node => (node.title.length > 180 && Array.from(node.title).length > 180)
         || (node.caption.length > 1000 && Array.from(node.caption).length > 1000));
@@ -103,7 +104,7 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
             reveal(node.id);
             if (!compare) requestAnimationFrame(focusSection);
         }}>
-            <Icon name={node.type}/><span>{node.hidden && 'Hidden · '}{node.field || node.title || (node.element && (node.label || node.caption || node.element)) || names[node.type]}</span>
+            <Icon name={node.type}/><span>{node.hidden && 'Hidden · '}{node.bindings?.cards || node.bindings?.title || node.bindings?.caption || node.bindings?.image?.field || node.field || node.title || (node.element && (node.label || node.caption || node.element)) || names[node.type]}</span>
         </button>;
     }
     return <main className="sve-layout-admin sv-work" onKeyDown={event => {
@@ -166,7 +167,7 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
         <div className="sv-body">
             {layers && <aside className="sv-layers" aria-label="Page layers">
                 <h2>Layers</h2>
-                {all.map(layer)}
+                {all.filter(node => !fallbackCards.has(node)).map(layer)}
                 <details><summary>Locked Blade</summary>{props.locked.path}<p>{props.locked.reason}</p></details>
                 {(props.release.publisher || props.inbox.length > 0) && <button onClick={showReleases}>Review and releases</button>}
                 <a href={props.endpoints.source} target="_blank" rel="noreferrer">HTML / Blade source ↗</a>
@@ -178,6 +179,7 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
                 <h2>{current && <Icon name={current.type}/>}{current ? current.element || names[current.type] : 'Page'}</h2>
                 {current && <>
                     <p>{current.hidden ? 'Hidden on the canvas.' : editing ? 'Enter to apply · Escape to cancel'
+                        : current.bindings ? 'Published content · Local edits retained'
                         : current.type === 'image' ? (current.element ? 'Choose an image below.' : 'Choose an image below or edit its caption on the canvas.')
                         : current.type === 'cta' ? 'Edit the link below.'
                         : current.element && current.children.length ? 'Select a layer to edit its content.'
@@ -191,7 +193,7 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
                 </>}
                 {inline.library && current?.version && !current.element && <Upgrade key={current.id} inline={inline} node={current} apply={next => patch(current.id, next)}/>}
                 <Sections inline={inline} inspect={{ id, width, size, select: reveal }} saveTitle={saveTitle} tree={tree} fields={props.fields} media={props.media} onChange={draft.update}/>
-                {inline.entry && current?.field === 'title' && <a href={inline.entry.review} target="_blank" rel="noreferrer">Review in CMS ↗</a>}
+                {inline.entry && (current?.field === 'title' || Object.values(current?.bindings ?? {}).includes('title')) && <a href={inline.entry.review} target="_blank" rel="noreferrer">Review in CMS ↗</a>}
                 <h2>Add section</h2>
                 <div className="sve-layout-actions">{(['hero','image','card-group'] as const).map(type =>
                     <button key={type} aria-label={'Add ' + names[type].toLowerCase()} disabled={all.length >= 500 || (type === 'image' && !Object.keys(props.media).length)} onClick={() => {

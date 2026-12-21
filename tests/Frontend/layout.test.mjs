@@ -175,3 +175,22 @@ test('fluid handles round to integer percentages and reset only this width', () 
     assert.equal(paint({...node,edits},1440,'desktop').width,'450px');
     assert.deepEqual(editPaint({...node,edits},'phone','width'),node.edits);
 });
+
+import { resolved } from '../../resources/js/layout/model.ts';
+
+test('projects published copy without overwriting the original import, width edits or fallback alt text', () => {
+    const original = { id: 'a', type: 'fragment', title: 'Original', children: [], edits: { phone: { width: ['%', 65] } } };
+    const mapped = { ...original, bindings: { title: 'intro' } };
+    const inline = { published: { intro: 'Live' } };
+    const view = resolved(mapped, inline);
+    assert.equal(view.title, 'Live');
+    assert.equal(mapped.title, original.title);
+    assert.strictEqual(view.edits, original.edits);
+    assert.equal(resolved(mapped, { published: {} }).title, 'Original');
+    assert.match(changes([original], [mapped]).join(), /CMS mappings.*intro/);
+    assert.match(changes([], [mapped]).join(), /CMS mappings.*intro/);
+    const photo = { field: 'garden', media: 2, alt: 'Local', bindings: { image: { field: 'cover', id: 3, alt: 'New' } } };
+    assert.equal(resolved(photo, inline).alt, 'New');
+    assert.equal(resolved(photo, inline).media, 3);
+    assert.equal(photo.alt, 'Local');
+});

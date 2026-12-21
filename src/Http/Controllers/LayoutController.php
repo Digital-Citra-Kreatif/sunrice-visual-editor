@@ -17,6 +17,7 @@ use Sunrice\VisualEditor\Actions\ApproveLayoutRevision;
 use Sunrice\VisualEditor\Actions\RequestLayoutReview;
 use Sunrice\VisualEditor\Actions\SaveLayoutDraft;
 use Sunrice\VisualEditor\Actions\SaveLayoutTitle;
+use Sunrice\VisualEditor\Layout\Bindings;
 use Sunrice\VisualEditor\Layout\FragmentImport;
 use Sunrice\VisualEditor\Layout\LayoutRenderer;
 use Sunrice\VisualEditor\Layout\LegacyLayout;
@@ -83,6 +84,10 @@ final readonly class LayoutController
             'media' => (object) array_map(static fn (array $image): int => $image['id'], $images),
             'inline' => $inline ? [
                 'library' => SectionLibrary::enabled(),
+                'bindings' => Bindings::enabled() ? [
+                    'path' => $scope->path,
+                    'cards' => (object) array_intersect_key(array_filter($fields, 'is_array'), array_flip(array_keys($scope->fields, 'cards'))),
+                ] : null,
                 'importUrl' => FragmentImport::enabled($request) ? route('sunrice.admin.visual-editor.layout.import', absolute: false) : null,
                 'scope' => $scope->key(), 'locale' => $scope->locale, 'widths' => Responsive::widths(),
                 'entry' => SunriceBridge::layoutTitle($scope, $user),
@@ -109,7 +114,8 @@ final readonly class LayoutController
         abort_if(strlen($request->getContent()) > 300000, 413);
         // Validate only the envelope here. SectionRegistry validates every literal node
         // before storage, so the generic validator need not recursively copy the tree.
-        $data = Validator::make($request->only(['workspace', 'base', 'operation']), [
+        $data = Validator::make($request->only(['workspace', 'base', 'operation', 'scope']), [
+            'scope' => ['sometimes', 'string', 'size:64'],
             'workspace' => ['required', 'string', 'max:36'], 'base' => ['present', 'nullable', 'uuid'],
             'operation' => ['required', 'uuid'],
         ])->validate();
@@ -117,7 +123,7 @@ final readonly class LayoutController
         // Read literal text from the JSON body, before TrimStrings and ConvertEmptyStringsToNull.
         $literal = json_decode($request->getContent(), true);
         abort_unless(is_array($literal) && is_array($literal['tree'] ?? null), 422);
-        $result = $this->write($scope, $user, 'save', fn () => $save->handle($scope, $user, $data['workspace'], $data['base'], $data['operation'], $literal['tree']));
+        $result = $this->write($scope, $user, 'save', fn () => $save->handle($scope, $user, $data['workspace'], $data['base'], $data['operation'], $literal['tree'], $data['scope'] ?? null));
 
         return response()->json($result, isset($result['conflict']) ? 409 : 200);
     }
@@ -253,6 +259,10 @@ final readonly class LayoutController
         [$scope, $user] = $this->identity($request);
         $fields = SunriceBridge::layoutFields($scope, $user);
         abort_if($fields === null, 404);
+
+        if (config('sunrice-visual-editor.layout.inline') === true && ! SunriceBridge::mayPickMedia($user)) {
+            $fields = array_diff_key($fields, array_flip(array_keys($scope->fields, 'image')));
+        }
 
         return [$scope, $user, $fields];
     }

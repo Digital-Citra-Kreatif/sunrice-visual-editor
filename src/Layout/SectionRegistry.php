@@ -14,7 +14,7 @@ final class SectionRegistry
     private const MAX_NODES = 500;
 
     private const PROPERTIES = [
-        'edits' => true, 'cascade' => true, 'element' => true, 'paint' => true, 'version' => true, 'label' => true, 'href' => true, 'id' => true, 'type' => true, 'title' => true, 'caption' => true, 'field' => true,
+        'bindings' => true, 'edits' => true, 'cascade' => true, 'element' => true, 'paint' => true, 'version' => true, 'label' => true, 'href' => true, 'id' => true, 'type' => true, 'title' => true, 'caption' => true, 'field' => true,
         'media' => true, 'spacing' => true, 'children' => true,
         'styles' => true, 'hidden' => true, 'alt' => true, 'decorative' => true,
     ];
@@ -108,6 +108,7 @@ final class SectionRegistry
                 'spacing' => $spacing,
                 'children' => $this->nodes($children, $fields, $ids, $definition['children'], $depth + 1),
                 ...$extra,
+                ...Bindings::validate($data, $fields),
                 ...SectionLibrary::validate($data, $type),
                 ...Responsive::validate($data, $type),
             ];

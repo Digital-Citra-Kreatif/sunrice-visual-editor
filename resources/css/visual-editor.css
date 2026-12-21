@@ -1843,3 +1843,8 @@
     .sv-context .sv-device-width { padding-left: 5px; }
     .sv-context button span, .sv-context button:last-child { display: none; }
 }
+
+.sv-work .sv-bind { display:grid; gap:10px; padding:12px; border:1px solid #badad3; border-radius:8px; background:#f3faf8; overflow-wrap:anywhere; }
+.sv-work .sv-bind p { margin:4px 0 0; font-size:12px; line-height:1.45; color:#435d59; }
+.sv-work .sv-bind strong { display:block; margin-top:6px; color:#126655; max-height:5em; overflow:auto; }
+.sv-work .sv-bind > div { min-width:0; }
