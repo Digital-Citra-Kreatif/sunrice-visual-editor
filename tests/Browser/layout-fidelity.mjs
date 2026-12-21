@@ -153,6 +153,23 @@ try {
             console.log(name, 'separate conflict copy retained');
         }
     }
+    if (mode === 'improved') {
+        await page.goto(original);
+        await open();
+        await paste('<h1 style="padding:20px;padding-left:10px">Spacing</h1>');
+        await button('Create private draft').click();
+        await page.waitForURL(url => url.searchParams.get('copy')?.startsWith('f5ed1700-'));
+        const padding = el => [getComputedStyle(el).paddingTop, getComputedStyle(el).paddingLeft];
+        const title = page.locator('.sv-stage h1');
+        assert.deepEqual(await title.evaluate(padding), ['20px','10px']);
+        await page.getByRole('spinbutton', { name: /^padding · px$/ }).fill('34');
+        assert.deepEqual(await title.evaluate(padding), ['34px','10px']);
+        await page.getByText('Draft saved', { exact: true }).waitFor();
+        await button('Compare').click();
+        const preview = page.frameLocator('iframe[title=Proposed]').locator('h1');
+        assert.deepEqual(await preview.evaluate(padding), ['34px','10px']);
+        console.log('Edited padding and padding-left agree on canvas and saved preview');
+    }
     assert.deepEqual(errors,[]);
     assert.deepEqual(external,[]);
 } finally { await browser.close(); }

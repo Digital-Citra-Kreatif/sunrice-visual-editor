@@ -83,7 +83,25 @@ test('imported layers retain nested order and compile only closed presentation t
     assert.deepEqual(descendants([root]),[root,parent,leaf]);
     assert.deepEqual(paint(leaf), {
         gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,300px),1fr))',
-        padding:'clamp(20px,5cqw,80px)', margin:'0px auto',
+        paddingTop:'clamp(20px,5cqw,80px)', paddingRight:'clamp(20px,5cqw,80px)',
+        paddingBottom:'clamp(20px,5cqw,80px)', paddingLeft:'clamp(20px,5cqw,80px)',
+        marginTop:'0px', marginRight:'auto', marginBottom:'0px', marginLeft:'auto',
         boxShadow:'0px 4px 12px #22222266', color:undefined,
     });
+});
+
+test('imported shorthand edits preserve the last declaration for each side', () => {
+    const node = { paint: {
+        padding: ['px', 20], 'padding-left': ['px', 10],
+        'margin-left': ['px', 1], margin: ['px', 2, 3, 4, 5],
+        gap: ['px', 12, 16], 'row-gap': ['px', 8],
+        border: ['edge', 1, 'solid', 'fff'], 'border-color': ['hex', 'aaa'],
+        'border-left': ['edge', 3, 'dotted', '333'],
+    }};
+    node.paint.padding = ['px', 34];
+    const style = paint(node);
+    assert.deepEqual([style.paddingTop, style.paddingLeft, style.marginLeft], ['34px', '10px', '5px']);
+    assert.deepEqual([style.rowGap, style.columnGap], ['8px', '16px']);
+    assert.deepEqual([style.borderTopColor, style.borderLeftColor, style.borderLeftWidth], ['#aaa', '#333', '3px']);
+    assert.equal(style.padding, undefined);
 });

@@ -24,7 +24,35 @@ function value(parts: (string | number)[]) {
     }
 }
 
+// React only updates changed properties. Expand overlapping shorthands in
+// source order so a changed shorthand cannot erase an unchanged longhand.
 export function paint(node: Section): CSSProperties {
-    return Object.fromEntries(Object.entries(node.paint ?? {}).filter(([key])=>properties.has(key))
-        .map(([key,parts])=>[key.replace(/-([a-z])/g,(_,c)=>c.toUpperCase()),value(parts)]));
+    const style: Record<string, string | undefined> = {};
+    const sides = ['Top', 'Right', 'Bottom', 'Left'];
+    for (const [key, parts] of Object.entries(node.paint ?? {})) {
+        if (!properties.has(key)) continue;
+        const name = key.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+        const css = value(parts);
+        if (css && (name === 'margin' || name === 'padding')) {
+            const [top, right = top, bottom = top, left = right] = css.split(' ');
+            const edges = [top, right, bottom, left];
+            sides.forEach((side, i) => { style[name + side] = edges[i]; });
+        } else if (css && name === 'gap') {
+            const [row, column = row] = css.split(' ');
+            style.rowGap = row;
+            style.columnGap = column;
+        } else if (css && name === 'borderColor') {
+            for (const side of sides) style['border' + side + 'Color'] = css;
+        } else if (css && parts[0] === 'edge') {
+            const [width, line, color] = css.split(' ');
+            for (const side of name === 'border' ? sides : [name.slice(6)]) {
+                style['border' + side + 'Width'] = width;
+                style['border' + side + 'Style'] = line;
+                style['border' + side + 'Color'] = color;
+            }
+        } else {
+            style[name] = css;
+        }
+    }
+    return style;
 }
