@@ -9,16 +9,19 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Sunrice\VisualEditor\Actions\ActivateLayoutRelease;
 use Sunrice\VisualEditor\Actions\ApproveLayoutRevision;
 use Sunrice\VisualEditor\Actions\RequestLayoutReview;
 use Sunrice\VisualEditor\Actions\SaveLayoutDraft;
+use Sunrice\VisualEditor\Actions\SaveLayoutTitle;
 use Sunrice\VisualEditor\Layout\LayoutRenderer;
 use Sunrice\VisualEditor\Layout\LegacyLayout;
 use Sunrice\VisualEditor\Layout\PreviewReceipt;
 use Sunrice\VisualEditor\Layout\Releases;
+use Sunrice\VisualEditor\Layout\Responsive;
 use Sunrice\VisualEditor\Layout\Revisions;
 use Sunrice\VisualEditor\Layout\Scope;
 use Sunrice\VisualEditor\Support\Access;
@@ -49,6 +52,9 @@ final readonly class LayoutController
             default => 'Draft',
         };
 
+        $inline = config('sunrice-visual-editor.layout.inline') === true && $scope->designer($user) && Scope::writable();
+        $images = config('sunrice-visual-editor.layout.inline') !== true || ($inline && SunriceBridge::mayPickMedia($user))
+            ? $renderer->images($scope, $fields) : [];
         $response = Inertia::render('VisualEditor/Layouts', [
             'recoveryKey' => $scope->key().':'.$actor.':'.$workspace,
             'page' => $scope->path,
@@ -71,7 +77,14 @@ final readonly class LayoutController
             'stage' => $stage,
             'inbox' => $inbox,
             'fields' => $scope->fields,
-            'media' => (object) $renderer->mediaOptions($scope, $fields),
+            'media' => (object) array_map(static fn (array $image): int => $image['id'], $images),
+            'inline' => $inline ? [
+                'scope' => $scope->key(), 'locale' => $scope->locale, 'widths' => Responsive::widths(),
+                'entry' => SunriceBridge::layoutTitle($scope, $user),
+                'saveTitle' => route('sunrice.admin.visual-editor.layout.title', absolute: false),
+                'images' => (object) $images,
+                'published' => (object) array_intersect_key(array_filter($fields, 'is_string'), array_flip(array_keys($scope->fields, 'text'))),
+            ] : null,
             'endpoints' => [
                 'save' => route('sunrice.admin.visual-editor.layout.save', absolute: false),
                 'review' => route('sunrice.admin.visual-editor.layout.review', absolute: false),
@@ -89,17 +102,28 @@ final readonly class LayoutController
     {
         [$scope, $user] = $this->identity($request);
         abort_if(strlen($request->getContent()) > 300000, 413);
-        $data = $request->validate([
+        // Validate only the envelope here. SectionRegistry validates every literal node
+        // before storage, so the generic validator need not recursively copy the tree.
+        $data = Validator::make($request->only(['workspace', 'base', 'operation']), [
             'workspace' => ['required', 'string', 'max:36'], 'base' => ['present', 'nullable', 'uuid'],
-            'operation' => ['required', 'uuid'], 'tree' => ['present', 'array'],
-        ]);
+            'operation' => ['required', 'uuid'],
+        ])->validate();
         abort_unless($data['workspace'] === 'main' || Str::isUuid($data['workspace']), 422);
         // Read literal text from the JSON body, before TrimStrings and ConvertEmptyStringsToNull.
         $literal = json_decode($request->getContent(), true);
-        abort_unless(is_array($literal), 422);
-        $result = $this->write($scope, $user, 'save', fn () => $save->handle($scope, $user, $data['workspace'], $data['base'], $data['operation'], $literal['tree'] ?? null));
+        abort_unless(is_array($literal) && is_array($literal['tree'] ?? null), 422);
+        $result = $this->write($scope, $user, 'save', fn () => $save->handle($scope, $user, $data['workspace'], $data['base'], $data['operation'], $literal['tree']));
 
         return response()->json($result, isset($result['conflict']) ? 409 : 200);
+    }
+
+    public function title(Request $request, SaveLayoutTitle $save): Response
+    {
+        [$scope, $user] = $this->identity($request);
+        abort_if(strlen($request->getContent()) > 4096, 413);
+        $data = $request->validate(['scope' => ['required', 'string'], 'version' => ['required', 'integer', 'min:1'], 'title' => ['required', 'string', 'max:180']]);
+
+        return response()->json($this->write($scope, $user, 'title', fn () => $save->handle($scope, $user, $data['scope'], (int) $data['version'], $data['title'])));
     }
 
     public function review(Request $request, RequestLayoutReview $review): Response
@@ -201,8 +225,7 @@ final readonly class LayoutController
         $owner = $scope->designer($user) && $revision->actor === Scope::actor($user);
         $reviewer = $scope->reviewer($user) && Revisions::reviews($scope)->where(['revision' => $id, 'reviewer' => Scope::actor($user)])->exists();
         $publisher = Releases::publisher($scope, $user) && Releases::approvals($scope)->where('revision', $id)->exists();
-        $active = Releases::selected($scope);
-        abort_unless($owner || $reviewer || $publisher || ($active !== null && $active->revision === $id), 404);
+        abort_unless($owner || $reviewer || $publisher || Releases::selected($scope)?->revision === $id, 404);
 
         return $revision;
     }

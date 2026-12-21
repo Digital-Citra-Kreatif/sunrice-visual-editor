@@ -137,3 +137,70 @@ revisions, release artifacts and actor identifiers. Restore the database,
 template sources and media into an isolated recovery site before resuming
 publishing. Rehearse under representative traffic and keep Git deployment as
 the fallback until the site's browser, database, cache and timing gates pass.
+
+## Inline editing pilot
+
+Set `inline` to boolean `true` inside the single-page `layout` array to opt in.
+Leave `layout_activation` off. Neither enabling the controls nor saving a draft
+qualifies a site for activation. Keep the Git fallback. When changing templates
+or breakpoints, update the site's `renderer_version`, regenerate the reviewed
+baseline and repeat release qualification. Disabling inline support rejects
+revisions with these extra properties and makes incompatible releases fall
+back to Git.
+
+Click a section on the canvas to inspect it. Double-click local text or
+focus it and press Enter. Enter or leaving the text commits one edit and
+starts autosave. Escape cancels. Click an image to see published replacements.
+The canvas renders typed components from the draft. Compare shows the last
+saved revision alongside the baseline. Fit and zoom change magnification
+only. Changing the device also selects the style breakpoint.
+
+This version changes the inline renderer and its shared stylesheet. Update
+the project renderer version before requalification. A hero directly before
+an image shares a row with it at canvas widths of 760px and above.
+
+Choose a layer to focus it on the canvas. Press Alt+Enter on a focused
+section outside text editing to reach the inspector. Select group goes
+from a card to its parent. Escape in Layers closes the list. Autosave
+pending means the edit is still local. Wait for Draft saved before
+comparing. Retry save resends a failed request. If another tab saved
+first, save a private copy to preserve your changes before loading theirs.
+
+Layers → HTML / Blade source opens the separate visual editor in a new
+tab. Choose a template and open Code on the right → Template · HTML to
+read its Blade source. Only code users with source writes enabled in a
+permitted development, testing or staging environment can change editable
+templates. Production stays read-only. The preview shows the rendered page.
+There is no HTML import in this workflow.
+
+Use Undo and Redo for layout changes. Duplicate creates independent IDs for a section and
+its cards. Hide omits the whole subtree while keeping its dependencies
+subject to validation. The list buttons reorder siblings only. The sandboxed
+comparison frames remain script-free and have no editing bridge.
+
+A heading bound to the registered `title` text field can additionally edit
+the translation's CMS draft. The named designer needs CMS view, draft
+visibility and update access for that exact entry and locale. The separate
+save checks scope and version and calls CMS SaveDraft with only the title.
+Use Review in CMS for review, restoration and publication. Layout Undo
+does not change CMS history. Other bound fields stay in the CMS editor.
+Layout previews and releases use published content, even after a CMS save.
+
+The image picker lists registered, published local image fields on this
+translation. Grant `sunrice.media.view` to designers working on drafts with
+images. To add another choice use the CMS media library and publish the
+entry independently. Replacement explicitly selects a binding and its
+published ID. The renderer uses intrinsic dimensions when available and
+the localized media alt by default. A local alt override (300 characters)
+or decorative flag applies to this instance only. Replacement resets both.
+
+Set integer `phone` and `tablet` maximum widths in pixels in the same
+array. Defaults are 767 and 1023. Require 320 ≤ phone < tablet ≤ 1440.
+Base spacing uses the existing spacing property. Optional `styles` maps
+base, tablet and phone to named tokens. Each narrower size inherits
+until overridden. Reset removes one override. Heading scale, alignment,
+spacing, grid columns and gap, and image fit use fixed choices in
+`Layout/Responsive.php`. Only rules for selected tokens are emitted, once
+per combination under `.sve-layout`. No raw CSS is accepted. Image fit
+uses a 16∶9 box. Compare exact viewport sizes in the toolbar. The panel
+scales the frame to fit without changing its layout viewport.

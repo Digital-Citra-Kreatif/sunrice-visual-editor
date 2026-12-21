@@ -16,6 +16,7 @@ final class SectionRegistry
     private const PROPERTIES = [
         'id' => true, 'type' => true, 'title' => true, 'caption' => true, 'field' => true,
         'media' => true, 'spacing' => true, 'children' => true,
+        'styles' => true, 'hidden' => true, 'alt' => true, 'decorative' => true,
     ];
 
     /** Renderer names and supported edit controls for each versioned section. */
@@ -85,6 +86,7 @@ final class SectionRegistry
                 'field' => $field, 'media' => $media === null ? null : (int) $media,
                 'spacing' => $spacing,
                 'children' => $this->nodes($children, $fields, $ids, $definition['children']),
+                ...Responsive::validate($data, $type),
             ];
         }
 

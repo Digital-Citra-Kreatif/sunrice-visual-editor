@@ -1,0 +1,107 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Sunrice\VisualEditor\Layout;
+
+use Illuminate\Validation\ValidationException;
+
+final class Responsive
+{
+    private const RULES = [
+        'spacing' => ['', 'padding', ['compact' => '.75rem', 'normal' => '1.5rem', 'roomy' => '3rem 1.5rem']],
+        'align' => ['', 'text-align', ['start' => 'start', 'center' => 'center', 'end' => 'end']],
+        'scale' => [' > :is(h1,h2,h3)', 'font-size', ['small' => '1.25rem', 'medium' => '1.75rem', 'large' => '2.5rem']],
+        'columns' => [' > .cards', 'grid-template-columns', ['one' => 'minmax(0,1fr)', 'two' => 'repeat(2,minmax(0,1fr))', 'three' => 'repeat(3,minmax(0,1fr))']],
+        'gap' => [' > .cards', 'gap', ['small' => '.5rem', 'medium' => '1rem', 'large' => '2rem']],
+        'fit' => [' > img', 'object-fit', ['contain' => 'contain;aspect-ratio:16/9', 'cover' => 'cover;aspect-ratio:16/9']],
+    ];
+
+    /** @return array<string,int|null> */
+    public static function widths(): array
+    {
+        $tablet = config('sunrice-visual-editor.layout.tablet', 1023);
+        $phone = config('sunrice-visual-editor.layout.phone', 767);
+        if (! is_int($tablet) || ! is_int($phone) || $phone < 320 || $phone >= $tablet || $tablet > 1440) {
+            throw ValidationException::withMessages(['layout' => 'Invalid project breakpoints.']);
+        }
+
+        return ['base' => null, 'tablet' => $tablet, 'phone' => $phone];
+    }
+
+    /** @param array<string,mixed> $data
+     * @return array<string,mixed>
+     */
+    public static function validate(array $data, string $type): array
+    {
+        $extra = array_intersect_key($data, ['hidden' => true, 'styles' => true, 'alt' => true, 'decorative' => true]);
+        if ($extra === []) {
+            return [];
+        }
+        $invalid = fn () => ValidationException::withMessages(['tree' => 'Unsupported section presentation.']);
+        if (config('sunrice-visual-editor.layout.inline') !== true
+            || ! is_bool($extra['hidden'] ?? false)
+            || ($type !== 'image' && (isset($extra['decorative']) || isset($extra['alt'])))
+            || ! is_bool($extra['decorative'] ?? false)
+            || ! is_string($extra['alt'] ?? '') || mb_strlen($extra['alt'] ?? '') > 300
+            || ! is_array($extra['styles'] ?? []) || in_array(null, $extra, true)) {
+            throw $invalid();
+        }
+        $widths = self::widths();
+        foreach ($extra['styles'] ?? [] as $size => $tokens) {
+            if (! array_key_exists($size, $widths) || ! is_array($tokens) || $tokens === []) {
+                throw $invalid();
+            }
+            foreach ($tokens as $key => $value) {
+                if (! is_string($value) || ! isset(self::RULES[$key][2][$value])
+                    || ($key === 'spacing' && $size === 'base')
+                    || ($key === 'scale' && $type === 'image')
+                    || ($key === 'fit' && $type !== 'image')
+                    || (in_array($key, ['columns', 'gap'], true) && $type !== 'card-group')) {
+                    throw $invalid();
+                }
+            }
+        }
+
+        return $extra;
+    }
+
+    /** @param array<string,mixed> $node
+     * @param  array<string,array<string,string>>  $rules
+     */
+    public static function decorate(array &$node, array &$rules): void
+    {
+        $node['classes'] = 'space-'.$node['spacing'];
+        foreach ($node['styles'] ?? [] as $size => $tokens) {
+            if (! is_string($size)) {
+                throw ValidationException::withMessages(['tree' => 'Invalid breakpoint.']);
+            }
+            foreach ($tokens as $key => $value) {
+                [$suffix, $property, $values] = self::RULES[$key];
+                $class = "sv-$size-$key-$value";
+                $node['classes'] .= ' '.$class;
+                $rules[$size][$class] = ".sve-layout .$class".$suffix.'{'.$property.':'.$values[$value].'}';
+            }
+        }
+        foreach ($node['children'] as &$child) {
+            self::decorate($child, $rules);
+        }
+    }
+
+    /** @param array<string,array<string,string>> $rules */
+    public static function css(array $rules): string
+    {
+        if ($rules === []) {
+            return '';
+        }
+        $css = '';
+        foreach (self::widths() as $size => $width) {
+            if (isset($rules[$size])) {
+                $block = implode('', $rules[$size]);
+                $css .= $width === null ? $block : "@media(max-width:{$width}px){".$block.'}';
+            }
+        }
+
+        return $css;
+    }
+}

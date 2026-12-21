@@ -48,3 +48,16 @@ it('bounds total nodes including child slots', function () {
     $tree[0] = array_replace(registrySection('card-group'), ['children' => [registrySection('card')]]);
     expect(fn () => $registry->validate($tree, []))->toThrow(ValidationException::class);
 });
+
+it('rejects forged presentation values and controls outside their slots', function () {
+    config(['sunrice-visual-editor.layout.inline' => true]);
+    foreach ([
+        ['hidden' => 1], ['alt' => 'unexpected'], ['decorative' => true],
+        ['styles' => ['phone' => ['spacing' => 'compact}</style>']]],
+        ['styles' => ['base' => ['fit' => 'contain']]],
+        ['styles' => ['tablet' => ['columns' => 'two']]],
+        ['styles' => ['desktop' => ['align' => 'center']]],
+    ] as $extra) {
+        expect(fn () => app(SectionRegistry::class)->validate([registrySection() + $extra], []))->toThrow(ValidationException::class);
+    }
+});

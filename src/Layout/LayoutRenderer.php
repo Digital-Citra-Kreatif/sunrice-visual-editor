@@ -22,10 +22,15 @@ final readonly class LayoutRenderer
     public function render(Scope $scope, array $tree, array $fields): array
     {
         [$nodes, $digest] = $this->bound($this->registry->validate($tree, $scope->fields), $fields);
+        $rules = [];
+        foreach ($nodes as &$node) {
+            Responsive::decorate($node, $rules);
+        }
+        unset($node);
 
         return [
             'html' => View::make('sunrice-visual-editor::layout.sections', ['nodes' => $nodes, 'types' => SectionRegistry::TYPES])->render(),
-            'css' => $this->css(),
+            'css' => $this->css().Responsive::css($rules),
             'dependencies' => $digest,
         ];
     }
@@ -56,16 +61,15 @@ final readonly class LayoutRenderer
         return [$nodes, hash('sha256', serialize($dependencies))];
     }
 
-    /**
-     * @param  array<string, mixed>  $fields
-     * @return array<string, int>
+    /** @param array<string,mixed> $fields
+     * @return array<string,array<string,mixed>>
      */
-    public function mediaOptions(Scope $scope, array $fields): array
+    public function images(Scope $scope, array $fields): array
     {
         $options = [];
         foreach ($scope->fields as $name => $type) {
             if ($type === 'image' && ($image = SunriceBridge::layoutImage($fields[$name] ?? null, $scope->locale)) !== null) {
-                $options[$name] = $image['id'];
+                $options[$name] = $image;
             }
         }
 
@@ -102,6 +106,10 @@ final readonly class LayoutRenderer
 
     public function css(): string
     {
+        if (config('sunrice-visual-editor.layout.inline') === true) {
+            return (string) file_get_contents(__DIR__.'/../../resources/css/layout-inline.css');
+        }
+
         return '.sve-layout{max-width:72rem;margin:auto;overflow-wrap:anywhere}.sve-layout section,.sve-layout figure,.sve-layout article{margin:0;padding:1.5rem}.sve-layout .space-compact{padding:0.75rem}.sve-layout .space-roomy{padding:3rem 1.5rem}.sve-layout img{display:block;width:100%;height:auto}.sve-layout .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:1rem}.sve-layout .cards article{background:#edf4f2;color:#18352d}';
     }
 }

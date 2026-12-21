@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\View;
 use Illuminate\View\FileViewFinder;
 use Sunrice\Admin\Media\Media;
+use Sunrice\Cms\Actions\Entries\SaveDraft;
 use Sunrice\Cms\Content;
 use Sunrice\Cms\Fields\CustomField;
 use Sunrice\Cms\Fields\Field as CmsField;
@@ -45,6 +46,36 @@ use Sunrice\VisualEditor\Layout\Scope;
  */
 final class SunriceBridge
 {
+    /** @return array{title:string,version:int,review:string}|null */
+    public static function layoutTitle(Scope $scope, Authenticatable $user, ?int $version = null, ?string $title = null): ?array
+    {
+        if (config('sunrice-visual-editor.layout.inline') !== true || ! Scope::writable() || ! $scope->designer($user)
+            || ($scope->fields['title'] ?? null) !== 'text' || ! $user instanceof Authorizable || ! $user->can('cms.entries.view-drafts')) {
+            return null;
+        }
+        $query = EntryTranslation::query()->live()->with('entry.collection');
+        $translation = app(EntryVisibility::class)->apply($query, everyone: true)->find($scope->translation);
+        if ($translation === null || $translation->locale !== $scope->locale || self::pagePath($translation) !== $scope->path
+            || ! CmsAccess::entries($user, 'view', $translation->entry->collection, $translation->entry, $scope->locale)
+            || ! CmsAccess::entries($user, 'update', $translation->entry->collection, $translation->entry, $scope->locale)) {
+            return null;
+        }
+        if ($version !== null) {
+            abort_unless($version === $translation->version, 409, 'Reload the entry before saving. Its version has changed.');
+            $translation = app(SaveDraft::class)->handle($translation, ['version' => $version, 'title' => $title]);
+        }
+
+        return ['title' => $translation->draft_title, 'version' => $translation->version,
+            'review' => route('sunrice.admin.cms.collections.entries.edit', [
+                'collection' => $translation->entry->collection->handle, 'entry' => $translation->entry_id, 'locale' => $scope->locale,
+            ], false)];
+    }
+
+    public static function mayPickMedia(Authenticatable $user): bool
+    {
+        return $user instanceof Authorizable && $user->can('sunrice.media.view');
+    }
+
     /** @return array<string, mixed>|null */
     public static function layoutFields(Scope $scope, ?Authenticatable $user = null): ?array
     {
@@ -71,7 +102,7 @@ final class SunriceBridge
         return ['@locale' => $scope->locale, ...$fields];
     }
 
-    /** @return array{id: int, url: string, alt: string}|null */
+    /** @return array{id: int, url: string, alt: string, width: ?int, height: ?int}|null */
     public static function layoutImage(mixed $value, string $locale): ?array
     {
         if (! $value instanceof Media || ! $value->isResizable() || $value->disk !== 'public') {
@@ -87,13 +118,14 @@ final class SunriceBridge
         if ($parts === false || str_contains($url, '\\') || preg_match('/[\x00-\x20\x7f]/', $url)
             || (isset($parts['host']) && ($parts['host'] !== ($origin['host'] ?? null) || ($parts['port'] ?? null) !== ($origin['port'] ?? null)))
             || isset($parts['user']) || isset($parts['pass'])
-            || (isset($parts['scheme']) && ! in_array($parts['scheme'], ['https', 'http'], true))
+            || (isset($parts['scheme']) && (! in_array($parts['scheme'], ['https', 'http'], true)
+                || $parts['scheme'] !== ($origin['scheme'] ?? null) || ! isset($parts['host'])))
             || ! str_starts_with($parts['path'] ?? '', '/storage/')
             || preg_match('~(?:^|/)\.{1,2}(?:/|$)~', rawurldecode($parts['path']))) {
             return null;
         }
 
-        return ['id' => (int) $value->getKey(), 'url' => $url, 'alt' => $value->altIn($locale) ?? ''];
+        return ['id' => (int) $value->getKey(), 'url' => $url, 'width' => $value->width, 'height' => $value->height, 'alt' => $value->altIn($locale) ?? ''];
     }
 
     /** @return array<string, mixed>|null */

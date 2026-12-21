@@ -6,7 +6,7 @@
 // those modules, ours or a bundled library's, resolves to the panel's copy
 // on window.Sunrice.modules (the panel's runtime, version 3).
 import { build } from 'esbuild';
-import { copyFile, mkdir, readdir, rm } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, readdir, rm } from 'node:fs/promises';
 
 // What the editor and its libraries import from each module the panel shares (SHARED_MODULES in @imajiner/admin-sdk/shared).
 const shared = {
@@ -102,4 +102,6 @@ await build({
     logLevel: 'info',
 });
 
-await copyFile('resources/css/visual-editor.css', 'dist/visual-editor.css');
+await writeFile('dist/visual-editor.css', Buffer.concat(await Promise.all(
+    ['visual-editor', 'layout-inline'].map(name => readFile('resources/css/' + name + '.css')),
+)));

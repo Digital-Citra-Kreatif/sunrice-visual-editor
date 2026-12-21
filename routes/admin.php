@@ -69,6 +69,7 @@ Route::prefix('visual-editor/api')->name('visual-editor.api.')->middleware(Edito
 Route::prefix('visual-editor/layout')->name('visual-editor.layout.')->middleware([EditorAccess::class, PrivateLayout::class])->group(function () {
     Route::get('/', [LayoutController::class, 'show'])->name('show');
     Route::post('save', [LayoutController::class, 'save'])->name('save');
+    Route::post('title', [LayoutController::class, 'title'])->name('title');
     Route::post('approve', [LayoutController::class, 'approve'])->name('approve');
     Route::post('activate', [LayoutController::class, 'activate'])->name('activate');
     Route::post('review', [LayoutController::class, 'review'])->name('review');

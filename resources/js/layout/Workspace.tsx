@@ -1,0 +1,182 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Canvas } from './Canvas';
+import { Sections } from './Sections';
+import { changes, type Inline, type Section, type Size } from './model';
+import type { useDraft } from './draft';
+import type { Props } from './Layouts';
+
+const paths = {
+    Layers: 'M2 7l10-5 10 5-10 5z M2 12l10 5 10-5 M2 17l10 5 10-5',
+    Desktop: 'M2 4h20v13H2z M12 17v4 M8 21h8',
+    Tablet: 'M5 2h14v20H5z M11 19h2',
+    Phone: 'M7 2h10v20H7z M11 19h2',
+    Undo: 'M9 4L3 10l6 6 M3 10h11a7 7 0 010 14',
+    Redo: 'M15 4l6 6-6 6 M21 10H10a7 7 0 000 14',
+    hero: 'M4 5h16v4 M12 5v15 M8 20h8',
+    image: 'M3 4h18v16H3z M3 17l6-6 5 5 3-3 4 4 M16 8h1',
+    'card-group': 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+    card: 'M3 4h18v16H3z M7 9h10 M7 13h6',
+    Compare: 'M3 4h18v16H3z M12 2v20',
+};
+function Icon({ name }: { name: keyof typeof paths }) {
+    return <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round" aria-hidden><path d={paths[name]} /></svg>;
+}
+const names = { hero: 'Hero', image: 'Image', 'card-group': 'Card group', card: 'Card' };
+
+export function Workspace({ props, draft, inline, width, setWidth, compare, toggle, review, saveTitle, children, notice, stage, showReleases }: {
+    props: Props;
+    draft: ReturnType<typeof useDraft>;
+    inline: Inline;
+    width: number;
+    setWidth(width: number): void;
+    compare: boolean;
+    toggle(): void;
+    review(): void;
+    showReleases(): void;
+    saveTitle(title: string): Promise<void>;
+    children: ReactNode;
+    notice: string;
+    stage: string;
+}) {
+    const [layers, setLayers] = useState(() => window.innerWidth > 760);
+    const [zoom, setZoom] = useState(0);
+    const [editing, setEditing] = useState(false);
+    const [selection, select] = useState('');
+    const layerToggle = useRef<HTMLButtonElement>(null);
+    const inspector = useRef<HTMLElement>(null);
+    const { tree } = draft;
+    const all = tree.flatMap(node => [node, ...node.children]);
+    const current = all.find(node => node.id === selection) ?? tree[0];
+    const id = current?.id ?? '';
+    const invalid = all.find(node => (node.title.length > 180 && Array.from(node.title).length > 180)
+        || (node.caption.length > 1000 && Array.from(node.caption).length > 1000));
+    const parent = current?.type === 'card' ? tree.find(group => group.children.includes(current)) : undefined;
+    const status = draft.conflict ? 'Save conflict'
+        : invalid ? 'Fix text length'
+        : draft.busy ? 'Saving…'
+        : draft.error ? 'Retry save'
+        : editing ? 'Editing'
+        : draft.dirty ? 'Autosave pending'
+        : draft.head.id ? 'Draft saved' : 'Baseline';
+    const phone = inline.widths.phone!;
+    const tablet = inline.widths.tablet!;
+    const size: Size = width <= phone ? 'phone' : width <= tablet ? 'tablet' : 'base';
+    const devices = { Desktop: Math.max(1024, tablet + 1), Tablet: Math.min(tablet, Math.max(phone + 1, 768)), Phone: Math.min(390, phone) };
+    const widths = [...new Set([320,390,768,1024,1440,...Object.values(devices)])].sort((a,b) => a-b);
+    useEffect(() => {
+        inspector.current?.scrollTo(0, 0);
+        document.querySelector('.sv-layers [aria-pressed=true]')?.scrollIntoView({ block: 'nearest' });
+    }, [id]);
+    useEffect(() => {
+        if (!editing) return;
+        const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
+        window.addEventListener('beforeunload', warn);
+        return () => window.removeEventListener('beforeunload', warn);
+    }, [editing]);
+    function reveal(next: string) {
+        select(next);
+        if (window.innerWidth <= 760) setLayers(false);
+        requestAnimationFrame(() => document.querySelector('.sv-stage [data-selected=true]')?.scrollIntoView({ block: 'nearest' }));
+    }
+    function focusSection() {
+        document.querySelector<HTMLElement>('.sv-stage [data-selected=true] > [tabindex]')?.focus();
+    }
+    function patch(target: string, data: Partial<Section>) {
+        const update = (node: Section): Section => node.id === target ? { ...node, ...data }
+            : node.children.length ? { ...node, children: node.children.map(update) } : node;
+        draft.update(tree.map(update));
+    }
+    function layer(node: Section) {
+        return <button key={node.id} aria-pressed={node.id === id} data-kind={node.type} onClick={() => {
+            reveal(node.id);
+            if (!compare) requestAnimationFrame(focusSection);
+        }}>
+            <Icon name={node.type}/><span>{node.hidden && 'Hidden · '}{node.field || node.title || names[node.type]}</span>
+        </button>;
+    }
+    return <main className="sve-layout-admin sv-work" onKeyDown={event => {
+        if (event.key === 'Escape' && (event.target as HTMLElement).closest('.sv-layers')) {
+            setLayers(false);
+            layerToggle.current?.focus();
+        }
+        if (event.altKey && event.key === 'Enter' && (event.target as HTMLElement).closest('.sv-stage') && !editing) {
+            event.preventDefault();
+            inspector.current?.focus();
+        }
+        if (!(event.ctrlKey || event.metaKey) || event.nativeEvent.isComposing || (event.target as HTMLElement).closest('textarea,input,select,[contenteditable=plaintext-only]')) return;
+        if (event.key.toLowerCase() === 'z' || event.key === 'y') {
+            event.preventDefault();
+            if (event.shiftKey || event.key === 'y') draft.redoEdit();
+            else draft.undoEdit();
+        }
+    }}>
+        <header>
+            <button ref={layerToggle} title="Layers" aria-label="Layers" aria-pressed={layers} onClick={() => setLayers(!layers)}><Icon name="Layers"/></button>
+            <h1>{props.page === '/' ? 'Home' : props.page} <small>{props.locale} · {props.workspace === 'main' ? stage : 'Private copy'}</small></h1>
+            <button aria-label="Undo" title="Undo" disabled={!draft.canUndo && !editing} onClick={draft.undoEdit}><Icon name="Undo"/></button>
+            <button aria-label="Redo" title="Redo" disabled={!draft.canRedo} onClick={draft.redoEdit}><Icon name="Redo"/></button>
+            <div className="sv-devices">
+                {(Object.keys(devices) as (keyof typeof devices)[]).map((device,index) =>
+                    <button key={device} title={device} aria-label={device} aria-pressed={size === ['base','tablet','phone'][index]} onClick={() => setWidth(devices[device])}><Icon name={device}/></button>)}
+                <select aria-label="Preview width" value={width} onChange={e => setWidth(+e.target.value)}>
+                    {widths.map(n => <option key={n} value={n}>{n} px</option>)}
+                </select>
+                {!compare && <select aria-label="Zoom" value={zoom} onChange={e => setZoom(+e.target.value)}>
+                    {[0,.5,.75,1,1.25,1.5].map(n => <option key={n} value={n}>{n ? n*100+'%' : 'Fit'}</option>)}
+                </select>}
+            </div>
+            <button className="sv-save" aria-label={status} data-warning={!!(draft.conflict || draft.error || invalid)}
+                title={draft.dirty && !draft.error && !draft.conflict && !invalid ? 'Draft autosaves after a pause. Click to save now.' : undefined}
+                disabled={!!invalid || !draft.dirty || draft.busy || !!draft.conflict} onClick={() => void draft.save()}>
+                <span role="status">{status}</span>
+            </button>
+            <button aria-pressed={compare} onClick={toggle}><Icon name="Compare"/>Compare</button>
+            <button className="sv-primary" disabled={!draft.head.id || draft.dirty || editing || stage === 'In review'} onClick={review}>Request review</button>
+        </header>
+        {(invalid || notice || draft.error || draft.recoveryUnavailable || draft.conflict) && <div className="sv-message" role="alert">
+            {invalid && <button onClick={() => reveal(invalid.id)}>Shorten this section to 180 heading characters and 1,000 caption characters.</button>}
+            {draft.error && <div><strong>Layout draft not saved. </strong>{draft.error}</div>}
+            {draft.recoveryUnavailable && <div>Browser recovery unavailable.</div>}
+            {notice && <div>{notice}</div>}
+            {draft.conflict && <>Another tab saved a newer draft. Your edits are still here.
+                <details><summary>Compare changes</summary>{changes(draft.conflict.tree, tree).map((line,i) => <p key={i}>{line}</p>)}</details>
+                <button disabled={draft.busy} onClick={() => void draft.save(crypto.randomUUID())}>Save as private copy</button>
+                <button disabled={draft.busy} onClick={draft.useLatest}>Load latest draft</button></>}
+        </div>}
+        <div className="sv-body">
+            {layers && <aside className="sv-layers" aria-label="Page layers">
+                <h2>Layers</h2>
+                {all.map(layer)}
+                <details><summary>Locked Blade</summary>{props.locked.path}<p>{props.locked.reason}</p></details>
+                {(props.release.publisher || props.inbox.length > 0) && <button onClick={showReleases}>Review and releases</button>}
+                <a href={props.endpoints.source} target="_blank" rel="noreferrer">HTML / Blade source ↗</a>
+                <p>Visual editor → Code → Template. Editing requires code access and source writes.</p>
+            </aside>}
+            {compare ? children : <Canvas {...{ tree, inline, selected: id, select, patch, size, width, zoom, editing: setEditing }} />}
+            {!compare && <aside ref={inspector} tabIndex={-1} aria-label="Inspector">
+                <h2>{current && <Icon name={current.type}/>}{current ? names[current.type] : 'Page'}</h2>
+                {current && <>
+                    <p>{current.hidden ? 'Hidden on the canvas.' : editing ? 'Enter to apply · Escape to cancel'
+                        : current.type === 'image' ? 'Choose an image below or edit its caption on the canvas.'
+                        : current.field ? 'Published heading · Managed in CMS'
+                        : 'Double-click text or press Enter to edit.'}</p>
+                    <div className="sve-layout-actions">
+                        {parent && <button onClick={() => reveal(parent.id)}>Select group</button>}
+                        {!current.hidden && !parent?.hidden &&
+                            <button onClick={focusSection} title="Alt + Enter on the canvas returns to the inspector">Focus on canvas</button>}
+                    </div>
+                </>}
+                <Sections inline={inline} inspect={{ id, size, select: reveal }} saveTitle={saveTitle} tree={tree} fields={props.fields} media={props.media} onChange={draft.update}/>
+                {inline.entry && current?.field === 'title' && <a href={inline.entry.review} target="_blank" rel="noreferrer">Review in CMS ↗</a>}
+                <h2>Add section</h2>
+                <div className="sve-layout-actions">{(['hero','image','card-group'] as const).map(type =>
+                    <button key={type} aria-label={'Add ' + names[type].toLowerCase()} disabled={all.length >= 500 || (type === 'image' && !Object.keys(props.media).length)} onClick={() => {
+                        const field = type === 'image' ? Object.keys(props.media)[0] : null;
+                        const next = crypto.randomUUID();
+                        draft.update([...tree, { id: next, type, title: '', caption: '', field, media: field ? props.media[field] : null, spacing: 'normal', children: [] }]);
+                        reveal(next);
+                    }}><Icon name={type}/>{names[type]}</button>)}</div>
+            </aside>}
+        </div>
+    </main>;
+}
