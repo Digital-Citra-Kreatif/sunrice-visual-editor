@@ -1,4 +1,5 @@
-import { responsiveEdits } from './responsive-edits.mjs';
+import { canvasTools } from './canvas-tools.mjs';
+import { responsiveEdits, waitForViewport } from './responsive-edits.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
@@ -96,6 +97,7 @@ try {
         console.log(name, 'confirm to decoded canvas', Math.round(performance.now()-start), 'ms');
         const src = await stage.locator('img').evaluate(el=>el.src);
         await shot(name+'-'+mode+'-editor');
+        if (process.env.CANVAS_TOOLS && responsive) { await canvasTools(page, shot); continue; }
         const canvas = new Map();
         if (mode==='improved') {
             await page.locator('.sv-layers').getByRole('button',{name:'header',exact:true}).click();
@@ -118,7 +120,7 @@ try {
             // Check the unmodified, scaled preview with the browser still at desktop width.
             for (const width of widths) {
                 await page.getByLabel('Preview width').selectOption(String(width));
-                await page.waitForFunction(width => document.querySelector('iframe[title=Proposed]').clientWidth === width, width);
+                await waitForViewport(page, frame, width);
                 assert.equal(await frame.locator('body').evaluate(body => body.clientWidth), width);
                 const geometry = await frame.locator('img').evaluate(img => img.getBoundingClientRect().width);
                 assert.equal(geometry,canvas.get(width)[3].width);
@@ -138,6 +140,8 @@ try {
             const size = {width,height:width===390 ? 1600 : 1050};
             await page.setViewportSize(size);
             await ref.setViewportSize(size);
+            // Let Compare finish fitting the iframe before taking over its transform.
+            await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
             await page.locator('iframe[title=Proposed]').evaluate((el,{width,height})=>{
                 Object.assign(el.style,{position:'fixed',top:0,left:0,width:width+'px',height:height+'px',transform:'none',zIndex:9999,border:0,maxWidth:'none',background:'white'});
             },size);

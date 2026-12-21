@@ -148,3 +148,30 @@ test('typed gradients and fluid lengths use the canvas container and reject reco
         assert.equal(paint({edits:{phone:{'background-image':bad}}},390,'phone').backgroundImage,undefined);
     }
 });
+
+import { insertSibling } from '../../resources/js/layout/model.ts';
+import { fluidWidth } from '../../resources/js/layout/paint.ts';
+
+test('canvas slots insert within the same group without swapping distant siblings', () => {
+    const items = ['a','b','c','d'].map(id => ({id,children:[]}));
+    const other = {id:'other',children:[]};
+    const tree = [other,{id:'group',children:items}];
+    const moved = insertSibling(tree,items,0,4);
+    assert.deepEqual(moved[1].children.map(n=>n.id),['b','c','d','a']);
+    assert.equal(moved[0],other);
+    assert.equal(moved[1].children[3],items[0]);
+    assert.deepEqual(insertSibling(moved,moved[1].children,3,0),tree);
+    for (const slot of [-1,1,2,5,1.5]) assert.equal(insertSibling(tree,items,1,slot),tree);
+    assert.equal(insertSibling(tree,items.slice(),0,3),tree);
+    assert.equal(insertSibling(tree,items,8,3),tree);
+});
+
+test('fluid handles round to integer percentages and reset only this width', () => {
+    assert.deepEqual([-5,0,9,60.7,101].map(fluidWidth),[10,10,10,61,100]);
+    const node = { paint:{width:['px',450]}, edits:{tablet:{width:['%',90]},phone:{height:['px',120]}} };
+    const edits = editPaint(node,'phone','width',['%',fluidWidth(78.9)]);
+    assert.equal(paint({...node,edits},390,'phone').width,'79%');
+    assert.equal(paint({...node,edits},768,'tablet').width,'90%');
+    assert.equal(paint({...node,edits},1440,'desktop').width,'450px');
+    assert.deepEqual(editPaint({...node,edits},'phone','width'),node.edits);
+});

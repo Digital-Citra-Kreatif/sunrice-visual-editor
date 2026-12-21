@@ -1,9 +1,16 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { deviceAt, paint } from './paint';
-import { inherited, type Inline, type Section, type Size } from './model';
+import { CanvasTools } from './CanvasTools';
+import { insertSibling, inherited, type Inline, type Section, type Size } from './model';
 
 type Props = {
     tree: Section[];
+    current?: Section;
+    siblings: Section[];
+    update(tree: Section[]): void;
+    active: boolean;
+    focus(): void;
+    inspect(): void;
     inline: Inline;
     selected: string;
     select(id: string): void;
@@ -162,9 +169,32 @@ export function Canvas(props: Props) {
             {node.type === 'cta' && <span className="preset-action">{node.label}</span>}
         </Tag>;
     }
-    return <div className="sv-stage" ref={stage} aria-label="Editable canvas">
-        <div style={{ width, zoom: scale, margin: 'auto' }}>
-            <div className="sve-layout sve-inline-page"><div className="sve-sheet">{tree.map(render)}</div></div>
+    const { current, siblings, focus, inspect } = props;
+    function move(slot: number) {
+        if (!current) return;
+        const next = insertSibling(tree, siblings, siblings.indexOf(current), slot);
+        if (next !== tree) {
+            props.update(next);
+            requestAnimationFrame(() => {
+                focus();
+                stage.current?.querySelector('[data-selected=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+            });
+        }
+    }
+    return <div className="sv-board" onKeyDown={event => {
+        if (!current || props.active) return;
+        if (event.key === 'Escape') focus();
+        if (event.altKey && ['ArrowUp','ArrowDown'].includes(event.key)) {
+            event.preventDefault();
+            move(siblings.indexOf(current)+(event.key === 'ArrowUp' ? -1 : 2));
+        }
+    }}>
+        {current && !props.active && <CanvasTools node={current} scope={deviceAt(width, inline.widths)}
+            {...{ stage, siblings, focus, inspect, scale, move, patch }} />}
+        <div className="sv-stage" ref={stage} aria-label="Editable canvas">
+            <div style={{ width, zoom: scale, margin: 'auto' }}>
+                <div className="sve-layout sve-inline-page"><div className="sve-sheet">{tree.map(render)}</div></div>
+            </div>
         </div>
     </div>;
 }

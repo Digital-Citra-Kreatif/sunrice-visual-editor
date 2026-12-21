@@ -1,5 +1,15 @@
 import assert from 'node:assert/strict';
 
+export async function waitForViewport(page, frame, width) {
+    await page.waitForFunction(w => document.querySelector('iframe[title=Proposed]')?.clientWidth === w, width);
+    // The sandbox viewport can update one frame after its host element.
+    for (let attempt = 0; attempt < 30; attempt++) {
+        if (await frame.locator('body').evaluate(el => el.clientWidth) === width) return;
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve())));
+    }
+    assert.equal(await frame.locator('body').evaluate(el => el.clientWidth), width);
+}
+
 // Exercise the actual saved iframe with the outer browser held at desktop width.
 export async function responsiveEdits(page, shot) {
     const width = n => page.getByLabel('Preview width').selectOption(String(n));
@@ -52,7 +62,7 @@ export async function responsiveEdits(page, shot) {
     const frame = page.frameLocator('iframe[title=Proposed]');
     for (const w of edges) {
         await width(w);
-        await page.waitForFunction(w => document.querySelector('iframe[title=Proposed]')?.clientWidth === w, w);
+        await waitForViewport(page, frame, w);
         assert.deepEqual(await read(frame.locator('h1')), expected.get(w));
         console.log('Saved and canvas agree', w, expected.get(w));
     }
@@ -71,7 +81,7 @@ export async function responsiveEdits(page, shot) {
     await click('Compare');
     for (const w of edges) {
         await width(w);
-        await page.waitForFunction(w => document.querySelector('iframe[title=Proposed]')?.clientWidth === w, w);
+        await waitForViewport(page, frame, w);
         assert.equal((await read(frame.locator('h1')))[1], w <= 767 ? '32px' : w <= 1023 ? '44px' : '54px');
     }
     await click('Compare');

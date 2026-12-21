@@ -108,6 +108,7 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
     }
     return <main className="sve-layout-admin sv-work" onKeyDown={event => {
         if ((event.target as HTMLElement).closest('dialog')) return;
+        if (event.key === 'Escape' && event.target === inspector.current) focusSection();
         if (event.key === 'Escape' && (event.target as HTMLElement).closest('.sv-layers')) {
             setLayers(false);
             layerToggle.current?.focus();
@@ -171,7 +172,8 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
                 <a href={props.endpoints.source} target="_blank" rel="noreferrer">HTML / Blade source ↗</a>
                 <p>Visual editor → Code → Template. Editing requires code access and source writes.</p>
             </aside>}
-            {compare ? children : <Canvas {...{ tree, inline, selected: id, select, patch, size, width, zoom, editing: setEditing }} />}
+            {compare ? children : <Canvas current={current} siblings={parent?.children ?? tree} active={editing} update={draft.update}
+                focus={focusSection} inspect={() => inspector.current?.focus()} {...{ tree, inline, selected: id, select, patch, size, width, zoom, editing: setEditing }} />}
             {!compare && <aside ref={inspector} tabIndex={-1} aria-label="Inspector">
                 <h2>{current && <Icon name={current.type}/>}{current ? current.element || names[current.type] : 'Page'}</h2>
                 {current && <>

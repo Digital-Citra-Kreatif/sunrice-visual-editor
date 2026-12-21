@@ -479,3 +479,39 @@ stripped comparison. Both fixtures require the same authorized garden image.
 Run `BASE_URL=http://127.0.0.1:PORT node tests/Browser/layout-import.mjs` on
 a disposable Tideline lab with the designer account, garden and cover images.
 Set `EVIDENCE_DIR` and optionally `RECORD_IMPORT=1` for screenshots and video.
+
+### Moving and sizing on the canvas
+
+Select a layer on the page or in Layers. The action bar shows the layer
+kind, order controls and, when supported, its width on the current device.
+Use **Inspect** or Alt+Enter from the canvas to focus the inspector. Escape
+from the inspector heading or **Focus on canvas** returns to the layer.
+
+- **Order applies at all widths** within this draft. Drag the dotted grip
+  above a selection onto a sibling. The blue line marks the insertion point
+  before or after that sibling. Dropping without a line leaves order alone.
+  The arrows and Alt+Up / Alt+Down move one place in document order, even
+  in a reversed flex row. Reordering preserves each subtree. You cannot
+  drag into another group or page. Use the buttons for offscreen targets.
+- **Width applies to the displayed device** even if the inspector is set to
+  All widths. Drag the right handle to preview 10–100% of the containing
+  block or equal grid track. The outline previews width only. Text reflows
+  on release. Use minus/plus for five percentage points, or focus the handle
+  and use Left/Right for one point, Shift for ten. Reset width removes only
+  this device's width override, revealing any shared or imported value.
+- Width handles are for imported layers with a measurable width. Fixed
+  presets, inline text links, flex children, unequal grid tracks and some
+  margin, padding and min/max constraints use the inspector instead.
+  Under **Size and layout**, Fluid width and Fluid cap set width and
+  max-width as integer percentages from 10 to 100. Their pixel fields
+  replace the same properties. Existing height, image fit, type, spacing
+  and constraints still apply. Check the saved result at both device edges.
+- Escape cancels a drag. Each completed gesture adds one history step and
+  uses normal autosave. Undo and redo also work with Ctrl/Cmd+Z and
+  Ctrl/Cmd+Shift+Z outside text inputs. Wait for **Draft saved** before
+  reloading. Guides and tools stay outside the preview and saved document.
+
+For the interaction check run the fidelity driver above with
+`RESPONSIVE=1 CANVAS_TOOLS=1`. This uses the signed private preview and
+the same disposable Almanac fixture. Run the regular responsive comparison
+separately without `CANVAS_TOOLS`.

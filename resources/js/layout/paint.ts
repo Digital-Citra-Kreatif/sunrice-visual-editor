@@ -110,3 +110,7 @@ export function paint(node: Section, width?: number, scope?: PaintScope): CSSPro
     }
     return style;
 }
+
+export function fluidWidth(value: number) {
+    return Math.max(10, Math.min(100, Math.round(value)));
+}

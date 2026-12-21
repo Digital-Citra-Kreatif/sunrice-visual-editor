@@ -173,3 +173,24 @@ export function preset(type: keyof typeof presets, version: 1 | 2): Section {
 export function upgrade(node: Section, keepLocal = true): Section {
     return { ...node, version: 2, spacing: keepLocal && node.spacing === 'compact' ? 'compact' : 'roomy' };
 }
+
+// A slot is the gap before an index in the original sibling list.
+export function insertSibling(tree: Section[], siblings: Section[], source: number, slot: number): Section[] {
+    if (!siblings[source] || !Number.isInteger(slot) || slot < 0 || slot > siblings.length
+        || slot === source || slot === source + 1) return tree;
+    if (tree === siblings) {
+        const next = tree.slice();
+        next.splice(source, 1);
+        next.splice(slot > source ? slot - 1 : slot, 0, tree[source]);
+        return next;
+    }
+    let changed = false;
+    const next = tree.map(node => {
+        if (!node.children.length) return node;
+        const children = insertSibling(node.children, siblings, source, slot);
+        if (children === node.children) return node;
+        changed = true;
+        return { ...node, children };
+    });
+    return changed ? next : tree;
+}

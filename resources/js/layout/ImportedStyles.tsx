@@ -49,6 +49,12 @@ export function ImportedStyles({ node, patch, width = 1024, widths }: Props) {
             min={min} max={max} step={key === 'letter-spacing' ? 0.01 : 1} disabled={disabled(key)} value={!raw && token?.[0] === kind && typeof token[1] === 'number' ? token[1] : undefined}
             set={n => set(key, [kind,n])} key={scope+key}/>, raw);
     }
+    function percent(key: string, name: string) {
+        const value = paint[key];
+        return row(key, name+' · %', <Numeric aria-label={key+' · %'} min={10} max={100} step={1}
+            disabled={disabled(key)} value={value?.[0] === '%' ? Number(value[1]) : undefined}
+            set={n => set(key, ['%',n])} key={scope+key}/>, value && value[0] !== '%' ? cssValue(value) : undefined);
+    }
     function choice(key: string, name: string, options: string[]) {
         return row(key, name, <select aria-label={name} value={paint[key]?.[1] ?? ''} disabled={disabled(key)}
             onChange={e => set(key, ['choice', e.target.value])}>
@@ -89,6 +95,8 @@ export function ImportedStyles({ node, patch, width = 1024, widths }: Props) {
             {number('column-gap','Column gap')}
         </details>
         <details><summary>Size and layout{Object.keys(local).some(k => /^(min-|max-|width|height|border-radius|display|flex-|grid-)/.test(k)) && ' · overridden'}</summary>
+            {percent('width','Fluid width')}
+            {percent('max-width','Fluid cap')}
             {['width','height','min-width','max-width','min-height','max-height'].map(key => number(key,key,0,1920))}
             {number('border-radius','Corner radius')}
             {choice('display','Display',['block','inline-block','flex','inline-flex','grid','inline-grid'])}
