@@ -30,7 +30,43 @@ function unpackSheets(string &$input): array
     return $files;
 }
 
-function declarations(string $text, string $where, array &$warnings): array
+// Resolve only literal root constants. Never persist names, references or CSS text.
+function rootConstants(string $body, array &$constants): void
+{
+    if (strlen($body) > 2048 || substr_count($body, ';') > 32) {
+        reject('Shorten the :root block.');
+    }
+    foreach (explode(';', $body) as $line) {
+        if (trim($line) === '') {
+            continue;
+        }
+        if (! preg_match('/^(--[a-zA-Z][a-zA-Z0-9_-]{0,29}) *: *([a-zA-Z0-9#.% -]{1,64})$/D', trim($line), $m)
+            || preg_match('/^(initial|inherit|unset|revert|revert-layer)$/iD', $m[2])) {
+            reject('Use simple literal constants in :root.');
+        }
+        $constants[$m[1]] = $m[2];
+        if (count($constants) > 32) {
+            reject('Use at most 32 root constants.');
+        }
+    }
+}
+
+function resolveConstants(string $value, array $constants): string
+{
+    if (! preg_match('/var\s*\(/i', $value)) {
+        return $value;
+    }
+    $resolved = preg_replace_callback('/(?<![a-zA-Z0-9_-])[vV][aA][rR]\( *(--[a-zA-Z][a-zA-Z0-9_-]{0,29}) *(?:, *([a-zA-Z0-9#.% -]{1,64}))?\)(?![a-zA-Z0-9_%.-])/', static function ($m) use ($constants) {
+        return $constants[$m[1]] ?? (isset($m[2]) ? trim($m[2]) : reject('Supply a root constant or a literal fallback.'));
+    }, $value, 4);
+    if (strlen($resolved) > 160 || preg_match('/var\s*\(/i', $resolved)) {
+        reject('Use up to four simple variable references per value.');
+    }
+
+    return $resolved;
+}
+
+function declarations(string $text, string $where, array &$warnings, array $constants): array
 {
     if (strlen($text) > 2048 || substr_count($text, ';') > 32) {
         reject("$where · shorten styles.");
@@ -40,21 +76,34 @@ function declarations(string $text, string $where, array &$warnings): array
         if (trim($line) === '') {
             continue;
         }
-        if (! preg_match('/^([a-z-]{1,32})\s*:\s*([a-z0-9#.,%() -]{1,160})$/iD', trim($line), $parts) || preg_match('/(?:url|image|var|attr|expression)\s*\(/i', $line)) {
+        if (! preg_match('/^([a-z-]{1,32})\s*:\s*([a-z0-9_#.,%() -]{1,160})$/iD', trim($line), $parts) || preg_match('/(?:url|image|attr|expression)\s*\(/i', $line)) {
             reject("$where · remove unsafe or malformed CSS.");
         }
         $name = strtolower($parts[1]);
-        if ($name === 'background') {
-            $name = 'background-color';
+        if (str_starts_with($name, '--')) {
+            reject('Define constants only in a top-level :root block.');
         }
-        $token = FragmentStyle::parse($name, $parts[2]);
+        $value = resolveConstants($parts[2], $constants);
+        $background = $name === 'background';
+        if ($background) {
+            $name = str_starts_with(strtolower($value), 'linear-gradient(') ? 'background-image' : 'background-color';
+        }
+        $token = FragmentStyle::parse($name, $value);
         if (! $token) {
             $warnings[] = "$where · $name omitted (unsupported property or value)";
 
             continue;
         }
-        if (str_contains(strtolower($parts[2]), 'rem')) {
+        if (str_contains(strtolower($value), 'rem')) {
             $warnings[] = "$where · $name rounded to pixels using 16 px per rem";
+        }
+        if ($background) {
+            // The supported background shorthand also clears the other component.
+            if ($name === 'background-image') {
+                $paint['background-color'] = ['hex', '00000000'];
+            } else {
+                $paint['background-image'] = ['choice', 'none'];
+            }
         }
         unset($paint[$name]);
         $paint[$name] = $token;
@@ -133,7 +182,7 @@ function mediaRange(string $header): ?array
     return $max !== null && $max < $min ? null : [$min, $max];
 }
 
-function compileSheet(string $css, string $file, array &$rules, array &$warnings, int &$remaining, ?array $range = null): void
+function compileSheet(string $css, string $file, array &$rules, array &$warnings, int &$remaining, array &$constants, ?array $range = null): void
 {
     while ($css !== '') {
         if (count($warnings) > 256) {
@@ -160,14 +209,19 @@ function compileSheet(string $css, string $file, array &$rules, array &$warnings
         $css = trim(substr($css, $end + 1));
         if ($head[0] === '@') {
             if (! $range && preg_match('/^@media[ (]/i', $head) && ($bounds = mediaRange($head))) {
-                compileSheet(trim($body), $file, $rules, $warnings, $remaining, $bounds);
+                compileSheet(trim($body), $file, $rules, $warnings, $remaining, $constants, $bounds);
             } else {
                 $warnings[] = "$file · unsupported at-rule or media condition omitted";
             }
 
             continue;
         }
-        $paint = declarations($body, $file, $warnings);
+        if ($head === ':root' && ! $range) {
+            rootConstants($body, $constants);
+
+            continue;
+        }
+        $selectors = [];
         // Commas inside functional pseudo-classes cannot split a selector list.
         if (strpbrk($head, '()[]') !== false) {
             $warnings[] = "$file · unsupported selector list omitted";
@@ -183,17 +237,20 @@ function compileSheet(string $css, string $file, array &$rules, array &$warnings
 
                 continue;
             }
-            if ($paint) {
-                $rules[] = [$compiled[0], $compiled[1], [...($range ?? [0, null]), $paint]];
-            }
+            $selectors[] = $compiled;
         }
+        $rules[] = [$selectors, $range ?? [0, null], $body, $file];
     }
 }
 
-function cascade(array &$node, array $path, array $rules): void
+function cascade(array &$node, array $path, array $rules, array &$warnings, array $constants): void
 {
     $path[] = [$node['tag'], $node['keys']];
-    unset($node['keys']);
+    if (isset($node['inline'])) {
+        [$text,$where] = $node['inline'];
+        $node['paint'] = declarations($text, $where, $warnings, $constants);
+    }
+    unset($node['keys'], $node['inline']);
     foreach ($rules as [,$parts,$layer]) {
         if (matchesPath($parts, $path)) {
             $node['cascade'][] = $layer;
@@ -203,13 +260,13 @@ function cascade(array &$node, array $path, array $rules): void
         }
     }
     foreach ($node['children'] as &$child) {
-        cascade($child, $path, $rules);
+        cascade($child, $path, $rules, $warnings, $constants);
     }
 }
 
 function applySheets(array &$root, array $files, array $links, array &$warnings): void
 {
-    $rules = [];
+    $blocks = $constants = $rules = [];
     $used = [];
     $remaining = 256;
     foreach ($links as $href) {
@@ -233,10 +290,21 @@ function applySheets(array &$root, array $files, array $links, array &$warnings)
         if (substr_count($css, '{') > 512) {
             reject("$name · use at most 512 rule blocks.");
         }
-        if (preg_match('/[^a-z0-9\s#.,%():;{}@>*+_!\[\]=\x2d]|@import|(?:url|image|var|attr|expression)\s*\(/i', $css)) {
+        if (preg_match('/[^a-z0-9\s#.,%():;{}@>*+_!\[\]=\x2d]|@import|(?:url|image|attr|expression)\s*\(/i', $css)) {
             reject("$name · remove unsafe CSS, URLs, imports or unsupported characters.");
         }
-        compileSheet(trim(preg_replace('/\s+/', ' ', $css)), $name, $rules, $warnings, $remaining);
+        compileSheet(trim(preg_replace('/\s+/', ' ', $css)), $name, $blocks, $warnings, $remaining, $constants);
+    }
+    foreach ($blocks as [$selectors, $range, $body, $file]) {
+        $paint = declarations($body, $file, $warnings, $constants);
+        if ($paint) {
+            foreach ($selectors as [$score, $parts]) {
+                $rules[] = [$score, $parts, [...$range, $paint]];
+            }
+        }
+        if (count($warnings) > 256) {
+            reject('Too many conversion notes. Simplify the stylesheets.');
+        }
     }
     if (array_diff_key($files, $used)) {
         reject('Remove unlinked files or include their stylesheet links.');
@@ -247,6 +315,6 @@ function applySheets(array &$root, array $files, array $links, array &$warnings)
     // Stable sorting preserves sheet and source order for ties.
     usort($rules, static fn ($a, $b) => $a[0] <=> $b[0]);
     foreach ($root['children'] as &$child) {
-        cascade($child, [], $rules);
+        cascade($child, [], $rules, $warnings, $constants);
     }
 }

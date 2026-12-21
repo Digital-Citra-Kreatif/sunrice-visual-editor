@@ -684,6 +684,16 @@ it('binds selected CSS bytes to the review and persists only typed matching rule
     $payload['tree'] = json_decode($revision->tree, true);
     $payload['workspace'] = $workspace;
     $payload['base'] = $revision->id;
+    foreach ([['all' => ['width' => ['choice', 'url(x)']]], ['tablet' => null], ['phone' => ['color' => ['hex', '000;display:none']]], ['@media' => $p['paint']]] as $bad) {
+        $payload['tree'][0]['edits'] = $bad;
+        $this->withHeader('X-CSRF-TOKEN', session()->token())->postJson($this->url.'/save', $payload)->assertUnprocessable();
+    }
+    $payload['tree'][0]['edits'] = ['desktop' => ['gap' => ['px', 25]], 'all' => ['gap' => ['px', 10]], 'phone' => ['gap' => ['px', 5]], 'tablet' => ['gap' => ['px', 15]]];
+    $id = $this->postJson($this->url.'/save', $payload)->assertOk()->json('revision.id');
+    $link = $this->getJson($this->url.'/preview-link?revision='.$id)->assertOk()->json('url');
+    $css = $this->getJson($link)->assertOk()->json('css');
+    expect($css)->toContain('@media (max-width:767px)', '@media (min-width:768px) and (max-width:1023px)', '@media (min-width:1024px)');
+    expect(strpos($css, 'gap:10px'))->toBeLessThan(strpos($css, 'gap:25px'));
     foreach ([['0', null, $p['paint']], [900, 500, $p['paint']], [0, null, ['color' => ['hex', 'abc;position:fixed']]], [0, '900px', $p['paint']]] as $bad) {
         $payload['tree'][0]['cascade'] = [$bad];
         $this->withHeader('X-CSRF-TOKEN', session()->token())->postJson($this->url.'/save', $payload)->assertUnprocessable();
@@ -698,4 +708,23 @@ it('preserves compound and descendant selector boundaries around CSS comments', 
     expect($report['tree'][0]['children'][0]['cascade'])->toBe([[0, null, ['color' => ['hex', '0000ff']]]])
         ->and($report['tree'][1]['cascade'])->toBe([[0, null, ['color' => ['hex', 'ff0000']]]]);
     expect(fn () => $convert('.ou/**//**/ter {color:red}'))->toThrow(ValidationException::class);
+});
+
+it('resolves bounded root constants in link order before parsing typed values', function () {
+    $parser = new FragmentImport;
+    $html = '<link rel="stylesheet" href="a.css"><link rel="stylesheet" href="b.css"><p style="color:var(--Ink, red)">Test</p>';
+    $convert = fn (string $css) => $parser->convert(json_encode(['html' => $html, 'files' => [
+        ['name' => 'a.css', 'css' => ':root{--Ink:red} p{background:linear-gradient(90deg,var(--Ink),var(--sky, #abc));width:var(--w, 80vw)}'],
+        ['name' => 'b.css', 'css' => $css],
+    ]], JSON_THROW_ON_ERROR), []);
+    $node = $convert(':root{--Ink:#123;--ink:#000}')['tree'][0];
+    expect($node['paint']['color'])->toBe(['hex', '123'])
+        ->and($node['cascade'][0][2]['background-image'])->toBe(['gradient', 90, '123', 'abc'])
+        ->and($node['cascade'][0][2]['width'])->toBe(['vw', 80])
+        ->and(json_encode($node))->not->toContain('--Ink', 'var(');
+    foreach ([':root{--a:var(--a)}', ':root{--a:url(foo)}', 'p{--a:red}', 'p{width:var(--missing)}',
+        'p{color:var(--Ink,url(x))}', 'p{color:var(--Ink,var(--ink))}', 'p{padding:var(--a,2)px}',
+        ':root{'.implode(';', array_map(fn ($i) => "--x$i:red", range(1, 33))).'}'] as $bad) {
+        expect(fn () => $convert($bad))->toThrow(ValidationException::class);
+    }
 });
