@@ -60,16 +60,34 @@ beforeEach(function () {
 it('keeps revisions private, retries a lost acknowledgement, and preserves a stale edit as a private copy', function () {
     $this->actingAs($this->designer);
     $payload = layoutPayload();
-    $first = $this->postJson($this->url.'/save', $payload)->assertOk()->json('revision.id');
-    $this->postJson($this->url.'/save', $payload)->assertOk()->assertJsonPath('revision.id', $first);
+    $receipt = $this->postJson($this->url.'/save', $payload)->assertOk()->json();
+    $first = $receipt['revision']['id'];
+    $this->postJson($this->url.'/save', $payload)->assertOk()->assertExactJson($receipt);
     expect(DB::table('sve_layout_revisions')->count())->toBe(1);
     $stale = layoutPayload('Another tab');
     $this->postJson($this->url.'/save', $stale)->assertConflict()->assertJsonPath('conflict.id', $first);
     $stale['workspace'] = (string) Str::uuid();
     $this->postJson($this->url.'/save', $stale)->assertOk()->assertJsonPath('revision.tree.0.caption', 'Another tab');
+    $next = layoutPayload('Second revision', $first);
+    $this->postJson($this->url.'/save', $next)->assertOk()->assertJsonPath('revision.parent', $first);
+    $this->postJson($this->url.'/save', $payload)->assertOk()->assertExactJson($receipt);
+    $this->postJson($this->url.'/save', layoutPayload('Stale nonempty base', $first))->assertConflict();
     $this->getJson($this->url.'/preview-link?revision='.$first)->assertOk()->assertJsonPath('revision.tree.0.caption', 'Private caption');
     $this->actingAs($this->other)->getJson($this->url.'/preview-link?revision='.$first)->assertNotFound();
     $this->get('/')->assertOk()->assertDontSee('Private caption');
+});
+
+it('rolls back the workspace head when the first revision cannot be written', function () {
+    $this->actingAs($this->designer);
+    DB::unprepared("create trigger sve_interrupted_draft before insert on sve_layout_revisions begin select raise(abort, 'simulated draft interruption'); end");
+    try {
+        $this->postJson($this->url.'/save', layoutPayload())->assertStatus(503)->assertDontSee('simulated draft interruption');
+    } finally {
+        DB::unprepared('drop trigger sve_interrupted_draft');
+    }
+
+    expect(DB::table('sve_layout_heads')->count())->toBe(0)
+        ->and(DB::table('sve_layout_revisions')->count())->toBe(0);
 });
 
 it('authorizes signed preview per request and restricts the assigned reviewer to the submitted revision', function () {

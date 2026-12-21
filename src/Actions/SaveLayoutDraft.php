@@ -35,9 +35,12 @@ final readonly class SaveLayoutDraft
             return ['revision' => Revisions::describe($receipt, $scope)];
         }
         $this->renderer->dependencies($tree, $published);
-        DB::table('sve_layout_heads')->insertOrIgnore(['scope' => $scope->key(), 'actor' => $actor, 'workspace' => $workspace]);
 
-        return DB::transaction(function () use ($scope, $actor, $workspace, $base, $operation, $encoded, $digest): array {
+        return DB::transaction(function () use ($scope, $actor, $workspace, $base, $operation, $tree, $encoded, $digest): array {
+            // A continuing draft already has a head. Create the first one with its revision.
+            if ($base === null) {
+                DB::table('sve_layout_heads')->insertOrIgnore(['scope' => $scope->key(), 'actor' => $actor, 'workspace' => $workspace]);
+            }
             $id = (string) Str::uuid();
             // The first statement obtains the write lock even on SQLite. A retry whose head
             // advanced returns its original receipt after observing that conditional write.
@@ -57,13 +60,14 @@ final readonly class SaveLayoutDraft
                 return ['conflict' => Revisions::describe(Revisions::get($scope, $head), $scope)];
             }
 
+            $savedAt = now()->toDateTimeString();
             DB::table('sve_layout_revisions')->insert([
                 'id' => $id, 'scope' => $scope->key(), 'actor' => $actor, 'workspace' => $workspace,
                 'operation' => $operation, 'parent' => $base, 'schema_version' => SectionRegistry::VERSION,
-                'digest' => $digest, 'tree' => $encoded, 'created_at' => now(),
+                'digest' => $digest, 'tree' => $encoded, 'created_at' => $savedAt,
             ]);
 
-            return ['revision' => Revisions::describe(Revisions::get($scope, $id), $scope)];
+            return ['revision' => ['id' => $id, 'parent' => $base, 'savedAt' => $savedAt, 'tree' => $tree]];
         }, 3);
     }
 }
