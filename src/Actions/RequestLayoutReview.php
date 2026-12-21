@@ -19,8 +19,14 @@ final class RequestLayoutReview
         abort_if($draft->actor === $scope->reviewer, 422, 'Assign a different reviewer.');
         abort_unless(Revisions::head($scope, $draft->actor, $draft->workspace)->where('revision', $revision)->exists(), 409, 'Save and request review for the current draft.');
 
-        DB::table('sve_layout_reviews')->insertOrIgnore([
-            'scope' => $scope->key(), 'revision' => $revision, 'reviewer' => $scope->reviewer, 'requested_at' => now(),
+        $assignment = ['reviewer' => $scope->reviewer, 'requested_at' => now()];
+        $inserted = DB::table('sve_layout_reviews')->insertOrIgnore([
+            'scope' => $scope->key(), 'revision' => $revision, ...$assignment,
         ]);
+        if ($inserted === 0) {
+            Revisions::reviews($scope)->where('revision', $revision)
+                ->where('reviewer', '<>', $scope->reviewer)
+                ->update($assignment);
+        }
     }
 }
