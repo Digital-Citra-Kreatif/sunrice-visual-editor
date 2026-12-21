@@ -68,3 +68,22 @@ test('conflict copies and duplicate images retain the import restriction with fr
     assert.match(image.id, /^f5ed1700-/);
     assert.notEqual(image.id, source);
 });
+
+import { paint } from '../../resources/js/layout/paint.ts';
+import { descendants } from '../../resources/js/layout/model.ts';
+
+test('imported layers retain nested order and compile only closed presentation tokens', () => {
+    const leaf = { children: [], paint: {
+        'grid-template-columns':['fit',300], padding:['fluid',20,5,80],
+        margin:['px',0,'auto'], 'box-shadow':['shadow',0,4,12,'22222266'],
+        'background-image':['choice','url(bad)'], color:['hex','fff;background:url(bad)'],
+    }};
+    const parent = { children:[leaf] };
+    const root = { children:[parent] };
+    assert.deepEqual(descendants([root]),[root,parent,leaf]);
+    assert.deepEqual(paint(leaf), {
+        gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,300px),1fr))',
+        padding:'clamp(20px,5cqw,80px)', margin:'0px auto',
+        boxShadow:'0px 4px 12px #22222266', color:undefined,
+    });
+});

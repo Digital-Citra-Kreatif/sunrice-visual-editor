@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use Sunrice\VisualEditor\Layout\FragmentStyle;
+
 // Standalone CLI worker. No application bootstrap, cookies, files or URL resolution.
 if (PHP_SAPI !== 'cli') {
     exit(1);
@@ -13,6 +15,8 @@ function reject(string $reason): never
     exit;
 }
 
+require __DIR__.'/../../src/Layout/FragmentStyle.php';
+$styled = false;
 $input = stream_get_contents(STDIN, 100001);
 if (! $input || strlen($input) > 100000 || ! preg_match('//u', $input) || str_contains($input, "\0")) {
     reject('Paste up to 100 KB of UTF-8 HTML.');
@@ -37,7 +41,7 @@ while ($reader->read()) {
     }
     if ($reader->nodeType === XMLReader::ELEMENT) {
         $tag = $reader->name;
-        if ($depth && ! preg_match('/^(section|main|div|header|article|h[1-6]|p|ul|ol|li|a|img)$/D', $tag)) {
+        if ($depth && ! preg_match('/^(figure|figcaption|section|main|div|header|article|h[1-6]|p|ul|ol|li|a|img)$/D', $tag)) {
             $reason = match (strtolower($tag)) {
                 'script', 'template' => 'scripts or templates',
                 'style', 'link' => 'stylesheets',
@@ -49,6 +53,10 @@ while ($reader->read()) {
             $tag = 'blocked';
         }
         $attrs = [];
+        $paint = [];
+        if (in_array($tag, ['figure', 'figcaption'], true)) {
+            $styled = true;
+        }
         $empty = $reader->isEmptyElement;
         if ($reader->attributeCount > 3) {
             reject('Too many attributes. Remove styles and extra markup.');
@@ -58,7 +66,38 @@ while ($reader->read()) {
             if (preg_match('/[{}@<>]|\[\[|\$\(/', $reader->value)) {
                 $blocked[] = "Node $count · template syntax or encoded markup";
             }
-            if ($key === 'class' || $key === 'id') {
+            if ($key === 'style') {
+                $styled = true;
+                if (strlen($reader->value) > 2048 || substr_count($reader->value, ';') > 32) {
+                    reject("Node $count · shorten inline styles.");
+                }
+                foreach (explode(';', $reader->value) as $declaration) {
+                    if (trim($declaration) === '') {
+                        continue;
+                    }
+                    if (! preg_match('/^([a-z-]{1,32})\s*:\s*([a-z0-9#.,%() -]{1,160})$/iD', trim($declaration), $parts) || preg_match('/(?:url|image|var|attr|expression)\s*\(/i', $declaration)) {
+                        reject("Node $count · remove unsafe or malformed inline CSS.");
+                    }
+                    $name = strtolower($parts[1]);
+                    if ($name === 'background') {
+                        $name = 'background-color';
+                    }
+                    $token = FragmentStyle::parse($name, $parts[2]);
+                    if (! $token) {
+                        $warnings[] = "Node $count · $name omitted (unsupported property or value)";
+
+                        continue;
+                    }
+                    if (str_contains(strtolower($parts[2]), 'rem')) {
+                        $warnings[] = "Node $count · $name rounded to pixels using 16 px per rem";
+                    }
+                    unset($paint[$name]);
+                    $paint[$name] = $token;
+                }
+                if (count($paint) > 32) {
+                    reject("Node $count · too many styles.");
+                }
+            } elseif ($key === 'class' || $key === 'id') {
                 $warnings[] = "Node $count · $tag $key removed";
             } elseif (($tag === 'img' && in_array($key, ['src', 'alt'], true)) || ($tag === 'a' && $key === 'href')) {
                 $attrs[$key] = $reader->value;
@@ -71,7 +110,7 @@ while ($reader->read()) {
                 $blocked[] = "Node $count · $reason";
             }
         }
-        $stack[] = ['tag' => $tag, 'attrs' => $attrs, 'text' => '', 'children' => []];
+        $stack[] = ['paint' => $paint, 'tag' => $tag, 'attrs' => $attrs, 'text' => '', 'children' => []];
         if (! $empty) {
             continue;
         }
@@ -99,4 +138,4 @@ if (! $root || libxml_get_errors()) {
 if ($blocked) {
     reject('Remove blocked content. '.implode(' • ', $blocked));
 }
-echo json_encode(compact('root', 'warnings', 'count'), JSON_THROW_ON_ERROR);
+echo json_encode(compact('styled', 'root', 'warnings', 'count'), JSON_THROW_ON_ERROR);

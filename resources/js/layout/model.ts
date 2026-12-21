@@ -1,4 +1,14 @@
-export type SectionType = 'cta' | 'article-header' | 'hero' | 'image' | 'card-group' | 'card';
+export function descendants(tree: Section[]): Section[] {
+    const result: Section[] = [];
+    function visit(node: Section) {
+        result.push(node);
+        node.children.forEach(visit);
+    }
+    tree.forEach(visit);
+    return result;
+}
+
+export type SectionType = 'fragment' | 'cta' | 'article-header' | 'hero' | 'image' | 'card-group' | 'card';
 export type Section = {
     id: string;
     type: SectionType;
@@ -8,6 +18,8 @@ export type Section = {
     media: number | null;
     spacing: 'compact' | 'normal' | 'roomy';
     children: Section[];
+    element?: string;
+    paint?: Record<string, (string | number)[]>;
     version?: 1 | 2;
     label?: string;
     href?: string;
@@ -69,7 +81,7 @@ export function changes(before: Section[], after: Section[]): string[] {
     };
     const old = flatten(before);
     const next = flatten(after);
-    const labels = { type: 'section type', version: 'preset version', label: 'button label', href: 'link', title: 'heading', caption: 'caption', field: 'CMS field', media: 'media', spacing: 'spacing', styles: 'responsive styles', hidden: 'hidden', alt: 'alt text', decorative: 'decorative' } as const;
+    const labels = { element: 'element', paint: 'imported styles', type: 'section type', version: 'preset version', label: 'button label', href: 'link', title: 'heading', caption: 'caption', field: 'CMS field', media: 'media', spacing: 'spacing', styles: 'responsive styles', hidden: 'hidden', alt: 'alt text', decorative: 'decorative' } as const;
     const display = (value: unknown) => {
         if (value === null || value === '') return 'empty';
         const text = typeof value === 'object' ? JSON.stringify(value) : String(value ?? 'default');

@@ -46,12 +46,56 @@ final class FragmentImport
         }
         $this->index = 0;
         $this->warnings = $result['warnings'];
-        $tree = $this->sections($result['root'], $images);
+        if ($result['styled']) {
+            $this->container($result['root']);
+            $this->warnings[] = 'Inline styles only. Fluid widths use the preview width. Images are capped at container width and equal columns may shrink. Viewport heights, fonts and default margins can vary. Links are inactive on the canvas.';
+            foreach ($result['root']['children'] as $child) {
+                if ($child['tag'] === 'li') {
+                    $this->invalid('Place list items inside a list.');
+                }
+            }
+            $tree = array_map(fn ($item) => $this->element($item, $images), $result['root']['children']);
+        } else {
+            $tree = $this->sections($result['root'], $images);
+        }
         if (! $tree) {
             $this->invalid('Add at least one section.');
         }
 
         return ['tree' => $tree, 'warnings' => $this->warnings, 'count' => $result['count']];
+    }
+
+    /**
+     * @param  array<string,mixed>  $item
+     * @param  array<string,array<string,mixed>>  $images
+     * @return array<string,mixed>
+     */
+    private function element(array $item, array $images): array
+    {
+        $tag = $item['tag'];
+        if ($tag === 'li' && $item['text'] === '' && ! $item['children']) {
+            $this->invalid('Empty list item.');
+        }
+        $base = ['element' => $tag, 'paint' => $item['paint']];
+        if (in_array($tag, ['img', 'a'], true)) {
+            return $base + $this->sections(['text' => '', 'children' => [$item]], $images)[0];
+        }
+        if ($this->heading($item)) {
+            return $base + $this->node('fragment', $this->text($item));
+        }
+        if (in_array($tag, ['p', 'figcaption'], true) || ($tag === 'li' && ! $item['children'])) {
+            return $base + $this->node('fragment', '', $this->text($item));
+        }
+        $this->container($item);
+        $children = [];
+        foreach ($item['children'] as $child) {
+            if (in_array($tag, ['ul', 'ol'], true) !== ($child['tag'] === 'li')) {
+                $this->invalid('Lists must contain list items only.');
+            }
+            $children[] = $this->element($child, $images);
+        }
+
+        return $base + compact('children') + $this->node('fragment');
     }
 
     /**
@@ -156,7 +200,7 @@ final class FragmentImport
     {
         // Stable placeholders for comparison. Confirmation assigns independent identities.
         $id = sprintf('00000000-0000-4000-8000-%012d', ++$this->index);
-        $pin = in_array($type, ['card', 'image'], true) ? [] : ['version' => 2];
+        $pin = in_array($type, ['card', 'image', 'fragment'], true) ? [] : ['version' => 2];
 
         return compact('id', 'type', 'title', 'caption') + ['spacing' => 'roomy', 'children' => []] + $pin;
     }

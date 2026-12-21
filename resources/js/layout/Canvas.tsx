@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { paint } from './paint';
 import { inherited, type Inline, type Section, type Size } from './model';
 
 type Props = {
@@ -13,16 +14,17 @@ type Props = {
     editing(active: boolean): void;
 };
 
-function Copy({ tag: Tag, value, locked, apply, editing }: {
-    tag: 'h1' | 'h2' | 'h3' | 'p' | 'figcaption';
+function Copy({ tag: Tag, value, locked, apply, editing, attrs }: {
+    attrs?: React.HTMLAttributes<HTMLElement>;
+    tag: 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6' | 'li' | 'p' | 'figcaption';
     value: string;
     locked?: boolean;
     apply(text: string): void;
     editing(active: boolean): void;
 }) {
-    const ref = useRef<HTMLHeadingElement & HTMLParagraphElement>(null);
+    const ref = useRef<HTMLHeadingElement & HTMLParagraphElement & HTMLLIElement>(null);
     const [active, setActive] = useState(false);
-    const caption = Tag === 'p' || Tag === 'figcaption';
+    const caption = Tag === 'p' || Tag === 'figcaption' || Tag === 'li';
     const label = caption ? 'Caption' : 'Heading';
     const cancelled = useRef(false);
     useLayoutEffect(() => {
@@ -42,7 +44,7 @@ function Copy({ tag: Tag, value, locked, apply, editing }: {
         editing(true);
         setActive(true);
     }
-    return <Tag ref={ref} tabIndex={0} role={active ? 'textbox' : undefined}
+    return <Tag {...attrs} ref={ref} tabIndex={0} role={active ? 'textbox' : undefined}
         data-locked={!!locked} data-placeholder={locked ? 'Published field' : 'Add ' + label.toLowerCase()}
         aria-label={active || !value ? label : undefined} title={locked ? 'Published field · Edit in CMS' : 'Double-click or press Enter to edit'}
         contentEditable={active ? 'plaintext-only' : false} onDoubleClick={begin}
@@ -91,7 +93,44 @@ export function edition(node: Section) {
     return node.version ? 'preset-' + node.type + ' edition-' + node.version : undefined;
 }
 
-export function Canvas({ tree, selected, inline, select, patch, size, width, zoom, editing }: Props) {
+type FragmentProps = { node: Section; inline: Inline; editor?: Props };
+
+const textTags = ['p', 'figcaption', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li'] as const;
+const containers = ['div', 'header', 'main', 'section', 'article', 'figure', 'ul', 'ol', 'li'] as const;
+
+export function Element({ node, inline, editor }: FragmentProps) {
+    const attrs = {
+        className: 'sv-element',
+        style: paint(node),
+        'data-node': editor && node.id,
+        'data-kind': node.element,
+        'data-selected': editor && editor.selected === node.id,
+        onClick(event: React.MouseEvent) { event.stopPropagation(); editor?.select(node.id); },
+        onFocus(event: React.FocusEvent) { event.stopPropagation(); editor?.select(node.id); },
+    };
+    const tag = node.element;
+    if (node.hidden || !tag) return null;
+    if (tag === 'img') {
+        const image = inline.images[node.field ?? ''];
+        return image && image.id === node.media ? <img {...attrs} tabIndex={editor ? 0 : undefined}
+            src={image.url} alt={node.decorative ? '' : node.alt ?? image.alt}/> : <span {...attrs}>Choose a published image</span>;
+    }
+    if (tag === 'a') return <a {...attrs} tabIndex={editor ? 0 : undefined}>{node.label}</a>;
+    const Tag = textTags.find(name => name === tag);
+    if (Tag && !node.children.length) {
+        const field = tag.startsWith('h') ? 'title' : 'caption';
+        return editor ? <Copy attrs={attrs} tag={Tag} value={node[field]} editing={editor.editing}
+            apply={text => editor.patch(node.id, { [field]: text })}/> : <Tag {...attrs}>{node[field]}</Tag>;
+    }
+    const Container = containers.find(name => name === tag);
+    if (!Container) return null;
+    return <Container {...attrs} tabIndex={editor ? -1 : undefined}>
+        {node.children.map(child => <Element key={child.id} node={child} inline={inline} editor={editor}/>)}
+    </Container>;
+}
+
+export function Canvas(props: Props) {
+    const { tree, selected, inline, select, patch, size, width, zoom, editing } = props;
     const stage = useRef<HTMLDivElement>(null);
     const [available, setAvailable] = useState(width);
     useEffect(() => {
@@ -102,6 +141,7 @@ export function Canvas({ tree, selected, inline, select, patch, size, width, zoo
     const scale = zoom || Math.min(1, available / width);
     function render(node: Section) {
         if (node.hidden) return null;
+        if (node.element) return <Element key={node.id} node={node} inline={inline} editor={props}/>;
         const Tag = node.type === 'image' ? 'figure' : node.type === 'card' ? 'article' : 'section';
         const image = inline.images[node.field ?? ''];
         const styles = presentation(node, size);

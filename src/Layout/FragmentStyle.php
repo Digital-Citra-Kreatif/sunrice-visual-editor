@@ -1,0 +1,183 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Sunrice\VisualEditor\Layout;
+
+/** Closed value grammar shared by the isolated worker and revision validator. */
+final class FragmentStyle
+{
+    private const CHOICES = [
+        'display' => 'block inline-block grid flex',
+        'flex-direction' => 'row column',
+        'flex-wrap' => 'wrap nowrap',
+        'justify-content' => 'start end center flex-start flex-end space-between space-around space-evenly',
+        'align-items' => 'start end center stretch baseline flex-start flex-end',
+        'object-fit' => 'contain cover fill',
+        'text-align' => 'left right center start end',
+        'font-style' => 'normal italic',
+        'text-decoration' => 'none underline',
+        'text-transform' => 'uppercase lowercase capitalize none',
+        'box-sizing' => 'border-box content-box',
+    ];
+
+    private const FONTS = ['georgia,serif', 'system-ui,sans-serif', 'arial,sans-serif', 'serif', 'sans-serif', 'monospace', 'system-ui', 'georgia', 'arial'];
+
+    /** @return list<int|float|string>|null */
+    public static function parse(string $name, string $value): ?array
+    {
+        $v = strtolower(trim($value));
+        if ($name === 'font-weight') {
+            $v = match ($v) {
+                'normal' => '400','bold' => '700',default => $v
+            };
+        }
+        if (in_array($name, ['background-color', 'color', 'border-color', 'box-shadow', 'border', 'border-top', 'border-bottom', 'border-left', 'border-right'], true)) {
+            $v = self::normalizeColor($v);
+        }
+        if (isset(self::CHOICES[$name]) && in_array($v, explode(' ', self::CHOICES[$name]), true)) {
+            return ['choice', $v];
+        }
+        if ($name === 'font-family' && ($key = array_search(str_replace(' ', '', $v), self::FONTS, true)) !== false) {
+            return ['font', $key];
+        }
+        if (in_array($name, ['background-color', 'color', 'border-color'], true) && self::color($v)) {
+            return ['hex', substr($v, 1)];
+        }
+        if ($name === 'font-weight' && preg_match('/^[1-9]\d\d$/D', $v)) {
+            return ['number', (int) $v];
+        }
+        if ($name === 'line-height' && is_numeric($v) && $v >= 0.8 && $v <= 3 && preg_match('/^\d?(?:\.\d{1,3})?$/D', $v)) {
+            return ['number', 0 + $v];
+        }
+        if ($name === 'letter-spacing' && $v === '0em') {
+            return ['em', 0];
+        }
+        if ($name === 'letter-spacing' && preg_match('/^(-?0?\.\d{1,3})em$/D', $v, $m) && $m[1] >= -0.1 && $m[1] <= 0.5) {
+            return ['em', (float) $m[1] === 0.0 ? 0 : (float) $m[1]];
+        }
+        if ($name === 'grid-template-columns') {
+            $grid = str_replace(' ', '', $v);
+            if (preg_match('/^repeat\(auto-fit,minmax\(min\(100%,(\d{2,3})px\),1fr\)\)$/D', $grid, $m) && $m[1] >= 80) {
+                return ['fit', (int) $m[1]];
+            }
+            if (preg_match('/^repeat\(([1-6]),(?:minmax\(0,1fr\)|1fr)\)$/D', $grid, $m)) {
+                return ['columns', (int) $m[1]];
+            }
+            if (preg_match('/^1fr( 1fr){0,5}$/D', $v)) {
+                return ['columns', substr_count($v, '1fr')];
+            }
+        }
+        if (preg_match('/^border(?:-top|-bottom|-left|-right)?$/D', $name) && preg_match('/^(\d{1,2})px (solid|dashed|dotted) (#[a-f0-9]+)$/D', $v, $m) && $m[1] <= 16 && self::color($m[3])) {
+            return ['edge', (int) $m[1], $m[2], substr($m[3], 1)];
+        }
+        if ($name === 'box-shadow' && preg_match('/^(-?\d{1,2})(?:px)? (-?\d{1,2})(?:px)? (\d{1,2})px (#[a-f0-9]+)$/D', $v, $m) && $m[3] <= 48 && self::color($m[4])) {
+            return ['shadow', (int) $m[1], (int) $m[2], (int) $m[3], substr($m[4], 1)];
+        }
+        $dimension = preg_match('/^(?:min-|max-)?(?:width|height)$/D', $name);
+        if ($dimension && $v === 'auto') {
+            return ['choice', 'auto'];
+        }
+        if ($dimension && preg_match('/^(\d{1,3})(%|ch|vh)$/D', $v, $m) && $m[1] <= 100) {
+            return [$m[2], (int) $m[1]];
+        }
+        $font = $name === 'font-size';
+        if (! $dimension && ! $font && ! preg_match('/^(?:(?:margin|padding)(?:-top|-bottom|-left|-right)?|(?:row-|column-)?gap|border-radius)$/D', $name)) {
+            return null;
+        }
+        $max = $dimension ? 1920 : ($font ? 160 : 320);
+        $min = $font ? 8 : 0;
+        if (preg_match('/^clamp\((\d{1,4})px, *(\d{1,2}(?:\.\d{1,2})?)vw, *(\d{1,4})px\)$/D', $v, $m) && $m[1] >= $min && $m[1] <= $m[3] && $m[3] <= $max && $m[2] <= 30) {
+            return ['fluid', (int) $m[1], (float) $m[2] == (int) $m[2] ? (int) $m[2] : (float) $m[2], (int) $m[3]];
+        }
+        $parts = explode(' ', $v);
+        if (count($parts) > match ($name) {
+            'padding','margin','border-radius' => 4,
+            'gap' => 2,
+            default => 1,
+        }) {
+            return null;
+        }
+        $result = ['px'];
+        foreach ($parts as $p) {
+            if ($p === 'auto' && str_starts_with($name, 'margin')) {
+                $result[] = 'auto';
+            } elseif ($p === '0' && ! $font) {
+                $result[] = 0;
+            } elseif (preg_match('/^(\d{0,3}\.\d{1,3}|\d{1,3})rem$/D', $p, $m) && (float) $m[1] * 16 >= $min && (float) $m[1] * 16 <= $max) {
+                $result[] = (int) round((float) $m[1] * 16);
+            } elseif (preg_match('/^(\d{1,4})px$/D', $p, $m) && $m[1] >= $min && $m[1] <= $max) {
+                $result[] = (int) $m[1];
+            } else {
+                return null;
+            }
+        }
+
+        return $result;
+    }
+
+    private static function normalizeColor(string $value): string
+    {
+        $names = ['white' => '#ffffff', 'black' => '#000000', 'transparent' => '#00000000', 'red' => '#ff0000', 'blue' => '#0000ff', 'green' => '#008000'];
+        if (isset($names[$value])) {
+            return $names[$value];
+        }
+        if (! preg_match('/(?:^| )rgb(a?)\( *(\d{1,3}) *, *(\d{1,3}) *, *(\d{1,3})(?: *, *(0?\.\d{1,3}|0|1))? *\)$/D', $value, $m)
+            || max($m[2], $m[3], $m[4]) > 255 || ($m[1] === 'a') !== isset($m[5])) {
+            return $value;
+        }
+        $hex = sprintf('#%02x%02x%02x', $m[2], $m[3], $m[4]);
+        if (isset($m[5])) {
+            $hex .= sprintf('%02x', (int) round((float) $m[5] * 255));
+        }
+
+        return substr($value, 0, -strlen(ltrim($m[0]))).$hex;
+    }
+
+    private static function color(string $value): bool
+    {
+        return (bool) preg_match('/^#(?:[\da-f]{3}|[\da-f]{6}|[\da-f]{8})$/D', $value);
+    }
+
+    /** @param list<int|float|string> $t */
+    public static function format(array $t): string
+    {
+        [, $a,$b,$c,$d] = $t + ['', '', '', '', ''];
+
+        return match ($t[0]) {
+            'choice','number' => (string) $a,
+            'font' => is_int($a) ? (self::FONTS[$a] ?? '') : '',
+            'hex' => '#'.$a,
+            'edge' => "{$a}px $b #$c",
+            'shadow' => "{$a}px {$b}px {$c}px #$d",
+            'fluid' => "clamp({$a}px,{$b}vw,{$c}px)",
+            'fit' => "repeat(auto-fit,minmax(min(100%,{$a}px),1fr))",
+            'columns' => "repeat($a,minmax(0,1fr))",
+            'px' => implode(' ', array_map(fn ($x) => $x === 'auto' ? 'auto' : $x.'px', array_slice($t, 1))),
+            default => $a.$t[0],
+        };
+    }
+
+    // Recompile and parse again to reject forged tags, units, arity or values.
+    public static function valid(mixed $map): bool
+    {
+        if (! is_array($map) || count($map) > 32) {
+            return false;
+        }
+        foreach ($map as $name => $tokens) {
+            if (! is_string($name) || strlen($name) > 32 || ! is_array($tokens) || ! array_is_list($tokens) || count($tokens) < 2 || count($tokens) > 5) {
+                return false;
+            }
+            foreach ($tokens as $part) {
+                if ((is_float($part) && ! is_finite($part)) || ! is_int($part) && ! is_float($part) && (! is_string($part) || strlen($part) > 32)) {
+                    return false;
+                }
+            }
+            if (self::parse($name, self::format($tokens)) !== $tokens) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+}

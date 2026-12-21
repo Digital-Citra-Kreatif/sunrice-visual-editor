@@ -576,8 +576,8 @@ it('requires a fresh scoped review and creates an independent private workspace 
     $send(str_repeat('<p>x</p>', 250))->assertOk()->assertJsonPath('count', 500);
     $send(str_repeat('<div>', 18).'<p>x</p>'.str_repeat('</div>', 18))->assertOk();
     $blocked = $send('<form/><p style="color:red" onclick="run()">No</p>')->assertUnprocessable();
-    expect($blocked->json('message'))->toContain('forms or controls', 'inline CSS', 'event handler')->not->toContain('run()', 'color:red');
-    foreach (['<a href="//bad">Go</a>', '<img src="cover">', '<p style="color:red">Hi</p>', str_repeat('<p>x</p>', 251), str_repeat('<div>', 20).'<p>x</p>'.str_repeat('</div>', 20)] as $bad) {
+    expect($blocked->json('message'))->toContain('forms or controls', 'event handler')->not->toContain('run()', 'color:red');
+    foreach (['<a href="//bad">Go</a>', '<img src="cover">', '<p style="background:url(https://outside)">Hi</p>', str_repeat('<p>x</p>', 251), str_repeat('<div>', 20).'<p>x</p>'.str_repeat('</div>', 20)] as $bad) {
         $send($bad)->assertStatus(422);
     }
     $report = $send($html)->assertOk()->assertJsonPath('tree.0.version', 2)->assertJsonPath('tree.1.children.1.title', 'Two')->assertJsonPath('tree.2.href', '/visit')->json();
@@ -600,4 +600,53 @@ it('requires a fresh scoped review and creates an independent private workspace 
     $this->assertDatabaseHas('sve_layout_heads', ['workspace' => $workspace]);
     $this->travel(4)->minutes();
     $send($html, $ticket)->assertStatus(409);
+});
+
+it('keeps typed nested presentations local and revalidates them on every write', function () {
+    app()->instance('env', 'local');
+    config(['sunrice-visual-editor.layout.inline' => true, 'sunrice-visual-editor.layout.library' => true, 'sunrice-visual-editor.layout.import' => true]);
+    $this->actingAs($this->designer);
+    $this->getJson($this->url.'/preview-link')->assertOk();
+    $this->withHeader('X-CSRF-TOKEN', session()->token());
+    $send = fn (string $body, ?string $ticket = null) => $this->call('POST', $this->url.'/import', [], [], [], array_filter(['CONTENT_TYPE' => 'text/plain', 'HTTP_ACCEPT' => 'application/json', 'HTTP_X_CSRF_TOKEN' => session()->token(), 'HTTP_X_CONFIRM_IMPORT' => $ticket]), $body);
+    foreach (['background:url(bad)', 'width:var(--size)', 'color:expression(run())', 'color:#fff;@import', 'padding:{{ code }}'] as $style) {
+        $send('<p style="'.$style.'">Bad</p>')->assertUnprocessable();
+    }
+    $send('<p style="margin:1.5rem auto;color:rgb(12, 34, 56);box-shadow:0 4px 10px rgba(0,0,0,.5);font-weight:bold">Label</p>')
+        ->assertOk()->assertJsonPath('tree.0.paint.margin', ['px', 24, 'auto'])
+        ->assertJsonPath('tree.0.paint.color', ['hex', '0c2238'])
+        ->assertJsonPath('tree.0.paint.box-shadow', ['shadow', 0, 4, 10, '00000080'])
+        ->assertJsonPath('tree.0.paint.font-weight', ['number', 700]);
+    $html = '<main style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));padding:clamp(10px,4vw,32px);position:fixed"><article style="border:1px solid #abc"><h2 style="font-size:38px;color:#112233">Seeds</h2><p style="margin:0 auto">A &amp; B</p></article></main>';
+    $report = $send($html)->assertOk()->assertJsonPath('tree.0.paint.grid-template-columns', ['fit', 300])->assertJsonPath('tree.0.children.0.children.0.paint.color', ['hex', '112233'])->json();
+    expect($report['warnings'][0])->toContain('position omitted');
+    $workspace = $send($html, $report['ticket'])->assertOk()->json('workspace');
+    $revision = DB::table('sve_layout_revisions')->first();
+    expect($revision->tree)->not->toContain('position', '<main', 'clamp(', 'display:grid');
+    $tree = json_decode($revision->tree, true);
+    expect($tree[0]['children'][0]['children'][1]['id'])->toStartWith('f5ed1700-');
+    $link = $this->getJson($this->url.'/preview-link?revision='.$revision->id)->assertOk()->json('url');
+    $preview = $this->getJson($link)->assertOk()->json();
+    expect($preview['css'])->toContain('clamp(10px,4cqw,32px)', 'border:1px solid #abc', 'color:#112233');
+    expect($preview['html'])->toContain('A &amp; B')->not->toContain('style=');
+    $payload = layoutPayload();
+    $payload['tree'] = $tree;
+    $this->postJson($this->url.'/save', $payload)->assertForbidden();
+    $payload['workspace'] = $workspace;
+    $payload['base'] = $revision->id;
+    foreach ([['element' => 'script'], ['paint' => ['color' => ['hex', 'fff;background:url(x)']]], ['paint' => ['width' => ['px', 1921]]], ['paint' => ['position' => ['choice', 'fixed']]], ['paint' => ['font-family' => ['font', []]]], ['paint' => ['margin' => ['px', -1]]]] as $change) {
+        $bad = $payload;
+        $bad['tree'][0]['children'][0] = $change + $tree[0]['children'][0];
+        $this->postJson($this->url.'/save', $bad)->assertUnprocessable();
+    }
+    config(['sunrice-visual-editor.layout.fields' => ['cover' => 'image']]);
+    $bad = $payload;
+    $bad['tree'][0]['children'][0]['children'][0] = ['element' => 'img', 'type' => 'image', 'title' => '', 'field' => 'cover', 'media' => 1] + $tree[0]['children'][0]['children'][0];
+    $this->postJson($this->url.'/save', $bad)->assertForbidden();
+    config(['sunrice-visual-editor.layout.fields' => ['title' => 'text']]);
+    $payload['tree'][0]['children'][0]['children'][0]['title'] = 'Revised';
+    $this->postJson($this->url.'/save', $payload)->assertOk();
+    config(['sunrice-visual-editor.layout.import' => false]);
+    $this->postJson($this->url.'/save', $payload)->assertUnprocessable();
+    $this->assertDatabaseCount('sve_layout_revisions', 2);
 });

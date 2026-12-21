@@ -1,0 +1,9 @@
+/* Reset panel and preset defaults inside the isolated imported tree. */
+.sve-layout.sve-inline-page:has(> .sve-sheet > .sv-element) {
+    max-width: none; color: black; background: white;
+    font: 16px "Times New Roman", serif;
+    line-height: normal; letter-spacing: normal; text-align: start;
+}
+.sve-layout.sve-inline-page > .sve-sheet:has(> .sv-element) { display: block; padding: 0; }
+.sve-layout.sve-inline-page .sve-sheet .sv-element { all: revert; }
+.sve-layout.sve-inline-page .sve-sheet img.sv-element { max-width: 100%; }

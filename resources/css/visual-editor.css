@@ -1804,3 +1804,7 @@
 .sv-import code { background: #e9f2ed; border-radius: 4px; padding: 3px 5px; margin-right: 4px; }
 .sv-review > div:first-child { padding: 0 8px; }
 .sv-review > div:first-child h3:not(:first-child) { padding-top: 14px; border-top: 1px solid var(--line); }
+.sv-stage .sve-layout .sve-sheet .sv-element[data-node] { position: relative; cursor: pointer; }
+.sv-stage .sve-layout .sve-sheet .sv-element[data-selected=true] { outline: 2px solid #12846a; }
+.sv-stage .sve-layout .sve-sheet .sv-element[contenteditable=plaintext-only] { cursor: text; outline: 2px dashed #12846a; }
+.sv-stage .sve-layout .sve-sheet .sv-element[contenteditable=plaintext-only]::before { content: none; }

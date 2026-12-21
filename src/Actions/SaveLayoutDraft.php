@@ -25,7 +25,16 @@ final readonly class SaveLayoutDraft
         abort_if($published === null, 404);
         $actor = Scope::actor($user);
         $tree = $this->registry->validate($input, $scope->fields);
-        if (config('sunrice-visual-editor.layout.inline') === true && in_array('image', array_column($tree, 'type'), true)) {
+        if (array_column($tree, 'element') !== []) {
+            abort_unless(str_starts_with($workspace, 'f5ed1700-'), 403);
+        }
+        $hasImage = false;
+        array_walk_recursive($tree, static function ($value, $key) use (&$hasImage) {
+            if ($key === 'type' && $value === 'image') {
+                $hasImage = true;
+            }
+        });
+        if (config('sunrice-visual-editor.layout.inline') === true && $hasImage) {
             abort_unless(SunriceBridge::mayPickMedia($user), 403);
         }
         $encoded = json_encode($tree, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);

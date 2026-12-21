@@ -71,6 +71,13 @@ final class Responsive
      */
     public static function decorate(array &$node, array &$rules): void
     {
+        if (isset($node['element'])) {
+            $properties = [];
+            foreach ($node['paint'] as $name => $tokens) {
+                $properties[] = $name.':'.str_replace('vw', 'cqw', FragmentStyle::format($tokens));
+            }
+            $rules['base']['element-'.$node['id']] = '.sve-layout.sve-inline-page .sve-sheet .sv-element.sv-e-'.$node['id'].'{'.implode(';', $properties).'}';
+        }
         $node['classes'] = 'space-'.$node['spacing'];
         if (isset($node['version'])) {
             $node['classes'] .= ' preset-'.$node['type'].' edition-'.$node['version'];

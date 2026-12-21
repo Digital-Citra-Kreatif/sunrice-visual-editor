@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { Sample } from './Library';
-import { presets, layoutRequest, type Inline, type Section } from './model';
+import { descendants, presets, layoutRequest, type Inline, type Section } from './model';
 
 type Report = { count: number; warnings: string[]; tree: Section[]; ticket: string };
 
@@ -32,7 +32,7 @@ export function FragmentDialog({ url, inline, disabled }: { url: string; inline:
                 location.assign(next);
             } else {
                 const result = await layoutRequest<Report>(url, html, undefined, '');
-                if (result.tree.some(n => n.type === 'image' && inline.images[n.field!]?.id !== n.media)) {
+                if (descendants(result.tree).some(n => n.type === 'image' && inline.images[n.field!]?.id !== n.media)) {
                     throw new Error('Image options changed. Reload before importing.');
                 }
                 source.current = html;
@@ -51,23 +51,23 @@ export function FragmentDialog({ url, inline, disabled }: { url: string; inline:
             <div className="sv-row"><h2>{report ? 'Review conversion' : 'Import static HTML'}</h2><strong>Private draft · {report ? '2' : '1'} / 2</strong></div>
             {report ? <div className="sv-review">
                 <div>
-                    <h3>{report.count} nodes → {report.tree.length} sections</h3>
-                    <ol>{report.tree.map(node => <li key={node.id}>{node.type === 'image' || node.type === 'card' ? 'Image' : presets[node.type][0]} {node.version && '· v' + node.version}
-                        {node.href && ' → ' + node.href}{node.children.length ? ' · ' + node.children.length + ' cards' : ''}</li>)}</ol>
                     <h3>Proposed bindings</h3>
                     <p>Text stays local. No CMS fields change.</p>
-                    {report.tree.filter(n => n.type === 'image').map(n => <p key={n.id}>Image → {n.field} · #{n.media}</p>)}
+                    {descendants(report.tree).filter(n => n.type === 'image').map(n => <p key={n.id}>Image → {n.field} · #{n.media}</p>)}
                     <h3>Conversion notes · {report.warnings.length}</h3>
                     {report.warnings.map((note, i) => <p key={i}>{note}</p>)}
+                    <h3>{report.count} nodes → {descendants(report.tree).length} editable blocks</h3>
+                    <ol>{descendants(report.tree).map(node => <li key={node.id}>{node.element || (node.type === 'image' || node.type === 'card' || node.type==='fragment' ? node.type : presets[node.type][0])} {node.version && '· v' + node.version}
+                        {node.href && ' → ' + node.href}{node.children.length ? ' · ' + node.children.length + (node.children.length === 1 ? ' child' : ' children') : ''}</li>)}</ol>
                 </div>
-                <div className="sv-proof"><h3>Preview · Library styles</h3><Sample node={report.tree} inline={inline}/></div>
+                <div className="sv-proof"><h3>Preview · {report.tree[0]?.element ? 'Inline styles' : 'Library styles'}</h3><Sample node={report.tree} inline={inline}/></div>
             </div> : <>
                 <p>Creates a separate copy. Your current draft stays here.</p>
                 <button className="sv-paste" disabled={busy} onClick={event => event.currentTarget.focus()}>
                     {busy ? 'Checking fragment…' : 'Focus here and paste HTML with Ctrl + V or ⌘ V'}
                 </button>
                 <p>100 KB maximum · 500 nodes · 20 levels</p>
-                <p>Use closed, lowercase tags and quoted attributes. Pair a heading with a paragraph, group cards in articles or lists, and use local paths for links. Remove scripts and styles.</p>
+                <p>Use closed, lowercase tags and quoted attributes. Pair a heading with a paragraph, group cards in articles or lists, and use local paths for links. Remove scripts and stylesheets. Simple inline styles are mapped to editable blocks. Use hex colors, pixel lengths and auto-fit grids. Classes and unsupported values are omitted.</p>
                 <p>{Object.keys(inline.images).length ? 'For image src use a published field name such as ' : 'No published images available.'}
                     {Object.keys(inline.images).map(key => <code key={key}>{`<img src="${key}"> `}</code>)}</p>
             </>}
