@@ -9,6 +9,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Sunrice\VisualEditor\Actions\ActivateLayoutRelease;
@@ -100,15 +101,17 @@ final readonly class LayoutController
     {
         [$scope, $user] = $this->identity($request);
         abort_if(strlen($request->getContent()) > 300000, 413);
-        $data = $request->validate([
+        // Validate only the envelope here. SectionRegistry validates every literal node
+        // before storage, so the generic validator need not recursively copy the tree.
+        $data = Validator::make($request->only(['workspace', 'base', 'operation']), [
             'workspace' => ['required', 'string', 'max:36'], 'base' => ['present', 'nullable', 'uuid'],
-            'operation' => ['required', 'uuid'], 'tree' => ['present', 'array'],
-        ]);
+            'operation' => ['required', 'uuid'],
+        ])->validate();
         abort_unless($data['workspace'] === 'main' || Str::isUuid($data['workspace']), 422);
         // Read literal text from the JSON body, before TrimStrings and ConvertEmptyStringsToNull.
         $literal = json_decode($request->getContent(), true);
-        abort_unless(is_array($literal), 422);
-        $result = $this->write($scope, $user, 'save', fn () => $save->handle($scope, $user, $data['workspace'], $data['base'], $data['operation'], $literal['tree'] ?? null));
+        abort_unless(is_array($literal) && is_array($literal['tree'] ?? null), 422);
+        $result = $this->write($scope, $user, 'save', fn () => $save->handle($scope, $user, $data['workspace'], $data['base'], $data['operation'], $literal['tree']));
 
         return response()->json($result, isset($result['conflict']) ? 409 : 200);
     }
@@ -221,8 +224,7 @@ final readonly class LayoutController
         $owner = $scope->designer($user) && $revision->actor === Scope::actor($user);
         $reviewer = $scope->reviewer($user) && Revisions::reviews($scope)->where(['revision' => $id, 'reviewer' => Scope::actor($user)])->exists();
         $publisher = Releases::publisher($scope, $user) && Releases::approvals($scope)->where('revision', $id)->exists();
-        $active = Releases::selected($scope);
-        abort_unless($owner || $reviewer || $publisher || ($active !== null && $active->revision === $id), 404);
+        abort_unless($owner || $reviewer || $publisher || Releases::selected($scope)?->revision === $id, 404);
 
         return $revision;
     }

@@ -118,7 +118,8 @@ final class SunriceBridge
         if ($parts === false || str_contains($url, '\\') || preg_match('/[\x00-\x20\x7f]/', $url)
             || (isset($parts['host']) && ($parts['host'] !== ($origin['host'] ?? null) || ($parts['port'] ?? null) !== ($origin['port'] ?? null)))
             || isset($parts['user']) || isset($parts['pass'])
-            || (isset($parts['scheme']) && ! in_array($parts['scheme'], ['https', 'http'], true))
+            || (isset($parts['scheme']) && (! in_array($parts['scheme'], ['https', 'http'], true)
+                || $parts['scheme'] !== ($origin['scheme'] ?? null) || ! isset($parts['host'])))
             || ! str_starts_with($parts['path'] ?? '', '/storage/')
             || preg_match('~(?:^|/)\.{1,2}(?:/|$)~', rawurldecode($parts['path']))) {
             return null;

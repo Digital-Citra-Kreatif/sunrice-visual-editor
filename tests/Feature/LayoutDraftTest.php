@@ -10,9 +10,11 @@ use Illuminate\Support\Str;
 use Spatie\Permission\Models\Permission;
 use Sunrice\Admin\Panel;
 use Sunrice\Cms\Models\EntryTranslation;
+use Sunrice\VisualEditor\Actions\SaveLayoutTitle;
 use Sunrice\VisualEditor\Http\Middleware\PrivateLayout;
 use Sunrice\VisualEditor\Layout\Scope;
 use Sunrice\VisualEditor\Support\Access;
+use Sunrice\VisualEditor\Support\SunriceBridge;
 use Sunrice\VisualEditor\Tests\Support\WithEveryField;
 use Sunrice\VisualEditor\Tests\Support\WithStarterSite;
 use Workbench\App\Models\User;
@@ -194,6 +196,10 @@ it('activates a reviewed release atomically and restores the Blade fallback with
     $preview = $this->getJson($url)->assertOk()->json();
     $receipt = $preview['approvalReceipt'];
     $this->postJson($this->url.'/approve', layoutApprovalBody($id, null, 'invalid'))->assertConflict();
+    $phone = config('sunrice-visual-editor.layout.phone', 767);
+    config(['sunrice-visual-editor.layout.phone' => 600]);
+    $this->postJson($this->url.'/approve', layoutApprovalBody($id, null, $receipt))->assertConflict();
+    config(['sunrice-visual-editor.layout.phone' => $phone]);
     $this->postJson($this->url.'/approve', layoutApprovalBody($id, null, $receipt))->assertOk();
     $this->postJson($this->url.'/activate', releaseLayoutBody($id))->assertForbidden();
 
@@ -416,4 +422,51 @@ it('keeps an entry author out of layout controls even if listed for the pilot', 
     $this->postJson($this->url.'/title', ['title' => 'Forbidden', 'scope' => 'test', 'version' => 1])->assertNotFound();
     $this->postJson($this->url.'/save', layoutPayload())->assertNotFound();
     expect(DB::table('sve_layout_revisions')->count())->toBe(0);
+});
+
+it('requires a literal section list and validates every section independently of the save envelope', function () {
+    $this->actingAs($this->designer);
+    $url = $this->url.'/save';
+    $payload = layoutPayload('  Seedlings  ');
+    $missing = $payload;
+    unset($missing['tree']);
+    $this->postJson($url, $missing)->assertUnprocessable();
+    $this->postJson($url, ['tree' => 'invalid'] + $payload)->assertUnprocessable();
+    $this->postJson($url, ['tree' => [['unsupported' => true] + $payload['tree'][0]]] + $payload)->assertUnprocessable();
+    $this->postJson($url, ['operation' => 'invalid'] + $payload)->assertUnprocessable();
+    expect(DB::table('sve_layout_revisions')->count())->toBe(0);
+    $this->postJson($url, $payload)->assertOk()->assertJsonPath('revision.tree.0.caption', '  Seedlings  ');
+});
+
+it('only resolves public images from the application origin for layout bindings', function () {
+    $this->setUpEveryField();
+    $media = $this->everything->mainTranslation()->values()['cover'];
+    config(['app.url' => 'https://site.test']);
+    foreach (['http://site.test', 'https://site.test'] as $origin) {
+        $disk = Storage::fake('public', ['url' => $origin.'/storage']);
+        $disk->put($media->path, 'fixture', 'public');
+        $image = SunriceBridge::layoutImage($media, 'en');
+        expect($image !== null)->toBe($origin === 'https://site.test');
+        $disk->setVisibility($media->path, 'private');
+        expect(SunriceBridge::layoutImage($media, 'en'))->toBeNull();
+    }
+});
+
+it('rolls back the title write if the CMS cannot refresh the saved draft', function () {
+    config(['sunrice-visual-editor.layout.inline' => true]);
+    foreach (['cms.entries.update', 'cms.entries.view-drafts'] as $permission) {
+        $this->designer->givePermissionTo(Permission::findOrCreate($permission, Access::guard()));
+    }
+    $translation = EntryTranslation::query()->findOrFail(config('sunrice-visual-editor.layout.translation'));
+    $scope = Scope::forRequest(Request::create('http://localhost/'));
+    EntryTranslation::retrieved(static function (EntryTranslation $entry): void {
+        if ($entry->draft_title === 'Interrupted title') {
+            throw new RuntimeException('Interrupted refresh');
+        }
+    });
+
+    expect(fn () => app(SaveLayoutTitle::class)->handle($scope, $this->designer, $scope->key(), $translation->version, 'Interrupted title'))
+        ->toThrow(RuntimeException::class, 'Interrupted refresh');
+    expect($translation->fresh()->version)->toBe($translation->version)
+        ->and($translation->fresh()->draft_title)->toBe($translation->draft_title);
 });
