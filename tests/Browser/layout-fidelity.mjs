@@ -1,3 +1,4 @@
+import { responsiveEdits } from './responsive-edits.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
@@ -27,7 +28,7 @@ try {
     await page.goto(original);
     const external = [];
     await page.route('**/*', route => {
-        if (route.request().url().startsWith(base + '/') && !/\/(tideline|studio|responsive)\.css/.test(route.request().url())) return route.continue();
+        if (route.request().url().startsWith(base + '/') && !/\/(tideline|studio|responsive|almanac|season)\.css/.test(route.request().url())) return route.continue();
         external.push(route.request().url());
         return route.abort();
     });
@@ -45,17 +46,18 @@ try {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     const open = () => button('Import HTML').click();
-    const linked = !!process.env.LINKED;
-    const widths = linked ? [1440,1024,1023,768,767,390] : [1440,390];
+    const responsive = !!process.env.RESPONSIVE;
+    const linked = responsive || !!process.env.LINKED;
+    const widths = responsive ? [1440,1024,1023,851,850,768,767,390] : linked ? [1440,1024,1023,768,767,390] : [1440,390];
     const mode = process.env.BASELINE ? 'stripped' : 'improved';
-    for (const name of ['tideline','studio']) {
+    for (const name of responsive ? ['almanac'] : ['tideline','studio']) {
         await page.goto(original);
         const html = await readFile(new URL('./fixtures/import/' + name + (linked ? '-linked.html' : '.html'), import.meta.url), 'utf8');
         await open();
         const sheets = new Map();
         if (linked) {
             const files = [];
-            for (const filename of ['responsive.css', name+'.css']) {
+            for (const filename of [responsive ? 'season.css' : 'responsive.css', name+'.css']) {
                 const file = new URL('./fixtures/import/'+filename,import.meta.url);
                 files.push(file.pathname);
                 sheets.set(filename,await readFile(file,'utf8'));
@@ -160,6 +162,7 @@ try {
         await page.setViewportSize(viewport);
         if (mode === 'improved') {
             await page.reload();
+            if (responsive) await responsiveEdits(page, shot);
             const other=await browser.newPage({viewport,storageState:await page.context().storageState()});
             await other.route('**/*', route=>route.request().url().startsWith(base+'/') ? route.continue() : route.abort());
             await other.goto(page.url());
@@ -169,6 +172,7 @@ try {
             await page.keyboard.insertText('Revised title');
             await page.keyboard.press('Enter');
             await stage.locator('h1').click();
+            await page.getByLabel('Edit scope').selectOption('all');
             await page.getByLabel('Text color',{exact:true}).fill('#bc3679');
             await stage.locator('img').click();
             const saving=page.waitForResponse(r=>r.url().endsWith('/layout/save'));
@@ -186,10 +190,19 @@ try {
             await stale.press('Enter');
             await other.keyboard.insertText('Separate revision');
             await other.keyboard.press('Enter');
+            if (responsive) {
+                await other.getByLabel('Preview width').selectOption('390');
+                await stale.click();
+                await other.getByLabel('font-size · px').fill('29');
+            }
             await other.getByRole('button',{name:'Save as private copy'}).click();
             await other.waitForURL(url=>url.href!==page.url() && url.searchParams.get('copy')?.startsWith('f5ed1700-'));
             await other.reload();
             await other.locator('.sv-stage').getByText('Separate revision').waitFor();
+            if (responsive) {
+                await other.getByLabel('Preview width').selectOption('390');
+                assert.equal(await stale.evaluate(el => getComputedStyle(el).fontSize), '29px');
+            }
             assert.equal(await other.locator('.sv-stage img').evaluate(el=>el.src),src);
             await page.reload();
             await stage.getByText('Revised title').waitFor();
@@ -226,7 +239,8 @@ try {
         const padding = el => [getComputedStyle(el).paddingTop, getComputedStyle(el).paddingLeft];
         const title = page.locator('.sv-stage h1');
         assert.deepEqual(await title.evaluate(padding), ['20px','10px']);
-        await page.getByRole('spinbutton', { name: /^padding · px$/ }).fill('34');
+        await page.locator('.sv-import-styles summary').filter({hasText:'Spacing'}).click();
+        await page.getByRole('spinbutton', { name: /^padding-top · px$/ }).fill('34');
         assert.deepEqual(await title.evaluate(padding), ['34px','10px']);
         await page.getByText('Draft saved', { exact: true }).waitFor();
         await button('Compare').click();

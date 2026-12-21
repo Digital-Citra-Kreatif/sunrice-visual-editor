@@ -1,12 +1,12 @@
 import type { CSSProperties } from 'react';
-import type { Section } from './model';
+import type { Inline, Paint, PaintScope, Section } from './model';
 
 // Recovery may come from session storage. Keep both property names and
 // constructors closed, even for a draft the server hasn't checked yet.
-const properties = new Set(('display flex-direction flex-wrap justify-content align-items object-fit text-align font-style text-decoration text-transform box-sizing font-family background-color color border-color font-weight line-height letter-spacing grid-template-columns border border-top border-bottom border-left border-right box-shadow width height min-width max-width min-height max-height font-size margin margin-top margin-bottom margin-left margin-right padding padding-left padding-right padding-top padding-bottom gap row-gap column-gap border-radius').split(' '));
-const fonts = ['georgia,serif','system-ui,sans-serif','arial,sans-serif','serif','sans-serif','monospace','system-ui','georgia','arial'];
+const properties = new Set(('align-self text-wrap overflow-wrap background-image display flex-direction flex-wrap justify-content align-items object-fit text-align font-style text-decoration text-transform box-sizing font-family background-color color border-color font-weight line-height letter-spacing grid-template-columns border border-top border-bottom border-left border-right box-shadow width height min-width max-width min-height max-height font-size margin margin-top margin-bottom margin-left margin-right padding padding-left padding-right padding-top padding-bottom gap row-gap column-gap border-radius').split(' '));
+const fonts = ['georgia,serif','system-ui,sans-serif','arial,sans-serif','serif','sans-serif','monospace','system-ui','georgia','arial','georgia,times,serif','system-ui,arial,sans-serif','ui-sans-serif,system-ui,sans-serif','helvetica,arial,sans-serif'];
 
-function value(parts: (string | number)[]) {
+export function cssValue(parts: (string | number)[]) {
     if (!Array.isArray(parts) || parts.length > 5 || parts.some(x => typeof x === 'number'
         ? !Number.isFinite(x) || x < -100 || x > 1920 : typeof x !== 'string' || !/^[a-z0-9%-]{1,24}$/.test(x))) return;
     const [kind,a,b,c,d] = parts;
@@ -16,6 +16,15 @@ function value(parts: (string | number)[]) {
         case 'hex': return '#' + a;
         case 'edge': return a+'px '+b+' #'+c;
         case 'shadow': return a+'px '+b+'px '+c+'px #'+d;
+        case 'gradient': {
+            const hex = /^(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/;
+            if (parts.length === 4 && typeof a === 'number' && Number.isInteger(a) && a >= 0 && a <= 360
+                && typeof b === 'string' && hex.test(b) && typeof c === 'string' && hex.test(c)) {
+                return 'linear-gradient('+a+'deg,#'+b+',#'+c+')';
+            }
+            return;
+        }
+        case 'vw': return String(a)+'cqw';
         case 'fluid': return 'clamp('+a+'px,'+b+'cqw,'+c+'px)';
         case 'fit': return 'repeat(auto-fit,minmax(min(100%,'+a+'px),1fr))';
         case 'columns': return 'repeat('+a+',minmax(0,1fr))';
@@ -24,10 +33,29 @@ function value(parts: (string | number)[]) {
     }
 }
 
+export function deviceAt(width: number, widths: Inline['widths']): PaintScope {
+    return width <= widths.phone! ? 'phone' : width <= widths.tablet! ? 'tablet' : 'desktop';
+}
+
+export function editPaint(node: Section, scope: PaintScope, key?: string, parts?: Paint[string]): Section['edits'] {
+    const edits = { ...node.edits };
+    const group = { ...edits[scope] };
+    if (key) {
+        delete group[key];
+        if (parts) group[key] = parts;
+    }
+    if (key && Object.keys(group).length) edits[scope] = group;
+    else delete edits[scope];
+    return Object.keys(edits).length ? edits : undefined;
+}
+
 // Preserve declaration order across layers, including repeated shorthands.
-export function activePaint(node: Section, width = 390) {
-    const map: NonNullable<Section['paint']> = Object.create(null);
-    for (const layer of [...(node.cascade ?? []).filter(([min,max]) => width >= min && (max === null || width <= max)).map(rule => rule[2]), node.paint ?? {}]) {
+export function activePaint(node: Section, width = 390, scope?: PaintScope): Paint {
+    const map: Paint = Object.create(null);
+    const layers = (node.cascade ?? []).filter(([min,max]) => width >= min && (max === null || width <= max)).map(rule => rule[2]);
+    layers.push(node.paint ?? {}, node.edits?.all ?? {});
+    if (scope && scope !== 'all') layers.push(node.edits?.[scope] ?? {});
+    for (const layer of layers) {
         for (const [name, parts] of Object.entries(layer)) {
             delete map[name];
             map[name] = parts;
@@ -36,28 +64,42 @@ export function activePaint(node: Section, width = 390) {
     return map;
 }
 
+export const sides = ['top', 'right', 'bottom', 'left'];
+
+// Inspect individual edges. Editing a shorthand directly can silently replace
+// a later padding-left or row-gap from a more specific rule.
+export function expandSpacing(paint: Paint) {
+    const values: Paint = Object.create(null);
+    for (const [key, token] of Object.entries(paint)) {
+        if (!Array.isArray(token)) continue;
+        if (!['margin','padding','gap'].includes(key)) {
+            values[key] = token;
+            continue;
+        }
+        const [kind, top, right = top, bottom = top, left = right] = token;
+        const names = key === 'gap' ? ['row-gap','column-gap'] : sides.map(side => key+'-'+side);
+        names.forEach((name, i) => {
+            values[name] = kind === 'px' ? ['px', [top,right,bottom,left][i]] : token;
+        });
+    }
+    return values;
+}
+
 // React only updates changed properties. Expand overlapping shorthands in
 // source order so a changed shorthand cannot erase an unchanged longhand.
-export function paint(node: Section, width?: number): CSSProperties {
+export function paint(node: Section, width?: number, scope?: PaintScope): CSSProperties {
     const style: Record<string, string | undefined> = {};
-    const sides = ['Top', 'Right', 'Bottom', 'Left'];
-    for (const [key, parts] of Object.entries(activePaint(node, width))) {
+    const borderSides = ['Top', 'Right', 'Bottom', 'Left'];
+    for (const [key, parts] of Object.entries(expandSpacing(activePaint(node, width, scope)))) {
         if (!properties.has(key)) continue;
         const name = key.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
-        const css = value(parts);
-        if (css && (name === 'margin' || name === 'padding')) {
-            const [top, right = top, bottom = top, left = right] = css.split(' ');
-            const edges = [top, right, bottom, left];
-            sides.forEach((side, i) => { style[name + side] = edges[i]; });
-        } else if (css && name === 'gap') {
-            const [row, column = row] = css.split(' ');
-            style.rowGap = row;
-            style.columnGap = column;
-        } else if (css && name === 'borderColor') {
-            for (const side of sides) style['border' + side + 'Color'] = css;
+        const css = cssValue(parts);
+        if (name === 'backgroundImage' && css !== 'none' && parts?.[0] !== 'gradient') continue;
+        if (css && name === 'borderColor') {
+            for (const side of borderSides) style['border' + side + 'Color'] = css;
         } else if (css && parts[0] === 'edge') {
             const [width, line, color] = css.split(' ');
-            for (const side of name === 'border' ? sides : [name.slice(6)]) {
+            for (const side of name === 'border' ? borderSides : [name.slice(6)]) {
                 style['border' + side + 'Width'] = width;
                 style['border' + side + 'Style'] = line;
                 style['border' + side + 'Color'] = color;

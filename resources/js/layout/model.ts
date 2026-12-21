@@ -9,6 +9,8 @@ export function descendants(tree: Section[]): Section[] {
 }
 
 export type SectionType = 'fragment' | 'cta' | 'article-header' | 'hero' | 'image' | 'card-group' | 'card';
+export type Paint = Record<string, (string | number)[]>;
+export type PaintScope = 'all' | 'desktop' | 'tablet' | 'phone';
 export type Section = {
     id: string;
     type: SectionType;
@@ -19,8 +21,9 @@ export type Section = {
     spacing: 'compact' | 'normal' | 'roomy';
     children: Section[];
     element?: string;
-    cascade?: [number, number | null, Record<string, (string | number)[]>][];
-    paint?: Record<string, (string | number)[]>;
+    cascade?: [number, number | null, Paint][];
+    paint?: Paint;
+    edits?: Partial<Record<PaintScope, Paint>>;
     version?: 1 | 2;
     label?: string;
     href?: string;
@@ -82,7 +85,7 @@ export function changes(before: Section[], after: Section[]): string[] {
     };
     const old = flatten(before);
     const next = flatten(after);
-    const labels = { element: 'element', paint: 'imported styles', cascade: 'linked styles', type: 'section type', version: 'preset version', label: 'button label', href: 'link', title: 'heading', caption: 'caption', field: 'CMS field', media: 'media', spacing: 'spacing', styles: 'responsive styles', hidden: 'hidden', alt: 'alt text', decorative: 'decorative' } as const;
+    const labels = { element: 'element', paint: 'imported styles', edits: 'style overrides', cascade: 'linked styles', type: 'section type', version: 'preset version', label: 'button label', href: 'link', title: 'heading', caption: 'caption', field: 'CMS field', media: 'media', spacing: 'spacing', styles: 'responsive styles', hidden: 'hidden', alt: 'alt text', decorative: 'decorative' } as const;
     const display = (value: unknown) => {
         if (value === null || value === '') return 'empty';
         const text = typeof value === 'object' ? JSON.stringify(value) : String(value ?? 'default');

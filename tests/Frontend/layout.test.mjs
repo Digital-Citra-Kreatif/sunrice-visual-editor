@@ -121,3 +121,30 @@ test('linked declarations follow canvas width, declaration order and inline over
     node.paint.padding = ['px', 42];
     assert.equal(paint(node,390).paddingLeft,'42px');
 });
+
+import { deviceAt, editPaint } from '../../resources/js/layout/paint.ts';
+
+test('device edits compose with imported rules, custom project edges and all-width edits without mutating history', () => {
+    const widths = { base:null, phone:650, tablet:950 };
+    const original = { cascade:[[0,800,{'padding-left':['px',12]}]], paint:{color:['hex','abc']} };
+    const global = {...original, edits:editPaint(original,'all','color',['hex','123'])};
+    const mobile = {...global, edits:editPaint(global,'phone','color',['hex','fff'])};
+    const node = {...mobile, edits:editPaint(mobile,'desktop','padding-left',['px',33])};
+    const at = w => paint(node,w,deviceAt(w,widths));
+    assert.deepEqual(at(650),{paddingLeft:'12px',color:'#fff'});
+    assert.deepEqual(at(651),{paddingLeft:'12px',color:'#123'});
+    assert.deepEqual(at(950),{color:'#123'});
+    assert.deepEqual(at(951),{color:'#123',paddingLeft:'33px'});
+    assert.deepEqual(editPaint(node,'desktop'),mobile.edits);
+    assert.deepEqual(editPaint(mobile,'phone','color'),global.edits);
+    assert.equal(editPaint(global,'all'),undefined);
+    assert.deepEqual(paint(original,390),{color:'#abc',paddingLeft:'12px'});
+});
+
+test('typed gradients and fluid lengths use the canvas container and reject recovered URL tokens', () => {
+    const node = {paint:{'background-image':['gradient',90,'111','222aaa'], gap:['vw',2.5], 'line-height':['px',22]}};
+    assert.deepEqual(paint(node),{backgroundImage:'linear-gradient(90deg,#111,#222aaa)', rowGap:'2.5cqw',columnGap:'2.5cqw',lineHeight:'22px'});
+    for (const bad of [['gradient',0,'aaa','fff);url(x)'],['choice','url(foo)'],['choice','inherit']]) {
+        assert.equal(paint({edits:{phone:{'background-image':bad}}},390,'phone').backgroundImage,undefined);
+    }
+});

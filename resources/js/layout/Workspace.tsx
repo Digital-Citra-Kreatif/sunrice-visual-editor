@@ -63,13 +63,14 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
         : editing ? 'Editing'
         : draft.dirty ? 'Autosave pending'
         : draft.head.id ? 'Draft saved' : 'Baseline';
+    const imported = props.workspace.startsWith('f5ed1700-');
     const phone = inline.widths.phone!;
     const tablet = inline.widths.tablet!;
     const size: Size = width <= phone ? 'phone' : width <= tablet ? 'tablet' : 'base';
     const devices = { Desktop: Math.max(1024, tablet + 1), Tablet: Math.min(tablet, Math.max(phone + 1, 768)), Phone: Math.min(390, phone) };
     const edges = all.flatMap(node => (node.cascade ?? []).flatMap(([min,max]) =>
         [min-1,min,...(max === null ? [] : [max,max+1])])).filter(n => n >= 320 && n <= 1920);
-    const widths = [...new Set([320,390,768,1024,1440,...edges,...Object.values(devices)])].sort((a,b) => a-b);
+    const widths = [...new Set([320,390,768,1024,1440,phone,phone+1,tablet,tablet+1,...edges,...Object.values(devices)])].sort((a,b) => a-b);
     useEffect(() => {
         inspector.current?.scrollTo(0, 0);
         document.querySelector('.sv-layers [aria-pressed=true]')?.scrollIntoView({ block: 'nearest' });
@@ -124,7 +125,7 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
     }}>
         <header>
             <button ref={layerToggle} title="Layers" aria-label="Layers" aria-pressed={layers} onClick={() => setLayers(!layers)}><Icon name="Layers"/></button>
-            <h1>{props.page === '/' ? 'Home' : props.page} <small>{props.locale} · {props.workspace === 'main' ? stage : 'Private copy'}</small></h1>
+            <h1>{props.page === '/' ? 'Home' : props.page} <small>{props.locale} · {props.workspace === 'main' ? stage : imported ? 'Private draft only' : 'Private copy'}</small></h1>
             {inline.library && !compare && <Library inline={inline} room={500-all.length} insert={node => {
                 draft.update([...tree, node]);
                 reveal(node.id);
@@ -148,7 +149,8 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
                 <span role="status">{status}</span>
             </button>
             <button aria-pressed={compare} onClick={toggle}><Icon name="Compare"/>Compare</button>
-            <button className="sv-primary" disabled={!draft.head.id || draft.dirty || editing || stage === 'In review'} onClick={review}>Request review</button>
+            {!imported &&
+                <button className="sv-primary" disabled={!draft.head.id || draft.dirty || editing || stage === 'In review'} onClick={review}>Request review</button>}
         </header>
         {(invalid || notice || draft.error || draft.recoveryUnavailable || draft.conflict) && <div className="sv-message" role="alert">
             {invalid && <button onClick={() => reveal(invalid.id)}>Shorten this section to 180 heading characters and 1,000 caption characters.</button>}

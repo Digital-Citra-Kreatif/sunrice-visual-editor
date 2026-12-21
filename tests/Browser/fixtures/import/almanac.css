@@ -1,0 +1,10 @@
+:root { --Ink: #142f34; --peach: #fbd1af; --paper: #fff8e4; }
+main { background: linear-gradient(125deg, var(--paper), var(--peach)); color: var(--Ink); padding: 6vw; font-family: system-ui, Arial, sans-serif; }
+header { display:flex; justify-content:space-between; border-bottom:1px solid var(--Ink); padding-bottom:18px; }
+p { margin:0; font-size:18px; line-height:28px; }
+header p, article > p { font-weight:600; }
+section { display:grid; grid-template-columns:1fr 1fr; gap:4vw; padding-top:5vw; align-items:center; }
+article { padding-right:5%; }
+article > p { color:var(--accent, #8c371a); }
+h1 { font-family:Georgia, Times, serif; letter-spacing:-1.5px; font-size:clamp(40px,6vw,92px); line-height:1; margin:20px 0; text-wrap:balance; }
+img { width:100%; height:460px; object-fit:cover; border-radius:32px; }

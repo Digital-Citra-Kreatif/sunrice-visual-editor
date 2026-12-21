@@ -344,7 +344,19 @@ selector, event or raw attribute is retained as styling.
   Rem lengths use a 16 px root. Fluid clamps use the preview container width.
   Heights in vh depend on the actual viewport. Images default to a width cap.
 - Use local system, Georgia, Arial or generic font stacks, numeric weights,
-  unitless line height and small em tracking. Platform fonts can change wrapping.
+  unitless line height or 8–240 px, and small em tracking or −4 to 16 px
+  with up to two decimal places. Platform fonts can change wrapping.
+- Single lengths also accept 0–100 vw on dimensions, 0–16 vw for spacing
+  and radii and whole percentages through 100 for spacing and radii. Use
+  a bounded pixel/vw clamp for fluid type. The editor converts vw to cqw
+  relative to the preview sheet. Keep multi-value spacing in pixels or rem.
+- For a two-color gradient, use `background:linear-gradient(135deg,#fff,#e2b077)`.
+  Use an integer angle from 0 to 360 and two supported hex or named colors.
+  The background shorthand clears the previous color or image. Use
+  `background-color` and `background-image` to set the two separately.
+  Also supported are inline grids and flexboxes, reverse flex directions,
+  align-self, overflow-wrap, justified text, and wrap, balance or pretty
+  for text-wrap. Browser support can vary.
 - Review omitted declarations before confirming. Malformed or unsafe values
   such as URLs block conversion. Classes and IDs are discarded.
   Double-click text or press Enter. Use the inspector for link labels and paths,
@@ -405,16 +417,56 @@ unlinked, select the complete matching set and paste again.
   `screen and`. Combine two conditions with `and`. **Preview width** includes
   matching breakpoint edges between 320 and 1920 px. The canvas uses the
   chosen width even when scaled. Compare uses the saved sandbox's viewport.
-  Inspector changes override linked declarations at every width. To change
-  individual media rules, edit the source files and import a new copy.
+  To change the original media rules, edit the source files and import a new copy.
+- Define up to 32 case-sensitive literal constants in top-level `:root`
+  blocks in the selected files. For example, `:root { --Ink: #163c36; }`
+  and `h1 { color: var(--Ink, #333); }`. Later definitions in link order
+  win. Both linked and inline declarations can reference them. A name starts
+  with two hyphens and an ASCII letter, then up to 29 letters, digits,
+  underscores or hyphens. Values and fallbacks are simple literals up to
+  64 characters. Use at most four references per value. The resolved value
+  must fit 160 characters and pass the same typed grammar. A missing name
+  without a fallback blocks import. No variable names or expressions persist.
+  Scoped definitions, aliases, nested functions in fallbacks, custom fonts,
+  calc, hover, animations and image URLs remain outside the supported subset.
 - Review omissions before confirming. Unsupported selectors such as pseudo
   classes, unsupported properties or values, and unsupported media or other
   at-rule blocks can be skipped with notes. Remove inline style elements,
-  comments that split tokens, nested rules, imports, URLs, custom variables,
+  comments that split tokens, nested rules, imports, URLs, scoped variables,
   escapes, quoted strings,
   `!important` and executable syntax. Unsafe or malformed input can block the
   entire import. Local image field bindings still apply.
 
+### Editing an imported layer
+
+Select a layer and choose **Preview width**. **Edit scope** starts on that
+device only. By default Phone ends at 767 px, Tablet spans 768–1023 px,
+and Desktop starts at 1024 px. The project phone and tablet settings supply
+the actual edges. Imported media queries still run at their own widths.
+A query at 850 px can change the imported design inside Tablet. A Tablet
+edit covers the full Tablet range. Preview both sides of each edge.
+
+- Choose **All widths** explicitly for shared changes. A device edit wins
+  over the shared value. Changing layer or device returns to device scope.
+  The inspector lists scopes with edits and flags any device value masking
+  a shared change. Inherited/default means no explicit declaration here.
+  Numeric controls use the displayed units. Entering pixels replaces a fluid
+  value for that scope. A striped color well means unset or transparent.
+  Choosing a color makes it opaque. Hide a gradient to expose the fill.
+- Reset one property with its arrow or reset the current scope. **Restore
+  imported styles** clears every scope on this layer. Undo and redo use
+  the ordinary draft history. Check **Draft saved**, reload, then use
+  **Compare** to verify the saved revision. A conflicting tab can save
+  its edits as another private copy. Imported drafts cannot be activated.
+- The optional `edits` map on imported elements has nonempty groups named
+  `all`, `desktop`, `tablet` or `phone`, each with at most 32 typed properties.
+  The existing tree size limit applies. Linked matches, original inline
+  `paint`, shared edits and the active device group apply in that order.
+  Reset removes empty groups. Older drafts need no migration. Changes made
+  before this feature are part of their saved inline baseline.
+
+Set `RESPONSIVE=1` for the Almanac fixture, custom edge checks, phone edits,
+undo, redo, shared and device precedence, reset, reload and conflict recovery.
 Set `LINKED=1` when running the fidelity driver below to test Tideline and
 Studio with two files each at 390, 767, 768, 1023, 1024 and 1440 px.
 Set `RECORD_IMPORT=1` to record the editor. Use `MEASURE_IMPORT=1` with linked files for five additional timed saves per design.

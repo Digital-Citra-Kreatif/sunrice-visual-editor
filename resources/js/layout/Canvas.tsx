@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import { paint } from './paint';
+import { deviceAt, paint } from './paint';
 import { inherited, type Inline, type Section, type Size } from './model';
 
 type Props = {
@@ -99,9 +99,10 @@ const textTags = ['p', 'figcaption', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li'] a
 const containers = ['div', 'header', 'main', 'section', 'article', 'figure', 'ul', 'ol', 'li'] as const;
 
 export function Element({ node, inline, editor, sampleWidth }: FragmentProps) {
+    const width = editor?.width ?? sampleWidth ?? 390;
     const attrs = {
         className: 'sv-element',
-        style: paint(node, editor?.width ?? sampleWidth),
+        style: paint(node, width, deviceAt(width, inline.widths)),
         'data-node': editor && node.id,
         'data-kind': node.element,
         'data-selected': editor && editor.selected === node.id,

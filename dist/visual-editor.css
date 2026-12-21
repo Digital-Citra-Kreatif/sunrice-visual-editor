@@ -1808,6 +1808,17 @@
 .sv-stage .sve-layout .sve-sheet .sv-element[data-selected=true] { outline: 2px solid #12846a; }
 .sv-stage .sve-layout .sve-sheet .sv-element[contenteditable=plaintext-only] { cursor: text; outline: 2px dashed #12846a; }
 .sv-stage .sve-layout .sve-sheet .sv-element[contenteditable=plaintext-only]::before { content: none; }
+
+.sv-work .sv-import-styles > button { font-size: 12px; padding: 4px 7px; margin-bottom: 5px; }
+.sv-work .sv-property { display: flex; align-items: center; gap: 4px; font-size: 12px; min-height: 50px; border-bottom: 1px solid var(--line); }
+.sv-work .sv-property > div { flex: 1; text-transform: capitalize; }
+.sv-work .sv-property small { display: block; font-size: 11px; color: var(--muted); text-transform: none; }
+.sv-work .sv-property[data-edited=true] small { color: var(--accent); font-weight: 600; }
+.sv-work .sv-property :is(input, select) { width: 88px; min-width: 0; height: 32px; padding: 3px 6px; font-size: 12px; }
+.sv-work .sv-property button { padding: 3px 6px; font-size: 16px; }
+.sv-work .sv-property input[data-empty=true] { background: repeating-linear-gradient(135deg, white 0 5px, var(--line) 5px 6px); }
+.sv-work .sv-property input[data-empty=true]::-webkit-color-swatch { opacity: 0; }
+.sv-work .sv-property input[data-empty=true]::-moz-color-swatch { opacity: 0; }
 .sve-layout.sve-inline-page {
     container-type: inline-size;
     max-width: 1152px;
