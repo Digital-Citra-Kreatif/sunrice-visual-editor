@@ -380,6 +380,8 @@ it('keeps responsive styles scoped and hidden sections out of the signed preview
     $link = $this->getJson($this->url.'/preview-link?revision='.$id)->json('url');
     $result = $this->getJson($link)->assertOk();
     expect($result->json('html'))->not->toContain('Hidden copy')
+        ->and($result->json('html'))->toContain('class="sve-layout sve-inline-page"', 'class="sve-sheet"')
+        ->and($result->json('css'))->toStartWith(file_get_contents(__DIR__.'/../../resources/css/layout-inline.css'))
         ->and($result->json('css'))->toContain('@media(max-width:600px){.sve-layout .sv-phone-spacing-compact{padding:.75rem}}');
 });
 

@@ -106,6 +106,10 @@ final readonly class LayoutRenderer
 
     public function css(): string
     {
+        if (config('sunrice-visual-editor.layout.inline') === true) {
+            return (string) file_get_contents(__DIR__.'/../../resources/css/layout-inline.css');
+        }
+
         return '.sve-layout{max-width:72rem;margin:auto;overflow-wrap:anywhere}.sve-layout section,.sve-layout figure,.sve-layout article{margin:0;padding:1.5rem}.sve-layout .space-compact{padding:0.75rem}.sve-layout .space-roomy{padding:3rem 1.5rem}.sve-layout img{display:block;width:100%;height:auto}.sve-layout .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:1rem}.sve-layout .cards article{background:#edf4f2;color:#18352d}';
     }
 }

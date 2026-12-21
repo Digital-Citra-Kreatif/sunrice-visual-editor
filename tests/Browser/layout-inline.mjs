@@ -36,14 +36,6 @@ async function login(email) {
 }
 
 const button = (page, name) => page.getByRole('button', { name, exact: true });
-const edit = async (layer, name, value, keyboard = false) => {
-    const trigger = button(layer, 'Edit ' + name);
-    if (keyboard) await trigger.press('Enter');
-    else await trigger.dblclick();
-    await layer.getByRole('textbox', { name, exact: true }).fill(value);
-    await button(layer, name.startsWith('CMS') ? 'Save CMS draft' : 'Apply').click();
-};
-const heading = 'Selamat datang di kebun pesisir, tempat para petani dan keluarga belajar bersama untuk menjaga keanekaragaman hayati di sepanjang garis pantai Indonesia.';
 try {
     const visitor = await context();
     const publicPage = await visitor.newPage();
@@ -61,49 +53,142 @@ try {
     const { page } = await login('designer');
     page.setDefaultTimeout(15000);
     page.on('pageerror', e => console.error(e.message));
-    await page.goto(site + adminPath + '?copy=' + crypto.randomUUID());
-    const layer = name => page.locator('details').filter({ has: page.locator(':scope > summary').filter({ hasText: name }) }).first();
-    const hero = layer(/^Hero 1/);
-    await page.locator('summary').filter({ hasText: /^Hero 1/ }).press('Enter');
-    await button(hero, 'Edit Heading').press('Enter');
-    await hero.getByRole('textbox').fill('Cancel me');
-    await hero.getByRole('textbox').press('Escape');
-    await edit(hero, 'Heading', heading);
-    await button(hero, 'phone').click();
-    await hero.getByLabel('phone spacing').selectOption('compact');
-    await button(hero, 'Reset spacing').click();
-    assert.equal(await hero.getByLabel('phone spacing').inputValue(), '');
-    await hero.getByLabel('phone spacing').selectOption('compact');
-    await button(page, 'Add image').click();
-    await page.locator('summary').filter({ hasText: /^Image 2/ }).click();
-    const image = layer(/^Image 2/);
-    await image.getByRole('button', { name: /garden/ }).press('Enter');
-    await image.screenshot({ path: workbench + '/picker.png' });
-    await edit(image, 'Alt text', 'Kebun pesisir', true);
-    await image.getByLabel('Decorative image').check();
-    await image.getByLabel('Decorative image').uncheck();
+    const workspace = crypto.randomUUID();
+    const url = site + adminPath + '?copy=' + workspace;
+    const node = (type, title, caption = '', extra = {}) => ({
+        type, title, caption, id: crypto.randomUUID(), field: null, media: null, spacing: 'normal', children: [], ...extra,
+    });
+    const heading = 'Seeds for coastal gardens.';
+    const tree = [
+        node('hero', heading, 'At Tideline Growers, we trial seed varieties for gardens where salt air and heavy winds are part of the season.'),
+        node('image', '', 'Our trial greenhouse at the edge of the dunes.', { field: 'garden', media: 2 }),
+        node('card-group', 'From the greenhouse', '', { children: [
+            node('card', 'Coastal kale', 'Broad, blue-green leaves that stay tender through a windy spring.'),
+            node('card', 'Dune carrots', 'Short roots for sandy beds, ready to lift in early summer.'),
+            node('card', 'Sea fennel', 'A hardy perennial with crisp leaves and a bright citrus finish.'),
+        ] }),
+    ];
+    const headers = { Accept: 'application/json', 'X-XSRF-TOKEN': decodeURIComponent((await page.context().cookies()).find(c => c.name === 'XSRF-TOKEN').value) };
+    const save = (base, tree) => page.request.post(site + adminPath + '/save', { headers, data: { workspace, base, operation: crypto.randomUUID(), tree } });
+    const seed = await save(null, tree);
+    assert.equal(seed.status(), 200, await seed.text());
+    await page.goto(url);
+    const stage = page.locator('.sv-stage');
+    const title = stage.locator('h1');
+    const inspect = page.getByLabel('Inspector', { exact: true });
+    const shot = async name => page.screenshot({ path: workbench + '/' + name + '.png' });
+    const saved = () => page.getByText('Draft saved', { exact: true }).waitFor();
+    const type = async (target, value, keyboard = false) => {
+        if (keyboard) await target.press('Enter');
+        else await target.dblclick();
+        await page.keyboard.press('Control+a');
+        await page.keyboard.insertText(value);
+    };
+    await title.waitFor();
+    await stage.locator('img').evaluate(el => el.decode());
+    await shot('editor');
+    await page.getByLabel('Zoom').selectOption('0.5');
+    assert.equal(await stage.locator('.sve-inline-page').evaluate(el => el.getBoundingClientRect().width), 512);
+    await page.getByLabel('Zoom').selectOption('0');
     await button(page, 'Add card group').click();
-    await page.locator('summary').filter({ hasText: /^Card group/ }).click();
     await button(page, 'Add card').click();
-    await page.locator('summary').filter({ hasText: /^Card 1/ }).click();
-    const first = layer(/^Card 1/);
-    await edit(first, 'Heading', 'Pertama', true);
-    await button(first, 'Duplicate').press('Enter');
-    await page.locator('summary').filter({ hasText: /^Card 2/ }).click();
-    const second = layer(/^Card 2/);
-    await edit(second, 'Heading', 'Kedua');
-    await button(second, 'Move up').press('Enter');
-    await button(first, 'Hide').press('Enter');
+    await type(stage.locator('h3').last(), 'New seed');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Control+z');
+    assert.equal(await stage.locator('h3').last().innerText(), '');
+    await page.keyboard.press('Control+Shift+z');
+    assert.equal(await stage.locator('h3').last().innerText(), 'New seed');
+    await button(page, 'Remove').click();
+    await stage.locator('h2').last().click();
+    await button(page, 'Remove').click();
+    await page.getByLabel('Page layers').getByText(heading).click();
+    assert.equal(await stage.locator('[data-selected=true] h1').innerText(), heading);
+    console.log(url);
+    await button(page, 'Layers').click();
+    await title.click();
+    await type(title, 'Cancel this', true);
+    await page.keyboard.press('Escape');
+    assert.equal(await title.innerText(), heading);
+    await title.dblclick();
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.evaluate(() => navigator.clipboard.write([new ClipboardItem({
+        'text/html': new Blob(['<strong>formatted</strong>'], { type: 'text/html' }),
+        'text/plain': new Blob(['plain'], { type: 'text/plain' }),
+    })]));
+    await page.keyboard.press('Control+a');
+    await page.keyboard.press('Control+v');
+    assert.equal(await title.innerHTML(), 'plain');
+    const ime = await page.context().newCDPSession(page);
+    await ime.send('Input.imeSetComposition', { text: '海', selectionStart: 1, selectionEnd: 1 });
+    await title.dispatchEvent('keydown', { key: 'Enter', isComposing: true });
+    await ime.send('Input.insertText', { text: '海' });
+    assert.equal(await title.innerText(), 'plain海');
+    await page.keyboard.press('Escape');
+    await type(title, 'Seeds for salt-air gardens.');
+    await page.keyboard.down('Shift');
+    await page.keyboard.press('Home');
+    await page.keyboard.up('Shift');
+    await shot('editing');
+    await page.keyboard.press('Enter');
     await button(page, 'Undo').click();
+    assert.equal(await title.innerText(), heading);
+    await button(page, 'Redo').click();
+    const revised = 'Seeds for salt-air gardens.';
+    assert.equal(await title.innerText(), revised);
+    await button(page, 'Phone').click();
+    await inspect.getByLabel('phone spacing').selectOption('compact');
+    await button(page, 'Reset spacing').click();
+    assert.equal(await inspect.getByLabel('phone spacing').inputValue(), '');
+    await inspect.getByLabel('phone spacing').selectOption('compact');
+    await shot('mobile');
+    await button(page, 'Desktop').click();
+    await stage.locator('img').click();
+    await shot('picker');
+    const cover = inspect.getByRole('button', { name: /cover/ });
+    const replacement = await cover.locator('img').evaluate(async el => {
+        await el.decode();
+        return { url: el.src, width: el.naturalWidth };
+    });
+    await cover.click();
+    assert.equal(await stage.locator('img').evaluate(el => el.src), replacement.url);
+    await button(inspect, 'Edit Alt text').press('Enter');
+    await inspect.getByRole('textbox').fill('Kebun pesisir');
+    await button(inspect, 'Apply').click();
+    await inspect.getByLabel('Decorative image').check();
+    await inspect.getByLabel('Decorative image').uncheck();
+    await type(stage.locator('figcaption'), 'Kebun pesisir');
+    await stage.locator('h3').first().click();
+    await type(stage.locator('h3').first(), 'Pertama', true);
+    await page.keyboard.press('Enter');
+    await type(stage.locator('article p').first(), 'A hardy selection');
+    await page.keyboard.press('Enter');
+    await button(page, 'Duplicate').click();
+    await type(stage.locator('h3').nth(1), 'Kedua');
+    await page.keyboard.press('Enter');
+    await button(page, 'Move up').click();
+    await button(page, 'Hide').click();
+    await button(page, 'Undo').click();
+    await saved();
+    await page.reload();
+    await title.waitFor();
+    assert.equal(await title.innerText(), revised);
+    assert.equal(await stage.locator('article p').first().innerText(), 'A hardy selection');
+    const sizes = [320, 390, 768, 1024, 1440];
+    const geometry = element => [element.offsetWidth, element.offsetHeight, getComputedStyle(element).fontSize];
+    const layout = {};
+    await page.getByLabel('Zoom').selectOption('1');
+    for (const width of sizes) {
+        await page.getByLabel('Preview width').selectOption(String(width));
+        layout[width] = await title.evaluate(geometry);
+    }
+    await button(page, 'Compare').click();
     const proposed = page.frameLocator('iframe[title=Proposed]');
     await proposed.getByText('Kedua', { exact: true }).waitFor();
-    assert.deepEqual(await proposed.locator('h3').allTextContents(), ['Kedua', 'Pertama']);
+    assert.deepEqual(await proposed.locator('h3').allTextContents(), ['Kedua', 'Pertama', 'Dune carrots', 'Sea fennel']);
     assert.equal(await proposed.locator('script').count(), 0);
     assert.equal(await page.locator('iframe[title=Proposed]').getAttribute('sandbox'), '');
-    await proposed.locator('img[alt="Kebun pesisir"][width="1280"][height="720"]').waitFor();
-    await page.evaluate(() => scrollTo(0, 0));
-    await page.screenshot({ path: workbench + '/editor.png' });
-    for (const width of [320, 390, 768, 1024, 1440]) {
+    await proposed.locator('img[alt="Kebun pesisir"]').waitFor();
+    for (const width of sizes) {
         const frame = page.locator('iframe[title=Proposed]');
         await page.getByLabel('Preview width').selectOption(String(width));
         const info = await proposed.locator('h1').evaluate(el => ({
@@ -113,15 +198,41 @@ try {
         assert.equal(info.width, width);
         assert.equal(info.scroll, width);
         assert.equal(info.padding, width < 768 ? '12px' : '24px');
-        assert.equal(info.title, heading);
-        assert.equal(info.loaded, 1280);
-        metrics[width] = info;
+        assert.equal(info.title, revised);
+        assert.equal(info.loaded, replacement.width);
+        const preview = await proposed.locator('h1').evaluate(geometry);
+        assert.deepEqual(preview, layout[width]);
+        metrics[width] = { ...info, preview, canvas: layout[width] };
         await frame.locator('..').screenshot({ path: workbench + '/frame-' + width + '.png' });
     }
-    await hero.getByLabel('Published heading').selectOption('title');
-    await edit(hero, 'CMS draft title · en', 'Draft ' + crypto.randomUUID(), true);
+    await button(page, 'Compare').click();
+    await title.click();
+    await inspect.getByLabel('Published heading').selectOption('title');
+    await button(inspect, 'Edit CMS draft title · en').press('Enter');
+    await inspect.getByRole('textbox').fill('Draft ' + crypto.randomUUID());
+    await button(inspect, 'Save CMS draft').click();
     await page.getByText(/CMS draft saved/).waitFor();
+    await saved();
+    await title.dblclick();
+    assert.equal(await title.getAttribute('contenteditable'), 'false');
+    await button(page, 'Compare').click();
     await proposed.getByRole('heading', { name: 'Home', exact: true }).waitFor();
+    await button(page, 'Compare').click();
+    const other = await page.context().newPage();
+    await other.goto(url);
+    await other.locator('.sv-stage h1').waitFor();
+    await type(stage.locator('section > p').first(), 'First tab');
+    await page.keyboard.press('Enter');
+    await saved();
+    await other.locator('.sv-stage figcaption').dblclick();
+    await other.keyboard.press('Control+a');
+    await other.keyboard.insertText('Keep this edit');
+    await other.keyboard.press('Enter');
+    await other.getByText(/Another tab saved/).waitFor();
+    assert.equal(await other.locator('.sv-stage figcaption').innerText(), 'Keep this edit');
+    await button(other, 'Load latest draft').click();
+    await other.locator('.sv-stage').getByText('First tab').waitFor();
+    await other.close();
     await publicPage.reload();
     assert.equal(await publicPage.locator('body').innerText(), before);
     assert.ok(!requests.some(url => url.includes('visual-editor')));

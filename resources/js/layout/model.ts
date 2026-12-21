@@ -99,7 +99,8 @@ export type Inline = {
     locale: string;
     saveTitle: string;
     entry: EntryDraft | null;
-    images: Record<string, { url: string; alt: string; width: number | null; height: number | null }>;
+    published: Record<string, string>;
+    images: Record<string, { id: number; url: string; alt: string; width: number | null; height: number | null }>;
 };
 
 export function duplicate(node: Section): Section {

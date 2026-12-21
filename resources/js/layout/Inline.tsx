@@ -64,12 +64,10 @@ const tokens = {
     columns: ['one', 'two', 'three'], gap: ['small', 'medium', 'large'], fit: ['cover', 'contain'],
 };
 
-export function Styles({ node, widths, patch }: { node: Section; widths: Record<Size, number | null>; patch(data: Partial<Section>): void }) {
-    const [size, setSize] = useState<Size>('base');
+export function Styles({ node, widths, patch, current }: { current?: Size; node: Section; widths: Record<Size, number | null>; patch(data: Partial<Section>): void }) {
+    const size = current ?? 'base';
     return <fieldset>
-        <legend>Responsive styles</legend>
-        <div className="sve-layout-actions">{(['base', 'tablet', 'phone'] as const).map(mode =>
-            <button type="button" key={mode} aria-pressed={mode === size} onClick={() => setSize(mode)}>{mode}{node.styles?.[mode] && ' •'}</button>)}</div>
+        <legend>Styles · {size === 'base' ? 'Desktop' : size === 'phone' ? 'Phone' : 'Tablet'}</legend>
         <p>{widths[size] ? 'Up to ' + widths[size] + ' px' : 'All widths'} · Reset to inherit</p>
         {Object.entries(tokens).map(([key, choices]) => {
             if ((key === 'fit' && node.type !== 'image') || (key === 'scale' && node.type === 'image')

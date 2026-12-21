@@ -3,8 +3,9 @@ import { useEffect, useRef, useState } from 'react';
 import { useDraft } from './draft';
 import { changes, layoutRequest, type Revision, type Inline, type EntryDraft } from './model';
 import { Sections } from './Sections';
+import { Workspace } from './Workspace';
 
-type Props = {
+export type Props = {
     recoveryKey: string;
     page: string;
     locale: string;
@@ -32,10 +33,11 @@ type Props = {
 };
 type PreviewData = { revision: string | null; html: string; css: string; approvalReceipt: string | null };
 
-function usePreview(endpoint: string, revision: string | null, generation: number) {
+function usePreview(endpoint: string, revision: string | null, generation: number, enabled: boolean) {
     const [result, setResult] = useState<{ request: string; data?: PreviewData; error?: string; model?: Revision } | null>(null);
     const request = JSON.stringify([endpoint, revision, generation]);
     useEffect(() => {
+        if (!enabled) return;
         const cancel = new AbortController();
         const url = new URL(endpoint, location.origin);
         if (revision) url.searchParams.set('revision', revision);
@@ -50,11 +52,11 @@ function usePreview(endpoint: string, revision: string | null, generation: numbe
             }
         })();
         return () => cancel.abort();
-    }, [endpoint, revision, request]);
+    }, [endpoint, revision, request, enabled]);
     return result?.request === request ? result : null;
 }
 
-function Preview({ label, data, width }: { label: string; data?: PreviewData; width: number }) {
+function Preview({ label, data, width, compact }: { compact?: boolean; label: string; data?: PreviewData; width: number }) {
     const container = useRef<HTMLDivElement>(null);
     const [scale, setScale] = useState(1);
     useEffect(() => {
@@ -72,7 +74,7 @@ function Preview({ label, data, width }: { label: string; data?: PreviewData; wi
         + '<style' + (nonce ? ' nonce="' + nonce + '"' : '') + '>body{margin:0;font:16px/1.5 system-ui,sans-serif}' + data.css + '</style>' + data.html : null;
     return (
         <figure className="sve-layout-preview">
-            <figcaption>{label} · {version && loaded === version ? version : 'Loading preview…'}</figcaption>
+            <figcaption>{label} · {version && loaded === version ? compact && data?.revision ? 'Saved revision' : version : 'Loading preview…'}</figcaption>
             <div className="sve-layout-viewport" ref={container}>
                 {document && <iframe key={version} title={label} sandbox="" referrerPolicy="no-referrer" onLoad={() => setLoaded(version)} srcDoc={document} style={{ width, height: (100 / scale) + '%', transform: 'scale(' + scale + ')' }} />}
             </div>
@@ -92,7 +94,7 @@ export function Layouts(props: Props) {
     }
     const draft = useDraft('sunrice-layout:' + recoveryKey, editable, endpoints.save, workspace, head);
     const [requestedRevision, setRequestedRevision] = useState<string | null>(null);
-    const [selected, setSelected] = useState<string | null>(inbox[0] ?? null);
+    const [selected, setSelected] = useState<string | null>(props.inline ? null : inbox[0] ?? null);
     const [width, setWidth] = useState(1024);
     const [generation, setGeneration] = useState(0);
     const [restore, setRestore] = useState('');
@@ -101,10 +103,13 @@ export function Layouts(props: Props) {
     const [requesting, setRequesting] = useState(false);
     const restoreRevision = release.history.find(item => item.id === restore)?.revision;
     const current = restoreRevision ?? selected ?? draft.head.id;
-    const before = usePreview(endpoints.preview, base.id, generation);
-    const proposed = usePreview(endpoints.preview, current, generation);
+    const [compare, setCompare] = useState(false);
+    const [releases, setReleases] = useState(false);
+    const studio = props.inline && !releases;
+    const before = usePreview(endpoints.preview, base.id, generation, !studio || compare);
+    const proposed = usePreview(endpoints.preview, current, generation, !studio || compare);
     const after = selected || restoreRevision ? proposed?.model?.tree : draft.tree;
-    const diff = after ? changes(base.tree, after) : [];
+    const diff = (!studio || compare) && after ? changes(base.tree, after) : [];
 
     async function requestReview() {
         if (!draft.head.id || draft.dirty || requesting) return;
@@ -112,7 +117,7 @@ export function Layouts(props: Props) {
         try {
             await layoutRequest(endpoints.review, { revision: draft.head.id });
             setRequestedRevision(draft.head.id);
-            setNotice('Review requested for revision ' + draft.head.id + '.');
+            setNotice(props.inline ? 'Review requested.' : 'Review requested for revision ' + draft.head.id + '.');
         } catch (error) {
             setNotice(error instanceof Error ? error.message : 'The review request failed.');
         } finally {
@@ -161,6 +166,26 @@ export function Layouts(props: Props) {
         }
     }, [recoveryKey]);
 
+    const previews = <section aria-label="Layout previews" className="sve-layout-comparison">
+        {before?.error ? <p role="alert">{before.error}</p> : <Preview compact={!!studio} key={'before-' + generation} label="Previous" width={width} data={before?.data} />}
+        {proposed?.error ? <p role="alert">{proposed.error}</p> : <Preview compact={!!studio} key={'proposed-' + generation + current} label="Proposed" width={width} data={proposed?.data} />}
+    </section>;
+    if (studio && props.inline) return <>
+        <Head title="Layout drafts" />
+        <Workspace {...{ props, draft, width, setWidth, compare, saveTitle }} inline={{ ...props.inline, entry }}
+            showReleases={() => { setSelected(inbox[0] ?? null); setReleases(true); }}
+            notice={[notice, entryNotice].filter(Boolean).join(' ')} toggle={() => { setCompare(!compare); setGeneration(value => value + 1); }}
+            stage={draft.head.id && draft.head.id === requestedRevision ? 'In review' : draft.head.id === head.id ? props.stage ?? 'Draft' : 'Draft'}
+            review={() => void requestReview()}>
+            <div className="sv-proof">
+                <button onClick={() => setGeneration(value => value + 1)}>Refresh previews</button>
+                <details><summary>Change summary</summary>{diff.map((line,index) => <p key={index}>{line}</p>)}</details>
+                {draft.dirty && <p>Comparison shows the last saved draft.</p>}
+                {previews}
+            </div>
+        </Workspace>
+    </>;
+
     return (
         <main className="sve-layout-admin">
             <Head title="Layout drafts" />
@@ -178,12 +203,17 @@ export function Layouts(props: Props) {
             </header>
             <div className="sve-layout-body">
                 <aside aria-label="Layout controls">
+                    {props.inline && <button onClick={() => {
+                        setSelected(null);
+                        setRestore('');
+                        setReleases(false);
+                    }}>Back to canvas</button>}
                     {inbox.length > 0 && <label>Layout revisions<select value={selected ?? ''} onChange={event => setSelected(event.target.value || null)}>
                         <option value="">My draft or baseline</option>
                         {inbox.map(id => <option key={id} value={id}>{id}</option>)}
                     </select></label>}
                     <details className="sve-layout-section"><summary>Locked Blade · {locked.path}</summary><p>{locked.reason}</p></details>
-                    {editable && selected === null && <>
+                    {editable && !releases && selected === null && <>
                         <div className="sve-layout-actions">
                             <button type="button" disabled={!draft.canUndo} onClick={draft.undoEdit}>Undo</button>
                             <button type="button" disabled={!draft.canRedo} onClick={draft.redoEdit}>Redo</button>
@@ -202,9 +232,7 @@ export function Layouts(props: Props) {
                                 <button type="button" disabled={draft.busy} onClick={draft.useLatest}>Load latest draft</button>
                             </div>
                         </section>}
-                        {props.inline && <p>Layers · {locale} only. Double-click text or press Enter to edit. Escape cancels. Shared layouts are locked.</p>}
-                        {entry && <p role="status">{entryNotice} <a href={entry.review} target="_blank" rel="noreferrer">Review in CMS ↗</a></p>}
-                        <Sections inline={props.inline && { ...props.inline, entry }} saveTitle={saveTitle} tree={draft.tree} fields={fields} media={media} onChange={draft.update} />
+                        <Sections inline={null} saveTitle={saveTitle} tree={draft.tree} fields={fields} media={media} onChange={draft.update} />
                     </>}
                     {release.reviewer && selected !== null && <div className="sve-layout-actions">
                         <button type="button" disabled={!proposed?.data?.approvalReceipt || transitioning} onClick={() => void transition('approve')}>Approve revision</button>
@@ -231,10 +259,7 @@ export function Layouts(props: Props) {
                         {diff.length === 0 ? <p>No layout changes.</p> : <ul>{diff.map((entry, index) => <li key={index}>{entry}</li>)}</ul>}
                     </details>
                 </aside>
-                <section aria-label="Layout previews" className="sve-layout-comparison">
-                    {before?.error ? <p role="alert">{before.error}</p> : <Preview key={'before-' + generation} label="Previous" width={width} data={before?.data} />}
-                    {proposed?.error ? <p role="alert">{proposed.error}</p> : <Preview key={'proposed-' + generation + current} label="Proposed" width={width} data={proposed?.data} />}
-                </section>
+                {previews}
             </div>
         </main>
     );

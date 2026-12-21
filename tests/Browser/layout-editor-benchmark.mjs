@@ -55,14 +55,20 @@ async function sample(email, size) {
     }
     const readyStart = performance.now();
     await page.goto(base + path + '?copy=' + workspace, { waitUntil: 'domcontentloaded' });
-    await page.getByRole('heading', { name: 'Layout drafts' }).waitFor();
+    await page.locator('.sv-stage, .sve-layout-sections').first().waitFor();
+    if (await page.locator('.sv-stage').count()) {
+        await page.locator('.sv-stage').getByText(nodes[0].caption, { exact: true }).waitFor();
+        await page.getByRole('button', { name: 'Compare', exact: true }).click();
+    }
     await page.frameLocator('iframe[title=Proposed]').getByText(nodes[0].caption, { exact: true }).waitFor();
     const ready = performance.now() - readyStart;
+    if (await page.locator('.sv-proof').count()) await page.getByRole('button', { name: 'Compare', exact: true }).click();
     const interaction = size === 500 ? await page.evaluate(async () => {
         const timings = { select: [], reorder: [] };
         const frames = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         for (let index = 0; index < 100; index++) {
-            const summary = document.querySelector('.sve-layout-sections details summary');
+            const canvas = document.querySelector('.sv-stage h1');
+            const summary = canvas || document.querySelector('.sve-layout-sections details summary');
             if (summary.parentElement.open) {
                 summary.click();
                 await frames();
@@ -71,7 +77,7 @@ async function sample(email, size) {
             summary.click();
             await frames();
             timings.select.push(performance.now() - select);
-            const move = [...summary.parentElement.querySelectorAll('button')].find(button => button.textContent === 'Move down');
+            const move = [...(canvas ? document.querySelector('aside[aria-label=Inspector]') : summary.parentElement).querySelectorAll('button')].find(button => button.textContent === 'Move down');
             if (!move || move.disabled) throw new Error('The selected section could not be reordered.');
             const start = performance.now();
             move.click();

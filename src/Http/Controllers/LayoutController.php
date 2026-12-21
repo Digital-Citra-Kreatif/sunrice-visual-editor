@@ -83,6 +83,7 @@ final readonly class LayoutController
                 'entry' => SunriceBridge::layoutTitle($scope, $user),
                 'saveTitle' => route('sunrice.admin.visual-editor.layout.title', absolute: false),
                 'images' => (object) $images,
+                'published' => (object) array_intersect_key(array_filter($fields, 'is_string'), array_flip(array_keys($scope->fields, 'text'))),
             ] : null,
             'endpoints' => [
                 'save' => route('sunrice.admin.visual-editor.layout.save', absolute: false),

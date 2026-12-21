@@ -148,9 +148,18 @@ baseline and repeat release qualification. Disabling inline support rejects
 revisions with these extra properties and makes incompatible releases fall
 back to Git.
 
-Open a layer and double-click its plain text or focus it and press Enter.
-Apply adds one edit to layout history. Escape or Cancel abandons the buffer.
-Finish editing before closing a layer or navigating away. Use Undo and Redo
+Click a section on the canvas to inspect it. Double-click local text or
+focus it and press Enter. Enter or leaving the text commits one edit and
+starts autosave. Escape cancels. Click an image to see published replacements.
+The canvas renders typed components from the draft. Compare shows the last
+saved revision alongside the baseline. Fit and zoom change magnification
+only. Changing the device also selects the style breakpoint.
+
+This version changes the inline renderer and its shared stylesheet. Update
+the project renderer version before requalification. A hero directly before
+an image shares a row with it at canvas widths of 760px and above.
+
+Use Undo and Redo
 for layout changes. Duplicate creates independent IDs for a section and
 its cards. Hide omits the whole subtree while keeping its dependencies
 subject to validation. The list buttons reorder siblings only. The sandboxed
