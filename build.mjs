@@ -103,5 +103,5 @@ await build({
 });
 
 await writeFile('dist/visual-editor.css', Buffer.concat(await Promise.all(
-    ['visual-editor', 'layout-inline'].map(name => readFile('resources/css/' + name + '.css')),
+    ['visual-editor', 'layout-inline', 'library'].map(name => readFile('resources/css/' + name + '.css')),
 )));

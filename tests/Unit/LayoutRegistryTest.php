@@ -61,3 +61,25 @@ it('rejects forged presentation values and controls outside their slots', functi
         expect(fn () => app(SectionRegistry::class)->validate([registrySection() + $extra], []))->toThrow(ValidationException::class);
     }
 });
+
+it('checks the grid pin at the root and bounds independent leaf cards', function () {
+    config(['sunrice-visual-editor.layout.inline' => true, 'sunrice-visual-editor.layout.library' => true]);
+    $registry = app(SectionRegistry::class);
+    $grid = registrySection('card-group') + ['version' => 2];
+    $grid['children'] = array_map(fn () => registrySection('card'), range(1, 24));
+    expect($registry->validate([$grid], [])[0]['children'])->toHaveCount(24);
+    $grid['children'][] = registrySection('card');
+    expect(fn () => $registry->validate([$grid], []))->toThrow(ValidationException::class);
+    foreach ([registrySection('card') + ['version' => 1], registrySection('card-group') + ['version' => 2], ['id' => $grid['id']] + registrySection('card')] as $child) {
+        $grid['children'] = [$child];
+        expect(fn () => $registry->validate([$grid], []))->toThrow(ValidationException::class);
+    }
+});
+
+it('ignores library opt-in outside local and testing', function () {
+    config(['sunrice-visual-editor.layout.inline' => true, 'sunrice-visual-editor.layout.library' => true]);
+    foreach (['staging', 'production'] as $environment) {
+        app()->instance('env', $environment);
+        expect(fn () => app(SectionRegistry::class)->validate([registrySection() + ['version' => 1]], []))->toThrow(ValidationException::class);
+    }
+});

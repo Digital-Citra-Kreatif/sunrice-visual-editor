@@ -1,0 +1,9 @@
+.sve-inline-page .preset-hero { background: #f4e8cb; }
+.sve-inline-page .preset-hero.edition-2 { background: #173f35; color: #fffbee; }
+.sve-inline-page .preset-card-group.edition-2 article { background: #f4e8cb; border-top: 4px solid #ae592d; }
+.sve-inline-page .preset-cta { background: #e9efdf; }
+.sve-inline-page .preset-cta.edition-2 { background: #ffdfb5; }
+.sve-inline-page .preset-action { display: inline-block; margin-top: 18px; padding: 10px 20px; background: #153d33; color: white; border-radius: 40px; font-weight: 600; }
+.sve-inline-page .preset-article-header { border-block: 1px solid currentColor; }
+.sve-inline-page .preset-article-header.edition-2 { border-top: 6px solid #ae592d; color: #753619; }
+.sve-inline-page .preset-article-header p { font: italic 21px/1.4 Georgia, serif; }

@@ -204,3 +204,50 @@ spacing, grid columns and gap, and image fit use fixed choices in
 per combination under `.sve-layout`. No raw CSS is accepted. Image fit
 uses a 16∶9 box. Compare exact viewport sizes in the toolbar. The panel
 scales the frame to fit without changing its layout viewport.
+
+## Try the section library locally
+
+On a disposable local workspace, set both `inline` and `library` to boolean
+`true` inside the existing `layout` array above. Use the local hostname and
+translation for the page being tested. Leave `layout_activation` and source
+writes off. The library requires Laravel's local or testing environment.
+It adds no migration, route, permission or public assets.
+
+1. Sign in as the assigned designer at `/admin/visual-editor/layout`. Choose
+   **＋ Sections** and a version. Insert a Hero, Card grid, Call to action or
+   Article header. Each insertion appends an independent tree with new UUIDs.
+   Select its layer to move it, duplicate it, adjust responsive tokens or hide it.
+   Double-click text or press Enter to edit. A published heading binding still
+   reads the same CMS field wherever it is used. Choose Local heading for
+   independent copy.
+2. For a call to action, set the button label (1–60 characters) and local path
+   (up to 240 ASCII characters). Use paths like `/visit` or `/news/field-notes`.
+   Only slash-separated letters, digits, underscores and hyphens are accepted.
+   No external URLs, encoded paths, queries or fragments. Images remain separate
+   sections sourced from authorized published media.
+3. Insert version 1, set desktop spacing to compact, then choose **Preview
+   upgrade**. Compare the desktop samples. Version 2 changes the palette and
+   sets the default spacing to roomy. Resolve compact spacing explicitly.
+   Cancel or Escape leaves the draft untouched. Apply changes only this instance.
+   Undo and Redo work in the current editing session. Wait for **Draft saved**
+   before reloading. **Compare** verifies the saved layout at the chosen width.
+4. Request review as usual. A layout containing a pinned preset cannot be
+   activated, even if an administrator enables the existing release pilot.
+   Continue deploying the reviewed site through Git. Restore the matching code
+   and local flags to reopen an unavailable preset. Never rewrite stored pins
+   to work around an unavailable renderer.
+
+The version is per top-level instance. A grid owns up to 24 leaf cards.
+The whole tree is limited to 500 unique nodes and 256 KiB after normalization.
+There are no references to other instances. Existing unversioned trees keep
+their original render path. Developers maintain the approved breakpoint and
+token mappings in `Responsive`, the canvas presentation map and the versioned
+rules in `resources/css/library.css`. Preserve existing edition rules when
+adding versions. Keep the insert defaults and upgrade description in
+`resources/js/layout/model.ts` in sync with the server registry. Changes to
+global styling require developer review and the renderer checks above.
+
+Run `BASE_URL=http://127.0.0.1:PORT node tests/Browser/layout-library.mjs`
+against an isolated inline fixture with the designer test account and the
+library enabled. It uses a new private copy. Set `EVIDENCE_DIR` for screenshots
+and optionally `RECORD_LIBRARY=1` with Playwright's video encoder installed.

@@ -30,7 +30,7 @@ final readonly class LayoutRenderer
 
         return [
             'html' => View::make('sunrice-visual-editor::layout.sections', ['nodes' => $nodes, 'types' => SectionRegistry::TYPES])->render(),
-            'css' => $this->css().Responsive::css($rules),
+            'css' => $this->css().(array_column($nodes, 'version') === [] ? '' : file_get_contents(__DIR__.'/../../resources/css/library.css')).Responsive::css($rules),
             'dependencies' => $digest,
         ];
     }

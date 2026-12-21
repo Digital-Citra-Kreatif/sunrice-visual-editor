@@ -72,6 +72,9 @@ final class Responsive
     public static function decorate(array &$node, array &$rules): void
     {
         $node['classes'] = 'space-'.$node['spacing'];
+        if (isset($node['version'])) {
+            $node['classes'] .= ' preset-'.$node['type'].' edition-'.$node['version'];
+        }
         foreach ($node['styles'] ?? [] as $size => $tokens) {
             if (! is_string($size)) {
                 throw ValidationException::withMessages(['tree' => 'Invalid breakpoint.']);

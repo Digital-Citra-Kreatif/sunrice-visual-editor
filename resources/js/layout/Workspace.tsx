@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Library, Upgrade } from './Library';
 import { Canvas } from './Canvas';
 import { Sections } from './Sections';
 import { changes, type Inline, type Section, type Size } from './model';
@@ -12,6 +13,8 @@ const paths = {
     Phone: 'M7 2h10v20H7z M11 19h2',
     Undo: 'M9 4L3 10l6 6 M3 10h11a7 7 0 010 14',
     Redo: 'M15 4l6 6-6 6 M21 10H10a7 7 0 000 14',
+    cta: 'M2 6h20v12H2z M8 12h8 M13 9l3 3-3 3',
+    'article-header': 'M3 4h18 M3 9h18 M3 14h12 M3 19h8',
     hero: 'M4 5h16v4 M12 5v15 M8 20h8',
     image: 'M3 4h18v16H3z M3 17l6-6 5 5 3-3 4 4 M16 8h1',
     'card-group': 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
@@ -21,7 +24,7 @@ const paths = {
 function Icon({ name }: { name: keyof typeof paths }) {
     return <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round" aria-hidden><path d={paths[name]} /></svg>;
 }
-const names = { hero: 'Hero', image: 'Image', 'card-group': 'Card group', card: 'Card' };
+const names = { cta: 'Call to action', 'article-header': 'Article header', hero: 'Hero', image: 'Image', 'card-group': 'Card group', card: 'Card' };
 
 export function Workspace({ props, draft, inline, width, setWidth, compare, toggle, review, saveTitle, children, notice, stage, showReleases }: {
     props: Props;
@@ -95,6 +98,7 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
         </button>;
     }
     return <main className="sve-layout-admin sv-work" onKeyDown={event => {
+        if ((event.target as HTMLElement).closest('dialog')) return;
         if (event.key === 'Escape' && (event.target as HTMLElement).closest('.sv-layers')) {
             setLayers(false);
             layerToggle.current?.focus();
@@ -113,6 +117,10 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
         <header>
             <button ref={layerToggle} title="Layers" aria-label="Layers" aria-pressed={layers} onClick={() => setLayers(!layers)}><Icon name="Layers"/></button>
             <h1>{props.page === '/' ? 'Home' : props.page} <small>{props.locale} · {props.workspace === 'main' ? stage : 'Private copy'}</small></h1>
+            {inline.library && !compare && <Library inline={inline} room={500-all.length} insert={node => {
+                draft.update([...tree, node]);
+                reveal(node.id);
+            }}/>}
             <button aria-label="Undo" title="Undo" disabled={!draft.canUndo && !editing} onClick={draft.undoEdit}><Icon name="Undo"/></button>
             <button aria-label="Redo" title="Redo" disabled={!draft.canRedo} onClick={draft.redoEdit}><Icon name="Redo"/></button>
             <div className="sv-devices">
@@ -166,6 +174,7 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
                             <button onClick={focusSection} title="Alt + Enter on the canvas returns to the inspector">Focus on canvas</button>}
                     </div>
                 </>}
+                {inline.library && current?.version && <Upgrade key={current.id} inline={inline} node={current} apply={next => patch(current.id, next)}/>}
                 <Sections inline={inline} inspect={{ id, size, select: reveal }} saveTitle={saveTitle} tree={tree} fields={props.fields} media={props.media} onChange={draft.update}/>
                 {inline.entry && current?.field === 'title' && <a href={inline.entry.review} target="_blank" rel="noreferrer">Review in CMS ↗</a>}
                 <h2>Add section</h2>

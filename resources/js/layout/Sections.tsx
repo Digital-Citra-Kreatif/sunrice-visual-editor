@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Text, Styles } from './Inline';
 import { duplicate, type Inline, type Size, moveSection, type Section, type SectionType } from './model';
 
-const names: Record<SectionType, string> = { hero: 'Hero', image: 'Image', 'card-group': 'Card group', card: 'Card' };
+const names: Record<SectionType, string> = { cta: 'Call to action', 'article-header': 'Article header', hero: 'Hero', image: 'Image', 'card-group': 'Card group', card: 'Card' };
 
 type Props = {
     inline: Inline | null;
@@ -43,6 +43,10 @@ export function Sections({ tree, fields, media, cards, inline, saveTitle, remain
                 const options = section.type === 'image' ? Object.keys(media) : Object.keys(fields).filter(field => fields[field] === 'text');
                 const image = inline?.images[section.field ?? ''];
                 const controls = <div className="sve-layout-fields">
+                    {section.type === 'cta' && <>
+                        <label>Button label<input maxLength={60} required value={section.label} onChange={e => patch({ label: e.target.value })}/></label>
+                        <label>Local path<input maxLength={240} required placeholder="/visit" value={section.href} onChange={e => patch({ href: e.target.value })}/></label>
+                    </>}
                     {inline && section.type !== 'image' && section.field && (
                         section.field === 'title' && inline.entry
                             ? <Text key={inline.entry.version} label={'CMS draft title · ' + inline.locale} limit={180} value={inline.entry.title} apply={saveTitle} cms />

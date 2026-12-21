@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
 use Spatie\Permission\Models\Permission;
 use Sunrice\Admin\Panel;
@@ -11,6 +12,8 @@ use Sunrice\VisualEditor\Blade\Node;
 use Sunrice\VisualEditor\Blade\Template;
 use Sunrice\VisualEditor\Guard\CodeGuard;
 use Sunrice\VisualEditor\Guard\Compiled;
+use Sunrice\VisualEditor\Layout\LayoutRenderer;
+use Sunrice\VisualEditor\Layout\Scope;
 use Sunrice\VisualEditor\Support\Access;
 use Sunrice\VisualEditor\Tests\Support\WithEveryField;
 use Sunrice\VisualEditor\Tests\Support\WithStarterSite;
@@ -684,3 +687,13 @@ it('allows offered siblings beside executable elements while refusing inserts in
     ['<style>.existing { color: red; }</style>', 'style'],
     ['<iframe src="/about"></iframe>', 'iframe'],
 ]);
+
+it('renders library button text without compiling it as Blade', function () {
+    config(['sunrice-visual-editor.layout.inline' => true, 'sunrice-visual-editor.layout.library' => true]);
+    $label = '{{ 9 * 9 }}<script>alert(1)</script>';
+    $scope = new Scope('test', 'localhost', '/', 'show', 'en', 1, [], '', [], []);
+    $render = app(LayoutRenderer::class)->render($scope, [[
+        'id' => (string) Str::uuid(), 'type' => 'cta', 'version' => 1, 'spacing' => 'normal', 'children' => [], 'href' => '/visit', 'label' => $label,
+    ]], []);
+    expect($render['html'])->toContain(e($label))->not->toContain('<script>');
+});
