@@ -5,7 +5,7 @@
 @endif
 @foreach ($nodes as $node)
     @continue($node['hidden'] ?? false)
-    @include('sunrice-visual-editor::layout.'.$types[$node['type']]['renderer'], ['node' => $node])
+    @include('sunrice-visual-editor::layout.'.(isset($node['element']) ? 'fragment' : $types[$node['type']]['renderer']), ['node' => $node])
 @endforeach
 </div>
 @if (config('sunrice-visual-editor.layout.inline') === true)

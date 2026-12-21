@@ -3,11 +3,12 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Library, Upgrade } from './Library';
 import { Canvas } from './Canvas';
 import { Sections } from './Sections';
-import { changes, type Inline, type Section, type Size } from './model';
+import { descendants, changes, type Inline, type Section, type Size } from './model';
 import type { useDraft } from './draft';
 import type { Props } from './Layouts';
 
 const paths = {
+    fragment: 'M3 3h18v18H3z M3 9h18',
     Layers: 'M2 7l10-5 10 5-10 5z M2 12l10 5 10-5 M2 17l10 5 10-5',
     Desktop: 'M2 4h20v13H2z M12 17v4 M8 21h8',
     Tablet: 'M5 2h14v20H5z M11 19h2',
@@ -25,7 +26,7 @@ const paths = {
 function Icon({ name }: { name: keyof typeof paths }) {
     return <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round" aria-hidden><path d={paths[name]} /></svg>;
 }
-const names = { cta: 'Call to action', 'article-header': 'Article header', hero: 'Hero', image: 'Image', 'card-group': 'Card group', card: 'Card' };
+const names = { fragment:'Imported block', cta: 'Call to action', 'article-header': 'Article header', hero: 'Hero', image: 'Image', 'card-group': 'Card group', card: 'Card' };
 
 export function Workspace({ props, draft, inline, width, setWidth, compare, toggle, review, saveTitle, children, notice, stage, showReleases }: {
     props: Props;
@@ -49,12 +50,12 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
     const layerToggle = useRef<HTMLButtonElement>(null);
     const inspector = useRef<HTMLElement>(null);
     const { tree } = draft;
-    const all = tree.flatMap(node => [node, ...node.children]);
+    const all = descendants(tree);
     const current = all.find(node => node.id === selection) ?? tree[0];
     const id = current?.id ?? '';
     const invalid = all.find(node => (node.title.length > 180 && Array.from(node.title).length > 180)
         || (node.caption.length > 1000 && Array.from(node.caption).length > 1000));
-    const parent = current?.type === 'card' ? tree.find(group => group.children.includes(current)) : undefined;
+    const parent = all.find(group => group.children.includes(current));
     const status = draft.conflict ? 'Save conflict'
         : invalid ? 'Fix text length'
         : draft.busy ? 'Saving…'
@@ -83,19 +84,23 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
         requestAnimationFrame(() => document.querySelector('.sv-stage [data-selected=true]')?.scrollIntoView({ block: 'nearest' }));
     }
     function focusSection() {
-        document.querySelector<HTMLElement>('.sv-stage [data-selected=true] > [tabindex]')?.focus();
+        document.querySelector<HTMLElement>('.sv-stage [data-selected=true][tabindex], .sv-stage [data-selected=true] > [tabindex]')?.focus();
     }
     function patch(target: string, data: Partial<Section>) {
         const update = (node: Section): Section => node.id === target ? { ...node, ...data }
             : node.children.length ? { ...node, children: node.children.map(update) } : node;
         draft.update(tree.map(update));
     }
+    // The pre-order walk visits every parent before its children.
+    const depth = new Map<string, number>();
     function layer(node: Section) {
-        return <button key={node.id} aria-pressed={node.id === id} data-kind={node.type} onClick={() => {
+        const level = depth.get(node.id) ?? 0;
+        if (node.element) node.children.forEach(child => depth.set(child.id, level + 1));
+        return <button key={node.id} style={level ? { paddingInlineStart: 10 + Math.min(level, 7) * 12 } : undefined} aria-pressed={node.id === id} data-kind={node.type} onClick={() => {
             reveal(node.id);
             if (!compare) requestAnimationFrame(focusSection);
         }}>
-            <Icon name={node.type}/><span>{node.hidden && 'Hidden · '}{node.field || node.title || names[node.type]}</span>
+            <Icon name={node.type}/><span>{node.hidden && 'Hidden · '}{node.field || node.title || (node.element && (node.label || node.caption || node.element)) || names[node.type]}</span>
         </button>;
     }
     return <main className="sve-layout-admin sv-work" onKeyDown={event => {
@@ -164,10 +169,12 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
             </aside>}
             {compare ? children : <Canvas {...{ tree, inline, selected: id, select, patch, size, width, zoom, editing: setEditing }} />}
             {!compare && <aside ref={inspector} tabIndex={-1} aria-label="Inspector">
-                <h2>{current && <Icon name={current.type}/>}{current ? names[current.type] : 'Page'}</h2>
+                <h2>{current && <Icon name={current.type}/>}{current ? current.element || names[current.type] : 'Page'}</h2>
                 {current && <>
                     <p>{current.hidden ? 'Hidden on the canvas.' : editing ? 'Enter to apply · Escape to cancel'
-                        : current.type === 'image' ? 'Choose an image below or edit its caption on the canvas.'
+                        : current.type === 'image' ? (current.element ? 'Choose an image below.' : 'Choose an image below or edit its caption on the canvas.')
+                        : current.type === 'cta' ? 'Edit the link below.'
+                        : current.element && current.children.length ? 'Select a layer to edit its content.'
                         : current.field ? 'Published heading · Managed in CMS'
                         : 'Double-click text or press Enter to edit.'}</p>
                     <div className="sve-layout-actions">
@@ -176,7 +183,7 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
                             <button onClick={focusSection} title="Alt + Enter on the canvas returns to the inspector">Focus on canvas</button>}
                     </div>
                 </>}
-                {inline.library && current?.version && <Upgrade key={current.id} inline={inline} node={current} apply={next => patch(current.id, next)}/>}
+                {inline.library && current?.version && !current.element && <Upgrade key={current.id} inline={inline} node={current} apply={next => patch(current.id, next)}/>}
                 <Sections inline={inline} inspect={{ id, size, select: reveal }} saveTitle={saveTitle} tree={tree} fields={props.fields} media={props.media} onChange={draft.update}/>
                 {inline.entry && current?.field === 'title' && <a href={inline.entry.review} target="_blank" rel="noreferrer">Review in CMS ↗</a>}
                 <h2>Add section</h2>

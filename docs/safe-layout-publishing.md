@@ -284,7 +284,7 @@ the workstation isolated until an independent security review.
    <a href="/visit">Visit the greenhouse</a>
    ```
 
-2. Review the library preview, removed styling, proposed image bindings and
+2. Review the preview, conversion notes, proposed image bindings and
    local text. Cancel or paste again to discard this conversion. Choose
    **Create private draft** within three minutes to open an independent copy.
    Bookmark the new URL. Back returns to the original workspace.
@@ -301,6 +301,8 @@ with a 16 MiB PHP heap, 128 MiB address space, one CPU second and a two-second
 wall timeout. Declarations and processing instructions are blocked before
 parsing, external resolution is disabled and there is no recovery parser.
 
+For plain fragments without figures or inline styles the original library mapping applies.
+
 - `main`, `section`, `header` and `div` flatten into ordered sections.
   `h1` becomes a Hero and `h2`–`h6` become article headers. The following
   paragraph becomes a caption. Standalone paragraphs use an article caption.
@@ -311,9 +313,48 @@ parsing, external resolution is disabled and there is no recovery parser.
   An image's `src` must name an authorized published image field. Use
   optional literal `alt`. No URLs, uploads or external lookup.
 - Presets use version 2. Images use the existing image section. Classes and
-  IDs are dropped with notes. CSS, scripts, event attributes, templates,
+  IDs are dropped with notes. Stylesheets, scripts, event attributes, templates,
   comments, forms, embedded content, SVG, mixed inline markup and unknown
   elements block conversion. Fix malformed or blocked input before retrying.
+
+### Preserving a styled fragment
+
+An inline style, `figure` or `figcaption` switches the entire paste to nested
+editable elements. Containers keep their order, headings retain their level
+and paragraphs, links and images stay separate. For example, try
+
+```html
+<section style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:24px;padding:2rem">
+  <div><h1 style="font-size:clamp(36px,6vw,80px)">Coastal seeds</h1><p>New for spring</p></div>
+  <img src="garden" alt="Greenhouse" style="width:100%;height:280px;object-fit:cover">
+</section>
+```
+
+Each element accepts up to three attributes and containers have 24 child slots.
+The worker reads up to 2,048 bytes per style attribute and 32 properties.
+`FragmentStyle` converts supported values to tagged numeric and enumerated
+arrays in `paint`. The registry checks the same grammar on save and render.
+The private preview scopes generated rules by element ID. No stylesheet,
+selector, event or raw attribute is retained as styling.
+
+- Use block, flex with wrapping and alignment, equal grid tracks or the
+  auto-fit pattern above. Test fixed widths on a phone. No media queries.
+- Use pixel spacing, dimensions and radii, percentage widths, hex or comma
+  RGB colors, solid backgrounds, simple borders and a single colored shadow.
+  Rem lengths use a 16 px root. Fluid clamps use the preview container width.
+  Heights in vh depend on the actual viewport. Images default to a width cap.
+- Use local system, Georgia, Arial or generic font stacks, numeric weights,
+  unitless line height and small em tracking. Platform fonts can change wrapping.
+- Review omitted declarations before confirming. Malformed or unsafe values
+  such as URLs block conversion. Classes, IDs and external styles do not apply.
+  Double-click text or press Enter. Use the inspector for link labels and paths,
+  image fit and media, colors and supported pixel values. Other imported values
+  are preserved without dedicated controls. Re-paste to change those values.
+
+Run `BASE_URL=http://127.0.0.1:PORT node tests/Browser/layout-fidelity.mjs`
+to compare trusted local fixtures with the saved private preview at 1440 and
+390 px. Use `BASELINE=1` only against the original Phase 5 lab to capture the
+stripped comparison. Both fixtures require the same authorized garden image.
 
 Run `BASE_URL=http://127.0.0.1:PORT node tests/Browser/layout-import.mjs` on
 a disposable Tideline lab with the designer account, garden and cover images.

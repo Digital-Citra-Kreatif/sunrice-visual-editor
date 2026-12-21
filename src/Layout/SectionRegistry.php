@@ -14,13 +14,14 @@ final class SectionRegistry
     private const MAX_NODES = 500;
 
     private const PROPERTIES = [
-        'version' => true, 'label' => true, 'href' => true, 'id' => true, 'type' => true, 'title' => true, 'caption' => true, 'field' => true,
+        'element' => true, 'paint' => true, 'version' => true, 'label' => true, 'href' => true, 'id' => true, 'type' => true, 'title' => true, 'caption' => true, 'field' => true,
         'media' => true, 'spacing' => true, 'children' => true,
         'styles' => true, 'hidden' => true, 'alt' => true, 'decorative' => true,
     ];
 
     /** Renderer names and supported edit controls for each versioned section. */
     public const TYPES = [
+        'fragment' => ['renderer' => 'fragment', 'children' => 'fragment', 'media' => false],
         'cta' => ['renderer' => 'cta', 'children' => null, 'media' => false],
         'article-header' => ['renderer' => 'article-header', 'children' => null, 'media' => false],
         'hero' => ['renderer' => 'hero', 'children' => null, 'media' => false],
@@ -49,7 +50,7 @@ final class SectionRegistry
      * @param  array<string, true>  $ids
      * @return list<array<string, mixed>>
      */
-    private function nodes(array $nodes, array $fields, array &$ids, ?string $required = null): array
+    private function nodes(array $nodes, array $fields, array &$ids, ?string $required = null, int $depth = 1): array
     {
         $result = [];
         foreach ($nodes as $data) {
@@ -74,8 +75,25 @@ final class SectionRegistry
                 throw ValidationException::withMessages(['tree' => 'A section has an invalid type, text, spacing, media ID or child list.']);
             }
             $definition = self::TYPES[$type];
+            $extra = [];
+            if ($type === 'fragment' || array_key_exists('element', $data) || array_key_exists('paint', $data) || $required === 'fragment') {
+                $element = $data['element'] ?? null;
+                $container = in_array($element, ['main', 'header', 'section', 'article', 'div', 'ul', 'ol', 'li', 'figure'], true);
+                if (! FragmentImport::enabled(request()) || $depth > 20 || ! FragmentStyle::valid($data['paint'] ?? null)
+                    || ! is_string($element) || match ($type) {
+                        'fragment' => ! $container && ! in_array($element, ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'figcaption'], true),
+                        'image' => $element !== 'img',
+                        'cta' => $element !== 'a',
+                        default => true,
+                    } || ($title !== '' && ! in_array($element, ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'], true))
+                    || ($caption !== '' && (! in_array($element, ['p', 'figcaption', 'li'], true) || $children))
+                    || (! $container && $children) || isset($data['styles']) || ($type !== 'image' && $field !== null)) {
+                    throw ValidationException::withMessages(['tree' => 'Invalid imported element or presentation.']);
+                }
+                $extra = ['element' => $element, 'paint' => $data['paint']];
+            }
             $id = strtolower($id);
-            if (isset($ids[$id]) || count($ids) >= self::MAX_NODES || ($required !== null ? $type !== $required : $type === 'card')
+            if (isset($ids[$id]) || count($ids) >= self::MAX_NODES || ($required !== null && $required !== 'fragment' ? $type !== $required : $type === 'card')
                 || ($definition['children'] === null && $children !== [])
                 || ($field !== null && ($fields[$field] ?? null) !== ($definition['media'] ? 'image' : 'text'))
                 || ($definition['media'] && ($field === null || $media === null))
@@ -87,7 +105,8 @@ final class SectionRegistry
                 'id' => $id, 'type' => $type, 'title' => $title, 'caption' => $caption,
                 'field' => $field, 'media' => $media === null ? null : (int) $media,
                 'spacing' => $spacing,
-                'children' => $this->nodes($children, $fields, $ids, $definition['children']),
+                'children' => $this->nodes($children, $fields, $ids, $definition['children'], $depth + 1),
+                ...$extra,
                 ...SectionLibrary::validate($data, $type),
                 ...Responsive::validate($data, $type),
             ];

@@ -1,8 +1,9 @@
 import { useState } from 'react';
+import { ImportedStyles } from './ImportedStyles';
 import { Text, Styles } from './Inline';
-import { duplicate, type Inline, type Size, moveSection, type Section, type SectionType } from './model';
+import { descendants, duplicate, type Inline, type Size, moveSection, type Section, type SectionType } from './model';
 
-const names: Record<SectionType, string> = { cta: 'Call to action', 'article-header': 'Article header', hero: 'Hero', image: 'Image', 'card-group': 'Card group', card: 'Card' };
+const names: Record<SectionType, string> = { fragment:'Imported block', cta: 'Call to action', 'article-header': 'Article header', hero: 'Hero', image: 'Image', 'card-group': 'Card group', card: 'Card' };
 
 type Props = {
     inline: Inline | null;
@@ -17,8 +18,8 @@ type Props = {
 };
 
 export function Sections({ tree, fields, media, cards, inline, saveTitle, remaining, onChange, inspect }: Props) {
-    const room = remaining ?? 500 - tree.reduce((sum, node) => sum + 1 + node.children.length, 0);
-    const full = room <= 0 || (!!cards && tree.length >= 24);
+    const room = remaining ?? 500 - descendants(tree).length;
+    const full = room <= 0 || ((cards || remaining !== undefined) && tree.length >= 24);
     const [expanded, setExpanded] = useState<Record<string, boolean>>({});
     const add = (type: SectionType) => {
         const field = type === 'image' ? Object.keys(media)[0] ?? null : null;
@@ -36,8 +37,8 @@ export function Sections({ tree, fields, media, cards, inline, saveTitle, remain
             {tree.map((section, index) => {
                 const patch = (data: Partial<Section>) => onChange(tree.map((node, at) => at === index ? { ...node, ...data } : node));
                 if (inspect && inspect.id !== section.id) {
-                    return section.children.some(child => child.id === inspect.id)
-                        ? <Sections key={section.id} cards inspect={inspect} inline={inline} saveTitle={saveTitle} remaining={room} tree={section.children} fields={fields} media={media} onChange={children => patch({ children })} />
+                    return descendants(section.children).some(child => child.id === inspect.id)
+                        ? <Sections key={section.id} cards={section.type==='card-group'} inspect={inspect} inline={inline} saveTitle={saveTitle} remaining={room} tree={section.children} fields={fields} media={media} onChange={children => patch({ children })} />
                         : null;
                 }
                 const options = section.type === 'image' ? Object.keys(media) : Object.keys(fields).filter(field => fields[field] === 'text');
@@ -72,7 +73,7 @@ export function Sections({ tree, fields, media, cards, inline, saveTitle, remain
                         </div>
                         {!image || media[section.field ?? ''] !== section.media ? <p role="alert">Select an available published image before saving.</p> : null}
                     </fieldset>}
-                    {options.length > 0 && (!inline || section.type !== 'image') && <label>{section.type === 'image' ? 'Published image' : 'Published heading'}
+                    {!section.element && options.length > 0 && (!inline || section.type !== 'image') && <label>{section.type === 'image' ? 'Published image' : 'Published heading'}
                         <select value={section.field ?? ''} onChange={event => patch({ field: event.target.value || null, media: media[event.target.value] ?? null, alt: undefined, decorative: undefined })}>
                             {section.type !== 'image' && <option value="">Local heading</option>}
                             {options.map(option => <option key={option}>{option}</option>)}
@@ -82,14 +83,14 @@ export function Sections({ tree, fields, media, cards, inline, saveTitle, remain
                         <label><input type="checkbox" checked={!!section.decorative} onChange={event => patch({ decorative: event.target.checked })} /> Decorative image</label>
                         {!section.decorative && <Text key={section.field} label="Alt text" limit={300} value={section.alt ?? image.alt} apply={alt => patch({ alt: alt.trim() || undefined })} />}
                     </>}
-                    {inline ? <Styles current={inspect?.size} node={section} widths={inline.widths} patch={patch} /> : <label>Spacing<select aria-label="Spacing" value={section.spacing} onChange={event => patch({ spacing: event.target.value as Section['spacing'] })}>
+                    {section.element ? <ImportedStyles node={section} patch={patch}/> : inline ? <Styles current={inspect?.size} node={section} widths={inline.widths} patch={patch} /> : <label>Spacing<select aria-label="Spacing" value={section.spacing} onChange={event => patch({ spacing: event.target.value as Section['spacing'] })}>
                         <option value="compact">Compact</option><option value="normal">Normal</option><option value="roomy">Roomy</option>
                     </select></label>}
                     <div className="sve-layout-actions">
                         <button type="button" disabled={index === 0} onClick={() => onChange(moveSection(tree, index, -1))}>Move up</button>
                         <button type="button" disabled={index === tree.length - 1} onClick={() => onChange(moveSection(tree, index, 1))}>Move down</button>
                         {inline && <>
-                            <button type="button" disabled={full || room < 1 + section.children.length} onClick={() => {
+                            <button type="button" disabled={full || room < descendants([section]).length} onClick={() => {
                                 const copy = duplicate(section);
                                 inspect?.select(copy.id);
                                 onChange([...tree.slice(0, index + 1), copy, ...tree.slice(index + 1)]);

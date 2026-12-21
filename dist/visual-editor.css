@@ -1804,6 +1804,10 @@
 .sv-import code { background: #e9f2ed; border-radius: 4px; padding: 3px 5px; margin-right: 4px; }
 .sv-review > div:first-child { padding: 0 8px; }
 .sv-review > div:first-child h3:not(:first-child) { padding-top: 14px; border-top: 1px solid var(--line); }
+.sv-stage .sve-layout .sve-sheet .sv-element[data-node] { position: relative; cursor: pointer; }
+.sv-stage .sve-layout .sve-sheet .sv-element[data-selected=true] { outline: 2px solid #12846a; }
+.sv-stage .sve-layout .sve-sheet .sv-element[contenteditable=plaintext-only] { cursor: text; outline: 2px dashed #12846a; }
+.sv-stage .sve-layout .sve-sheet .sv-element[contenteditable=plaintext-only]::before { content: none; }
 .sve-layout.sve-inline-page {
     container-type: inline-size;
     max-width: 1152px;
@@ -1843,3 +1847,12 @@
 .sve-inline-page .preset-article-header { border-block: 1px solid currentColor; }
 .sve-inline-page .preset-article-header.edition-2 { border-top: 6px solid #ae592d; color: #753619; }
 .sve-inline-page .preset-article-header p { font: italic 21px/1.4 Georgia, serif; }
+/* Reset panel and preset defaults inside the isolated imported tree. */
+.sve-layout.sve-inline-page:has(> .sve-sheet > .sv-element) {
+    max-width: none; color: black; background: white;
+    font: 16px "Times New Roman", serif;
+    line-height: normal; letter-spacing: normal; text-align: start;
+}
+.sve-layout.sve-inline-page > .sve-sheet:has(> .sv-element) { display: block; padding: 0; }
+.sve-layout.sve-inline-page .sve-sheet .sv-element { all: revert; }
+.sve-layout.sve-inline-page .sve-sheet img.sv-element { max-width: 100%; }

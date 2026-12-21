@@ -154,14 +154,11 @@ final readonly class LayoutController
             }
             abort_unless(hash_equals($signature, $ticket[2] ?? ''), 409, 'The review changed. Preview again.');
             // Stable across a lost acknowledgement and unique to this copy.
-            foreach ($tree as &$node) {
-                $node['id'] = substr($workspace, 0, -3).substr($node['id'], -3);
-                foreach ($node['children'] as &$child) {
-                    $child['id'] = substr($workspace, 0, -3).substr($child['id'], -3);
+            array_walk_recursive($tree, static function (&$value, $key) use ($workspace) {
+                if ($key === 'id') {
+                    $value = substr($workspace, 0, -3).substr($value, -3);
                 }
-                unset($child);
-            }
-            unset($node);
+            });
             $result = $this->write($scope, $user, 'import', fn () => $save->handle($scope, $user, $workspace, null, $workspace, $tree));
             abort_if(isset($result['conflict']), 409);
             $revision = $result['revision']['id'];

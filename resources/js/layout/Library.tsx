@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react';
-import { edition, presentation } from './Canvas';
+import { Element, edition, presentation } from './Canvas';
 import { presets, preset, upgrade, type Inline, type Section } from './model';
 
 export function Sample({ node, inline }: { node: Section | Section[]; inline: Inline }) {
     function draw(item: Section) {
+        if (item.element) return <Element key={item.id} node={item} inline={inline}/>;
         if (item.type === 'image' && item.field) {
             const image = inline.images[item.field];
             return <figure key={item.id}>{image?.id === item.media
