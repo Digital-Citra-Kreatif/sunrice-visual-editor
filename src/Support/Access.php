@@ -40,20 +40,24 @@ final class Access
 
     public const REVIEW = 'visual-editor.layout-review';
 
+    public const PUBLISH = 'visual-editor.layout-publish';
+
     /** Each permission with the ones that include it. */
     private const INCLUDED_IN = [
-        self::OPEN => [self::OPEN, self::EDIT, self::CODE, self::DRAFT, self::REVIEW],
+        self::OPEN => [self::OPEN, self::EDIT, self::CODE, self::DRAFT, self::REVIEW, self::PUBLISH],
         self::EDIT => [self::EDIT, self::CODE],
         self::CODE => [self::CODE],
         self::BUILD => [self::BUILD],
         self::DRAFT => [self::DRAFT],
         self::REVIEW => [self::REVIEW],
+        self::PUBLISH => [self::PUBLISH],
     ];
 
     /** What the panel's role editor lists: each permission and what it says there. */
     public const LABELS = [
         self::DRAFT => 'Save private layout drafts',
         self::REVIEW => 'Review assigned layout revisions',
+        self::PUBLISH => 'Activate and restore approved layout releases',
         self::OPEN => 'Open the visual editor',
         self::EDIT => 'Change templates and styles in the visual editor',
         self::CODE => 'Edit template code in the visual editor',

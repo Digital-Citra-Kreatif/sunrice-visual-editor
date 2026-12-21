@@ -2,16 +2,21 @@
 
 declare(strict_types=1);
 
+use Illuminate\Http\Request;
+use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Spatie\Permission\Models\Permission;
 use Sunrice\Admin\Panel;
 use Sunrice\Cms\Models\EntryTranslation;
+use Sunrice\VisualEditor\Http\Middleware\PrivateLayout;
 use Sunrice\VisualEditor\Support\Access;
+use Sunrice\VisualEditor\Tests\Support\WithEveryField;
 use Sunrice\VisualEditor\Tests\Support\WithStarterSite;
 use Workbench\App\Models\User;
 
-uses(WithStarterSite::class);
+uses(WithStarterSite::class, WithEveryField::class);
 
 function layoutUser(string $email, string ...$permissions): User
 {
@@ -105,4 +110,151 @@ it('encodes submitted caption text without invoking the Blade compiler on it', f
     expect($html)->toContain('&lt;strong&gt;Literal&lt;/strong&gt; {{ 5 + 5 }}')->not->toContain('<strong>');
     $this->travel(4)->minutes();
     $this->getJson($url)->assertForbidden();
+});
+
+function configureLayoutRelease(User $publisher): void
+{
+    config([
+        'sunrice-visual-editor.layout.publishers' => [(string) $publisher->id],
+        'sunrice-visual-editor.layout.verified_host' => 'localhost',
+        'sunrice-visual-editor.layout.renderer_version' => 'test-v1',
+        'sunrice-visual-editor.layout_activation' => true,
+        'sunrice-cms.cache.pages' => false,
+    ]);
+}
+
+function layoutApprovalBody(string $id, ?string $epoch, string $receipt): array
+{
+    return ['revision' => $id, 'expected' => $epoch, 'receipt' => $receipt];
+}
+
+function releaseLayoutBody(?string $target, ?string $epoch = null, bool $rollback = false): array
+{
+    return ['target' => $target, 'expected' => $epoch, 'rollback' => $rollback];
+}
+
+it('activates a reviewed release atomically and restores the Blade fallback without changing entry content', function () {
+    $publisher = layoutUser('publisher@example.com', Access::PUBLISH);
+    configureLayoutRelease($publisher);
+    $view = '<?php $fragment = app(\Sunrice\VisualEditor\Layout\ActiveLayout::class)->render(); ?>'
+        .'<html><body><p>{{ $title }}</p>@if ($fragment !== null){{ $fragment }}@else<p>Git layout</p>@endif</body></html>';
+    file_put_contents($this->templates.'/collections/show.blade.php', $view);
+    $this->get('/')->assertOk()->assertSee('Git layout')->assertDontSee('Private caption');
+
+    $this->actingAs($this->designer);
+    $id = $this->postJson($this->url.'/save', layoutPayload())->assertOk()->json('revision.id');
+    $this->postJson($this->url.'/review', ['revision' => $id])->assertOk();
+
+    $this->actingAs($this->reviewer);
+    $url = $this->getJson($this->url.'/preview-link?revision='.$id)->assertOk()->json('url');
+    $receipt = $this->getJson($url)->assertOk()->json('approvalReceipt');
+    $this->postJson($this->url.'/approve', layoutApprovalBody($id, null, 'invalid'))->assertConflict();
+    $this->postJson($this->url.'/approve', layoutApprovalBody($id, null, $receipt))->assertOk();
+    $this->postJson($this->url.'/activate', releaseLayoutBody($id))->assertForbidden();
+
+    $this->actingAs($publisher);
+    config(['sunrice-visual-editor.layout_activation' => false]);
+    $this->postJson($this->url.'/activate', releaseLayoutBody($id))->assertConflict();
+    config(['sunrice-visual-editor.layout_activation' => true, 'sunrice-cms.cache.pages' => true]);
+    $this->postJson($this->url.'/activate', releaseLayoutBody($id))->assertConflict();
+    config(['sunrice-cms.cache.pages' => false]);
+    $limiter = config('cache.limiter');
+    config(['cache.limiter' => 'database']);
+    $this->postJson($this->url.'/activate', releaseLayoutBody($id))->assertConflict();
+    config(['cache.limiter' => $limiter]);
+    $result = $this->postJson($this->url.'/activate', releaseLayoutBody($id))->assertOk()->json();
+    $this->postJson($this->url.'/activate', releaseLayoutBody($id))->assertConflict();
+
+    auth(Access::guard())->forgetUser();
+    $this->get('/')->assertOk()->assertSee('Private caption')->assertSee('.sve-layout', false)->assertDontSee('Git layout');
+    EntryTranslation::query()->where('slug', 'home')->update(['title' => 'Updated entry title']);
+
+    $this->actingAs($publisher);
+    config(['sunrice-visual-editor.read_only' => true]);
+    $this->postJson($this->url.'/activate', releaseLayoutBody(null, $result['epoch'], true))->assertForbidden();
+    $this->get('/')->assertOk()->assertSee('Private caption');
+    config(['sunrice-visual-editor.read_only' => false]);
+    $restored = $this->postJson($this->url.'/activate', releaseLayoutBody(null, $result['epoch'], true))->assertOk()->json();
+    $this->get('/')->assertOk()->assertSee('Git layout')->assertSee('Updated entry title')->assertDontSee('Private caption');
+    $this->postJson($this->url.'/activate', releaseLayoutBody($result['release'], $restored['epoch'], true))->assertOk();
+    $this->get('/')->assertOk()->assertSee('Private caption')->assertSee('Updated entry title');
+
+    expect(DB::table('sve_layout_audit')->orderBy('id')->pluck('action')->all())->toBe(['approve', 'activate', 'rollback', 'rollback'])
+        ->and(DB::table('sve_layout_revisions')->count())->toBe(1)
+        ->and(DB::table('sve_layout_releases')->count())->toBe(1);
+});
+
+it('rejects expired approvals, advanced draft heads and an interrupted release transaction', function () {
+    $publisher = layoutUser('publisher@example.com', Access::PUBLISH);
+    configureLayoutRelease($publisher);
+    $this->actingAs($this->designer);
+    $id = $this->postJson($this->url.'/save', layoutPayload())->assertOk()->json('revision.id');
+    $this->postJson($this->url.'/review', ['revision' => $id])->assertOk();
+    $this->actingAs($this->reviewer);
+    $url = $this->getJson($this->url.'/preview-link?revision='.$id)->assertOk()->json('url');
+    $receipt = $this->getJson($url)->assertOk()->json('approvalReceipt');
+    $this->postJson($this->url.'/approve', layoutApprovalBody($id, null, $receipt))->assertOk();
+
+    $this->actingAs($publisher);
+    DB::unprepared("create trigger sve_interrupted_release before insert on sve_layout_audit when new.action = 'activate' begin select raise(abort, 'simulated interruption'); end");
+    $this->postJson($this->url.'/activate', releaseLayoutBody($id))->assertStatus(503)->assertDontSee('simulated interruption');
+    DB::unprepared('drop trigger sve_interrupted_release');
+    expect(DB::table('sve_layout_active')->value('release'))->toBeNull()
+        ->and(DB::table('sve_layout_active')->value('epoch'))->toBeNull()
+        ->and(DB::table('sve_layout_releases')->count())->toBe(0);
+
+    $this->travel(25)->hours();
+    $this->postJson($this->url.'/activate', releaseLayoutBody($id))->assertConflict();
+    $this->travelBack();
+    $this->actingAs($this->designer)->postJson($this->url.'/save', layoutPayload('Newer draft', $id))->assertOk();
+    $this->actingAs($publisher)->postJson($this->url.'/activate', releaseLayoutBody($id))->assertConflict();
+    expect(DB::table('sve_layout_releases')->count())->toBe(0);
+});
+
+it('requires approved published media to still be available at activation', function () {
+    $this->setUpEveryField();
+    $publisher = layoutUser('publisher@example.com', Access::PUBLISH);
+    configureLayoutRelease($publisher);
+    $translation = $this->everything->mainTranslation();
+    $media = $translation->values()['cover'];
+    Storage::fake('public');
+    Storage::disk('public')->put($media->path, 'fixture', 'public');
+    config([
+        'sunrice-visual-editor.layout.path' => '/things/everything',
+        'sunrice-visual-editor.layout.translation' => $translation->getKey(),
+        'sunrice-visual-editor.layout.fields' => ['cover' => 'image'],
+    ]);
+
+    $payload = layoutPayload();
+    $payload['tree'][0]['type'] = 'image';
+    $payload['tree'][0]['field'] = 'cover';
+    $payload['tree'][0]['media'] = $media->getKey();
+    $this->actingAs($this->designer);
+    $id = $this->postJson($this->url.'/save', $payload)->assertOk()->json('revision.id');
+    $this->postJson($this->url.'/review', ['revision' => $id])->assertOk();
+    $this->actingAs($this->reviewer);
+    $url = $this->getJson($this->url.'/preview-link?revision='.$id)->assertOk()->json('url');
+    $preview = $this->getJson($url)->assertOk();
+    expect($preview->json('html'))->toContain('Alt of cover');
+    $this->postJson($this->url.'/approve', layoutApprovalBody($id, null, $preview->json('approvalReceipt')))->assertOk();
+
+    Storage::disk('public')->delete($media->path);
+    $this->actingAs($publisher)->postJson($this->url.'/activate', releaseLayoutBody($id))->assertUnprocessable();
+    expect(DB::table('sve_layout_active')->value('release'))->toBeNull();
+    expect(DB::table('sve_layout_releases')->count())->toBe(0);
+});
+
+it('keeps the action closed and returns a private retry response when rate-limit storage fails', function () {
+    $throttle = Mockery::mock(ThrottleRequests::class);
+    $throttle->shouldReceive('handle')->once()->andThrow(new RuntimeException('Private cache diagnostics'));
+    $middleware = new PrivateLayout($throttle);
+
+    $response = $middleware->handle(
+        Request::create('/admin/visual-editor/layout/save', 'POST'),
+        fn () => throw new LogicException('The write action must stay closed.'),
+    );
+
+    expect($response->getStatusCode())->toBe(503)
+        ->and($response->headers->get('Cache-Control'))->toContain('no-store')
+        ->and($response->getContent())->not->toContain('Private cache diagnostics');
 });

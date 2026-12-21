@@ -15,6 +15,7 @@ use Sunrice\VisualEditor\Http\Controllers\Api\TemplateSearchController;
 use Sunrice\VisualEditor\Http\Controllers\EditorController;
 use Sunrice\VisualEditor\Http\Controllers\LayoutController;
 use Sunrice\VisualEditor\Http\Middleware\EditorAccess;
+use Sunrice\VisualEditor\Http\Middleware\PrivateLayout;
 
 // The panel's routes (VisualEditorPlugin, $panel->routes()): under the
 // panel's path, named sunrice.admin.…, for signed-in users who may open
@@ -65,9 +66,11 @@ Route::prefix('visual-editor/api')->name('visual-editor.api.')->middleware(Edito
     Route::get('templates/{path}', [TemplateController::class, 'show'])->where('path', $path)->name('templates.show');
 });
 
-Route::prefix('visual-editor/layout')->name('visual-editor.layout.')->middleware([EditorAccess::class, 'throttle:180,1,sve-layout'])->group(function () {
+Route::prefix('visual-editor/layout')->name('visual-editor.layout.')->middleware([EditorAccess::class, PrivateLayout::class])->group(function () {
     Route::get('/', [LayoutController::class, 'show'])->name('show');
     Route::post('save', [LayoutController::class, 'save'])->name('save');
+    Route::post('approve', [LayoutController::class, 'approve'])->name('approve');
+    Route::post('activate', [LayoutController::class, 'activate'])->name('activate');
     Route::post('review', [LayoutController::class, 'review'])->name('review');
     Route::get('preview-link', [LayoutController::class, 'previewLink'])->name('preview-link');
     Route::get('preview/{revision}', [LayoutController::class, 'preview'])->middleware('signed:relative')->name('preview');

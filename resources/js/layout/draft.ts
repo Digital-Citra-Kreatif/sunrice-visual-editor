@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { layoutRequest, type PendingSave, type Revision, type Section } from './model';
+import { LayoutRequestError, layoutRequest, type PendingSave, type Revision, type Section } from './model';
 
 type Recovery = { base: string | null; tree: Section[]; pending: PendingSave | null };
 type SaveAnswer = { revision?: Revision; conflict?: Revision };
@@ -26,6 +26,7 @@ export function useDraft(key: string, editable: boolean, url: string, workspace:
     const [undo, setUndo] = useState<Section[][]>([]);
     const [redo, setRedo] = useState<Section[][]>([]);
     const saving = useRef(false);
+    const leaving = useRef(false);
     const dirty = editable && (base !== head.id || JSON.stringify(tree) !== JSON.stringify(head.tree) || pending !== null);
     const [recoveryUnavailable, setRecoveryUnavailable] = useState(false);
 
@@ -39,6 +40,7 @@ export function useDraft(key: string, editable: boolean, url: string, workspace:
         }
         if (!dirty) return;
         const warn = (event: BeforeUnloadEvent) => {
+            if (leaving.current) return;
             event.preventDefault();
             event.returnValue = '';
         };
@@ -48,31 +50,44 @@ export function useDraft(key: string, editable: boolean, url: string, workspace:
 
     async function save(copy?: string) {
         if (!editable || saving.current || !dirty) return;
-        const body = copy ? { workspace: copy, operation: copy, base: null, tree } : pending ?? { workspace, base, operation: crypto.randomUUID(), tree };
+        const body = pending ?? (copy ? { workspace: copy, operation: copy, base: null, tree } : { workspace, base, operation: crypto.randomUUID(), tree });
         saving.current = true;
         setBusy(true);
         setError('');
-        if (!copy) setPending(body);
+        setPending(body);
         try {
             const result = await layoutRequest<SaveAnswer>(url, body);
             if (result.conflict) {
                 setConflict(result.conflict);
                 setPending(null);
             } else if (result.revision) {
-                if (copy) {
-                    sessionStorage.removeItem(key);
+                if (body.workspace !== workspace) {
+                    // The copy is acknowledged before navigation. Leave a later in-flight edit
+                    // recoverable in the destination tab even if the user typed during the save.
+                    const destinationKey = key.slice(0, -workspace.length) + body.workspace;
+                    const latest = recover(key, editable)?.tree ?? body.tree;
+                    try {
+                        if (JSON.stringify(latest) !== JSON.stringify(body.tree)) {
+                            sessionStorage.setItem(destinationKey, JSON.stringify({ base: result.revision.id, tree: latest, pending: null }));
+                        }
+                        sessionStorage.removeItem(key);
+                    } catch {
+                        // The committed copy can still be opened.
+                    }
                     const destination = new URL(location.href);
-                    destination.searchParams.set('copy', copy);
+                    destination.searchParams.set('copy', body.workspace);
+                    leaving.current = true;
                     window.location.assign(destination);
                 } else {
                     setHead(result.revision);
                     setBase(result.revision.id);
-                    setTree(current => current === body.tree ? result.revision!.tree : current);
+                    setTree(current => JSON.stringify(current) === JSON.stringify(body.tree) ? result.revision!.tree : current);
                     setPending(null);
                     setConflict(null);
                 }
             }
         } catch (failure) {
+            if (failure instanceof LayoutRequestError && [413, 422].includes(failure.status)) setPending(null);
             setError(failure instanceof Error ? failure.message : 'The draft could not be saved.');
         } finally {
             saving.current = false;
@@ -115,6 +130,7 @@ export function useDraft(key: string, editable: boolean, url: string, workspace:
         setBase(conflict.id);
         setTree(conflict.tree);
         setConflict(null);
+        setPending(null);
         setUndo([]);
         setRedo([]);
         setError('');

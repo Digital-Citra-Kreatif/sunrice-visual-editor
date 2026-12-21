@@ -4,12 +4,19 @@ declare(strict_types=1);
 
 namespace Sunrice\VisualEditor\Layout;
 
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 final class SectionRegistry
 {
     public const VERSION = 1;
+
+    private const MAX_NODES = 500;
+
+    private const PROPERTIES = [
+        'id' => true, 'type' => true, 'title' => true, 'caption' => true, 'field' => true,
+        'media' => true, 'spacing' => true, 'children' => true,
+    ];
 
     /** Renderer names and supported edit controls for each versioned section. */
     public const TYPES = [
@@ -26,9 +33,11 @@ final class SectionRegistry
     public function validate(mixed $input, array $fields): array
     {
         $ids = [];
-        $data = Validator::make(['tree' => $input], ['tree' => ['present', 'array', 'list', 'max:500']])->validate();
+        if (! is_array($input) || ! array_is_list($input) || count($input) > self::MAX_NODES) {
+            throw ValidationException::withMessages(['tree' => 'A layout must contain an ordered list of up to 500 sections.']);
+        }
 
-        return $this->nodes($data['tree'], $fields, $ids);
+        return $this->nodes($input, $fields, $ids);
     }
 
     /**
@@ -40,35 +49,42 @@ final class SectionRegistry
     private function nodes(array $nodes, array $fields, array &$ids, ?string $required = null): array
     {
         $result = [];
-        foreach ($nodes as $node) {
-            $data = Validator::make(['node' => $node], [
-                'node' => ['required', 'array:id,type,title,caption,field,media,spacing,children'],
-                'node.id' => ['required', 'uuid'],
-                'node.type' => ['required', 'in:hero,image,card-group,card'],
-                'node.title' => ['nullable', 'string', 'max:180'],
-                'node.caption' => ['nullable', 'string', 'max:1000'],
-                'node.field' => ['nullable', 'string', 'max:64'],
-                'node.media' => ['nullable', 'integer', 'min:1'],
-                'node.spacing' => ['required', 'in:compact,normal,roomy'],
-                'node.children' => ['present', 'array', 'list', 'max:24'],
-            ])->validate()['node'];
-            $type = $data['type'];
-            $definition = self::TYPES[$type];
-            $id = strtolower($data['id']);
+        foreach ($nodes as $data) {
+            if (! is_array($data) || array_diff_key($data, self::PROPERTIES) !== []) {
+                throw ValidationException::withMessages(['tree' => 'A section has an unsupported property.']);
+            }
+            $id = $data['id'] ?? null;
+            $type = $data['type'] ?? null;
+            $spacing = $data['spacing'] ?? null;
+            $children = $data['children'] ?? null;
+            $title = $data['title'] ?? '';
+            $caption = $data['caption'] ?? '';
             $field = $data['field'] ?? null;
-            if (isset($ids[$id]) || count($ids) >= 500 || ($required !== null ? $type !== $required : $type === 'card')
-                || ($definition['children'] === null && $data['children'] !== [])
+            $media = $data['media'] ?? null;
+            if (! is_string($id) || ! Str::isUuid($id) || ! is_string($type) || ! isset(self::TYPES[$type])
+                || ! in_array($spacing, ['compact', 'normal', 'roomy'], true)
+                || ! is_array($children) || ! array_is_list($children) || count($children) > 24
+                || ! is_string($title) || mb_strlen($title) > 180 || ! is_string($caption) || mb_strlen($caption) > 1000
+                || ($field !== null && (! is_string($field) || mb_strlen($field) > 64))
+                || ($media !== null && ((! is_int($media) && ! is_string($media))
+                    || filter_var($media, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) === false))) {
+                throw ValidationException::withMessages(['tree' => 'A section has an invalid type, text, spacing, media ID or child list.']);
+            }
+            $definition = self::TYPES[$type];
+            $id = strtolower($id);
+            if (isset($ids[$id]) || count($ids) >= self::MAX_NODES || ($required !== null ? $type !== $required : $type === 'card')
+                || ($definition['children'] === null && $children !== [])
                 || ($field !== null && ($fields[$field] ?? null) !== ($definition['media'] ? 'image' : 'text'))
-                || ($definition['media'] && ($field === null || ! isset($data['media'])))
-                || (! $definition['media'] && isset($data['media']))) {
+                || ($definition['media'] && ($field === null || $media === null))
+                || (! $definition['media'] && $media !== null)) {
                 throw ValidationException::withMessages(['tree' => 'A section has an unsupported slot, binding or identity.']);
             }
             $ids[$id] = true;
             $result[] = [
-                'id' => $id, 'type' => $type, 'title' => $data['title'] ?? '', 'caption' => $data['caption'] ?? '',
-                'field' => $field, 'media' => isset($data['media']) ? (int) $data['media'] : null,
-                'spacing' => $data['spacing'],
-                'children' => $this->nodes($data['children'], $fields, $ids, $definition['children']),
+                'id' => $id, 'type' => $type, 'title' => $title, 'caption' => $caption,
+                'field' => $field, 'media' => $media === null ? null : (int) $media,
+                'spacing' => $spacing,
+                'children' => $this->nodes($children, $fields, $ids, $definition['children']),
             ];
         }
 

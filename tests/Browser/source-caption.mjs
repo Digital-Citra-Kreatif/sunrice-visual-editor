@@ -10,7 +10,10 @@ const output = process.env.EVIDENCE_DIR ?? '/tmp/sve-caption';
 await mkdir(output, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome' });
 try {
-    const editor = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'], viewport: { width: 1536, height: 1000 } });
+    const editor = await browser.newContext({
+        permissions: ['clipboard-read', 'clipboard-write'], viewport: { width: 1536, height: 1000 },
+        ...(process.env.VIDEO_DIR ? { recordVideo: { dir: process.env.VIDEO_DIR } } : {}),
+    });
     const visitor = await browser.newContext();
     const page = await editor.newPage();
     const publicPage = await visitor.newPage();

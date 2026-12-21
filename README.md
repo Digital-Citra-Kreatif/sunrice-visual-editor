@@ -20,6 +20,7 @@ php artisan sunrice:sync-permissions
 ```
 
 Public Git access needs no GitHub API token. See [Installation](docs/installation.md)
+- [Safe layout publishing](docs/safe-layout-publishing.md)
 for the supported path repository setup for monorepos and CI.
 
 ## Documentation

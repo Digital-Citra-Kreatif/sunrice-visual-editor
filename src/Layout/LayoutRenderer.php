@@ -21,7 +21,31 @@ final readonly class LayoutRenderer
      */
     public function render(Scope $scope, array $tree, array $fields): array
     {
-        $nodes = $this->registry->validate($tree, $scope->fields);
+        [$nodes, $digest] = $this->bound($this->registry->validate($tree, $scope->fields), $fields);
+
+        return [
+            'html' => View::make('sunrice-visual-editor::layout.sections', ['nodes' => $nodes, 'types' => SectionRegistry::TYPES])->render(),
+            'css' => $this->css(),
+            'dependencies' => $digest,
+        ];
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $validatedTree  a tree checked by the registry before acquiring the write lock
+     * @param  array<string, mixed>  $fields
+     */
+    public function dependencies(array $validatedTree, array $fields): string
+    {
+        return $this->bound($validatedTree, $fields)[1];
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $nodes
+     * @param  array<string, mixed>  $fields
+     * @return array{list<array<string, mixed>>, string}
+     */
+    private function bound(array $nodes, array $fields): array
+    {
         $dependencies = [];
         foreach ($nodes as &$node) {
             $this->bind($node, $fields, $dependencies);
@@ -29,11 +53,7 @@ final readonly class LayoutRenderer
         unset($node);
         ksort($dependencies);
 
-        return [
-            'html' => View::make('sunrice-visual-editor::layout.sections', ['nodes' => $nodes, 'types' => SectionRegistry::TYPES])->render(),
-            'css' => $this->css(),
-            'dependencies' => hash('sha256', serialize($dependencies)),
-        ];
+        return [$nodes, hash('sha256', serialize($dependencies))];
     }
 
     /**
@@ -59,9 +79,10 @@ final readonly class LayoutRenderer
     private function bind(array &$node, array $fields, array &$dependencies): void
     {
         if ($node['field'] !== null) {
-            $value = $fields[$node['field']] ?? null;
+            $field = $node['field'];
+            $value = $dependencies[$field] ?? $fields[$field] ?? null;
             if ($node['type'] === 'image') {
-                $value = SunriceBridge::layoutImage($value, $fields['@locale']);
+                $value = $dependencies[$field] ?? SunriceBridge::layoutImage($value, $fields['@locale']);
                 if ($value === null || $value['id'] !== $node['media']) {
                     throw ValidationException::withMessages(['tree' => 'The selected image is unavailable in the published entry.']);
                 }
@@ -72,7 +93,7 @@ final readonly class LayoutRenderer
                 }
                 $node['title'] = $value;
             }
-            $dependencies[$node['field']] = $value;
+            $dependencies[$field] = $value;
         }
         foreach ($node['children'] as &$child) {
             $this->bind($child, $fields, $dependencies);

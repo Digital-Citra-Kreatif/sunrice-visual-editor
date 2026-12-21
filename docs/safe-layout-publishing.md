@@ -66,3 +66,74 @@ request can be retried with its original operation ID. Pending edits are kept in
 the current tab's session storage across reloads. Compare a conflict and either
 load the current revision or save the pending layout as a private copy. Keep the
 copy's URL to reopen it. Saved drafts survive application restart.
+
+## Rehearse an internal release
+
+Activation is off by default. The pilot accepts one explicitly named and
+verified local or staging host using SQLite and with the CMS full-page cache
+disabled. On production, other databases, or any infrastructure where the
+release owner has no verified bypass for the managed route and preview
+endpoints, use the Git deployment workflow. Keep `layout_activation` false.
+
+On the isolated staging host, run the two migrations and sync panel permissions.
+Add `publishers`, `verified_host` and a versioned `renderer_version` to the
+layout configuration. Set `SUNRICE_VISUAL_EDITOR_LAYOUT_ACTIVATION=true`
+only after verifying the host. Give the named publishing account
+`visual-editor.layout-publish` and CMS entry view permission. Keep separate
+designer, reviewer and publisher accounts. Reviewer approval is valid for 24
+hours and binds the current draft, the published dependencies, the exact
+section render, its CSS and the active release observed during review.
+
+Use a persistent rate-limit cache. If the limiter uses Laravel's database
+cache on SQLite, set that connection's `transaction_mode` to `IMMEDIATE`
+and verify its lock wait under concurrent saves and previews. A deferred
+transaction can fail to upgrade from a read lock while another editor writes.
+The pilot refuses activation with a deferred SQLite rate limiter. A storage
+failure returns a retryable error and leaves the active release intact.
+
+The developer adds the slot to the existing Blade view through Git and keeps
+the fallback available. For example:
+
+```blade
+@php($layout = app(\Sunrice\VisualEditor\Layout\ActiveLayout::class)->render())
+@if ($layout !== null)
+    {{ $layout }}
+@else
+    @include('cms.partials.reviewed-section')
+@endif
+```
+
+The surrounding page continues to use the CMS's routing, entry, locale and SEO.
+The package checks the exact template, translation, locale and request path
+before it substitutes this slot. When changing renderer templates or the token
+stylesheet, change `renderer_version` in the same deployment and verify the
+fallback first. Treat the first version of the registered schema as immutable.
+
+Enable the switch only with a fresh backup and a rehearsed restore. The managed
+page and authenticated previews must bypass every application and reverse-proxy
+response cache. Clear any old cached responses before the pilot. The pilot
+marks replies `no-store`, registers a CMS page-cache bypass and embeds the
+release's scoped CSS in the same response as its markup. There is no separate
+asset invalidation job. The CSS and release pointer commit with the audit event.
+Keep the old releases and the Git fallback while rollback is supported. Record
+your operating environment and test the same stack after every cache change.
+
+## Recover a release
+
+1. In **Layout drafts**, the publisher selects a previous compatible release or
+   **Git baseline** under **Restore layout**, then selects **Restore selected
+   release**. Recheck the anonymous route and its styles through the reverse proxy.
+2. If publishing must stop, set `SUNRICE_VISUAL_EDITOR_READ_ONLY=true`, rebuild
+   config and restart workers. The emergency switch freezes writes while the
+   existing active release remains read-only. The audit and draft history stay
+   available to authorized users.
+3. If the active release is unusable and rollback cannot run, turn off
+   `SUNRICE_VISUAL_EDITOR_LAYOUT_ACTIVATION` and deploy the reviewed Blade and
+   asset baseline. Invalidate previously cached route responses at your proxy.
+   Keep the database and its audit history intact.
+
+Review the audit with the site owner and set an appropriate retention period for
+revisions, release artifacts and actor identifiers. Restore the database,
+template sources and media into an isolated recovery site before resuming
+publishing. Rehearse under representative traffic and keep Git deployment as
+the fallback until the site's browser, database, cache and timing gates pass.

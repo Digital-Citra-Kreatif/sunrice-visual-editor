@@ -13,10 +13,19 @@ export type Section = {
 export type Revision = { id: string | null; parent: string | null; savedAt: string | null; tree: Section[] };
 export type PendingSave = { workspace: string; base: string | null; operation: string; tree: Section[] };
 
+export class LayoutRequestError extends Error {
+    readonly status: number;
+
+    constructor(message: string, status: number) {
+        super(message);
+        this.status = status;
+    }
+}
+
 export async function layoutRequest<T>(url: string, body?: unknown, signal?: AbortSignal): Promise<T> {
     const token = document.cookie.split('; ').find(value => value.startsWith('XSRF-TOKEN='))?.slice(11) ?? '';
     const response = await fetch(url, {
-        credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal,
+        credentials: 'same-origin', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer', signal,
         method: body === undefined ? 'GET' : 'POST',
         headers: {
             Accept: 'application/json',
@@ -27,7 +36,7 @@ export async function layoutRequest<T>(url: string, body?: unknown, signal?: Abo
     });
     const data = await response.json();
     if (!response.ok && !(response.status === 409 && data.conflict)) {
-        throw new Error(Object.values(data.errors ?? {}).flat().join(' ') || data.message || 'The server refused the request.');
+        throw new LayoutRequestError(Object.values(data.errors ?? {}).flat().join(' ') || data.message || 'The server refused the request.', response.status);
     }
     return data as T;
 }
@@ -41,22 +50,33 @@ export function moveSection(tree: Section[], index: number, shift: number): Sect
 }
 
 export function changes(before: Section[], after: Section[]): string[] {
-    const flatten = (nodes: Section[], prefix = ''): Map<string, { label: string; position: string; values: string }> => {
-        const found = new Map<string, { label: string; position: string; values: string }>();
+    type Item = { label: string; position: string; values: Omit<Section, 'children'> };
+    const flatten = (nodes: Section[], prefix = ''): Map<string, Item> => {
+        const found = new Map<string, Item>();
         nodes.forEach(({ children, ...section }, index) => {
-            found.set(section.id, { label: section.title || section.type, position: prefix + index, values: JSON.stringify(section) });
+            found.set(section.id, { label: section.title || section.type, position: prefix + index, values: section });
             flatten(children, prefix + section.id + '/').forEach((value, id) => found.set(id, value));
         });
         return found;
     };
     const old = flatten(before);
     const next = flatten(after);
+    const labels = { title: 'heading', caption: 'caption', field: 'CMS field', media: 'media', spacing: 'spacing' } as const;
+    const display = (value: string | number | null) => {
+        if (value === null || value === '') return 'empty';
+        const text = String(value);
+        return '“' + (text.length > 100 ? text.slice(0, 100) + '…' : text) + '”';
+    };
     const result: string[] = [];
     next.forEach((section, id) => {
         const previous = old.get(id);
         if (!previous) result.push('Added ' + section.label);
         else {
-            if (section.values !== previous.values) result.push('Updated ' + section.label);
+            for (const field of Object.keys(labels) as (keyof typeof labels)[]) {
+                const prior = previous.values[field];
+                const current = section.values[field];
+                if (prior !== current) result.push(section.label + ' · ' + labels[field] + ' changed from ' + display(prior) + ' to ' + display(current));
+            }
             if (section.position !== previous.position) result.push('Moved ' + section.label);
         }
     });

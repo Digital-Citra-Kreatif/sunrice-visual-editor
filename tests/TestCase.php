@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sunrice\VisualEditor\Tests;
 
+use FilesystemIterator;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Orchestra\Testbench\TestCase as Orchestra;
@@ -40,7 +41,23 @@ class TestCase extends Orchestra
         $target = sys_get_temp_dir().'/sunrice-visual-editor-skeleton-'.$token.'-'.getmypid();
         $files = new Filesystem;
         $files->deleteDirectory($target);
-        $files->copyDirectory($source, $target);
+        $files->ensureDirectoryExists($target);
+        // Testbench or Composer can link the skeleton's vendor to the enclosing
+        // project vendor. Recursing into it would copy the skeleton into itself.
+        foreach (new FilesystemIterator($source) as $item) {
+            if ($item->getFilename() === 'vendor') {
+                continue;
+            }
+            $destination = $target.'/'.$item->getFilename();
+            $copied = $item->isDir()
+                ? $files->copyDirectory($item->getPathname(), $destination)
+                : $files->copy($item->getPathname(), $destination);
+            if (! $copied) {
+                throw new \RuntimeException('The isolated Testbench skeleton could not be copied.');
+            }
+        }
+        // Laravel resolves the compiled view path with realpath during bootstrap.
+        $files->ensureDirectoryExists($target.'/storage/framework/views');
 
         self::$workerBasePath = $target;
 

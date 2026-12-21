@@ -28,6 +28,7 @@ return [
 
     // Single page and locale configured by a developer. See docs/safe-layout-publishing.md.
     'layout' => null,
+    'layout_activation' => env('SUNRICE_VISUAL_EDITOR_LAYOUT_ACTIVATION', false),
 
     /*
     |--------------------------------------------------------------------------
