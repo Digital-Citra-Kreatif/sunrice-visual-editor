@@ -472,3 +472,76 @@ it('rolls back the title write if the CMS cannot refresh the saved draft', funct
     expect($translation->fresh()->version)->toBe($translation->version)
         ->and($translation->fresh()->draft_title)->toBe($translation->draft_title);
 });
+
+it('isolates pinned library copies on Home and About and preserves older output', function () {
+    config(['sunrice-visual-editor.layout.inline' => true, 'sunrice-visual-editor.layout.library' => true]);
+    $this->actingAs($this->designer);
+    $save = function (?string $base = null, int $version = 1, string $title = 'Shared headline') {
+        $payload = layoutPayload(base: $base);
+        $payload['tree'][0]['version'] = $version;
+        $payload['tree'][0]['title'] = $title;
+
+        return $this->postJson($this->url.'/save', $payload)->assertOk()->json('revision');
+    };
+    $preview = function (string $id) {
+        $url = $this->getJson($this->url.'/preview-link?revision='.$id)->assertOk()->json('url');
+
+        return $this->getJson($url)->assertOk()->json('html');
+    };
+    $home = $save();
+    $original = $preview($home['id']);
+    expect($original)->toContain('edition-1');
+    $about = EntryTranslation::query()->where('slug', 'about')->firstOrFail();
+    config(['sunrice-visual-editor.layout.path' => '/about', 'sunrice-visual-editor.layout.translation' => $about->id]);
+    $this->getJson($this->url.'/preview-link?revision='.$home['id'])->assertNotFound();
+    $copy = $save();
+    expect($copy['tree'][0]['id'])->not->toBe($home['tree'][0]['id']);
+    $edited = $save($copy['id'], 2, 'About only');
+    expect($preview($edited['id']))->toContain('edition-2', 'About only')
+        ->and($preview($copy['id']))->toBe($original);
+    config(['sunrice-visual-editor.layout.path' => '/', 'sunrice-visual-editor.layout.translation' => EntryTranslation::query()->where('slug', 'home')->firstOrFail()->id]);
+    expect($preview($home['id']))->toBe($original);
+    $this->postJson($this->url.'/save', layoutPayload())->assertConflict()->assertJsonPath('conflict.id', $home['id']);
+});
+
+it('keeps a prior active release intact when a reviewed preset goes missing', function () {
+    $publisher = layoutUser('publisher@example.com', Access::PUBLISH);
+    configureLayoutRelease($publisher);
+    config(['sunrice-visual-editor.layout.inline' => true, 'sunrice-visual-editor.layout.library' => true]);
+    file_put_contents($this->templates.'/collections/show.blade.php', '<?php echo app(\Sunrice\VisualEditor\Layout\ActiveLayout::class)->render(); ?>');
+    $approve = function (array $payload, ?string $epoch) {
+        $id = $this->actingAs($this->designer)->postJson($this->url.'/save', $payload)->assertOk()->json('revision.id');
+        $this->postJson($this->url.'/review', ['revision' => $id])->assertOk();
+        $url = $this->actingAs($this->reviewer)->getJson($this->url.'/preview-link?revision='.$id)->assertOk()->json('url');
+        $receipt = $this->getJson($url)->assertOk()->json('approvalReceipt');
+        $this->postJson($this->url.'/approve', layoutApprovalBody($id, $epoch, $receipt))->assertOk();
+
+        return $id;
+    };
+    $prior = $approve(layoutPayload('Last reviewed'), null);
+    $epoch = $this->actingAs($publisher)->postJson($this->url.'/activate', releaseLayoutBody($prior))->assertOk()->json('epoch');
+    $new = layoutPayload('Unreleased', $prior);
+    $new['tree'][0]['version'] = 1;
+    $target = $approve($new, $epoch);
+    $this->actingAs($publisher)->postJson($this->url.'/activate', releaseLayoutBody($target, $epoch))->assertConflict();
+    config(['sunrice-visual-editor.layout.library' => false]);
+    $this->postJson($this->url.'/activate', releaseLayoutBody($target, $epoch))->assertUnprocessable();
+    expect(DB::table('sve_layout_active')->value('epoch'))->toBe($epoch);
+    auth(Access::guard())->forgetUser();
+    $this->get('/')->assertOk()->assertSee('Last reviewed')->assertDontSee('Unreleased');
+});
+
+it('rejects unavailable pins, unsafe links, unsupported overrides and recursive grids', function () {
+    $payload = layoutPayload();
+    $node = ['type' => 'cta', 'version' => 1, 'href' => '/visit', 'label' => 'Visit'] + $payload['tree'][0];
+    $payload['tree'] = [$node];
+    $this->actingAs($this->designer)->postJson($this->url.'/save', $payload)->assertUnprocessable();
+    config(['sunrice-visual-editor.layout.inline' => true, 'sunrice-visual-editor.layout.library' => true]);
+    $this->actingAs($this->reviewer)->postJson($this->url.'/save', $payload)->assertForbidden();
+    $this->actingAs($this->designer);
+    foreach ([['version' => '1'], ['version' => 3], ['href' => '//outside'], ['href' => '/\\outside'], ['href' => 'javascript:alert(1)'], ['href' => '/%2fother'], ['href' => null], ['media' => 2], ['styles' => ['base' => ['color' => 'red']]], ['type' => 'card-group', 'caption' => '', 'children' => [$node]]] as $invalid) {
+        $payload['tree'] = [$invalid + $node];
+        $this->postJson($this->url.'/save', $payload)->assertUnprocessable();
+    }
+    expect(DB::table('sve_layout_revisions')->count())->toBe(0);
+});

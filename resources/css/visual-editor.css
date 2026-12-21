@@ -1663,7 +1663,7 @@
 }
 .sv-work :is(header, .sv-body, .sv-devices, button, aside h2) { display: flex; align-items: center; }
 .sv-work header { padding: 11px 16px; border-bottom: 1px solid var(--line); gap: 6px; flex-wrap: wrap; }
-.sv-work header h1 { font-weight: 650; font-size: 15px; margin: 0 16px 0 6px; }
+.sv-work header > h1 { font-weight: 650; font-size: 15px; margin: 0 16px 0 6px; }
 .sv-work small { color: var(--muted); font-weight: 450; margin-left: 8px; }
 .sv-work button, .sv-work select { min-height: 32px; padding: 6px 9px; border: 1px solid var(--line); border-radius: 7px; background: white; gap: 6px; font-weight: 520; cursor: pointer; }
 .sv-work header button, .sv-work .sv-layers button { border-color: transparent; }
@@ -1756,7 +1756,7 @@
 .sv-stage img:focus-visible { outline: 2px dashed #087359; outline-offset: 3px; }
 @media (max-width: 760px) {
     .sv-work header { padding: 6px 8px; gap: 4px; justify-content: space-between; }
-    .sv-work header h1 { flex: 1 0 calc(100% - 122px); margin: 0; min-width: 0; overflow-wrap: anywhere; }
+    .sv-work header > h1 { flex: 1 0 calc(100% - 122px); margin: 0; min-width: 0; overflow-wrap: anywhere; }
     .sv-work .sv-devices { order: 1; width: 100%; justify-content: center; }
     .sv-work header button, .sv-work header select { padding-inline: 6px; font-size: 12px; }
     .sv-work .sv-primary { padding-inline: 6px; }
@@ -1764,4 +1764,23 @@
     .sv-work aside { padding: 12px; overscroll-behavior: contain; border-top: 1px solid var(--line); }
     .sv-work aside.sv-layers { width: min(270px,90vw); box-shadow: 4px 0 16px #153d3326; }
     .sv-work .sv-stage { padding: 24px 12px; }
+}
+
+.sv-work .sv-library-open { background: #def0e7; color: #154a3c; }
+.sv-work dialog.sv-library { position: fixed; inset: 0; margin: auto; width: min(920px,95vw); max-height: 92dvh; padding: clamp(14px,3vw,32px); background: white; color: #153d33; border: 0; border-radius: 16px; overflow: auto; box-shadow: 0 20px 80px #102f2b33; }
+.sv-library::backdrop { background: #102f2b88; }
+.sv-work .sv-library > h2, .sv-work .sv-library .sv-row h2 { font-size: 22px; margin: 0; }
+.sv-library .sv-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-block: 10px; }
+.sv-library .sv-catalog { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px 24px; margin-block: 20px; }
+.sv-library .sv-sample { display: grid; align-items: center; min-height: 164px; background: #fbfaf3; border: 1px solid #d5dcd6; border-radius: 8px; overflow: hidden; margin-top: 8px; }
+.sv-library .sv-sample .sve-layout { width: 100%; zoom: .68; }
+.sv-library .sv-sample .sve-layout:has(.cards) { zoom: .48; }
+.sv-work aside .sv-library .sv-sample p { color: inherit; font-size: 17px; margin: 18px 0 0; }
+.sv-work aside .sv-library .sv-sample h2 { display: block; font: bold var(--heading-size,34px)/1.05 Georgia,serif; margin: 0; }
+.sv-work .sv-library .sv-row button, .sv-work .sv-library select { border-color: var(--line); }
+.sv-work .sv-library .sv-row button { min-height: 38px; }
+.sv-work .sv-library .sv-row strong { font-size: 15px; }
+.sv-stage .preset-hero.edition-2 [contenteditable=plaintext-only] { background: #12352b; caret-color: white; }
+@media (max-width: 760px) {
+    .sv-library .sv-catalog { grid-template-columns: minmax(0,1fr); }
 }

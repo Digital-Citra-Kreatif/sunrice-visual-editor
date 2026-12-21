@@ -69,7 +69,7 @@ function Copy({ tag: Tag, value, locked, apply, editing }: {
 }
 
 // Mirror the fixed Responsive tokens. Never apply CSS or markup from the preview.
-function presentation(node: Section, size: Size) {
+export function presentation(node: Section, size: Size) {
     const token = (name: string) => node.styles?.[size]?.[name] ?? inherited(node, size, name);
     const columns = ['theme','one','two','three'].indexOf(token('columns'));
     const fit = token('fit');
@@ -87,6 +87,10 @@ function presentation(node: Section, size: Size) {
     };
 }
 
+export function edition(node: Section) {
+    return node.version ? 'preset-' + node.type + ' edition-' + node.version : undefined;
+}
+
 export function Canvas({ tree, selected, inline, select, patch, size, width, zoom, editing }: Props) {
     const stage = useRef<HTMLDivElement>(null);
     const [available, setAvailable] = useState(width);
@@ -101,19 +105,20 @@ export function Canvas({ tree, selected, inline, select, patch, size, width, zoo
         const Tag = node.type === 'image' ? 'figure' : node.type === 'card' ? 'article' : 'section';
         const image = inline.images[node.field ?? ''];
         const styles = presentation(node, size);
-        return <Tag key={node.id} data-node={node.id} data-kind={node.type} data-selected={node.id === selected} style={styles.box}
+        return <Tag className={edition(node)} key={node.id} data-node={node.id} data-kind={node.type} data-selected={node.id === selected} style={styles.box}
             onFocus={event => { event.stopPropagation(); select(node.id); }}
             onClick={event => { event.stopPropagation(); select(node.id); }}>
             {node.type === 'image' ? image && image.id === node.media
                 ? <img tabIndex={0} style={styles.image} src={image.url} alt={node.decorative ? '' : node.alt ?? image.alt}
                     width={image.width ?? undefined} height={image.height ?? undefined} />
                 : <span>Choose a published image</span>
-                : <Copy tag={node.type === 'card' ? 'h3' : node.type === 'hero' ? 'h1' : 'h2'}
+                : <Copy tag={node.type === 'card' ? 'h3' : node.type === 'hero' || node.type === 'article-header' ? 'h1' : 'h2'}
                     value={node.field ? inline.published[node.field] ?? '' : node.title} locked={!!node.field}
                     editing={editing} apply={title => patch(node.id, { title })} />}
             {node.type === 'card-group' ? <div className="cards" style={styles.grid}>{node.children.map(render)}</div>
                 : <Copy tag={node.type === 'image' ? 'figcaption' : 'p'} value={node.caption}
                     editing={editing} apply={caption => patch(node.id, { caption })} />}
+            {node.type === 'cta' && <span className="preset-action">{node.label}</span>}
         </Tag>;
     }
     return <div className="sv-stage" ref={stage} aria-label="Editable canvas">

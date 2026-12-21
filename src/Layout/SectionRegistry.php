@@ -14,13 +14,15 @@ final class SectionRegistry
     private const MAX_NODES = 500;
 
     private const PROPERTIES = [
-        'id' => true, 'type' => true, 'title' => true, 'caption' => true, 'field' => true,
+        'version' => true, 'label' => true, 'href' => true, 'id' => true, 'type' => true, 'title' => true, 'caption' => true, 'field' => true,
         'media' => true, 'spacing' => true, 'children' => true,
         'styles' => true, 'hidden' => true, 'alt' => true, 'decorative' => true,
     ];
 
     /** Renderer names and supported edit controls for each versioned section. */
     public const TYPES = [
+        'cta' => ['renderer' => 'cta', 'children' => null, 'media' => false],
+        'article-header' => ['renderer' => 'article-header', 'children' => null, 'media' => false],
         'hero' => ['renderer' => 'hero', 'children' => null, 'media' => false],
         'image' => ['renderer' => 'image', 'children' => null, 'media' => true],
         'card-group' => ['renderer' => 'card-group', 'children' => 'card', 'media' => false],
@@ -86,6 +88,7 @@ final class SectionRegistry
                 'field' => $field, 'media' => $media === null ? null : (int) $media,
                 'spacing' => $spacing,
                 'children' => $this->nodes($children, $fields, $ids, $definition['children']),
+                ...SectionLibrary::validate($data, $type),
                 ...Responsive::validate($data, $type),
             ];
         }

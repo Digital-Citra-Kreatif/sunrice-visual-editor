@@ -24,6 +24,7 @@ use Sunrice\VisualEditor\Layout\Releases;
 use Sunrice\VisualEditor\Layout\Responsive;
 use Sunrice\VisualEditor\Layout\Revisions;
 use Sunrice\VisualEditor\Layout\Scope;
+use Sunrice\VisualEditor\Layout\SectionLibrary;
 use Sunrice\VisualEditor\Support\Access;
 use Sunrice\VisualEditor\Support\SunriceBridge;
 use Symfony\Component\HttpFoundation\Response;
@@ -79,6 +80,7 @@ final readonly class LayoutController
             'fields' => $scope->fields,
             'media' => (object) array_map(static fn (array $image): int => $image['id'], $images),
             'inline' => $inline ? [
+                'library' => SectionLibrary::enabled(),
                 'scope' => $scope->key(), 'locale' => $scope->locale, 'widths' => Responsive::widths(),
                 'entry' => SunriceBridge::layoutTitle($scope, $user),
                 'saveTitle' => route('sunrice.admin.visual-editor.layout.title', absolute: false),

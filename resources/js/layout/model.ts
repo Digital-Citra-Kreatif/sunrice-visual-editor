@@ -1,4 +1,4 @@
-export type SectionType = 'hero' | 'image' | 'card-group' | 'card';
+export type SectionType = 'cta' | 'article-header' | 'hero' | 'image' | 'card-group' | 'card';
 export type Section = {
     id: string;
     type: SectionType;
@@ -8,6 +8,9 @@ export type Section = {
     media: number | null;
     spacing: 'compact' | 'normal' | 'roomy';
     children: Section[];
+    version?: 1 | 2;
+    label?: string;
+    href?: string;
     styles?: Tokens;
     hidden?: boolean;
     alt?: string;
@@ -65,7 +68,7 @@ export function changes(before: Section[], after: Section[]): string[] {
     };
     const old = flatten(before);
     const next = flatten(after);
-    const labels = { title: 'heading', caption: 'caption', field: 'CMS field', media: 'media', spacing: 'spacing', styles: 'responsive styles', hidden: 'hidden', alt: 'alt text', decorative: 'decorative' } as const;
+    const labels = { type: 'section type', version: 'preset version', label: 'button label', href: 'link', title: 'heading', caption: 'caption', field: 'CMS field', media: 'media', spacing: 'spacing', styles: 'responsive styles', hidden: 'hidden', alt: 'alt text', decorative: 'decorative' } as const;
     const display = (value: unknown) => {
         if (value === null || value === '') return 'empty';
         const text = typeof value === 'object' ? JSON.stringify(value) : String(value ?? 'default');
@@ -94,6 +97,7 @@ export type Size = 'base' | 'tablet' | 'phone';
 export type Tokens = Partial<Record<Size, Record<string, string>>>;
 export type EntryDraft = { title: string; version: number; review: string };
 export type Inline = {
+    library?: boolean;
     widths: Record<Size, number | null>;
     scope: string;
     locale: string;
@@ -119,4 +123,29 @@ export function override(styles: Tokens = {}, size: Size, key: string, value: st
     const next = { ...styles, [size]: group };
     if (!Object.keys(group).length) delete next[size];
     return Object.keys(next).length ? next : undefined;
+}
+
+export const presets = {
+    hero: ['Hero', 'Grow by the sea', 'Discover seeds that thrive in salt air.', 'Deep green background and cream text'],
+    'card-group': ['Card grid', 'From the nursery', '', 'Sand cards with terracotta rules'],
+    cta: ['Call to action', 'Visit the greenhouse', 'Plan a morning on the coast.', 'Apricot background'],
+    'article-header': ['Article header', 'A season in the dunes', 'Field notes from the spring trials', 'Terracotta type and a heavier top rule'],
+};
+
+export function preset(type: keyof typeof presets, version: 1 | 2): Section {
+    const [, title, caption] = presets[type];
+    const base = { field: null, media: null, spacing: 'normal' as const, children: [] };
+    return {
+        ...base, type, title, caption, version, id: crypto.randomUUID(),
+        spacing: version === 1 ? 'normal' : 'roomy',
+        ...(type === 'cta' && { label: 'Plan your visit', href: '/visit' }),
+        children: type === 'card-group' ? ['Sea kale', 'Thrift', 'Fennel'].map((title, i) => ({
+            ...base, type: 'card', id: crypto.randomUUID(), title, caption: ['Silver leaves', 'Pink blooms', 'Golden seeds'][i],
+        })) : [],
+    };
+}
+
+// Edition 2 changes the palette and one default only. Never replace instance content.
+export function upgrade(node: Section, keepLocal = true): Section {
+    return { ...node, version: 2, spacing: keepLocal && node.spacing === 'compact' ? 'compact' : 'roomy' };
 }
