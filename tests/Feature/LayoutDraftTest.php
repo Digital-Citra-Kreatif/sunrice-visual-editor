@@ -229,6 +229,45 @@ it('rejects expired approvals, advanced draft heads and an interrupted release t
     expect(DB::table('sve_layout_releases')->count())->toBe(0);
 });
 
+it('renews the exact current revision after approval expiry and a release epoch change', function () {
+    $publisher = layoutUser('publisher@example.com', Access::PUBLISH);
+    configureLayoutRelease($publisher);
+    $this->actingAs($this->designer);
+    $id = $this->postJson($this->url.'/save', layoutPayload())->assertOk()->json('revision.id');
+    $this->postJson($this->url.'/review', ['revision' => $id])->assertOk();
+
+    $this->actingAs($this->reviewer);
+    $grant = $this->getJson($this->url.'/preview-link?revision='.$id)->assertOk()->json('url');
+    $receipt = $this->getJson($grant)->assertOk()->json('approvalReceipt');
+    $this->postJson($this->url.'/approve', layoutApprovalBody($id, null, $receipt))->assertOk();
+
+    $this->travel(25)->hours();
+    $this->actingAs($publisher)->postJson($this->url.'/activate', releaseLayoutBody($id))->assertConflict();
+    $this->actingAs($this->reviewer)->postJson($this->url.'/approve', layoutApprovalBody($id, null, $receipt))->assertConflict();
+    $grant = $this->getJson($this->url.'/preview-link?revision='.$id)->assertOk()->json('url');
+    $receipt = $this->getJson($grant)->assertOk()->json('approvalReceipt');
+    $this->postJson($this->url.'/approve', layoutApprovalBody($id, null, $receipt))->assertOk();
+    $this->postJson($this->url.'/approve', layoutApprovalBody($id, null, $receipt))->assertOk();
+
+    $this->actingAs($publisher);
+    $active = $this->postJson($this->url.'/activate', releaseLayoutBody($id))->assertOk()->json('epoch');
+    $epoch = $this->postJson($this->url.'/activate', releaseLayoutBody(null, $active, true))->assertOk()->json('epoch');
+    $this->postJson($this->url.'/activate', releaseLayoutBody($id, $epoch))->assertConflict();
+
+    $this->actingAs($this->reviewer);
+    $this->postJson($this->url.'/approve', layoutApprovalBody($id, $epoch, $receipt))->assertConflict();
+    $grant = $this->getJson($this->url.'/preview-link?revision='.$id)->assertOk()->json('url');
+    $receipt = $this->getJson($grant)->assertOk()->json('approvalReceipt');
+    $this->postJson($this->url.'/approve', layoutApprovalBody($id, $epoch, $receipt))->assertOk();
+    $this->actingAs($publisher)->postJson($this->url.'/activate', releaseLayoutBody($id, $epoch))->assertOk();
+
+    expect(DB::table('sve_layout_audit')->orderBy('id')->pluck('action')->all())
+        ->toBe(['approve', 'approve', 'activate', 'rollback', 'approve', 'activate'])
+        ->and(DB::table('sve_layout_approvals')->count())->toBe(1)
+        ->and(DB::table('sve_layout_revisions')->count())->toBe(1);
+    $this->travelBack();
+});
+
 it('requires approved published media to still be available at activation', function () {
     $this->setUpEveryField();
     $publisher = layoutUser('publisher@example.com', Access::PUBLISH);

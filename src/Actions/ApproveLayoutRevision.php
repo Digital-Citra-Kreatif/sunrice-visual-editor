@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sunrice\VisualEditor\Actions;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\DB;
 use Sunrice\VisualEditor\Layout\LayoutRenderer;
@@ -30,20 +31,28 @@ final readonly class ApproveLayoutRevision
         $fields = SunriceBridge::layoutFields($scope, $user);
         abort_if($fields === null, 409, 'The published entry is unavailable.');
         $rendered = $this->renderer->render($scope, Revisions::tree($draft, $scope), $fields);
+        $fingerprint = Releases::fingerprint($draft, $rendered);
 
-        PreviewReceipt::verify($receipt, $scope, $actor, $revision, $expected, Releases::fingerprint($draft, $rendered));
+        PreviewReceipt::verify($receipt, $scope, $actor, $revision, $expected, $fingerprint);
 
-        DB::transaction(function () use ($scope, $actor, $draft, $expected, $rendered, $started): void {
-            abort_unless(Releases::state($scope)->value('epoch') === $expected, 409, 'The active release changed. Review the comparison again.');
+        DB::transaction(function () use ($scope, $actor, $draft, $expected, $fingerprint, $started): void {
+            // Serialize renewals with activation, including the first approval on SQLite.
+            DB::table('sve_layout_active')->insertOrIgnore(['scope' => $scope->key()]);
+            abort_unless(Releases::state($scope)->lockForUpdate()->value('epoch') === $expected, 409, 'The active release changed. Review the comparison again.');
             abort_unless(Revisions::head($scope, $draft->actor, $draft->workspace)->where('revision', $draft->id)->exists(), 409, 'The designer has saved a newer revision.');
-            $inserted = DB::table('sve_layout_approvals')->insertOrIgnore([
-                'revision' => $draft->id, 'scope' => $scope->key(), 'reviewer' => $actor,
-                'expected_epoch' => $expected, 'fingerprint' => Releases::fingerprint($draft, $rendered),
-                'expires_at' => now()->addHours(24),
-            ]);
-            if ($inserted === 1) {
-                Releases::record($scope, $actor, 'approve', $draft->id, null, null, $started);
+
+            $approval = Releases::approvals($scope)->where('revision', $draft->id)->first();
+            if ($approval !== null && $approval->reviewer === $actor && $approval->expected_epoch === $expected
+                && $approval->fingerprint === $fingerprint && CarbonImmutable::parse($approval->expires_at)->isFuture()) {
+                return;
             }
+
+            DB::table('sve_layout_approvals')->upsert([
+                'revision' => $draft->id, 'scope' => $scope->key(), 'reviewer' => $actor,
+                'expected_epoch' => $expected, 'fingerprint' => $fingerprint,
+                'expires_at' => now()->addHours(24),
+            ], ['revision'], ['reviewer', 'expected_epoch', 'fingerprint', 'expires_at']);
+            Releases::record($scope, $actor, 'approve', $draft->id, null, null, $started);
         }, 3);
     }
 }
