@@ -24,12 +24,24 @@ function value(parts: (string | number)[]) {
     }
 }
 
+// Preserve declaration order across layers, including repeated shorthands.
+export function activePaint(node: Section, width = 390) {
+    const map: NonNullable<Section['paint']> = Object.create(null);
+    for (const layer of [...(node.cascade ?? []).filter(([min,max]) => width >= min && (max === null || width <= max)).map(rule => rule[2]), node.paint ?? {}]) {
+        for (const [name, parts] of Object.entries(layer)) {
+            delete map[name];
+            map[name] = parts;
+        }
+    }
+    return map;
+}
+
 // React only updates changed properties. Expand overlapping shorthands in
 // source order so a changed shorthand cannot erase an unchanged longhand.
-export function paint(node: Section): CSSProperties {
+export function paint(node: Section, width?: number): CSSProperties {
     const style: Record<string, string | undefined> = {};
     const sides = ['Top', 'Right', 'Bottom', 'Left'];
-    for (const [key, parts] of Object.entries(node.paint ?? {})) {
+    for (const [key, parts] of Object.entries(activePaint(node, width))) {
         if (!properties.has(key)) continue;
         const name = key.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
         const css = value(parts);

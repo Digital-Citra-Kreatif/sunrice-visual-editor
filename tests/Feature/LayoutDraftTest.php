@@ -7,11 +7,13 @@ use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Models\Permission;
 use Sunrice\Admin\Panel;
 use Sunrice\Cms\Models\EntryTranslation;
 use Sunrice\VisualEditor\Actions\SaveLayoutTitle;
 use Sunrice\VisualEditor\Http\Middleware\PrivateLayout;
+use Sunrice\VisualEditor\Layout\FragmentImport;
 use Sunrice\VisualEditor\Layout\Scope;
 use Sunrice\VisualEditor\Support\Access;
 use Sunrice\VisualEditor\Support\SunriceBridge;
@@ -649,4 +651,51 @@ it('keeps typed nested presentations local and revalidates them on every write',
     config(['sunrice-visual-editor.layout.import' => false]);
     $this->postJson($this->url.'/save', $payload)->assertUnprocessable();
     $this->assertDatabaseCount('sve_layout_revisions', 2);
+});
+
+it('binds selected CSS bytes to the review and persists only typed matching rules', function () {
+    app()->instance('env', 'local');
+    config(['sunrice-visual-editor.layout.inline' => true, 'sunrice-visual-editor.layout.library' => true, 'sunrice-visual-editor.layout.import' => true]);
+    $this->actingAs($this->designer);
+    $this->getJson($this->url.'/preview-link')->assertOk();
+    $send = fn (string $body, ?string $ticket = null) => $this->call('POST', $this->url.'/import', [], [], [], array_filter(['CONTENT_TYPE' => 'text/plain', 'HTTP_ACCEPT' => 'application/json', 'HTTP_X_CSRF_TOKEN' => session()->token(), 'HTTP_X_CONFIRM_IMPORT' => $ticket]), $body);
+    $html = '<link href="./a.css" rel="stylesheet"><link rel="stylesheet" href="/css/b.css"><main id="unique"><section><p class="intro" style="padding-left:6px">Hi</p></section></main>';
+    $files = [['name' => 'b.css', 'css' => 'p{color:red} @media screen and (min-width: 600px) and (max-width: 800px){main .intro{padding:20px}} p:hover{color:blue} section:is(h1,p,h2){color:red} @media print{p{padding:12px}}'], ['name' => 'a.css', 'css' => '#unique section > p.intro{color:#123} p{color:black} main > p{color:white}']];
+    $body = json_encode(compact('html', 'files'));
+    $send($html)->assertUnprocessable();
+    foreach (['@import "x";', 'p{background:url(x)}', 'p{color:red', 'p{color:expression(x)}', str_repeat('p{color:red}', 257)] as $bad) {
+        $send(str_replace('p{color:black}', $bad, $body))->assertUnprocessable();
+    }
+    $send(str_replace('b.css', 'a.css', $body))->assertUnprocessable();
+    $send(str_replace('a.css', 'https://evil.invalid/a.css', $body))->assertUnprocessable();
+    $review = $send($body)->assertOk()->json();
+    expect($review['warnings'][0])->toContain('selector omitted');
+    expect($review['warnings'][1])->toContain('selector list omitted');
+    expect($review['warnings'][2])->toContain('media condition omitted');
+    $p = $review['tree'][0]['children'][0]['children'][0];
+    expect($p['cascade'])->toBe([[0, null, ['color' => ['hex', '000000']]], [0, null, ['color' => ['hex', 'ff0000']]], [600, 800, ['padding' => ['px', 20]]], [0, null, ['color' => ['hex', '123']]]]);
+    $send(str_replace('black', 'green', $body), $review['ticket'])->assertConflict();
+    $workspace = $send($body, $review['ticket'])->assertOk()->json('workspace');
+    $revision = DB::table('sve_layout_revisions')->first();
+    expect($revision->tree)->not->toContain('unique', 'intro', 'a.css', '@media', '<main');
+    $link = $this->getJson($this->url.'/preview-link?revision='.$revision->id)->assertOk()->json('url');
+    expect($this->getJson($link)->assertOk()->json('css'))->toContain('@media (min-width:600px) and (max-width:800px)', 'padding-left:6px');
+    $payload = layoutPayload();
+    $payload['tree'] = json_decode($revision->tree, true);
+    $payload['workspace'] = $workspace;
+    $payload['base'] = $revision->id;
+    foreach ([['0', null, $p['paint']], [900, 500, $p['paint']], [0, null, ['color' => ['hex', 'abc;position:fixed']]], [0, '900px', $p['paint']]] as $bad) {
+        $payload['tree'][0]['cascade'] = [$bad];
+        $this->withHeader('X-CSRF-TOKEN', session()->token())->postJson($this->url.'/save', $payload)->assertUnprocessable();
+    }
+});
+
+it('preserves compound and descendant selector boundaries around CSS comments', function () {
+    $parser = new FragmentImport;
+    $html = '<link rel="stylesheet" href="a.css"><section class="outer"><p class="inner">Nested</p></section><p class="outer inner">Both</p>';
+    $convert = fn (string $css) => $parser->convert(json_encode(['html' => $html, 'files' => [['name' => 'a.css', 'css' => $css]]], JSON_THROW_ON_ERROR), []);
+    $report = $convert('.outer/**/.inner {color:red} .outer /* note */.inner {color:blue}');
+    expect($report['tree'][0]['children'][0]['cascade'])->toBe([[0, null, ['color' => ['hex', '0000ff']]]])
+        ->and($report['tree'][1]['cascade'])->toBe([[0, null, ['color' => ['hex', 'ff0000']]]]);
+    expect(fn () => $convert('.ou/**//**/ter {color:red}'))->toThrow(ValidationException::class);
 });

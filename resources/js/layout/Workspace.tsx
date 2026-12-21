@@ -67,7 +67,9 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
     const tablet = inline.widths.tablet!;
     const size: Size = width <= phone ? 'phone' : width <= tablet ? 'tablet' : 'base';
     const devices = { Desktop: Math.max(1024, tablet + 1), Tablet: Math.min(tablet, Math.max(phone + 1, 768)), Phone: Math.min(390, phone) };
-    const widths = [...new Set([320,390,768,1024,1440,...Object.values(devices)])].sort((a,b) => a-b);
+    const edges = all.flatMap(node => (node.cascade ?? []).flatMap(([min,max]) =>
+        [min-1,min,...(max === null ? [] : [max,max+1])])).filter(n => n >= 320 && n <= 1920);
+    const widths = [...new Set([320,390,768,1024,1440,...edges,...Object.values(devices)])].sort((a,b) => a-b);
     useEffect(() => {
         inspector.current?.scrollTo(0, 0);
         document.querySelector('.sv-layers [aria-pressed=true]')?.scrollIntoView({ block: 'nearest' });
@@ -184,7 +186,7 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
                     </div>
                 </>}
                 {inline.library && current?.version && !current.element && <Upgrade key={current.id} inline={inline} node={current} apply={next => patch(current.id, next)}/>}
-                <Sections inline={inline} inspect={{ id, size, select: reveal }} saveTitle={saveTitle} tree={tree} fields={props.fields} media={props.media} onChange={draft.update}/>
+                <Sections inline={inline} inspect={{ id, width, size, select: reveal }} saveTitle={saveTitle} tree={tree} fields={props.fields} media={props.media} onChange={draft.update}/>
                 {inline.entry && current?.field === 'title' && <a href={inline.entry.review} target="_blank" rel="noreferrer">Review in CMS ↗</a>}
                 <h2>Add section</h2>
                 <div className="sve-layout-actions">{(['hero','image','card-group'] as const).map(type =>

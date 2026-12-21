@@ -1,0 +1,11 @@
+main { background:#f5f1e6; color:#14382e; font-family:Georgia,serif; min-height:100vh; padding:clamp(24px,6vw,86px); }
+header { border-bottom:1px solid #abb8a4; padding-bottom:24px; }
+header > p { font-family:system-ui,sans-serif; font-weight:700; letter-spacing:.16em; }
+section.hero { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr)); align-items:center; gap:clamp(24px,5vw,74px); padding:54px 0; }
+section .eyebrow { font-family:system-ui,sans-serif; color:#2b694e; font-weight:650; }
+h1 { font-size:clamp(48px,7vw,100px); line-height:1.02; letter-spacing:-.05em; margin:12px 0 24px; }
+.intro { font-size:22px; line-height:1.55; max-width:35ch; }
+a { display:inline-block; background:#14382e; color:#fff9e6; padding:13px 19px; margin-top:16px; text-decoration:none; font-family:system-ui,sans-serif; }
+figure { margin:0; }
+img { width:100%; height:auto; display:block; }
+figcaption { font-size:15px; margin-top:10px; }

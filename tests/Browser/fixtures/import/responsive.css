@@ -1,0 +1,21 @@
+/* Both sites use the same heading rhythm. */
+h1 { margin: 32px 0 24px; }
+#coast .intro { color: #324937; }
+.intro { color: #666; }
+@media (min-width: 1024px) {
+    section.hero { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    .events { grid-template-columns: repeat(3,minmax(0,1fr)); }
+    main { padding-top: 48px; }
+}
+@media screen and (min-width: 768px) and (max-width: 1023px) {
+    .events, section.hero { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 20px; }
+    main { padding: 32px; }
+    h1 { font-size: 48px; }
+}
+@media (max-width: 767px) {
+    main { padding: 20px; }
+    .events, section.hero { grid-template-columns: 1fr; gap: 16px; }
+    section { padding: 24px 0; }
+    #festival header { flex-direction: column; align-items: flex-start; }
+    h1 { font-size: 42px; }
+}

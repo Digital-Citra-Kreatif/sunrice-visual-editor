@@ -706,3 +706,12 @@ it('rejects active content before conversion to layout sections', function () {
         expect(fn () => $parser->convert($fragment, []))->toThrow(ValidationException::class);
     }
 });
+
+it('blocks executable or remote input in designer supplied sheets', function () {
+    $parser = new FragmentImport;
+    $html = '<link rel="stylesheet" href="theme.css"><p>Hi</p>';
+    foreach (['@import "remote.css";', 'p{background:url(https://example.org)}', 'p{color:expression(run())}', 'p{color:{{ phpinfo() }}}', '</style><script/>', 'p{background:u\\72l(x)}'] as $css) {
+        $body = json_encode(['html' => $html, 'files' => [['name' => 'theme.css', 'css' => $css]]], JSON_THROW_ON_ERROR);
+        expect(fn () => $parser->convert($body, []))->toThrow(ValidationException::class);
+    }
+});

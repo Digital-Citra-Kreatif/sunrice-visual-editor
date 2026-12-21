@@ -294,14 +294,14 @@ the workstation isolated until an independent security review.
    templates, field definitions, CMS entries or the public page are required.
 
 Use balanced lowercase tags, quoted attributes, UTF-8 and XML-compatible
-entities such as `&amp;`. The parser accepts the HTML void spelling of `img`.
+entities such as `&amp;`. The parser accepts the HTML void spelling of `img` and `link`.
 It counts elements and text, including whitespace, up to 500 nodes and depth
 20. Input is limited to 100,000 bytes. XMLReader runs in a separate process
 with a 16 MiB PHP heap, 128 MiB address space, one CPU second and a two-second
 wall timeout. Declarations and processing instructions are blocked before
 parsing, external resolution is disabled and there is no recovery parser.
 
-For plain fragments without figures or inline styles the original library mapping applies.
+For plain fragments without figures, linked CSS or inline styles the original library mapping applies.
 
 - `main`, `section`, `header` and `div` flatten into ordered sections.
   `h1` becomes a Hero and `h2`–`h6` become article headers. The following
@@ -313,13 +313,13 @@ For plain fragments without figures or inline styles the original library mappin
   An image's `src` must name an authorized published image field. Use
   optional literal `alt`. No URLs, uploads or external lookup.
 - Presets use version 2. Images use the existing image section. Classes and
-  IDs are dropped with notes. Stylesheets, scripts, event attributes, templates,
+  IDs are dropped with notes. Embedded stylesheets, scripts, event attributes, templates,
   comments, forms, embedded content, SVG, mixed inline markup and unknown
   elements block conversion. Fix malformed or blocked input before retrying.
 
 ### Preserving a styled fragment
 
-An inline style, `figure` or `figcaption` switches the entire paste to nested
+A stylesheet link, inline style, `figure` or `figcaption` switches the entire paste to nested
 editable elements. Containers keep their order, headings retain their level
 and paragraphs, links and images stay separate. For example, try
 
@@ -338,7 +338,7 @@ The private preview scopes generated rules by element ID. No stylesheet,
 selector, event or raw attribute is retained as styling.
 
 - Use block, flex with wrapping and alignment, equal grid tracks or the
-  auto-fit pattern above. Test fixed widths on a phone. No media queries.
+  auto-fit pattern above. Test fixed widths on a phone.
 - Use pixel spacing, dimensions and radii, percentage widths, hex or comma
   RGB colors, solid backgrounds, simple borders and a single colored shadow.
   Rem lengths use a 16 px root. Fluid clamps use the preview container width.
@@ -346,10 +346,78 @@ selector, event or raw attribute is retained as styling.
 - Use local system, Georgia, Arial or generic font stacks, numeric weights,
   unitless line height and small em tracking. Platform fonts can change wrapping.
 - Review omitted declarations before confirming. Malformed or unsafe values
-  such as URLs block conversion. Classes, IDs and external styles do not apply.
+  such as URLs block conversion. Classes and IDs are discarded.
   Double-click text or press Enter. Use the inspector for link labels and paths,
   image fit and media, colors and supported pixel values. Other imported values
   are preserved without dedicated controls. Re-paste to change those values.
+
+### Linking CSS from local files
+
+In **Import HTML**, choose all the UTF-8 CSS files together **before** pasting.
+Paste the stylesheet links as top-level siblings of the fragment. For example,
+select `base.css` and `sizes.css`, then paste
+
+```html
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="sizes.css">
+<section class="coast"><h1>Tideline Growers</h1><p>Seeds for coastal gardens.</p></section>
+```
+
+For `base.css`, try
+
+```css
+.coast { padding: 56px; color: #14382e; background: #f5f1e6; }
+.coast > h1 { font-size: 72px; margin: 0; }
+```
+
+For `sizes.css`, try
+
+```css
+@media (min-width: 768px) and (max-width: 1023px) {
+  .coast > h1 { font-size: 54px; }
+}
+@media (max-width: 767px) {
+  .coast { padding: 20px; }
+  .coast > h1 { font-size: 38px; }
+}
+```
+
+The final filename must match exactly, including case. Use simple ASCII names
+and local paths, optionally starting with `./` or `/`. Remove query strings,
+fragments, parent paths and extra link attributes. Paths are lookup labels.
+The editor reads only the files you choose and sends their contents with the
+fragment to the local worker. It never resolves paths or fetches a URL.
+Rename duplicate filenames and update their links. If a file is missing or
+unlinked, select the complete matching set and paste again.
+
+- Use up to eight links and files within 100,000 bytes combined, including
+  JSON encoding. The existing 262,144-byte converted tree limit still applies.
+  Use up to 512 blocks per file, 256 selectors overall and 32 matching entries per element. Each rule's
+  declaration block has the same limits and value grammar as inline styles.
+- Use tags, `*`, ASCII class and ID names, compound selectors, comma lists,
+  descendants and direct children. Keep each selector within eight compounds
+  and eight class or ID tests per compound. The worker matches against the
+  original tree once. It discards selectors, filenames, classes and IDs.
+  Reordering a block retains its matches. Browser inheritance follows the
+  current tree. Specificity wins, then link and rule order, then declaration
+  order within a block. Inline declarations override linked rules.
+- Use inclusive integer pixel min/max widths up to 9999, optionally with
+  `screen and`. Combine two conditions with `and`. **Preview width** includes
+  matching breakpoint edges between 320 and 1920 px. The canvas uses the
+  chosen width even when scaled. Compare uses the saved sandbox's viewport.
+  Inspector changes override linked declarations at every width. To change
+  individual media rules, edit the source files and import a new copy.
+- Review omissions before confirming. Unsupported selectors such as pseudo
+  classes, unsupported properties or values, and unsupported media or other
+  at-rule blocks can be skipped with notes. Remove inline style elements,
+  comments that split tokens, nested rules, imports, URLs, custom variables,
+  escapes, quoted strings,
+  `!important` and executable syntax. Unsafe or malformed input can block the
+  entire import. Local image field bindings still apply.
+
+Set `LINKED=1` when running the fidelity driver below to test Tideline and
+Studio with two files each at 390, 767, 768, 1023, 1024 and 1440 px.
+Set `RECORD_IMPORT=1` to record the editor. Use `MEASURE_IMPORT=1` with linked files for five additional timed saves per design.
 
 Run `BASE_URL=http://127.0.0.1:PORT node tests/Browser/layout-fidelity.mjs`
 to compare trusted local fixtures with the saved private preview at 1440 and

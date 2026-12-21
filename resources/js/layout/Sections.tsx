@@ -13,7 +13,7 @@ type Props = {
     fields: Record<string, string>;
     media: Record<string, number>;
     cards?: boolean;
-    inspect?: { id: string; size: Size; select(id: string): void };
+    inspect?: { width: number; id: string; size: Size; select(id: string): void };
     onChange(next: Section[]): void;
 };
 
@@ -83,7 +83,7 @@ export function Sections({ tree, fields, media, cards, inline, saveTitle, remain
                         <label><input type="checkbox" checked={!!section.decorative} onChange={event => patch({ decorative: event.target.checked })} /> Decorative image</label>
                         {!section.decorative && <Text key={section.field} label="Alt text" limit={300} value={section.alt ?? image.alt} apply={alt => patch({ alt: alt.trim() || undefined })} />}
                     </>}
-                    {section.element ? <ImportedStyles node={section} patch={patch}/> : inline ? <Styles current={inspect?.size} node={section} widths={inline.widths} patch={patch} /> : <label>Spacing<select aria-label="Spacing" value={section.spacing} onChange={event => patch({ spacing: event.target.value as Section['spacing'] })}>
+                    {section.element ? <ImportedStyles width={inspect?.width} node={section} patch={patch}/> : inline ? <Styles current={inspect?.size} node={section} widths={inline.widths} patch={patch} /> : <label>Spacing<select aria-label="Spacing" value={section.spacing} onChange={event => patch({ spacing: event.target.value as Section['spacing'] })}>
                         <option value="compact">Compact</option><option value="normal">Normal</option><option value="roomy">Roomy</option>
                     </select></label>}
                     <div className="sve-layout-actions">
