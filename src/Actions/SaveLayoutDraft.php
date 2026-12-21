@@ -32,15 +32,7 @@ final readonly class SaveLayoutDraft
         if (array_column($tree, 'element') !== []) {
             abort_unless(str_starts_with($workspace, 'f5ed1700-'), 403);
         }
-        $hasImage = false;
-        array_walk_recursive($tree, static function ($value, $key) use (&$hasImage) {
-            if ($key === 'type' && $value === 'image') {
-                $hasImage = true;
-            }
-        });
-        if (config('sunrice-visual-editor.layout.inline') === true && $hasImage) {
-            abort_unless(SunriceBridge::mayPickMedia($user), 403);
-        }
+        abort_unless(SunriceBridge::mayUseLayoutMedia($user, $tree), 403);
         $encoded = json_encode($tree, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
         abort_if(strlen($encoded) > 262144, 413);
         $digest = hash('sha256', $encoded);

@@ -872,3 +872,57 @@ it('requires a scoped pin, public file and ongoing media permission for a replac
     Storage::disk('public')->delete($media->path);
     $this->getJson($url)->assertUnprocessable();
 });
+
+it('rechecks inline media rights between preview, approval and release', function () {
+    $this->setUpEveryField();
+    $publisher = layoutUser('publisher@example.com', Access::PUBLISH);
+    configureLayoutRelease($publisher);
+    $translation = $this->everything->mainTranslation();
+    $media = $translation->values()['cover'];
+    Storage::fake('public');
+    Storage::disk('public')->put($media->path, 'fixture', 'public');
+    config([
+        'sunrice-visual-editor.layout.inline' => true,
+        'sunrice-visual-editor.layout.path' => '/things/everything',
+        'sunrice-visual-editor.layout.translation' => $translation->id,
+        'sunrice-visual-editor.layout.fields' => ['cover' => 'image'],
+    ]);
+    $permission = Permission::findOrCreate('sunrice.media.view', Access::guard());
+    $this->designer->givePermissionTo($permission);
+    $this->reviewer->givePermissionTo($permission);
+    $body = layoutPayload();
+    $body['tree'][0] = ['type' => 'image', 'field' => 'cover', 'media' => $media->id] + $body['tree'][0];
+    $id = $this->actingAs($this->designer)->postJson($this->url.'/save', $body)->assertOk()->json('revision.id');
+    $this->postJson($this->url.'/review', ['revision' => $id])->assertOk();
+    $url = $this->actingAs($this->reviewer)->getJson($this->url.'/preview-link?revision='.$id)->assertOk()->json('url');
+    $approval = layoutApprovalBody($id, null, $this->getJson($url)->assertOk()->json('approvalReceipt'));
+    $this->reviewer->revokePermissionTo($permission);
+    $this->postJson($this->url.'/approve', $approval)->assertForbidden();
+    expect(DB::table('sve_layout_approvals')->count())->toBe(0);
+    $this->reviewer->givePermissionTo($permission);
+    $this->postJson($this->url.'/approve', $approval)->assertOk();
+    $this->actingAs($publisher)->postJson($this->url.'/activate', releaseLayoutBody($id))->assertForbidden();
+    $publisher->givePermissionTo($permission);
+    $this->reviewer->revokePermissionTo($permission);
+    $this->postJson($this->url.'/activate', releaseLayoutBody($id))->assertConflict();
+    expect(DB::table('sve_layout_releases')->count())->toBe(0)
+        ->and(DB::table('sve_layout_active')->value('epoch'))->toBeNull();
+});
+
+it('validates changed style tokens and identities even when sibling cascades repeat', function () {
+    enableLayoutBindings();
+    $this->actingAs($this->designer);
+    $this->getJson($this->url.'/preview-link')->assertOk();
+    $this->withHeader('X-CSRF-TOKEN', session()->token());
+    $body = layoutPayload();
+    $body['workspace'] = 'f5ed1700'.substr((string) Str::uuid(), 8);
+    $node = ['type' => 'fragment', 'element' => 'p', 'title' => '', 'paint' => [],
+        'cascade' => [[0, 767, ['padding' => ['px', 12]]]]] + $body['tree'][0];
+    $body['tree'] = [$node, ['id' => (string) Str::uuid()] + $node, $node];
+    $this->postJson($this->url.'/save', $body)->assertUnprocessable();
+    $body['tree'][2]['id'] = (string) Str::uuid();
+    $body['tree'][2]['cascade'][0][2]['padding'][1] = '12';
+    $this->postJson($this->url.'/save', $body)->assertUnprocessable();
+    $body['tree'][2]['cascade'][0][2]['padding'][1] = 12;
+    $this->postJson($this->url.'/save', $body)->assertOk()->assertJsonPath('revision.tree.2.cascade.0.2.padding.1', 12);
+});

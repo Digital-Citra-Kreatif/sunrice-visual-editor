@@ -41,6 +41,7 @@ final readonly class ActivateLayoutRelease
         $fields = SunriceBridge::layoutFields($scope, $user);
         abort_if($fields === null, 409, 'The published entry is unavailable.');
         $rendered = $this->renderer->render($scope, $tree, $fields);
+        abort_unless(SunriceBridge::mayUseLayoutMedia($user, $tree), 403);
         abort_if(str_starts_with($draft->workspace ?? '', 'f5ed1700-'), 409, 'Imported workspaces are private drafts only.');
         // Older conflict recovery clients can save the same nodes under a fresh workspace.
         foreach ($tree as $node) {
@@ -71,7 +72,8 @@ final readonly class ActivateLayoutRelease
                     && CarbonImmutable::parse($approval->expires_at)->isFuture()
                     && Revisions::head($scope, $draft->actor, $draft->workspace)->where('revision', $draft->id)->exists(), 409, 'An unexpired approval for this exact current revision and its dependencies is required.');
                 $reviewer = Auth::createUserProvider(config('auth.guards.'.Access::guard().'.provider'))?->retrieveById($approval->reviewer);
-                abort_unless($scope->reviewer($reviewer) && SunriceBridge::layoutFields($scope, $reviewer) !== null, 409, 'The reviewer no longer has access.');
+                abort_unless($scope->reviewer($reviewer) && $reviewer !== null && SunriceBridge::mayUseLayoutMedia($reviewer, $tree)
+                    && SunriceBridge::layoutFields($scope, $reviewer) !== null, 409, 'The reviewer no longer has access.');
                 DB::table('sve_layout_releases')->insert([
                     'id' => $selection, 'scope' => $scope->key(), 'revision' => $draft->id,
                     'schema_version' => SectionRegistry::VERSION, 'renderer_version' => Releases::rendererVersion(),

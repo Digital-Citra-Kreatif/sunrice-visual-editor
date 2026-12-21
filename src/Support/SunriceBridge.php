@@ -77,6 +77,24 @@ final class SunriceBridge
         return $user instanceof Authorizable && $user->can('sunrice.media.view');
     }
 
+    /** @param list<array<string,mixed>> $tree */
+    public static function mayUseLayoutMedia(Authenticatable $user, array $tree): bool
+    {
+        if (config('sunrice-visual-editor.layout.inline') !== true) {
+            return true;
+        }
+        foreach ($tree as $node) {
+            if ($node['type'] === 'image') {
+                return self::mayPickMedia($user);
+            }
+            if ($node['children'] && ! self::mayUseLayoutMedia($user, $node['children'])) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     /** @return array<string, mixed>|null */
     public static function layoutFields(Scope $scope, ?Authenticatable $user = null): ?array
     {

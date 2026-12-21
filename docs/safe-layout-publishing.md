@@ -580,3 +580,40 @@ Set `RECORD_IMPORT=1` to capture the interaction.
 With the same fixture, `CMS_BINDINGS=1 node tests/Browser/layout-import.mjs`
 also checks a styled HTML paste, saved heading, paragraph and link label,
 the unchanged link destination and restoration of prior edits.
+
+## Release checklist for the private pilots
+
+- Keep import, device edits, canvas controls and CMS mapping on a disposable
+  loopback installation. Keep activation and source writes off. Use a separate
+  database, session keys, cache, media disk and logs. Confirm the persistent
+  limiter survives process restarts. Never use an array cache for qualification.
+- Inventory the exact host, site, path, view, translation ID, locale, field
+  handles, media pins, breakpoints and preset versions. Back up the database,
+  media and matching code and assets together. Test restoration on a second
+  isolated copy. Check that visitors still receive the reviewed Blade view.
+- Phases 6–9 require no new tables or revision conversion over Phase 5.
+  Keep the PHP package and compiled panel assets together. Reload open tabs.
+  Check existing field mappings against the current unconditional plain text,
+  textarea and media definitions before editing. Resolve unavailable sources
+  in the CMS or restore local content while the compatible pilot is available.
+  Preserve the original revisions. Earlier readers may reject the new keys.
+- Verify role separation with independent sessions. Inline image approval
+  requires current media access. Release checks that access for the publisher
+  and rechecks the reviewer on promotion. After a role change, refresh the
+  comparison and verify access again. Never grant media access just to clear
+  an error.
+- Test a lost response, an outdated tab, a private copy, process restart and
+  preview expiry. Compare the actual saved revision in each project range.
+  Check anonymous responses, proxy caches and logs for draft content and
+  signed URLs. Record timings, versions and outcomes without request bodies.
+- Stop on disclosure, authorization failure, lost edits or mixed revisions.
+  Set the read-only switch, refresh configuration and restart workers.
+  Preserve the database and audit evidence. Keep activation off and use
+  the reviewed Git fallback. Restore matching application and panel versions,
+  verify anonymous pages and existing drafts, then repeat the failed check
+  in isolation. Never roll the CMS database back over newer publications
+  to undo a layout. Keep incompatible revisions for recovery with their
+  matching reader.
+- Require separate release approval after target database, browser, cache
+  and proxy checks, repeated performance passes and a timed recovery drill
+  under traffic. The local pilot cannot qualify in-app publication.
