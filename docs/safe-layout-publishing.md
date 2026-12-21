@@ -289,7 +289,7 @@ the workstation isolated until an independent security review.
    **Create private draft** within three minutes to open an independent copy.
    Bookmark the new URL. Back returns to the original workspace.
 3. Edit as usual, wait for **Draft saved** and reload. Compare checks the saved
-   revision. Imported workspaces reserve the UUID prefix `f5ed1700-` and stay
+   revision. Imported workspaces and sections reserve the UUID prefix `f5ed1700-` and stay
    ineligible for activation even after removing every preset. No changes to
    templates, field definitions, CMS entries or the public page are required.
 

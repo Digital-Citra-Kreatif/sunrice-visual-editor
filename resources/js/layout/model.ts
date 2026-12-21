@@ -109,8 +109,14 @@ export type Inline = {
     images: Record<string, { id: number; url: string; alt: string; width: number | null; height: number | null }>;
 };
 
+// Preserve the reserved import prefix across private workspaces and duplicated sections.
+export function copyIdentity(source: string, fresh: string): string {
+    const prefix = 'f5ed1700-';
+    return source.startsWith(prefix) ? prefix + fresh.slice(prefix.length) : fresh;
+}
+
 export function duplicate(node: Section): Section {
-    return { ...node, id: crypto.randomUUID(), children: node.children.map(duplicate) };
+    return { ...node, id: copyIdentity(node.id, crypto.randomUUID()), children: node.children.map(duplicate) };
 }
 
 export function inherited(node: Section, size: Size, key: string): string {

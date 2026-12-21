@@ -42,6 +42,10 @@ final readonly class ActivateLayoutRelease
         abort_if($fields === null, 409, 'The published entry is unavailable.');
         $rendered = $this->renderer->render($scope, $tree, $fields);
         abort_if(str_starts_with($draft->workspace ?? '', 'f5ed1700-'), 409, 'Imported workspaces are private drafts only.');
+        // Older conflict recovery clients can save the same nodes under a fresh workspace.
+        foreach ($tree as $node) {
+            abort_if(str_starts_with($node['id'], 'f5ed1700-'), 409, 'Imported sections are private drafts only.');
+        }
         abort_if(array_column($tree, 'version') !== [], 409, 'Library sections are for local drafts only.');
         abort_if($draft !== null && $draft->schema_version !== SectionRegistry::VERSION, 409, 'This layout requires a schema migration.');
         abort_if($prior !== null && ($prior->schema_version !== SectionRegistry::VERSION

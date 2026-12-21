@@ -328,6 +328,17 @@ it('requires approved published media to still be available at activation', func
     expect($preview->json('html'))->toContain('Alt of cover');
     $this->postJson($this->url.'/approve', layoutApprovalBody($id, null, $preview->json('approvalReceipt')))->assertOk();
 
+    // A conflict copy from an older client retains the imported image ID but no pin or parent.
+    $copy = $payload;
+    $copy['workspace'] = $copy['operation'] = (string) Str::uuid();
+    $copy['tree'][0]['id'] = 'f5ed1700'.substr((string) Str::uuid(), 8);
+    $copyId = $this->actingAs($this->designer)->postJson($this->url.'/save', $copy)->assertOk()->json('revision.id');
+    $this->postJson($this->url.'/review', ['revision' => $copyId])->assertOk();
+    $link = $this->actingAs($this->reviewer)->getJson($this->url.'/preview-link?revision='.$copyId)->assertOk()->json('url');
+    $proof = $this->getJson($link)->assertOk()->json('approvalReceipt');
+    $this->postJson($this->url.'/approve', layoutApprovalBody($copyId, null, $proof))->assertOk();
+    $this->actingAs($publisher)->postJson($this->url.'/activate', releaseLayoutBody($copyId))->assertConflict();
+
     Storage::disk('public')->delete($media->path);
     $this->actingAs($publisher)->postJson($this->url.'/activate', releaseLayoutBody($id))->assertUnprocessable();
     expect(DB::table('sve_layout_active')->value('release'))->toBeNull();

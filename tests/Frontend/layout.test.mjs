@@ -38,7 +38,7 @@ test('reads what it does not know as the first time', () => {
     assert.deepEqual(readLayout(store({ 'sunrice-visual-editor:layout:2': '{"left":false,"folded":["a"],"share":9}' })), { ...EVERYTHING, left: false, share: 0.7 });
 });
 
-import { changes, duplicate, inherited, override } from '../../resources/js/layout/model.ts';
+import { changes, copyIdentity, duplicate, inherited, override } from '../../resources/js/layout/model.ts';
 
 test('phone reset restores tablet and then base without mutating earlier revisions', () => {
     const node = { spacing: 'normal', children: [] };
@@ -57,4 +57,14 @@ test('duplicating a group gives all cards fresh identities and retains bindings'
     assert.notEqual(copy.id, 'group');
     assert.notEqual(copy.children[0].id, card.id);
     assert.equal(copy.children[0].field, card.field);
+});
+
+test('conflict copies and duplicate images retain the import restriction with fresh IDs', () => {
+    const source = 'f5ed1700-53c2-4b39-833c-c26bdea1e65c';
+    const fresh = crypto.randomUUID();
+    assert.equal(copyIdentity('main', fresh), fresh);
+    assert.equal(copyIdentity(source, fresh), 'f5ed1700-' + fresh.slice(9));
+    const image = duplicate({ id: source, type: 'image', children: [] });
+    assert.match(image.id, /^f5ed1700-/);
+    assert.notEqual(image.id, source);
 });

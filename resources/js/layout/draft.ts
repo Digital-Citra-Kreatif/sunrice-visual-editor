@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { LayoutRequestError, layoutRequest, type PendingSave, type Revision, type Section } from './model';
+import { copyIdentity, LayoutRequestError, layoutRequest, type PendingSave, type Revision, type Section } from './model';
 
 type Recovery = { base: string | null; tree: Section[]; pending: PendingSave | null };
 type SaveAnswer = { revision?: Revision; conflict?: Revision };
@@ -50,6 +50,7 @@ export function useDraft(key: string, editable: boolean, url: string, workspace:
 
     async function save(copy?: string) {
         if (!editable || saving.current || !dirty) return;
+        if (copy) copy = copyIdentity(workspace, copy);
         const body = pending ?? (copy ? { workspace: copy, operation: copy, base: null, tree } : { workspace, base, operation: crypto.randomUUID(), tree });
         saving.current = true;
         setBusy(true);
