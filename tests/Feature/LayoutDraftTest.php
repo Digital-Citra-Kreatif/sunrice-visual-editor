@@ -520,6 +520,10 @@ it('keeps a prior active release intact when a reviewed preset goes missing', fu
     };
     $prior = $approve(layoutPayload('Last reviewed'), null);
     $epoch = $this->actingAs($publisher)->postJson($this->url.'/activate', releaseLayoutBody($prior))->assertOk()->json('epoch');
+    $copy = layoutPayload('Imported, all pins removed');
+    $copy['workspace'] = 'f5ed1700'.substr((string) Str::uuid(), 8);
+    $copyId = $approve($copy, $epoch);
+    $this->actingAs($publisher)->postJson($this->url.'/activate', releaseLayoutBody($copyId, $epoch))->assertConflict();
     $new = layoutPayload('Unreleased', $prior);
     $new['tree'][0]['version'] = 1;
     $target = $approve($new, $epoch);
@@ -544,4 +548,45 @@ it('rejects unavailable pins, unsafe links, unsupported overrides and recursive 
         $this->postJson($this->url.'/save', $payload)->assertUnprocessable();
     }
     expect(DB::table('sve_layout_revisions')->count())->toBe(0);
+});
+
+it('requires a fresh scoped review and creates an independent private workspace exactly once', function () {
+    $this->actingAs($this->designer);
+    $this->postJson($this->url.'/save', layoutPayload())->assertOk();
+    $html = '<section class="banner"><h1>Tideline</h1><p>Local copy</p><ul><li>One</li><li>Two</li></ul><a href="/visit">Visit</a></section>';
+    $send = fn (string $body, ?string $ticket = null) => $this->call('POST', $this->url.'/import', [], [], [], array_filter(['CONTENT_TYPE' => 'text/plain', 'HTTP_ACCEPT' => 'application/json', 'HTTP_X_CSRF_TOKEN' => session()->token(), 'HTTP_X_CONFIRM_IMPORT' => $ticket]), $body);
+    config(['sunrice-visual-editor.layout.inline' => true, 'sunrice-visual-editor.layout.library' => true]);
+    $send($html)->assertForbidden();
+    config(['sunrice-visual-editor.layout.import' => true]);
+    $send($html)->assertForbidden();
+    app()->instance('env', 'local');
+    $send(str_repeat('a', 100001))->assertStatus(413);
+    $send(str_pad('<p>x</p>', 100000))->assertOk();
+    $send(str_repeat('<p>x</p>', 250))->assertOk()->assertJsonPath('count', 500);
+    $send(str_repeat('<div>', 18).'<p>x</p>'.str_repeat('</div>', 18))->assertOk();
+    $blocked = $send('<form/><p style="color:red" onclick="run()">No</p>')->assertUnprocessable();
+    expect($blocked->json('message'))->toContain('forms or controls', 'inline CSS', 'event handler')->not->toContain('run()', 'color:red');
+    foreach (['<a href="//bad">Go</a>', '<img src="cover">', '<p style="color:red">Hi</p>', str_repeat('<p>x</p>', 251), str_repeat('<div>', 20).'<p>x</p>'.str_repeat('</div>', 20)] as $bad) {
+        $send($bad)->assertStatus(422);
+    }
+    $report = $send($html)->assertOk()->assertJsonPath('tree.0.version', 2)->assertJsonPath('tree.1.children.1.title', 'Two')->assertJsonPath('tree.2.href', '/visit')->json();
+    expect($send($html)->json('tree'))->toBe($report['tree']);
+    $ticket = $report['ticket'];
+    $send($html.' ', $ticket)->assertStatus(409);
+    $this->actingAs($this->other);
+    $send($html, $ticket)->assertStatus(409);
+    $this->actingAs($this->reviewer);
+    $send($html)->assertForbidden();
+    $this->actingAs($this->designer);
+    config(['sunrice-visual-editor.read_only' => true]);
+    $send($html, $ticket)->assertForbidden();
+    config(['sunrice-visual-editor.read_only' => false]);
+    $this->assertDatabaseCount('sve_layout_revisions', 1);
+    $workspace = $send($html, $ticket)->assertOk()->json('workspace');
+    $send($html, $ticket)->assertOk()->assertJsonPath('workspace', $workspace);
+    $this->assertDatabaseCount('sve_layout_revisions', 2);
+    $this->assertDatabaseHas('sve_layout_heads', ['workspace' => 'main']);
+    $this->assertDatabaseHas('sve_layout_heads', ['workspace' => $workspace]);
+    $this->travel(4)->minutes();
+    $send($html, $ticket)->assertStatus(409);
 });

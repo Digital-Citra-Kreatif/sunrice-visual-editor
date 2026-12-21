@@ -17,6 +17,7 @@ use Sunrice\VisualEditor\Actions\ApproveLayoutRevision;
 use Sunrice\VisualEditor\Actions\RequestLayoutReview;
 use Sunrice\VisualEditor\Actions\SaveLayoutDraft;
 use Sunrice\VisualEditor\Actions\SaveLayoutTitle;
+use Sunrice\VisualEditor\Layout\FragmentImport;
 use Sunrice\VisualEditor\Layout\LayoutRenderer;
 use Sunrice\VisualEditor\Layout\LegacyLayout;
 use Sunrice\VisualEditor\Layout\PreviewReceipt;
@@ -25,6 +26,7 @@ use Sunrice\VisualEditor\Layout\Responsive;
 use Sunrice\VisualEditor\Layout\Revisions;
 use Sunrice\VisualEditor\Layout\Scope;
 use Sunrice\VisualEditor\Layout\SectionLibrary;
+use Sunrice\VisualEditor\Layout\SectionRegistry;
 use Sunrice\VisualEditor\Support\Access;
 use Sunrice\VisualEditor\Support\SunriceBridge;
 use Symfony\Component\HttpFoundation\Response;
@@ -81,6 +83,7 @@ final readonly class LayoutController
             'media' => (object) array_map(static fn (array $image): int => $image['id'], $images),
             'inline' => $inline ? [
                 'library' => SectionLibrary::enabled(),
+                'importUrl' => FragmentImport::enabled($request) ? route('sunrice.admin.visual-editor.layout.import', absolute: false) : null,
                 'scope' => $scope->key(), 'locale' => $scope->locale, 'widths' => Responsive::widths(),
                 'entry' => SunriceBridge::layoutTitle($scope, $user),
                 'saveTitle' => route('sunrice.admin.visual-editor.layout.title', absolute: false),
@@ -117,6 +120,57 @@ final readonly class LayoutController
         $result = $this->write($scope, $user, 'save', fn () => $save->handle($scope, $user, $data['workspace'], $data['base'], $data['operation'], $literal['tree']));
 
         return response()->json($result, isset($result['conflict']) ? 409 : 200);
+    }
+
+    public function import(Request $request, FragmentImport $parser, SectionRegistry $registry, LayoutRenderer $renderer, SaveLayoutDraft $save): Response
+    {
+        [$scope, $user] = $this->identity($request);
+        abort_unless(FragmentImport::enabled($request) && Scope::writable() && $scope->designer($user), 403);
+        abort_unless($request->header('Content-Type') === 'text/plain', 415);
+        abort_if((int) $request->header('Content-Length') > 100000, 413);
+        $actor = Scope::actor($user);
+        $started = hrtime(true);
+        $outcome = 'rejected';
+        $revision = null;
+        try {
+            $fields = SunriceBridge::layoutFields($scope, $user);
+            abort_if($fields === null, 404);
+            $images = SunriceBridge::mayPickMedia($user) ? $renderer->images($scope, $fields) : [];
+            $html = stream_get_contents($request->getContent(true), 100001);
+            abort_if($html === false, 400);
+            $report = $parser->convert($html, $images);
+            $tree = $registry->validate($report['tree'], $scope->fields);
+            abort_if(strlen(json_encode($tree, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)) > 262144, 413);
+            $dependencies = $renderer->dependencies($tree, $fields);
+            $confirm = $request->header('X-Confirm-Import');
+            $ticket = $confirm === null ? ['f5ed1700'.substr((string) Str::uuid(), 8), (string) now()->addMinutes(3)->timestamp] : explode('.', $confirm, 3);
+            abort_unless(isset($ticket[1]) && Str::isUuid($ticket[0]) && ctype_digit($ticket[1]) && (int) $ticket[1] >= now()->timestamp, 409);
+            [$workspace,$expires] = $ticket;
+            $signature = hash_hmac('sha256', serialize(['layout-import', $workspace, $expires, $actor, $scope->key(), $html, $report, $dependencies]), app('encrypter')->getKey());
+            if ($confirm === null) {
+                $outcome = 'preview';
+
+                return response()->json(['tree' => $tree, 'warnings' => $report['warnings'], 'count' => $report['count'], 'ticket' => "$workspace.$expires.$signature"]);
+            }
+            abort_unless(hash_equals($signature, $ticket[2] ?? ''), 409, 'The review changed. Preview again.');
+            // Stable across a lost acknowledgement and unique to this copy.
+            foreach ($tree as &$node) {
+                $node['id'] = substr($workspace, 0, -3).substr($node['id'], -3);
+                foreach ($node['children'] as &$child) {
+                    $child['id'] = substr($workspace, 0, -3).substr($child['id'], -3);
+                }
+                unset($child);
+            }
+            unset($node);
+            $result = $this->write($scope, $user, 'import', fn () => $save->handle($scope, $user, $workspace, null, $workspace, $tree));
+            abort_if(isset($result['conflict']), 409);
+            $revision = $result['revision']['id'];
+            $outcome = 'created';
+
+            return response()->json(['workspace' => $workspace]);
+        } finally {
+            logger()->info('Visual editor import', ['actor' => $actor, 'scope' => $scope->key(), 'revision' => $revision, 'outcome' => $outcome, 'elapsed_ms' => (int) ((hrtime(true) - $started) / 1e6)]);
+        }
     }
 
     public function title(Request $request, SaveLayoutTitle $save): Response

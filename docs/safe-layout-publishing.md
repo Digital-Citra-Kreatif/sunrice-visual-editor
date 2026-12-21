@@ -251,3 +251,70 @@ Run `BASE_URL=http://127.0.0.1:PORT node tests/Browser/layout-library.mjs`
 against an isolated inline fixture with the designer test account and the
 library enabled. It uses a new private copy. Set `EVIDENCE_DIR` for screenshots
 and optionally `RECORD_LIBRARY=1` with Playwright's video encoder installed.
+
+### Local pilot for pasted HTML
+
+Leave import off outside an isolated workstation. It is absent by default.
+Use the inline library setup above with `APP_ENV=local`, a loopback host and
+client, a local public disk and `'import' => true` inside the same layout
+array. Keep activation and source writes off. Limit the designer list to the
+internal pilot and require the existing draft permission. Reviewer or publisher
+access alone is insufficient. Use the existing CMS media permissions for images.
+
+The pilot targets Linux with executable `/usr/bin/env`, `/usr/bin/prlimit`,
+`/usr/bin/php8.4` and shared DOM and XMLReader extensions. Enable process
+creation. Without these prerequisites conversion fails closed. Use a private
+loopback server, debug off, request recording disabled, in-memory body buffering
+for 100,000 bytes and memory-backed temporary storage. Disable proxy and PHP
+body tracing. The editor stores only validated sections on confirmation. Keep
+the workstation isolated until an independent security review.
+
+1. Open the layout canvas as the assigned designer. Finish pending edits.
+   Choose **Import HTML** and paste plain text with Ctrl+V or ⌘V.
+   For example, if the image field list includes `garden`, paste this fragment.
+
+   ```html
+   <section class="coast">
+     <h1>Tideline Growers</h1>
+     <p>Seeds for coastal gardens.</p>
+   </section>
+   <img src="garden" alt="Trial greenhouse">
+   <article><h3>Coastal kale</h3><p>Broad leaves for spring.</p></article>
+   <article><h3>Dune carrots</h3><p>Short roots for sandy beds.</p></article>
+   <a href="/visit">Visit the greenhouse</a>
+   ```
+
+2. Review the library preview, removed styling, proposed image bindings and
+   local text. Cancel or paste again to discard this conversion. Choose
+   **Create private draft** within three minutes to open an independent copy.
+   Bookmark the new URL. Back returns to the original workspace.
+3. Edit as usual, wait for **Draft saved** and reload. Compare checks the saved
+   revision. Imported workspaces reserve the UUID prefix `f5ed1700-` and stay
+   ineligible for activation even after removing every preset. No changes to
+   templates, field definitions, CMS entries or the public page are required.
+
+Use balanced lowercase tags, quoted attributes, UTF-8 and XML-compatible
+entities such as `&amp;`. The parser accepts the HTML void spelling of `img`.
+It counts elements and text, including whitespace, up to 500 nodes and depth
+20. Input is limited to 100,000 bytes. XMLReader runs in a separate process
+with a 16 MiB PHP heap, 128 MiB address space, one CPU second and a two-second
+wall timeout. Declarations and processing instructions are blocked before
+parsing, external resolution is disabled and there is no recovery parser.
+
+- `main`, `section`, `header` and `div` flatten into ordered sections.
+  `h1` becomes a Hero and `h2`–`h6` become article headers. The following
+  paragraph becomes a caption. Standalone paragraphs use an article caption.
+- Consecutive articles or a list (`ul` or `ol` with `li`) become a grid
+  of up to 24 cards. Each card accepts plain text or a heading with an
+  optional paragraph. Whitespace collapses and list markers are lost.
+- Use standalone links with the library's local paths and plain labels.
+  An image's `src` must name an authorized published image field. Use
+  optional literal `alt`. No URLs, uploads or external lookup.
+- Presets use version 2. Images use the existing image section. Classes and
+  IDs are dropped with notes. CSS, scripts, event attributes, templates,
+  comments, forms, embedded content, SVG, mixed inline markup and unknown
+  elements block conversion. Fix malformed or blocked input before retrying.
+
+Run `BASE_URL=http://127.0.0.1:PORT node tests/Browser/layout-import.mjs` on
+a disposable Tideline lab with the designer account, garden and cover images.
+Set `EVIDENCE_DIR` and optionally `RECORD_IMPORT=1` for screenshots and video.

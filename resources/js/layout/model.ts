@@ -29,7 +29,7 @@ export class LayoutRequestError extends Error {
     }
 }
 
-export async function layoutRequest<T>(url: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+export async function layoutRequest<T>(url: string, body?: unknown, signal?: AbortSignal, importTicket?: string): Promise<T> {
     const token = document.cookie.split('; ').find(value => value.startsWith('XSRF-TOKEN='))?.slice(11) ?? '';
     const response = await fetch(url, {
         credentials: 'same-origin', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer', signal,
@@ -37,9 +37,10 @@ export async function layoutRequest<T>(url: string, body?: unknown, signal?: Abo
         headers: {
             Accept: 'application/json',
             'X-Requested-With': 'XMLHttpRequest',
-            ...(body === undefined ? {} : { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': decodeURIComponent(token) }),
+            ...(importTicket ? { 'X-Confirm-Import': importTicket } : {}),
+            ...(body === undefined ? {} : { 'Content-Type': importTicket === undefined ? 'application/json' : 'text/plain', 'X-XSRF-TOKEN': decodeURIComponent(token) }),
         },
-        body: body === undefined ? undefined : JSON.stringify(body),
+        body: importTicket !== undefined ? String(body) : body === undefined ? undefined : JSON.stringify(body),
     });
     const data = await response.json();
     if (!response.ok && !(response.status === 409 && data.conflict)) {
@@ -98,6 +99,7 @@ export type Tokens = Partial<Record<Size, Record<string, string>>>;
 export type EntryDraft = { title: string; version: number; review: string };
 export type Inline = {
     library?: boolean;
+    importUrl?: string | null;
     widths: Record<Size, number | null>;
     scope: string;
     locale: string;
