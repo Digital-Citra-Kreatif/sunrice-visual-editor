@@ -43,13 +43,13 @@ function Copy({ tag: Tag, value, locked, apply, editing }: {
         setActive(true);
     }
     return <Tag ref={ref} tabIndex={0} role={active ? 'textbox' : undefined}
-        data-placeholder={locked ? 'Published field' : 'Add ' + label.toLowerCase()}
-        aria-label={active ? label : undefined} title={locked ? 'Published field · Edit in CMS' : 'Double-click or press Enter to edit'}
+        data-locked={!!locked} data-placeholder={locked ? 'Published field' : 'Add ' + label.toLowerCase()}
+        aria-label={active || !value ? label : undefined} title={locked ? 'Published field · Edit in CMS' : 'Double-click or press Enter to edit'}
         contentEditable={active ? 'plaintext-only' : false} onDoubleClick={begin}
         onDrop={event => event.preventDefault()}
         onKeyDown={event => {
             if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-            if (!active && event.key === 'Enter') {
+            if (!active && !event.altKey && event.key === 'Enter') {
                 event.preventDefault();
                 begin();
             } else if (active && (event.key === 'Escape' || event.key === 'Enter')) {
@@ -101,7 +101,7 @@ export function Canvas({ tree, selected, inline, select, patch, size, width, zoo
         const Tag = node.type === 'image' ? 'figure' : node.type === 'card' ? 'article' : 'section';
         const image = inline.images[node.field ?? ''];
         const styles = presentation(node, size);
-        return <Tag key={node.id} data-node={node.id} data-selected={node.id === selected} style={styles.box}
+        return <Tag key={node.id} data-node={node.id} data-kind={node.type} data-selected={node.id === selected} style={styles.box}
             onFocus={event => { event.stopPropagation(); select(node.id); }}
             onClick={event => { event.stopPropagation(); select(node.id); }}>
             {node.type === 'image' ? image && image.id === node.media

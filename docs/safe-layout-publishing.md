@@ -159,8 +159,21 @@ This version changes the inline renderer and its shared stylesheet. Update
 the project renderer version before requalification. A hero directly before
 an image shares a row with it at canvas widths of 760px and above.
 
-Use Undo and Redo
-for layout changes. Duplicate creates independent IDs for a section and
+Choose a layer to focus it on the canvas. Press Alt+Enter on a focused
+section outside text editing to reach the inspector. Select group goes
+from a card to its parent. Escape in Layers closes the list. Autosave
+pending means the edit is still local. Wait for Draft saved before
+comparing. Retry save resends a failed request. If another tab saved
+first, save a private copy to preserve your changes before loading theirs.
+
+Layers → HTML / Blade source opens the separate visual editor in a new
+tab. Choose a template and open Code on the right → Template · HTML to
+read its Blade source. Only code users with source writes enabled in a
+permitted development, testing or staging environment can change editable
+templates. Production stays read-only. The preview shows the rendered page.
+There is no HTML import in this workflow.
+
+Use Undo and Redo for layout changes. Duplicate creates independent IDs for a section and
 its cards. Hide omits the whole subtree while keeping its dependencies
 subject to validation. The list buttons reorder siblings only. The sandboxed
 comparison frames remain script-free and have no editing bridge.

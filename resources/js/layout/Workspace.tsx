@@ -42,6 +42,7 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
     const [zoom, setZoom] = useState(0);
     const [editing, setEditing] = useState(false);
     const [selection, select] = useState('');
+    const layerToggle = useRef<HTMLButtonElement>(null);
     const inspector = useRef<HTMLElement>(null);
     const { tree } = draft;
     const all = tree.flatMap(node => [node, ...node.children]);
@@ -49,6 +50,14 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
     const id = current?.id ?? '';
     const invalid = all.find(node => (node.title.length > 180 && Array.from(node.title).length > 180)
         || (node.caption.length > 1000 && Array.from(node.caption).length > 1000));
+    const parent = current?.type === 'card' ? tree.find(group => group.children.includes(current)) : undefined;
+    const status = draft.conflict ? 'Save conflict'
+        : invalid ? 'Fix text length'
+        : draft.busy ? 'Saving…'
+        : draft.error ? 'Retry save'
+        : editing ? 'Editing'
+        : draft.dirty ? 'Autosave pending'
+        : draft.head.id ? 'Draft saved' : 'Baseline';
     const phone = inline.widths.phone!;
     const tablet = inline.widths.tablet!;
     const size: Size = width <= phone ? 'phone' : width <= tablet ? 'tablet' : 'base';
@@ -69,17 +78,31 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
         if (window.innerWidth <= 760) setLayers(false);
         requestAnimationFrame(() => document.querySelector('.sv-stage [data-selected=true]')?.scrollIntoView({ block: 'nearest' }));
     }
+    function focusSection() {
+        document.querySelector<HTMLElement>('.sv-stage [data-selected=true] > [tabindex]')?.focus();
+    }
     function patch(target: string, data: Partial<Section>) {
         const update = (node: Section): Section => node.id === target ? { ...node, ...data }
             : node.children.length ? { ...node, children: node.children.map(update) } : node;
         draft.update(tree.map(update));
     }
     function layer(node: Section) {
-        return <button key={node.id} aria-pressed={node.id === id} data-kind={node.type} onClick={() => reveal(node.id)}>
+        return <button key={node.id} aria-pressed={node.id === id} data-kind={node.type} onClick={() => {
+            reveal(node.id);
+            if (!compare) requestAnimationFrame(focusSection);
+        }}>
             <Icon name={node.type}/><span>{node.hidden && 'Hidden · '}{node.field || node.title || names[node.type]}</span>
         </button>;
     }
     return <main className="sve-layout-admin sv-work" onKeyDown={event => {
+        if (event.key === 'Escape' && (event.target as HTMLElement).closest('.sv-layers')) {
+            setLayers(false);
+            layerToggle.current?.focus();
+        }
+        if (event.altKey && event.key === 'Enter' && (event.target as HTMLElement).closest('.sv-stage') && !editing) {
+            event.preventDefault();
+            inspector.current?.focus();
+        }
         if (!(event.ctrlKey || event.metaKey) || event.nativeEvent.isComposing || (event.target as HTMLElement).closest('textarea,input,select,[contenteditable=plaintext-only]')) return;
         if (event.key.toLowerCase() === 'z' || event.key === 'y') {
             event.preventDefault();
@@ -88,7 +111,7 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
         }
     }}>
         <header>
-            <button title="Layers" aria-label="Layers" aria-pressed={layers} onClick={() => setLayers(!layers)}><Icon name="Layers"/></button>
+            <button ref={layerToggle} title="Layers" aria-label="Layers" aria-pressed={layers} onClick={() => setLayers(!layers)}><Icon name="Layers"/></button>
             <h1>{props.page === '/' ? 'Home' : props.page} <small>{props.locale} · {props.workspace === 'main' ? stage : 'Private copy'}</small></h1>
             <button aria-label="Undo" title="Undo" disabled={!draft.canUndo && !editing} onClick={draft.undoEdit}><Icon name="Undo"/></button>
             <button aria-label="Redo" title="Redo" disabled={!draft.canRedo} onClick={draft.redoEdit}><Icon name="Redo"/></button>
@@ -102,15 +125,19 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
                     {[0,.5,.75,1,1.25,1.5].map(n => <option key={n} value={n}>{n ? n*100+'%' : 'Fit'}</option>)}
                 </select>}
             </div>
-            <button disabled={!draft.dirty || draft.busy || !!draft.conflict} onClick={() => void draft.save()}>
-                <span role="status">{draft.busy ? 'Saving…' : draft.error ? 'Retry save' : editing ? 'Editing' : draft.dirty ? 'Save draft' : draft.head.id ? 'Draft saved' : 'Baseline'}</span>
+            <button className="sv-save" aria-label={status} data-warning={!!(draft.conflict || draft.error || invalid)}
+                title={draft.dirty && !draft.error && !draft.conflict && !invalid ? 'Draft autosaves after a pause. Click to save now.' : undefined}
+                disabled={!!invalid || !draft.dirty || draft.busy || !!draft.conflict} onClick={() => void draft.save()}>
+                <span role="status">{status}</span>
             </button>
             <button aria-pressed={compare} onClick={toggle}><Icon name="Compare"/>Compare</button>
             <button className="sv-primary" disabled={!draft.head.id || draft.dirty || editing || stage === 'In review'} onClick={review}>Request review</button>
         </header>
         {(invalid || notice || draft.error || draft.recoveryUnavailable || draft.conflict) && <div className="sv-message" role="alert">
             {invalid && <button onClick={() => reveal(invalid.id)}>Shorten this section to 180 heading characters and 1,000 caption characters.</button>}
-            {notice} {draft.error} {draft.recoveryUnavailable && 'Browser recovery unavailable.'}
+            {draft.error && <div><strong>Layout draft not saved. </strong>{draft.error}</div>}
+            {draft.recoveryUnavailable && <div>Browser recovery unavailable.</div>}
+            {notice && <div>{notice}</div>}
             {draft.conflict && <>Another tab saved a newer draft. Your edits are still here.
                 <details><summary>Compare changes</summary>{changes(draft.conflict.tree, tree).map((line,i) => <p key={i}>{line}</p>)}</details>
                 <button disabled={draft.busy} onClick={() => void draft.save(crypto.randomUUID())}>Save as private copy</button>
@@ -122,12 +149,23 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
                 {all.map(layer)}
                 <details><summary>Locked Blade</summary>{props.locked.path}<p>{props.locked.reason}</p></details>
                 {(props.release.publisher || props.inbox.length > 0) && <button onClick={showReleases}>Review and releases</button>}
-                <a href={props.endpoints.source}>Visual editor ↗</a>
+                <a href={props.endpoints.source} target="_blank" rel="noreferrer">HTML / Blade source ↗</a>
+                <p>Visual editor → Code → Template. Editing requires code access and source writes.</p>
             </aside>}
             {compare ? children : <Canvas {...{ tree, inline, selected: id, select, patch, size, width, zoom, editing: setEditing }} />}
-            {!compare && <aside ref={inspector} aria-label="Inspector">
+            {!compare && <aside ref={inspector} tabIndex={-1} aria-label="Inspector">
                 <h2>{current && <Icon name={current.type}/>}{current ? names[current.type] : 'Page'}</h2>
-                <p>{editing ? 'Enter to apply · Escape to cancel' : current?.type === 'image' ? 'Select a replacement below.' : 'Double-click text or press Enter to edit.'}</p>
+                {current && <>
+                    <p>{current.hidden ? 'Hidden on the canvas.' : editing ? 'Enter to apply · Escape to cancel'
+                        : current.type === 'image' ? 'Choose an image below or edit its caption on the canvas.'
+                        : current.field ? 'Published heading · Managed in CMS'
+                        : 'Double-click text or press Enter to edit.'}</p>
+                    <div className="sve-layout-actions">
+                        {parent && <button onClick={() => reveal(parent.id)}>Select group</button>}
+                        {!current.hidden && !parent?.hidden &&
+                            <button onClick={focusSection} title="Alt + Enter on the canvas returns to the inspector">Focus on canvas</button>}
+                    </div>
+                </>}
                 <Sections inline={inline} inspect={{ id, size, select: reveal }} saveTitle={saveTitle} tree={tree} fields={props.fields} media={props.media} onChange={draft.update}/>
                 {inline.entry && current?.field === 'title' && <a href={inline.entry.review} target="_blank" rel="noreferrer">Review in CMS ↗</a>}
                 <h2>Add section</h2>

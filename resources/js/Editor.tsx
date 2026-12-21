@@ -1356,7 +1356,7 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
                             aria-pressed={arranged.right}
                             onClick={() => showSide('right')}
                             aria-label="Code on the right"
-                            title={arranged.right ? 'Hide the code' : 'Show the code'}
+                            title={arranged.right ? 'Hide the code' : 'Show template HTML / Blade and code'}
                         >
                             <ShownIcon part="right" />
                         </button>
@@ -1519,8 +1519,8 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
                         }}
                     />
                     <div className="sve-code-tabs" role="group" aria-label="What the side shows">
-                        <button type="button" className="sve-code-tabs__tab" aria-pressed={codeTab === 'template'} onClick={() => setCodeTab('template')} title="The code of the open template. Ctrl+Space lists the fields and variables it can use at the cursor.">
-                            Template
+                        <button type="button" className="sve-code-tabs__tab" aria-pressed={codeTab === 'template'} onClick={() => setCodeTab('template')} title="HTML / Blade source of the open template. Ctrl+Space lists the fields and variables it can use at the cursor.">
+                            Template · HTML
                             {Object.keys(drafts).length > 0 && <span className="sve-tab__dot" aria-label="not saved" />}
                         </button>
                         <button type="button" className="sve-code-tabs__tab" aria-pressed={codeTab === 'fields'} onClick={() => setCodeTab('fields')} title="Available CMS variables, Blade examples, and CMS field editors">

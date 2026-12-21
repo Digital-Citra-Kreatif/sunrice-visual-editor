@@ -1724,6 +1724,47 @@
     .sv-work aside { max-height: 30vh; }
     .sv-work aside.sv-layers { position: absolute; z-index: 2; background: white; max-height: 100%; width: 200px; }
 }
+
+.sv-work :is(button, select, summary, a, input, textarea, aside):focus-visible {
+    outline: 2px solid #087359;
+    outline-offset: 2px;
+}
+.sv-work aside:focus-visible { outline-offset: -3px; }
+.sv-work .sv-save[data-warning=true] [role=status] { color: #9b351c; }
+.sv-work .sv-save:enabled { border-color: var(--line); }
+.sv-work .sv-layers a { display: inline-block; color: var(--accent); font-weight: 600; }
+.sv-work .sv-layers a + p { margin-top: 0; line-height: 1.55; }
+.sv-work aside h2 { letter-spacing: -.015em; margin-bottom: 8px; }
+.sv-stage [data-node] { position: relative; }
+.sv-stage [data-node][data-selected=true]:not(:has([contenteditable=plaintext-only])) {
+    outline: 2px solid #087359;
+}
+.sv-stage [data-node][data-selected=true]:not(:has([contenteditable=plaintext-only]))::before {
+    content: attr(data-kind);
+    position: absolute;
+    bottom: 100%;
+    left: -2px;
+    pointer-events: none;
+    padding: 2px 7px;
+    border-radius: 4px 4px 0 0;
+    background: #087359;
+    color: white;
+    font: 600 12px/1.3 system-ui, sans-serif;
+    text-transform: capitalize;
+}
+.sv-stage [data-locked=true]:hover { cursor: default; outline: none; }
+.sv-stage img:focus-visible { outline: 2px dashed #087359; outline-offset: 3px; }
+@media (max-width: 760px) {
+    .sv-work header { padding: 6px 8px; gap: 4px; justify-content: space-between; }
+    .sv-work header h1 { flex: 1 0 calc(100% - 122px); margin: 0; min-width: 0; overflow-wrap: anywhere; }
+    .sv-work .sv-devices { order: 1; width: 100%; justify-content: center; }
+    .sv-work header button, .sv-work header select { padding-inline: 6px; font-size: 12px; }
+    .sv-work .sv-primary { padding-inline: 6px; }
+    .sv-work header .sv-save { font-size: 11px; }
+    .sv-work aside { padding: 12px; overscroll-behavior: contain; border-top: 1px solid var(--line); }
+    .sv-work aside.sv-layers { width: min(270px,90vw); box-shadow: 4px 0 16px #153d3326; }
+    .sv-work .sv-stage { padding: 24px 12px; }
+}
 .sve-layout.sve-inline-page {
     container-type: inline-size;
     max-width: 1152px;
