@@ -105,3 +105,19 @@ test('imported shorthand edits preserve the last declaration for each side', () 
     assert.deepEqual([style.borderTopColor, style.borderLeftColor, style.borderLeftWidth], ['#aaa', '#333', '3px']);
     assert.equal(style.padding, undefined);
 });
+
+test('linked declarations follow canvas width, declaration order and inline overrides', () => {
+    const node = { cascade: [
+        [0, null, { padding: ['px', 10], color: ['hex','abc'] }],
+        [0, 767, { 'padding-left': ['px', 12] }],
+        [768, 1023, { padding: ['px', 20] }],
+        [1024, null, { 'padding-right': ['px', 30] }],
+    ], paint: { color: ['hex','123'] } };
+    assert.equal(paint(node,767).paddingLeft,'12px');
+    assert.equal(paint(node,768).paddingLeft,'20px');
+    assert.equal(paint(node,1023).paddingRight,'20px');
+    assert.equal(paint(node,1024).paddingRight,'30px');
+    assert.equal(paint(node,1440).color,'#123');
+    node.paint.padding = ['px', 42];
+    assert.equal(paint(node,390).paddingLeft,'42px');
+});

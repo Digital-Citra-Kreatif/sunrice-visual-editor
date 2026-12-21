@@ -158,6 +158,24 @@ final class FragmentStyle
         };
     }
 
+    public static function validCascade(mixed $layers): bool
+    {
+        if (! is_array($layers) || ! array_is_list($layers) || count($layers) > 32) {
+            return false;
+        }
+        foreach ($layers as $layer) {
+            if (! is_array($layer) || ! array_is_list($layer) || count($layer) !== 3) {
+                return false;
+            }
+            [$min,$max,$paint] = $layer;
+            if (! is_int($min) || $min < 0 || $min > 9999 || ($max !== null && (! is_int($max) || $max < $min || $max > 9999)) || ! $paint || ! self::valid($paint)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     // Recompile and parse again to reject forged tags, units, arity or values.
     public static function valid(mixed $map): bool
     {

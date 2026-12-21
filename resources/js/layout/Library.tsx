@@ -1,10 +1,19 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Element, edition, presentation } from './Canvas';
 import { presets, preset, upgrade, type Inline, type Section } from './model';
 
 export function Sample({ node, inline }: { node: Section | Section[]; inline: Inline }) {
+    const sample = useRef<HTMLDivElement>(null);
+    const [width, setWidth] = useState(390);
+    const imported = Array.isArray(node) && !!node[0]?.element;
+    useEffect(() => {
+        if (!imported || !sample.current) return;
+        const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+        observer.observe(sample.current);
+        return () => observer.disconnect();
+    }, [imported]);
     function draw(item: Section) {
-        if (item.element) return <Element key={item.id} node={item} inline={inline}/>;
+        if (item.element) return <Element key={item.id} node={item} inline={inline} sampleWidth={width}/>;
         if (item.type === 'image' && item.field) {
             const image = inline.images[item.field];
             return <figure key={item.id}>{image?.id === item.media
@@ -20,7 +29,7 @@ export function Sample({ node, inline }: { node: Section | Section[]; inline: In
             {item.type === 'card-group' && <div className="cards" style={style.grid}>{item.children.filter(child => !child.hidden).map(draw)}</div>}
         </Tag>;
     }
-    return <div className="sv-sample"><div className="sve-layout sve-inline-page">{Array.isArray(node)
+    return <div className="sv-sample"><div ref={sample} className="sve-layout sve-inline-page">{Array.isArray(node)
         ? <div className="sve-sheet">{node.map(draw)}</div> : draw(node)}</div></div>;
 }
 

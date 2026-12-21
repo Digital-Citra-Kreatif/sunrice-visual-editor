@@ -48,7 +48,7 @@ final class FragmentImport
         $this->warnings = $result['warnings'];
         if ($result['styled']) {
             $this->container($result['root']);
-            $this->warnings[] = 'Inline styles only. Fluid widths use the preview width. Images are capped at container width and equal columns may shrink. Viewport heights, fonts and default margins can vary. Links are inactive on the canvas.';
+            $this->warnings[] = 'Supported styles only. Fluid widths use the preview width. Images are capped at container width and equal columns may shrink. Viewport heights, fonts and default margins can vary. Links are inactive on the canvas.';
             foreach ($result['root']['children'] as $child) {
                 if ($child['tag'] === 'li') {
                     $this->invalid('Place list items inside a list.');
@@ -76,7 +76,7 @@ final class FragmentImport
         if ($tag === 'li' && $item['text'] === '' && ! $item['children']) {
             $this->invalid('Empty list item.');
         }
-        $base = ['element' => $tag, 'paint' => $item['paint']];
+        $base = ['element' => $tag, 'paint' => $item['paint']] + array_intersect_key($item, ['cascade' => true]);
         if (in_array($tag, ['img', 'a'], true)) {
             return $base + $this->sections(['text' => '', 'children' => [$item]], $images)[0];
         }

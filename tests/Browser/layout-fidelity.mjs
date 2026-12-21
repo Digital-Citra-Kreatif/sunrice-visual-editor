@@ -27,7 +27,7 @@ try {
     await page.goto(original);
     const external = [];
     await page.route('**/*', route => {
-        if (route.request().url().startsWith(base + '/')) return route.continue();
+        if (route.request().url().startsWith(base + '/') && !/\/(tideline|studio|responsive)\.css/.test(route.request().url())) return route.continue();
         external.push(route.request().url());
         return route.abort();
     });
@@ -45,11 +45,39 @@ try {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     const open = () => button('Import HTML').click();
+    const linked = !!process.env.LINKED;
+    const widths = linked ? [1440,1024,1023,768,767,390] : [1440,390];
     const mode = process.env.BASELINE ? 'stripped' : 'improved';
     for (const name of ['tideline','studio']) {
         await page.goto(original);
-        const html = await readFile(new URL('./fixtures/import/' + name + '.html', import.meta.url), 'utf8');
+        const html = await readFile(new URL('./fixtures/import/' + name + (linked ? '-linked.html' : '.html'), import.meta.url), 'utf8');
         await open();
+        const sheets = new Map();
+        if (linked) {
+            const files = [];
+            for (const filename of ['responsive.css', name+'.css']) {
+                const file = new URL('./fixtures/import/'+filename,import.meta.url);
+                files.push(file.pathname);
+                sheets.set(filename,await readFile(file,'utf8'));
+            }
+            if (name==='tideline') {
+                await paste(html,422);
+                await page.getByText(/Missing tideline.css/).waitFor();
+                await shot('missing-css');
+                const file = { name:'tideline.css', mimeType:'text/css', buffer:Buffer.from('p{color:red}') };
+                const picker = page.locator('.sv-import input[type=file]');
+                await picker.setInputFiles([file,file]);
+                await paste(html,422);
+                await page.getByText(/Ambiguous filename/).waitFor();
+                await shot('ambiguous-css');
+                await picker.setInputFiles({ ...file, buffer:Buffer.from('p{background:url(https://invalid.example/x)}') });
+                await paste(html,422);
+                await page.getByText(/remove unsafe CSS/).waitFor();
+                await shot('blocked-css');
+            }
+            await page.locator('.sv-import input[type=file]').setInputFiles(files);
+            await shot(name+'-files');
+        }
         if (mode === 'stripped') {
             await paste(html, 422);
             await page.getByRole('alert').first().waitFor();
@@ -72,10 +100,11 @@ try {
             await page.locator('.sv-stage header[data-selected=true]').waitFor();
             assert.equal(await page.locator('.sv-stage header').evaluate(el=>document.activeElement===el),true);
             await page.getByLabel('Zoom',{exact:true}).selectOption('1');
-            for(const width of [1440,390]) {
+            for(const width of widths) {
                 await page.getByLabel('Preview width').selectOption(String(width));
                 const dims = await stage.locator('.sve-layout').evaluate(body=>[body.clientWidth,body.scrollWidth,...['h1','img'].map(tag=>body.querySelector(tag).getBoundingClientRect().toJSON())]);
                 canvas.set(width, dims);
+                if (linked && [1440,768,390].includes(width)) await shot(name+'-'+width+'-editor');
                 await writeFile(dir+'/'+name+'-'+width+'-canvas.json',JSON.stringify(dims));
                 assert.equal(dims[1],width);
             }
@@ -83,12 +112,27 @@ try {
         await button('Compare').click();
         const frame = page.frameLocator('iframe[title=Proposed]');
         await frame.locator('img').evaluate(el => el.decode());
+        if (linked) {
+            // Check the unmodified, scaled preview with the browser still at desktop width.
+            for (const width of widths) {
+                await page.getByLabel('Preview width').selectOption(String(width));
+                await page.waitForFunction(width => document.querySelector('iframe[title=Proposed]').clientWidth === width, width);
+                assert.equal(await frame.locator('body').evaluate(body => body.clientWidth), width);
+                const geometry = await frame.locator('img').evaluate(img => img.getBoundingClientRect().width);
+                assert.equal(geometry,canvas.get(width)[3].width);
+            }
+        }
         const ref = await browser.newPage();
-        await ref.route('**/*', route=>route.request().url()===src ? route.continue() : route.abort());
+        await ref.route('**/*', route => {
+            const url = route.request().url();
+            const css = sheets.get(url.split('/').pop());
+            if (css) return route.fulfill({ contentType:'text/css', body:css });
+            return url===src ? route.continue() : route.abort();
+        });
         // Only repository-owned reference fixtures, never pasted input.
-        await ref.setContent('<!doctype html><style>body{margin:0}</style>'+html.replace('src="garden"', 'src="'+src+'"'));
+        await ref.setContent('<!doctype html><base href="'+base+'/"><style>body{margin:0}</style>'+html.replace('src="garden"', 'src="'+src+'"'));
         await ref.locator('img').evaluate(el=>el.decode());
-        for (const width of [1440,390]) {
+        for (const width of widths) {
             const size = {width,height:width===390 ? 1600 : 1050};
             await page.setViewportSize(size);
             await ref.setViewportSize(size);
@@ -151,6 +195,26 @@ try {
             await stage.getByText('Revised title').waitFor();
             await other.close();
             console.log(name, 'separate conflict copy retained');
+            if (linked && process.env.MEASURE_IMPORT) {
+                const saves = [];
+                await stage.locator('h1').click();
+                for (let i=0;i<5;i++) {
+                    const saved = page.waitForResponse(r=>r.url().endsWith('/layout/save'));
+                    await page.getByLabel('Text color',{exact:true}).fill('#12345'+i);
+                    const result = await saved;
+                    assert.equal(result.status(),200);
+                    await result.finished();
+                    saves.push(Math.round(result.request().timing().responseEnd));
+                    await page.getByText('Draft saved',{exact:true}).waitFor();
+                }
+                console.log(name,'five save requests (ms)',saves);
+                const start = performance.now();
+                await button('Compare').click();
+                const edited = page.frameLocator('iframe[title=Proposed]').getByText('Revised title');
+                await edited.waitFor();
+                assert.equal(await edited.evaluate(el=>getComputedStyle(el).color),'rgb(18, 52, 84)');
+                console.log(name,'compare to edited title',Math.round(performance.now()-start),'ms');
+            }
         }
     }
     if (mode === 'improved') {
@@ -172,4 +236,6 @@ try {
     }
     assert.deepEqual(errors,[]);
     assert.deepEqual(external,[]);
+    console.log('No external requests or page errors');
+    await page.context().close();
 } finally { await browser.close(); }

@@ -93,15 +93,15 @@ export function edition(node: Section) {
     return node.version ? 'preset-' + node.type + ' edition-' + node.version : undefined;
 }
 
-type FragmentProps = { node: Section; inline: Inline; editor?: Props };
+type FragmentProps = { node: Section; inline: Inline; editor?: Props; sampleWidth?: number };
 
 const textTags = ['p', 'figcaption', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li'] as const;
 const containers = ['div', 'header', 'main', 'section', 'article', 'figure', 'ul', 'ol', 'li'] as const;
 
-export function Element({ node, inline, editor }: FragmentProps) {
+export function Element({ node, inline, editor, sampleWidth }: FragmentProps) {
     const attrs = {
         className: 'sv-element',
-        style: paint(node),
+        style: paint(node, editor?.width ?? sampleWidth),
         'data-node': editor && node.id,
         'data-kind': node.element,
         'data-selected': editor && editor.selected === node.id,
@@ -125,7 +125,7 @@ export function Element({ node, inline, editor }: FragmentProps) {
     const Container = containers.find(name => name === tag);
     if (!Container) return null;
     return <Container {...attrs} tabIndex={editor ? -1 : undefined}>
-        {node.children.map(child => <Element key={child.id} node={child} inline={inline} editor={editor}/>)}
+        {node.children.map(child => <Element key={child.id} node={child} inline={inline} editor={editor} sampleWidth={sampleWidth}/>)}
     </Container>;
 }
 

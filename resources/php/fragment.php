@@ -2,8 +2,6 @@
 
 declare(strict_types=1);
 
-use Sunrice\VisualEditor\Layout\FragmentStyle;
-
 // Standalone CLI worker. No application bootstrap, cookies, files or URL resolution.
 if (PHP_SAPI !== 'cli') {
     exit(1);
@@ -16,16 +14,19 @@ function reject(string $reason): never
 }
 
 require __DIR__.'/../../src/Layout/FragmentStyle.php';
+require __DIR__.'/sheets.php';
+$links = [];
 $styled = false;
 $input = stream_get_contents(STDIN, 100001);
+$files = unpackSheets($input);
 if (! $input || strlen($input) > 100000 || ! preg_match('//u', $input) || str_contains($input, "\0")) {
     reject('Paste up to 100 KB of UTF-8 HTML.');
 }
 if (str_contains($input, '<!') || str_contains($input, '<?')) {
     reject('Declarations, comments and templates are unsupported.');
 }
-// The only HTML void element in this dialect. XMLReader rejects literal < in attributes.
-$input = preg_replace('~<img\b([^<>]*?)(?<!/)>~', '<img$1/>', $input);
+// HTML void elements in this dialect. XMLReader rejects literal < in attributes.
+$input = preg_replace('~<(img|link)\b([^<>]*?)(?<!/)>~', '<$1$2/>', $input);
 libxml_use_internal_errors(true);
 libxml_set_external_entity_loader(static fn () => null);
 $reader = XMLReader::XML('<root>'.$input.'</root>', 'UTF-8', LIBXML_NONET);
@@ -41,7 +42,7 @@ while ($reader->read()) {
     }
     if ($reader->nodeType === XMLReader::ELEMENT) {
         $tag = $reader->name;
-        if ($depth && ! preg_match('/^(figure|figcaption|section|main|div|header|article|h[1-6]|p|ul|ol|li|a|img)$/D', $tag)) {
+        if ($depth && ! preg_match('/^(figure|figcaption|section|main|div|header|article|h[1-6]|p|ul|ol|li|a|img|link)$/D', $tag)) {
             $reason = match (strtolower($tag)) {
                 'script', 'template' => 'scripts or templates',
                 'style', 'link' => 'stylesheets',
@@ -53,12 +54,14 @@ while ($reader->read()) {
             $tag = 'blocked';
         }
         $attrs = [];
+        $keys = [];
         $paint = [];
         if (in_array($tag, ['figure', 'figcaption'], true)) {
             $styled = true;
         }
         $empty = $reader->isEmptyElement;
-        if ($reader->attributeCount > 3) {
+        $attributes = $reader->attributeCount;
+        if ($attributes > 3) {
             reject('Too many attributes. Remove styles and extra markup.');
         }
         while ($reader->moveToNextAttribute()) {
@@ -68,37 +71,20 @@ while ($reader->read()) {
             }
             if ($key === 'style') {
                 $styled = true;
-                if (strlen($reader->value) > 2048 || substr_count($reader->value, ';') > 32) {
-                    reject("Node $count · shorten inline styles.");
-                }
-                foreach (explode(';', $reader->value) as $declaration) {
-                    if (trim($declaration) === '') {
-                        continue;
-                    }
-                    if (! preg_match('/^([a-z-]{1,32})\s*:\s*([a-z0-9#.,%() -]{1,160})$/iD', trim($declaration), $parts) || preg_match('/(?:url|image|var|attr|expression)\s*\(/i', $declaration)) {
-                        reject("Node $count · remove unsafe or malformed inline CSS.");
-                    }
-                    $name = strtolower($parts[1]);
-                    if ($name === 'background') {
-                        $name = 'background-color';
-                    }
-                    $token = FragmentStyle::parse($name, $parts[2]);
-                    if (! $token) {
-                        $warnings[] = "Node $count · $name omitted (unsupported property or value)";
-
-                        continue;
-                    }
-                    if (str_contains(strtolower($parts[2]), 'rem')) {
-                        $warnings[] = "Node $count · $name rounded to pixels using 16 px per rem";
-                    }
-                    unset($paint[$name]);
-                    $paint[$name] = $token;
-                }
-                if (count($paint) > 32) {
-                    reject("Node $count · too many styles.");
-                }
+                $paint = declarations($reader->value, "Node $count", $warnings);
+            } elseif ($tag === 'link' && in_array($key, ['href', 'rel'], true)) {
+                $attrs[$key] = $reader->value;
             } elseif ($key === 'class' || $key === 'id') {
-                $warnings[] = "Node $count · $tag $key removed";
+                if (! $files) {
+                    $warnings[] = "Node $count · $tag $key removed";
+                }
+                if ($key === 'id') {
+                    $keys['#'.$reader->value] = true;
+                } else {
+                    foreach (preg_split('/\s+/', $reader->value) as $class) {
+                        $keys['.'.$class] = true;
+                    }
+                }
             } elseif (($tag === 'img' && in_array($key, ['src', 'alt'], true)) || ($tag === 'a' && $key === 'href')) {
                 $attrs[$key] = $reader->value;
             } else {
@@ -110,7 +96,17 @@ while ($reader->read()) {
                 $blocked[] = "Node $count · $reason";
             }
         }
-        $stack[] = ['paint' => $paint, 'tag' => $tag, 'attrs' => $attrs, 'text' => '', 'children' => []];
+        if ($tag === 'link') {
+            $href = $attrs['href'] ?? '';
+            if ($depth !== 1 || ! $empty || $attributes !== 2 || strtolower($attrs['rel'] ?? '') !== 'stylesheet' || ! preg_match('~^(?:\./|/)?(?:[a-z0-9_-][a-z0-9_.-]*/)*[a-z0-9_-][a-z0-9_.-]*\.css$~iD', $href) || count($links) >= 8) {
+                reject('Use up to eight top-level stylesheet links with local CSS paths.');
+            }
+            $links[] = $href;
+            $styled = true;
+
+            continue;
+        }
+        $stack[] = ['keys' => $keys, 'paint' => $paint, 'tag' => $tag, 'attrs' => $attrs, 'text' => '', 'children' => []];
         if (! $empty) {
             continue;
         }
@@ -138,4 +134,5 @@ if (! $root || libxml_get_errors()) {
 if ($blocked) {
     reject('Remove blocked content. '.implode(' • ', $blocked));
 }
+applySheets($root, $files, $links, $warnings);
 echo json_encode(compact('styled', 'root', 'warnings', 'count'), JSON_THROW_ON_ERROR);
