@@ -221,7 +221,15 @@ function applySheets(array &$root, array $files, array $links, array &$warnings)
         if (! isset($files[$name])) {
             reject("Missing $name. Choose all linked CSS files and paste again.");
         }
-        $css = preg_replace('~/\*.*?\*/~s', ' ', $files[$name]);
+        // Comments don't introduce descendant combinators. Keep actual whitespace
+        // and reject splits where concatenation could manufacture a new token.
+        $css = '';
+        foreach (preg_split('~/\*.*?\*/~s', $files[$name], -1, PREG_SPLIT_NO_EMPTY) as $part) {
+            if ($css !== '' && preg_match('/[a-z0-9_#@.-][a-z0-9_(-]/i', $css[-1].$part[0])) {
+                reject("$name · remove comments that split CSS tokens.");
+            }
+            $css .= $part;
+        }
         if (substr_count($css, '{') > 512) {
             reject("$name · use at most 512 rule blocks.");
         }

@@ -7,11 +7,13 @@ use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Models\Permission;
 use Sunrice\Admin\Panel;
 use Sunrice\Cms\Models\EntryTranslation;
 use Sunrice\VisualEditor\Actions\SaveLayoutTitle;
 use Sunrice\VisualEditor\Http\Middleware\PrivateLayout;
+use Sunrice\VisualEditor\Layout\FragmentImport;
 use Sunrice\VisualEditor\Layout\Scope;
 use Sunrice\VisualEditor\Support\Access;
 use Sunrice\VisualEditor\Support\SunriceBridge;
@@ -686,4 +688,14 @@ it('binds selected CSS bytes to the review and persists only typed matching rule
         $payload['tree'][0]['cascade'] = [$bad];
         $this->withHeader('X-CSRF-TOKEN', session()->token())->postJson($this->url.'/save', $payload)->assertUnprocessable();
     }
+});
+
+it('preserves compound and descendant selector boundaries around CSS comments', function () {
+    $parser = new FragmentImport;
+    $html = '<link rel="stylesheet" href="a.css"><section class="outer"><p class="inner">Nested</p></section><p class="outer inner">Both</p>';
+    $convert = fn (string $css) => $parser->convert(json_encode(['html' => $html, 'files' => [['name' => 'a.css', 'css' => $css]]], JSON_THROW_ON_ERROR), []);
+    $report = $convert('.outer/**/.inner {color:red} .outer /* note */.inner {color:blue}');
+    expect($report['tree'][0]['children'][0]['cascade'])->toBe([[0, null, ['color' => ['hex', '0000ff']]]])
+        ->and($report['tree'][1]['cascade'])->toBe([[0, null, ['color' => ['hex', 'ff0000']]]]);
+    expect(fn () => $convert('.ou/**//**/ter {color:red}'))->toThrow(ValidationException::class);
 });

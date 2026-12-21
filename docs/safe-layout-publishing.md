@@ -410,7 +410,8 @@ unlinked, select the complete matching set and paste again.
 - Review omissions before confirming. Unsupported selectors such as pseudo
   classes, unsupported properties or values, and unsupported media or other
   at-rule blocks can be skipped with notes. Remove inline style elements,
-  nested rules, imports, URLs, custom variables, escapes, quoted strings,
+  comments that split tokens, nested rules, imports, URLs, custom variables,
+  escapes, quoted strings,
   `!important` and executable syntax. Unsafe or malformed input can block the
   entire import. Local image field bindings still apply.
 
