@@ -14,6 +14,8 @@ use Sunrice\Admin\Permissions\Permission;
 use Sunrice\Cms\CmsPlugin;
 use Sunrice\Cms\Content;
 use Sunrice\Cms\Models\EntryTranslation;
+use Sunrice\VisualEditor\Layout\Releases;
+use Sunrice\VisualEditor\Layout\Scope;
 use Sunrice\VisualEditor\Mcp\EditTemplate;
 use Sunrice\VisualEditor\Mcp\GetTemplateTree;
 use Sunrice\VisualEditor\Support\Access;
@@ -58,10 +60,17 @@ final class VisualEditorPlugin extends BasePlugin
                 Access::LABELS,
             ))
             // Writing code in a template runs it on the server, as the build command does: worth an alert.
-            ->privilegedPermissions(Access::CODE, Access::BUILD)
+            ->privilegedPermissions(Access::CODE, Access::BUILD, Access::PUBLISH)
             ->navigation(NavigationItem::make('visual-editor')->label('Visual editor')->url('visual-editor')
                 ->icon('layout-template')->group('Structure')->sort(95)
                 ->visible(fn (Authorizable $user): bool => $user instanceof Authenticatable && Access::allowed($user)))
+            ->navigation(NavigationItem::make('visual-editor-layout')->label('Layout drafts')->url('visual-editor/layout')
+                ->icon('layout-template')->group('Structure')->sort(96)
+                ->visible(function (Authorizable $user): bool {
+                    $scope = Scope::forRequest(request());
+
+                    return $user instanceof Authenticatable && $scope !== null && ($scope->designer($user) || $scope->reviewer($user) || Releases::publisher($scope, $user));
+                }))
             // Under the panel's path, named sunrice.admin.…, for signed-in users who may open the panel.
             ->routes(fn () => require dirname(__DIR__).'/routes/admin.php')
             // Loaded only when the editor's page opens.

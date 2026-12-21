@@ -5,10 +5,15 @@ declare(strict_types=1);
 namespace Sunrice\VisualEditor\Support;
 
 use Illuminate\Contracts\Auth\Access\Authorizable;
+use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\View;
 use Illuminate\View\FileViewFinder;
+use Sunrice\Admin\Media\Media;
+use Sunrice\Cms\Content;
 use Sunrice\Cms\Fields\CustomField;
 use Sunrice\Cms\Fields\Field as CmsField;
 use Sunrice\Cms\Fields\FieldTypes;
@@ -22,10 +27,13 @@ use Sunrice\Cms\Models\Form;
 use Sunrice\Cms\Models\GlobalSet;
 use Sunrice\Cms\Models\Menu;
 use Sunrice\Cms\Models\Taxonomy;
+use Sunrice\Cms\Site\EntryVisibility;
+use Sunrice\Cms\Site\PageCache;
 use Sunrice\Cms\Site\SiteCsp;
 use Sunrice\Cms\Support\Access as CmsAccess;
 use Sunrice\Cms\Support\SiteCache;
 use Sunrice\Cms\Support\Templates;
+use Sunrice\VisualEditor\Layout\Scope;
 
 /**
  * Everything the editor needs from the CMS that the CMS does not publish
@@ -37,6 +45,91 @@ use Sunrice\Cms\Support\Templates;
  */
 final class SunriceBridge
 {
+    /** @return array<string, mixed>|null */
+    public static function layoutFields(Scope $scope, ?Authenticatable $user = null): ?array
+    {
+        $query = EntryTranslation::query()->live()->with('entry.collection');
+        $translation = app(EntryVisibility::class)->apply($query, everyone: true)->find($scope->translation);
+        if ($translation === null || $translation->locale !== $scope->locale
+            || self::pagePath($translation) !== $scope->path
+            || ($user !== null && (! $user instanceof Authorizable
+                || ! CmsAccess::entries($user, 'view', $translation->entry->collection, $translation->entry, $scope->locale)))) {
+            return null;
+        }
+
+        return self::layoutValues($scope, $translation);
+    }
+
+    /** @return array<string, mixed> */
+    private static function layoutValues(Scope $scope, EntryTranslation $translation): array
+    {
+        $fields = array_intersect_key($translation->values(), $scope->fields);
+        if (($scope->fields['title'] ?? null) === 'text') {
+            $fields['title'] = $translation->title;
+        }
+
+        return ['@locale' => $scope->locale, ...$fields];
+    }
+
+    /** @return array{id: int, url: string, alt: string}|null */
+    public static function layoutImage(mixed $value, string $locale): ?array
+    {
+        if (! $value instanceof Media || ! $value->isResizable() || $value->disk !== 'public') {
+            return null;
+        }
+        $disk = Storage::disk('public');
+        if (! $disk->fileExists($value->path) || $disk->getVisibility($value->path) !== 'public') {
+            return null;
+        }
+        $url = $value->url();
+        $parts = parse_url($url);
+        $origin = parse_url((string) config('app.url'));
+        if ($parts === false || str_contains($url, '\\') || preg_match('/[\x00-\x20\x7f]/', $url)
+            || (isset($parts['host']) && ($parts['host'] !== ($origin['host'] ?? null) || ($parts['port'] ?? null) !== ($origin['port'] ?? null)))
+            || isset($parts['user']) || isset($parts['pass'])
+            || (isset($parts['scheme']) && ! in_array($parts['scheme'], ['https', 'http'], true))
+            || ! str_starts_with($parts['path'] ?? '', '/storage/')
+            || preg_match('~(?:^|/)\.{1,2}(?:/|$)~', rawurldecode($parts['path']))) {
+            return null;
+        }
+
+        return ['id' => (int) $value->getKey(), 'url' => $url, 'alt' => $value->altIn($locale) ?? ''];
+    }
+
+    /** @return array<string, mixed>|null */
+    public static function publicLayoutFields(Scope $scope): ?array
+    {
+        $page = Content::page();
+        if ($page === null || $page->preview || $page->draft || $page->fallback
+            || $page->locale !== $scope->locale || $page->view !== $scope->template
+            || $page->entry === null || $page->entry->getKey() !== $scope->translation
+            || request()->getPathInfo() !== $scope->path) {
+            return null;
+        }
+
+        return self::layoutValues($scope, $page->entry);
+    }
+
+    public static function bypassLayoutCache(): void
+    {
+        app(PageCache::class)->skipWhen(static function (Request $request): bool {
+            $scope = Scope::forRequest($request);
+
+            return Access::enabled() && $scope !== null && $request->getPathInfo() === $scope->path;
+        });
+    }
+
+    public static function layoutCacheIsBypassed(): bool
+    {
+        return config('sunrice-cms.cache.pages') === false && ! PageCache::enabled()
+            && (! SiteCsp::enabled() || SiteCsp::usesNonce());
+    }
+
+    public static function withLayoutNonce(string $html): string
+    {
+        return SiteCsp::withNonce($html);
+    }
+
     /** The CMS's own views: `sunrice-cms::entry`. */
     public const PACKAGE_NAMESPACE = 'sunrice-cms';
 

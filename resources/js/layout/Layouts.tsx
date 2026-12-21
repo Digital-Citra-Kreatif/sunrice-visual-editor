@@ -1,0 +1,217 @@
+import { Head } from '@inertiajs/react';
+import { useEffect, useState } from 'react';
+import { useDraft } from './draft';
+import { changes, layoutRequest, type Revision } from './model';
+import { Sections } from './Sections';
+
+type Props = {
+    recoveryKey: string;
+    page: string;
+    locale: string;
+    workspace: string;
+    editable: boolean;
+    locked: { path: string; reason: string };
+    base: Revision;
+    head: Revision;
+    stage: 'Draft' | 'In review' | 'Approved' | 'Active' | null;
+    inbox: string[];
+    fields: Record<string, string>;
+    media: Record<string, number>;
+    release: {
+        reviewer: boolean;
+        publisher: boolean;
+        readOnly: boolean;
+        available: boolean;
+        epoch: string | null;
+        active: string | null;
+        history: { id: string; revision: string; created_at: string }[];
+        audit: { action: string; actor: string; revision: string | null; to_release: string | null; occurred_at: string }[];
+    };
+    endpoints: { save: string; preview: string; review: string; approve: string; activate: string; source: string };
+};
+type PreviewData = { revision: string | null; html: string; css: string; approvalReceipt: string | null };
+
+function usePreview(endpoint: string, revision: string | null, generation: number) {
+    const [result, setResult] = useState<{ request: string; data?: PreviewData; error?: string; model?: Revision } | null>(null);
+    const request = JSON.stringify([endpoint, revision, generation]);
+    useEffect(() => {
+        const cancel = new AbortController();
+        const url = new URL(endpoint, location.origin);
+        if (revision) url.searchParams.set('revision', revision);
+        void (async () => {
+            try {
+                const link = await layoutRequest<{ url: string; revision: Revision }>(url.href, undefined, cancel.signal);
+                const data = await layoutRequest<PreviewData>(link.url, undefined, cancel.signal);
+                if (data.revision !== revision || link.revision.id !== revision) throw new Error('The preview returned a different revision.');
+                if (!cancel.signal.aborted) setResult({ request, data, model: link.revision });
+            } catch (failure) {
+                if (!cancel.signal.aborted) setResult({ request, error: failure instanceof Error ? failure.message : 'Preview failed.' });
+            }
+        })();
+        return () => cancel.abort();
+    }, [endpoint, revision, request]);
+    return result?.request === request ? result : null;
+}
+
+function Preview({ label, data, phone }: { label: string; data?: PreviewData; phone: boolean }) {
+    const [loaded, setLoaded] = useState<string | null>(null);
+    const version = data ? data.revision ?? 'Git baseline layout' : null;
+    const panelNonce = window.document.querySelector<HTMLMetaElement>('meta[property="csp-nonce"]')?.nonce ?? '';
+    const nonce = /^[a-zA-Z0-9+/_=-]+$/.test(panelNonce) ? panelNonce : '';
+    const styleSource = nonce ? "'nonce-" + nonce + "'" : "'unsafe-inline'";
+    const document = data ? '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+        + '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src ' + styleSource + '; img-src ' + location.origin + '; base-uri \'none\'; form-action \'none\'">'
+        + '<style' + (nonce ? ' nonce="' + nonce + '"' : '') + '>body{margin:0;font:16px/1.5 system-ui,sans-serif}' + data.css + '</style>' + data.html : null;
+    return (
+        <figure className="sve-layout-preview">
+            <figcaption>{label} · {version && loaded === version ? version : 'Loading preview…'}</figcaption>
+            {document && <iframe key={version} title={label} sandbox="" referrerPolicy="no-referrer" onLoad={() => setLoaded(version)} srcDoc={document} style={{ maxWidth: phone ? 390 : undefined }} />}
+        </figure>
+    );
+}
+
+export function Layouts(props: Props) {
+    const { recoveryKey, page, locale, workspace, editable, base, head, inbox, fields, media, endpoints, locked, release } = props;
+    const draft = useDraft('sunrice-layout:' + recoveryKey, editable, endpoints.save, workspace, head);
+    const [requestedRevision, setRequestedRevision] = useState<string | null>(null);
+    const [selected, setSelected] = useState<string | null>(inbox[0] ?? null);
+    const [phone, setPhone] = useState(false);
+    const [generation, setGeneration] = useState(0);
+    const [restore, setRestore] = useState('');
+    const [notice, setNotice] = useState('');
+    const [transitioning, setTransitioning] = useState(false);
+    const [requesting, setRequesting] = useState(false);
+    const restoreRevision = release.history.find(item => item.id === restore)?.revision;
+    const current = restoreRevision ?? selected ?? draft.head.id;
+    const before = usePreview(endpoints.preview, base.id, generation);
+    const proposed = usePreview(endpoints.preview, current, generation);
+    const after = selected || restoreRevision ? proposed?.model?.tree : draft.tree;
+    const diff = after ? changes(base.tree, after) : [];
+
+    async function requestReview() {
+        if (!draft.head.id || draft.dirty || requesting) return;
+        setRequesting(true);
+        try {
+            await layoutRequest(endpoints.review, { revision: draft.head.id });
+            setRequestedRevision(draft.head.id);
+            setNotice('Review requested for revision ' + draft.head.id + '.');
+        } catch (error) {
+            setNotice(error instanceof Error ? error.message : 'The review request failed.');
+        } finally {
+            setRequesting(false);
+        }
+    }
+
+    async function transition(action: 'approve' | 'activate' | 'rollback') {
+        if (transitioning) return;
+        setTransitioning(true);
+        setNotice('');
+        try {
+            if (action === 'approve') {
+                await layoutRequest(endpoints.approve, { revision: current, expected: release.epoch, receipt: proposed?.data?.approvalReceipt });
+                setNotice('Approved revision ' + current + '.');
+            } else {
+                const result = await layoutRequest<{ release: string | null }>(endpoints.activate, {
+                    target: action === 'activate' ? current : restore || null,
+                    expected: release.epoch,
+                    rollback: action === 'rollback',
+                });
+                try {
+                    sessionStorage.setItem('sunrice-layout-release:' + recoveryKey, result.release ? 'Active release ' + result.release + '.' : 'Git baseline restored.');
+                } catch {
+                    // The release state is persisted independently of the banner.
+                }
+                location.reload();
+            }
+        } catch (error) {
+            setNotice(error instanceof Error ? error.message : 'The release request failed.');
+        } finally {
+            setTransitioning(false);
+        }
+    }
+
+    useEffect(() => {
+        const key = 'sunrice-layout-release:' + recoveryKey;
+        try {
+            const message = sessionStorage.getItem(key);
+            if (message) {
+                setNotice(message);
+                sessionStorage.removeItem(key);
+            }
+        } catch {
+            // The current release is shown from the server's page props.
+        }
+    }, [recoveryKey]);
+
+    return (
+        <main className="sve-layout-admin">
+            <Head title="Layout drafts" />
+            <header className="sve-layout-header">
+                <div><a href={endpoints.source}>Visual editor</a><h1>Layout drafts</h1><p>{page} · {locale}{workspace === 'main' ? '' : ' · Private copy'}</p></div>
+                <div className="sve-layout-actions">
+                    <button type="button" aria-pressed={!phone} onClick={() => setPhone(false)}>Desktop</button>
+                    <button type="button" aria-pressed={phone} onClick={() => setPhone(true)}>Phone</button>
+                    <button type="button" onClick={() => setGeneration(value => value + 1)}>Refresh previews</button>
+                </div>
+            </header>
+            <div className="sve-layout-body">
+                <aside aria-label="Layout controls">
+                    {inbox.length > 0 && <label>Layout revisions<select value={selected ?? ''} onChange={event => setSelected(event.target.value || null)}>
+                        <option value="">My draft or baseline</option>
+                        {inbox.map(id => <option key={id} value={id}>{id}</option>)}
+                    </select></label>}
+                    <details className="sve-layout-section"><summary>Locked Blade · {locked.path}</summary><p>{locked.reason}</p></details>
+                    {editable && selected === null && <>
+                        <div className="sve-layout-actions">
+                            <button type="button" disabled={!draft.canUndo} onClick={draft.undoEdit}>Undo</button>
+                            <button type="button" disabled={!draft.canRedo} onClick={draft.redoEdit}>Redo</button>
+                            <button type="button" disabled={!draft.dirty || draft.busy || !!draft.conflict} onClick={() => void draft.save()}>{draft.error ? 'Retry save' : 'Save draft'}</button>
+                            <button type="button" disabled={!draft.head.id || draft.dirty || requesting} onClick={() => void requestReview()}>Request review</button>
+                        </div>
+                        <p role="status">{draft.busy ? 'Saving…' : draft.dirty ? 'Pending changes' : draft.head.id ? 'Draft saved' : 'Git baseline layout'}</p>
+                        {draft.head.id && <p>Revision status · {draft.head.id === requestedRevision ? 'In review' : draft.head.id === head.id ? props.stage : 'Draft'}</p>}
+                        {draft.error && <p role="alert">{draft.error}</p>}
+                        {draft.recoveryUnavailable && <p role="alert">This browser could not store recovery data.</p>}
+                        {draft.conflict && <section role="alert">
+                            <p>Another tab saved revision {draft.conflict.id}. Your edits are still here.</p>
+                            <ul>{changes(draft.conflict.tree, draft.tree).map((entry, index) => <li key={index}>{entry}</li>)}</ul>
+                            <div className="sve-layout-actions">
+                                <button type="button" disabled={draft.busy} onClick={() => void draft.save(crypto.randomUUID())}>Save as private copy</button>
+                                <button type="button" disabled={draft.busy} onClick={draft.useLatest}>Load latest draft</button>
+                            </div>
+                        </section>}
+                        <Sections tree={draft.tree} fields={fields} media={media} onChange={draft.update} />
+                    </>}
+                    {release.reviewer && selected !== null && <div className="sve-layout-actions">
+                        <button type="button" disabled={!proposed?.data?.approvalReceipt || transitioning} onClick={() => void transition('approve')}>Approve revision</button>
+                    </div>}
+                    {release.publisher && <section aria-label="Publishing" className="sve-layout-section">
+                        <p>{release.active ? 'Active release · ' + release.active : 'Active release · Git baseline'}</p>
+                        {release.readOnly && <p>Read-only emergency mode</p>}
+                        {!release.available && <p>Deployment through Git</p>}
+                        {release.available && !release.readOnly && <div className="sve-layout-fields">
+                            <button type="button" disabled={!selected || !!restore || !proposed?.data || transitioning} onClick={() => void transition('activate')}>Activate selected revision</button>
+                            <label>Restore layout<select value={restore} onChange={event => setRestore(event.target.value)}>
+                                <option value="">Git baseline</option>
+                                {release.history.filter(item => item.id !== release.active).map(item => <option key={item.id} value={item.id}>{item.created_at} · {item.id}</option>)}
+                            </select></label>
+                            <button type="button" disabled={transitioning || (!release.active && !restore)} onClick={() => void transition('rollback')}>Restore selected release</button>
+                        </div>}
+                        <details><summary>Release audit</summary>
+                            <ul>{release.audit.map((event, index) => <li key={index}>{event.occurred_at} · {event.action} · account {event.actor}{event.revision ? ' · ' + event.revision : ''}</li>)}</ul>
+                        </details>
+                    </section>}
+                    <p role="status">{notice}</p>
+                    <details className="sve-layout-section" open={selected !== null}>
+                        <summary>Change summary</summary>
+                        {diff.length === 0 ? <p>No layout changes.</p> : <ul>{diff.map((entry, index) => <li key={index}>{entry}</li>)}</ul>}
+                    </details>
+                </aside>
+                <section aria-label="Layout previews" className="sve-layout-comparison">
+                    {before?.error ? <p role="alert">{before.error}</p> : <Preview key={'before-' + generation} label="Previous" phone={phone} data={before?.data} />}
+                    {proposed?.error ? <p role="alert">{proposed.error}</p> : <Preview key={'proposed-' + generation + current} label="Proposed" phone={phone} data={proposed?.data} />}
+                </section>
+            </div>
+        </main>
+    );
+}

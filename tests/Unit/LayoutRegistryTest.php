@@ -1,0 +1,50 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Sunrice\VisualEditor\Layout\SectionRegistry;
+
+function registrySection(string $type = 'hero'): array
+{
+    return ['id' => (string) Str::uuid(), 'type' => $type, 'spacing' => 'normal', 'children' => []];
+}
+
+it('preserves the full supported tree and literal UTF-8 text', function () {
+    $root = registrySection('card-group');
+    $root['children'] = [registrySection('card') + ['title' => ' Selamat datang ', 'caption' => '<strong>Text</strong>']];
+    $image = registrySection('image') + ['field' => 'cover', 'media' => '5'];
+
+    $tree = app(SectionRegistry::class)->validate([$root, $image], ['cover' => 'image']);
+
+    expect($tree[0]['children'][0]['title'])->toBe(' Selamat datang ')
+        ->and($tree[0]['children'][0]['caption'])->toBe('<strong>Text</strong>')
+        ->and($tree[1]['media'])->toBe(5);
+});
+
+it('rejects invalid keys, children, ids and media bindings', function () {
+    $registry = app(SectionRegistry::class);
+    $hero = registrySection();
+    foreach ([
+        [$hero + ['source' => '<strong>Unexpected property</strong>']],
+        [array_replace($hero, ['children' => [registrySection('card')]])],
+        [$hero, $hero],
+        [registrySection('card')],
+        [registrySection('image') + ['field' => 'cover', 'media' => true]],
+        [registrySection('image') + ['field' => 'missing', 'media' => 5]],
+        [array_replace($hero, ['spacing' => 'custom'])],
+        [$hero + ['title' => str_repeat('é', 181)]],
+    ] as $tree) {
+        expect(fn () => $registry->validate($tree, ['cover' => 'image']))->toThrow(ValidationException::class);
+    }
+});
+
+it('bounds total nodes including child slots', function () {
+    $registry = app(SectionRegistry::class);
+    $tree = array_map(fn () => registrySection(), range(1, 500));
+    expect($registry->validate($tree, []))->toHaveCount(500);
+
+    $tree[0] = array_replace(registrySection('card-group'), ['children' => [registrySection('card')]]);
+    expect(fn () => $registry->validate($tree, []))->toThrow(ValidationException::class);
+});

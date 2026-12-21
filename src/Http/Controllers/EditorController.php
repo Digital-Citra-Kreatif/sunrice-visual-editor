@@ -12,6 +12,7 @@ use Sunrice\Admin\Panel;
 use Sunrice\VisualEditor\Actions\Build;
 use Sunrice\VisualEditor\Rendering\TailwindPreview;
 use Sunrice\VisualEditor\Support\Access;
+use Sunrice\VisualEditor\Support\SourceWrites;
 use Sunrice\VisualEditor\Support\Widths;
 use Sunrice\VisualEditor\Templates\TemplateFile;
 use Sunrice\VisualEditor\Templates\TemplateNotFound;
@@ -40,11 +41,12 @@ class EditorController extends Controller
             // The code editor is a script of its own, fetched when code is first shown.
             'codeEditor' => asset(VisualEditorServiceProvider::asset('code-editor.js')),
             // What whoever opens it may do, for the screen to offer no more: the API decides for itself.
+            'sourceReadOnly' => ! SourceWrites::allowed(),
             'can' => [
-                'edit' => Access::may($user, Access::EDIT),
-                'code' => Access::may($user, Access::CODE),
+                'edit' => SourceWrites::allowed() && Access::may($user, Access::EDIT),
+                'code' => SourceWrites::allowed() && Access::may($user, Access::CODE),
                 // Where the site has a build command, and for who may run it: the Build button.
-                'build' => Build::command() !== null && Access::may($user, Access::BUILD),
+                'build' => SourceWrites::allowed() && Build::command() !== null && Access::may($user, Access::BUILD),
             ],
             // The site's own Vite dev server is running: it keeps the CSS up with the templates, and nothing needs building.
             'devServer' => TailwindPreview::devServer(),

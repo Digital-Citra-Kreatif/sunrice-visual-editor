@@ -1,0 +1,231 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Sunrice\VisualEditor\Http\Controllers;
+
+use Closure;
+use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\QueryException;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Str;
+use Inertia\Inertia;
+use Sunrice\VisualEditor\Actions\ActivateLayoutRelease;
+use Sunrice\VisualEditor\Actions\ApproveLayoutRevision;
+use Sunrice\VisualEditor\Actions\RequestLayoutReview;
+use Sunrice\VisualEditor\Actions\SaveLayoutDraft;
+use Sunrice\VisualEditor\Layout\LayoutRenderer;
+use Sunrice\VisualEditor\Layout\LegacyLayout;
+use Sunrice\VisualEditor\Layout\PreviewReceipt;
+use Sunrice\VisualEditor\Layout\Releases;
+use Sunrice\VisualEditor\Layout\Revisions;
+use Sunrice\VisualEditor\Layout\Scope;
+use Sunrice\VisualEditor\Support\Access;
+use Sunrice\VisualEditor\Support\SunriceBridge;
+use Symfony\Component\HttpFoundation\Response;
+
+final readonly class LayoutController
+{
+    public function show(Request $request, LegacyLayout $legacy, LayoutRenderer $renderer): Response
+    {
+        [$scope, $user, $fields] = $this->context($request);
+        $actor = Scope::actor($user);
+        $workspace = $request->query('copy', 'main');
+        abort_unless(is_string($workspace) && ($workspace === 'main' || Str::isUuid($workspace)), 404);
+        $head = $scope->designer($user) ? Revisions::head($scope, $actor, $workspace)->value('revision') : null;
+        $inbox = $scope->reviewer($user) ? Revisions::reviews($scope)->where('reviewer', $actor)->latest('requested_at')->limit(50)->pluck('revision')->all() : [];
+
+        $publish = Releases::publisher($scope, $user);
+        $state = Releases::state($scope)->first();
+        $active = Releases::selected($scope);
+        $inbox = $publish ? array_values(array_unique([...$inbox, ...Releases::approvals($scope)->latest('expires_at')->limit(50)->pluck('revision')->all()])) : $inbox;
+        $stage = match (true) {
+            $head === null => null,
+            ($active->revision ?? null) === $head => 'Active',
+            Releases::approvals($scope)->where('revision', $head)
+                ->where('expected_epoch', $state->epoch ?? null)->where('expires_at', '>', now())->exists() => 'Approved',
+            Revisions::reviews($scope)->where('revision', $head)->exists() => 'In review',
+            default => 'Draft',
+        };
+
+        $response = Inertia::render('VisualEditor/Layouts', [
+            'recoveryKey' => $scope->key().':'.$actor.':'.$workspace,
+            'page' => $scope->path,
+            'locale' => $scope->locale,
+            'workspace' => $workspace,
+            'editable' => Scope::writable() && $scope->designer($user),
+            'locked' => $legacy->locked($scope),
+            'base' => Revisions::describe(Revisions::get($scope, $active->revision ?? null), $scope),
+            'release' => [
+                'reviewer' => Scope::writable() && $scope->reviewer($user),
+                'publisher' => $publish,
+                'readOnly' => ! Scope::writable(),
+                'available' => Releases::available($scope),
+                'epoch' => $state->epoch ?? null,
+                'active' => $state->release ?? null,
+                'history' => $publish ? Releases::all($scope)->latest('created_at')->limit(25)->get(['id', 'revision', 'created_at']) : [],
+                'audit' => $publish ? Releases::audit($scope)->latest('id')->limit(25)->get(['action', 'actor', 'revision', 'from_release', 'to_release', 'occurred_at']) : [],
+            ],
+            'head' => Revisions::describe(Revisions::get($scope, $head), $scope),
+            'stage' => $stage,
+            'inbox' => $inbox,
+            'fields' => $scope->fields,
+            'media' => (object) $renderer->mediaOptions($scope, $fields),
+            'endpoints' => [
+                'save' => route('sunrice.admin.visual-editor.layout.save', absolute: false),
+                'review' => route('sunrice.admin.visual-editor.layout.review', absolute: false),
+                'preview' => route('sunrice.admin.visual-editor.layout.preview-link', absolute: false),
+                'approve' => route('sunrice.admin.visual-editor.layout.approve', absolute: false),
+                'activate' => route('sunrice.admin.visual-editor.layout.activate', absolute: false),
+                'source' => route('sunrice.admin.visual-editor.show', absolute: false),
+            ],
+        ])->toResponse($request);
+
+        return $response;
+    }
+
+    public function save(Request $request, SaveLayoutDraft $save): Response
+    {
+        [$scope, $user] = $this->identity($request);
+        abort_if(strlen($request->getContent()) > 300000, 413);
+        $data = $request->validate([
+            'workspace' => ['required', 'string', 'max:36'], 'base' => ['present', 'nullable', 'uuid'],
+            'operation' => ['required', 'uuid'], 'tree' => ['present', 'array'],
+        ]);
+        abort_unless($data['workspace'] === 'main' || Str::isUuid($data['workspace']), 422);
+        // Read literal text from the JSON body, before TrimStrings and ConvertEmptyStringsToNull.
+        $literal = json_decode($request->getContent(), true);
+        abort_unless(is_array($literal), 422);
+        $result = $this->write($scope, $user, 'save', fn () => $save->handle($scope, $user, $data['workspace'], $data['base'], $data['operation'], $literal['tree'] ?? null));
+
+        return response()->json($result, isset($result['conflict']) ? 409 : 200);
+    }
+
+    public function review(Request $request, RequestLayoutReview $review): Response
+    {
+        [$scope, $user] = $this->context($request);
+        $data = $request->validate(['revision' => ['required', 'uuid']]);
+        $this->write($scope, $user, 'review', fn () => $review->handle($scope, $user, $data['revision']));
+
+        return response()->json(['requested' => true]);
+    }
+
+    public function previewLink(Request $request): Response
+    {
+        [$scope, $user] = $this->context($request);
+        $revision = $this->previewRevision($scope, $user, $request->query('revision'));
+        $id = $revision->id ?? 'baseline';
+
+        return response()->json([
+            'url' => URL::temporarySignedRoute('sunrice.admin.visual-editor.layout.preview', now()->addMinutes(3), [
+                'revision' => $id, 'actor' => Scope::actor($user), 'scope' => $scope->key(),
+            ], absolute: false),
+            'revision' => Revisions::describe($revision, $scope),
+        ]);
+    }
+
+    public function preview(Request $request, LayoutRenderer $renderer, string $revision): Response
+    {
+        [$scope, $user, $fields] = $this->context($request);
+        abort_unless($request->query('actor') === Scope::actor($user) && $request->query('scope') === $scope->key(), 404);
+        $draft = $this->previewRevision($scope, $user, $revision);
+        $rendered = $renderer->render($scope, Revisions::tree($draft, $scope), $fields);
+
+        $receipt = $draft !== null && $scope->reviewer($user) && $draft->actor !== Scope::actor($user)
+            && Revisions::reviews($scope)->where(['revision' => $draft->id, 'reviewer' => Scope::actor($user)])->exists()
+            ? PreviewReceipt::issue($scope, Scope::actor($user), $draft, $rendered)
+            : null;
+
+        return response()->json([
+            'approvalReceipt' => $receipt,
+            'revision' => $draft?->id,
+            'html' => $rendered['html'],
+            'css' => $rendered['css'],
+        ]);
+    }
+
+    public function approve(Request $request, ApproveLayoutRevision $approve): Response
+    {
+        [$scope, $user] = $this->identity($request);
+        $data = $request->validate([
+            'revision' => ['required', 'uuid'], 'expected' => ['present', 'nullable', 'uuid'],
+            'receipt' => ['required', 'string', 'max:2048'],
+        ]);
+        $this->write($scope, $user, 'approve', fn () => $approve->handle($scope, $user, $data['revision'], $data['expected'], $data['receipt']));
+
+        return response()->json(['approved' => true]);
+    }
+
+    public function activate(Request $request, ActivateLayoutRelease $activate): Response
+    {
+        [$scope, $user] = $this->identity($request);
+        $data = $request->validate([
+            'target' => ['present', 'nullable', 'uuid'], 'expected' => ['present', 'nullable', 'uuid'],
+            'rollback' => ['required', 'boolean'],
+        ]);
+
+        $result = $this->write($scope, $user, 'activate', fn () => $activate->handle($scope, $user, $data['target'], $data['expected'], (bool) $data['rollback']));
+
+        return response()->json($result);
+    }
+
+    /** @return array{Scope, Authenticatable, array<string, mixed>} */
+    private function context(Request $request): array
+    {
+        [$scope, $user] = $this->identity($request);
+        $fields = SunriceBridge::layoutFields($scope, $user);
+        abort_if($fields === null, 404);
+
+        return [$scope, $user, $fields];
+    }
+
+    /** @return array{Scope, Authenticatable} */
+    private function identity(Request $request): array
+    {
+        $scope = Scope::forRequest($request);
+        $user = $request->user(Access::guard());
+        abort_unless($scope !== null && $user !== null && ($scope->designer($user) || $scope->reviewer($user) || Releases::publisher($scope, $user)), 404);
+
+        return [$scope, $user];
+    }
+
+    private function previewRevision(Scope $scope, Authenticatable $user, mixed $id): ?\stdClass
+    {
+        if ($id === null || $id === 'baseline') {
+            return null;
+        }
+        abort_unless(is_string($id) && Str::isUuid($id), 404);
+        $revision = Revisions::get($scope, $id);
+        abort_unless($revision !== null, 404);
+        $owner = $scope->designer($user) && $revision->actor === Scope::actor($user);
+        $reviewer = $scope->reviewer($user) && Revisions::reviews($scope)->where(['revision' => $id, 'reviewer' => Scope::actor($user)])->exists();
+        $publisher = Releases::publisher($scope, $user) && Releases::approvals($scope)->where('revision', $id)->exists();
+        $active = Releases::selected($scope);
+        abort_unless($owner || $reviewer || $publisher || ($active !== null && $active->revision === $id), 404);
+
+        return $revision;
+    }
+
+    /**
+     * @template T
+     *
+     * @param  Closure(): T  $operation
+     * @return T
+     */
+    private function write(Scope $scope, Authenticatable $user, string $action, Closure $operation): mixed
+    {
+        $started = hrtime(true);
+        try {
+            return $operation();
+        } catch (QueryException $failure) {
+            // A database exception can contain bound draft text. Keep it out of the default handler.
+            logger()->warning('Visual editor layout storage unavailable', [
+                'scope' => $scope->key(), 'actor' => Scope::actor($user), 'action' => $action,
+                'outcome' => 'storage_failed', 'elapsed_ms' => (int) ((hrtime(true) - $started) / 1e6),
+                'code' => $failure->getCode(),
+            ]);
+            abort(503, 'Layout storage is unavailable. Retry when it is back.');
+        }
+    }
+}

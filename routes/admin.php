@@ -13,7 +13,9 @@ use Sunrice\VisualEditor\Http\Controllers\Api\StyleController;
 use Sunrice\VisualEditor\Http\Controllers\Api\TemplateController;
 use Sunrice\VisualEditor\Http\Controllers\Api\TemplateSearchController;
 use Sunrice\VisualEditor\Http\Controllers\EditorController;
+use Sunrice\VisualEditor\Http\Controllers\LayoutController;
 use Sunrice\VisualEditor\Http\Middleware\EditorAccess;
+use Sunrice\VisualEditor\Http\Middleware\PrivateLayout;
 
 // The panel's routes (VisualEditorPlugin, $panel->routes()): under the
 // panel's path, named sunrice.admin.…, for signed-in users who may open
@@ -34,7 +36,7 @@ Route::prefix('visual-editor/api')->name('visual-editor.api.')->middleware(Edito
 Route::prefix('visual-editor/api')->name('visual-editor.api.')->middleware(EditorAccess::class)->group(function () {
     $path = '.+\.blade\.php';
     // What changes a file takes the permission to edit; whether it may bring code is the controller's to say.
-    $edit = EditorAccess::class.':edit';
+    $edit = EditorAccess::class.':source-edit';
 
     Route::get('inserts', InsertController::class)->name('inserts');
     // The site's build command, as configured: a permission of its own, apart from editing.
@@ -52,7 +54,7 @@ Route::prefix('visual-editor/api')->name('visual-editor.api.')->middleware(Edito
 
     // The site's custom script, loaded on every page (Rendering\CustomJs). It runs in visitors' browsers: writing it is code.
     Route::get('scripts/custom', [ScriptController::class, 'show'])->name('scripts.custom');
-    Route::put('scripts/custom', [ScriptController::class, 'save'])->middleware(EditorAccess::class.':code')->name('scripts.custom.save');
+    Route::put('scripts/custom', [ScriptController::class, 'save'])->middleware(EditorAccess::class.':source-code')->name('scripts.custom.save');
 
     Route::get('templates', [TemplateController::class, 'index'])->name('templates.index');
     Route::post('templates/{path}/operations', [TemplateController::class, 'operations'])->where('path', $path)->middleware($edit)->name('templates.operations');
@@ -62,4 +64,14 @@ Route::prefix('visual-editor/api')->name('visual-editor.api.')->middleware(Edito
     // The same for a place in text that is not saved: asked while code is typed, by those who may type it.
     Route::post('templates/{path}/fields', [TemplateController::class, 'fieldsAt'])->where('path', $path)->middleware(EditorAccess::class.':code')->name('templates.fields-at');
     Route::get('templates/{path}', [TemplateController::class, 'show'])->where('path', $path)->name('templates.show');
+});
+
+Route::prefix('visual-editor/layout')->name('visual-editor.layout.')->middleware([EditorAccess::class, PrivateLayout::class])->group(function () {
+    Route::get('/', [LayoutController::class, 'show'])->name('show');
+    Route::post('save', [LayoutController::class, 'save'])->name('save');
+    Route::post('approve', [LayoutController::class, 'approve'])->name('approve');
+    Route::post('activate', [LayoutController::class, 'activate'])->name('activate');
+    Route::post('review', [LayoutController::class, 'review'])->name('review');
+    Route::get('preview-link', [LayoutController::class, 'previewLink'])->name('preview-link');
+    Route::get('preview/{revision}', [LayoutController::class, 'preview'])->middleware('signed:relative')->name('preview');
 });

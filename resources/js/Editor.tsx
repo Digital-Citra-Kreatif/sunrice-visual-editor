@@ -33,6 +33,7 @@ type Props = {
     can?: { edit?: boolean; code?: boolean; build?: boolean };
     /** The site's own Vite dev server is running: it keeps the CSS up with the templates. */
     devServer?: boolean;
+    sourceReadOnly?: boolean;
     /** Where the code editor's script is fetched from. */
     codeEditor?: string;
     /** The template the editor was asked to open (`?template=`), found by the server among those it lists. */
@@ -121,7 +122,7 @@ const message = (error: unknown) => (error instanceof ApiError || error instance
  * Everything drawn over the page is drawn here, above the frame; the
  * page's bridge script says what the pointer is over and where things are.
  */
-export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServer, startTemplate, templateMissing }: Props) {
+export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServer, startTemplate, templateMissing, sourceReadOnly }: Props) {
     const mayEdit = can?.edit !== false;
     const mayCode = mayEdit && can?.code !== false;
     /** The site has a build command, and whoever is here may run it. */
@@ -1237,6 +1238,8 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
                         <span aria-hidden="true">←</span> Admin
                     </Link>
                     <strong className="sve-bar__title">Visual editor</strong>
+
+                    {sourceReadOnly && <span className="sve-source-status" title="Deploy reviewed source changes through Git">Source is read-only</span>}
 
                     <form className="sve-address" onSubmit={go}>
                         <label className="sve-address__label" htmlFor="sve-address">

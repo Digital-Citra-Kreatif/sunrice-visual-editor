@@ -1,0 +1,81 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Sunrice\VisualEditor\Actions;
+
+use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Sunrice\VisualEditor\Layout\LayoutRenderer;
+use Sunrice\VisualEditor\Layout\Releases;
+use Sunrice\VisualEditor\Layout\Revisions;
+use Sunrice\VisualEditor\Layout\Scope;
+use Sunrice\VisualEditor\Layout\SectionRegistry;
+use Sunrice\VisualEditor\Support\Access;
+use Sunrice\VisualEditor\Support\SunriceBridge;
+
+final readonly class ActivateLayoutRelease
+{
+    public function __construct(private LayoutRenderer $renderer) {}
+
+    /**
+     * Publish an approved revision, or select a previously active release (null selects the Git baseline).
+     *
+     * @return array{release: ?string, epoch: string}
+     */
+    public function handle(Scope $scope, Authenticatable $user, ?string $target, ?string $expected, bool $rollback): array
+    {
+        $started = hrtime(true);
+        abort_unless(Scope::writable() && Releases::publisher($scope, $user), 403);
+        abort_unless(Releases::available($scope), 409, 'Git deployment is required for this host.');
+        $actor = Scope::actor($user);
+
+        $prior = $rollback && $target !== null ? Releases::all($scope)->where('id', $target)->first() : null;
+        abort_if($rollback && $target !== null && $prior === null, 404);
+        $draft = Revisions::get($scope, $rollback ? $prior?->revision : $target);
+        abort_if(($target !== null && $draft === null) || (! $rollback && $target === null), 404);
+        $tree = $draft === null ? [] : Revisions::tree($draft, $scope);
+        $fields = SunriceBridge::layoutFields($scope, $user);
+        abort_if($fields === null, 409, 'The published entry is unavailable.');
+        $rendered = $this->renderer->render($scope, $tree, $fields);
+        abort_if($draft !== null && $draft->schema_version !== SectionRegistry::VERSION, 409, 'This layout requires a schema migration.');
+        abort_if($prior !== null && ($prior->schema_version !== SectionRegistry::VERSION
+                || $prior->renderer_version !== Releases::rendererVersion()
+                || $prior->css_digest !== hash('sha256', $rendered['css'])), 409, 'This release needs the earlier renderer. Restore it through Git.');
+        $selection = $rollback ? $target : (string) Str::uuid();
+        $epoch = (string) Str::uuid();
+        DB::table('sve_layout_active')->insertOrIgnore(['scope' => $scope->key()]);
+
+        return DB::transaction(function () use ($scope, $user, $actor, $expected, $selection, $epoch, $rollback, $draft, $tree, $rendered, $started): array {
+            // First take the write lock without changing what readers see. A competing
+            // promotion with the same epoch fails after the winner commits.
+            $changed = Releases::state($scope)->where('epoch', $expected)->update(['epoch' => $epoch]);
+            abort_unless($changed === 1, 409, 'The active release changed. Reload the comparison.');
+            $previous = Releases::state($scope)->value('release');
+            abort_if($rollback && $previous === $selection, 409, 'That release is already active.');
+            $fresh = SunriceBridge::layoutFields($scope, $user);
+            abort_if($fresh === null || $this->renderer->dependencies($tree, $fresh) !== $rendered['dependencies'], 409, 'Published dependencies changed during release preparation.');
+            if (! $rollback) {
+                $approval = Releases::approvals($scope)->where('revision', $draft->id)->first();
+                abort_unless($approval !== null && $approval->expected_epoch === $expected
+                    && $approval->fingerprint === Releases::fingerprint($draft, $rendered)
+                    && CarbonImmutable::parse($approval->expires_at)->isFuture()
+                    && Revisions::head($scope, $draft->actor, $draft->workspace)->where('revision', $draft->id)->exists(), 409, 'An unexpired approval for this exact current revision and its dependencies is required.');
+                $reviewer = Auth::createUserProvider(config('auth.guards.'.Access::guard().'.provider'))?->retrieveById($approval->reviewer);
+                abort_unless($scope->reviewer($reviewer) && SunriceBridge::layoutFields($scope, $reviewer) !== null, 409, 'The reviewer no longer has access.');
+                DB::table('sve_layout_releases')->insert([
+                    'id' => $selection, 'scope' => $scope->key(), 'revision' => $draft->id,
+                    'schema_version' => SectionRegistry::VERSION, 'renderer_version' => Releases::rendererVersion(),
+                    'css' => $rendered['css'], 'css_digest' => hash('sha256', $rendered['css']), 'created_at' => now(),
+                ]);
+            }
+            Releases::state($scope)->where('epoch', $epoch)->update(['release' => $selection]);
+            Releases::record($scope, $actor, $rollback ? 'rollback' : 'activate', $draft?->id, $previous, $selection, $started);
+
+            return ['release' => $selection, 'epoch' => $epoch];
+        }, 3);
+    }
+}

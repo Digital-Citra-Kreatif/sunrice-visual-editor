@@ -97,6 +97,8 @@ entry is live, and the panel's command palette (Cmd/Ctrl+K) finds the
 site's pages by title: **Edit About in the visual editor** opens the
 editor on that page.
 
+Run `php artisan migrate` before enabling the opt-in layout draft workflow.
+
 ## Where it is on
 
 | `APP_ENV` | `SUNRICE_VISUAL_EDITOR` | The editor is |
@@ -109,6 +111,8 @@ editor on that page.
 When it is off the plugin registers no routes, no permissions, no
 navigation and no admin script, and the package changes nothing about how
 pages are drawn but the [custom CSS and JS](styles.md) it adds to them.
+
+See [Safe layout publishing](safe-layout-publishing.md) for the source write policy and upgrade checklist.
 
 ## Who may use it
 
@@ -129,6 +133,11 @@ visual editor**. It does nothing until a [build command](#settings) is
 set, and none of the three above includes it.
 
 ## Settings
+
+The `source_writes` environment policy and emergency `read_only` switch
+apply to the legacy editor. The single-page `layout` definition and the
+`layout_activation` switch are documented in [Safe layout publishing](safe-layout-publishing.md).
+
 
 Publish the config file to change any of these:
 

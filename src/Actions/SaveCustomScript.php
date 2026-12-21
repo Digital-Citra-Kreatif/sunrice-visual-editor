@@ -8,6 +8,7 @@ use Sunrice\Admin\Activity\ActivityLog;
 use Sunrice\VisualEditor\Rendering\CustomJs;
 use Sunrice\VisualEditor\Support\AssetSyntax;
 use Sunrice\VisualEditor\Support\Files;
+use Sunrice\VisualEditor\Support\SourceWrites;
 use Sunrice\VisualEditor\Support\SunriceBridge;
 use Sunrice\VisualEditor\Templates\Conflict;
 
@@ -29,6 +30,8 @@ final class SaveCustomScript
      */
     public function handle(string $expectedVersion, string $newSource): string
     {
+        SourceWrites::authorize();
+
         $file = CustomJs::file();
         if ($file === null) {
             throw new \RuntimeException('The configuration names no file for custom JS (custom_js.file).');

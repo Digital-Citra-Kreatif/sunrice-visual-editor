@@ -32,7 +32,7 @@ function anchorsIn(string $file): array
 it('has every page the README names', function () {
     $docs = array_map(fn (string $file) => basename($file), glob(dirname(__DIR__, 2).'/docs/*.md'));
 
-    expect($docs)->toEqualCanonicalizing(['installation.md', 'how-it-works.md', 'fields.md', 'styles.md', 'permissions.md', 'agents.md', 'limits.md']);
+    expect($docs)->toEqualCanonicalizing(['installation.md', 'how-it-works.md', 'fields.md', 'styles.md', 'permissions.md', 'agents.md', 'limits.md', 'safe-layout-publishing.md']);
     foreach ($docs as $doc) {
         expect(file_get_contents(dirname(__DIR__, 2).'/README.md'))->toContain("(docs/{$doc})");
     }

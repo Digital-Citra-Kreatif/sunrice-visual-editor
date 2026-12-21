@@ -15,7 +15,7 @@ step() { printf '\n=== %s\n' "$1"; }
 
 step "What Composer will be given: the built script, and none of the tests"
 shipped=$(git archive --format=tar HEAD | tar -t)
-for needed in composer.json src/VisualEditorServiceProvider.php config/sunrice-visual-editor.php routes/admin.php dist/visual-editor.js dist/visual-editor.css dist/bridge.js dist/code-editor.js docs/installation.md; do
+for needed in composer.json src/VisualEditorServiceProvider.php config/sunrice-visual-editor.php routes/admin.php dist/visual-editor.js dist/visual-editor.css dist/bridge.js dist/code-editor.js docs/installation.md database/migrations/2026_12_20_000001_create_visual_editor_layout_drafts.php database/migrations/2026_12_20_000002_create_visual_editor_layout_releases.php resources/views/layout/hero.blade.php; do
     echo "$shipped" | grep -qx "$needed" || { echo "Not in the archive: $needed"; exit 1; }
 done
 for chunk in code-chunk- code-languages-; do
@@ -40,6 +40,7 @@ php artisan sunrice:install --plugins --no-user --no-interaction --no-ansi
 grep -q 'VisualEditorPlugin::make()' app/Providers/AdminPanelProvider.php
 php artisan vendor:publish --tag=sunrice-visual-editor-assets --force --no-ansi
 php artisan sunrice:sync-permissions --no-ansi
+php artisan migrate --force --no-ansi
 # A second time: a sync with the package's permissions there already changes nothing.
 php artisan sunrice:sync-permissions --no-ansi
 

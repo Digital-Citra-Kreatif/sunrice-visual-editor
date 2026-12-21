@@ -1,9 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Tests\Feature;
 
 use App\Models\User;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Schema;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Sunrice\VisualEditor\Support\Access;
@@ -48,9 +51,34 @@ class InstalledTest extends TestCase
         }
 
         $this->assertSame(
-            ['visual-editor.build', 'visual-editor.code', 'visual-editor.edit', 'visual-editor.open'],
+            [
+                'visual-editor.build',
+                'visual-editor.code',
+                'visual-editor.edit',
+                'visual-editor.layout-draft',
+                'visual-editor.layout-publish',
+                'visual-editor.layout-review',
+                'visual-editor.open',
+            ],
             Permission::query()->where('name', 'like', 'visual-editor.%')->orderBy('name')->pluck('name')->all(),
         );
+    }
+
+    public function test_layout_storage_is_installed_with_activation_off(): void
+    {
+        foreach ([
+            'sve_layout_heads',
+            'sve_layout_revisions',
+            'sve_layout_reviews',
+            'sve_layout_approvals',
+            'sve_layout_active',
+            'sve_layout_releases',
+            'sve_layout_audit',
+        ] as $table) {
+            $this->assertTrue(Schema::hasTable($table), "Missing migrated table {$table}");
+        }
+
+        $this->assertFalse(config('sunrice-visual-editor.layout_activation'));
     }
 
     public function test_a_super_admin_opens_the_editor_from_the_sidebar(): void

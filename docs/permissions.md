@@ -1,6 +1,6 @@
 # Permissions
 
-The editor has four permissions of its own: three for working on
+For source work, the editor has four permissions: three for working on
 templates, each including the one before it, and one apart from them for
 running the site's build. They are given to roles in the panel
 (**Roles**, under *Visual editor*), and exist after
@@ -148,3 +148,14 @@ This is a real line and it is tested, but be clear about what it is.
 
 If you find a way through it, please report it privately rather than in a
 public issue.
+
+## Private layouts
+
+| Permission | Panel label |
+| --- | --- |
+| `visual-editor.layout-draft` | Save private layout drafts |
+| `visual-editor.layout-review` | Review assigned layout revisions |
+| `visual-editor.layout-publish` | Activate and restore approved layout releases |
+
+Layout permissions grant access to the layout workspace only when the account
+is named in its site configuration and permitted to view the CMS entry.

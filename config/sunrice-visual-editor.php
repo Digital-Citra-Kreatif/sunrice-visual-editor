@@ -21,6 +21,15 @@ return [
 
     'enabled' => env('SUNRICE_VISUAL_EDITOR', env('APP_ENV', 'production') === 'local'),
 
+    // Legacy file mutations and builds require an isolated environment. Production is always read-only.
+    'source_writes' => env('SUNRICE_VISUAL_EDITOR_SOURCE_WRITES', in_array(env('APP_ENV'), ['local', 'testing'], true)),
+    // Emergency switch for every editor mutation, including layout mutations when opted in.
+    'read_only' => env('SUNRICE_VISUAL_EDITOR_READ_ONLY', false),
+
+    // Single page and locale configured by a developer. See docs/safe-layout-publishing.md.
+    'layout' => null,
+    'layout_activation' => env('SUNRICE_VISUAL_EDITOR_LAYOUT_ACTIVATION', false),
+
     /*
     |--------------------------------------------------------------------------
     | Backups

@@ -6,6 +6,7 @@ namespace Sunrice\VisualEditor\Actions;
 
 use Sunrice\Admin\Activity\ActivityLog;
 use Sunrice\VisualEditor\Support\Files;
+use Sunrice\VisualEditor\Support\SourceWrites;
 use Sunrice\VisualEditor\Support\SunriceBridge;
 use Symfony\Component\Process\Exception\ProcessTimedOutException;
 use Symfony\Component\Process\Process;
@@ -39,6 +40,8 @@ final class Build
      */
     public function handle(): array
     {
+        SourceWrites::authorize();
+
         $command = self::command();
         if ($command === null) {
             throw new BuildRefused('No build command is set for this site (build.command in config/sunrice-visual-editor.php).');

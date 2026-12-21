@@ -8,9 +8,11 @@ use Illuminate\Support\ServiceProvider;
 use Sunrice\Admin\Support\PackageConfig;
 use Sunrice\VisualEditor\Fields\Catalog;
 use Sunrice\VisualEditor\Http\Middleware\EditorRender;
+use Sunrice\VisualEditor\Http\Middleware\UncachedLayoutPage;
 use Sunrice\VisualEditor\Rendering\CustomCss;
 use Sunrice\VisualEditor\Rendering\CustomJs;
 use Sunrice\VisualEditor\Support\Access;
+use Sunrice\VisualEditor\Support\SunriceBridge;
 
 /**
  * The package's Laravel side: its config, its published files, the custom
@@ -36,7 +38,11 @@ class VisualEditorServiceProvider extends ServiceProvider
         $this->app->booting(function (): void {
             if (Access::enabled()) {
                 $middleware = config('sunrice-cms.site.middleware', ['web']);
-                config(['sunrice-cms.site.middleware' => [...(is_array($middleware) ? $middleware : ['web']), EditorRender::class]]);
+                $middleware = [...(is_array($middleware) ? $middleware : ['web']), EditorRender::class];
+                if (is_array(config('sunrice-visual-editor.layout'))) {
+                    $middleware[] = UncachedLayoutPage::class;
+                }
+                config(['sunrice-cms.site.middleware' => $middleware]);
             }
         });
     }
@@ -54,6 +60,10 @@ class VisualEditorServiceProvider extends ServiceProvider
 
         // The site's custom CSS and script are added to its pages whether or not the editor
         // is on: the deployed site has what was written on a local copy.
+        $this->loadViewsFrom(__DIR__.'/../resources/views', 'sunrice-visual-editor');
+        $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
+
+        SunriceBridge::bypassLayoutCache();
         CustomCss::register();
         CustomJs::register();
     }
