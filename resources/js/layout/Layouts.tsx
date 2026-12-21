@@ -1,7 +1,7 @@
 import { Head } from '@inertiajs/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useDraft } from './draft';
-import { changes, layoutRequest, type Revision } from './model';
+import { changes, layoutRequest, type Revision, type Inline, type EntryDraft } from './model';
 import { Sections } from './Sections';
 
 type Props = {
@@ -16,6 +16,7 @@ type Props = {
     stage: 'Draft' | 'In review' | 'Approved' | 'Active' | null;
     inbox: string[];
     fields: Record<string, string>;
+    inline: Inline | null;
     media: Record<string, number>;
     release: {
         reviewer: boolean;
@@ -53,7 +54,14 @@ function usePreview(endpoint: string, revision: string | null, generation: numbe
     return result?.request === request ? result : null;
 }
 
-function Preview({ label, data, phone }: { label: string; data?: PreviewData; phone: boolean }) {
+function Preview({ label, data, width }: { label: string; data?: PreviewData; width: number }) {
+    const container = useRef<HTMLDivElement>(null);
+    const [scale, setScale] = useState(1);
+    useEffect(() => {
+        const observer = new ResizeObserver(([entry]) => setScale(Math.min(1, Math.max(1, entry.contentRect.width) / width)));
+        if (container.current) observer.observe(container.current);
+        return () => observer.disconnect();
+    }, [width]);
     const [loaded, setLoaded] = useState<string | null>(null);
     const version = data ? data.revision ?? 'Git baseline layout' : null;
     const panelNonce = window.document.querySelector<HTMLMetaElement>('meta[property="csp-nonce"]')?.nonce ?? '';
@@ -65,17 +73,27 @@ function Preview({ label, data, phone }: { label: string; data?: PreviewData; ph
     return (
         <figure className="sve-layout-preview">
             <figcaption>{label} · {version && loaded === version ? version : 'Loading preview…'}</figcaption>
-            {document && <iframe key={version} title={label} sandbox="" referrerPolicy="no-referrer" onLoad={() => setLoaded(version)} srcDoc={document} style={{ maxWidth: phone ? 390 : undefined }} />}
+            <div className="sve-layout-viewport" ref={container}>
+                {document && <iframe key={version} title={label} sandbox="" referrerPolicy="no-referrer" onLoad={() => setLoaded(version)} srcDoc={document} style={{ width, height: (100 / scale) + '%', transform: 'scale(' + scale + ')' }} />}
+            </div>
         </figure>
     );
 }
 
 export function Layouts(props: Props) {
     const { recoveryKey, page, locale, workspace, editable, base, head, inbox, fields, media, endpoints, locked, release } = props;
+    const [entry, setEntry] = useState(props.inline?.entry ?? null);
+    const [entryNotice, setEntryNotice] = useState('');
+    async function saveTitle(title: string) {
+        if (!props.inline || !entry) throw new Error('Entry editing unavailable.');
+        const saved = await layoutRequest<EntryDraft>(props.inline.saveTitle, { scope: props.inline.scope, version: entry.version, title });
+        setEntry(saved);
+        setEntryNotice('CMS draft saved. Preview uses published content until CMS review and publication.');
+    }
     const draft = useDraft('sunrice-layout:' + recoveryKey, editable, endpoints.save, workspace, head);
     const [requestedRevision, setRequestedRevision] = useState<string | null>(null);
     const [selected, setSelected] = useState<string | null>(inbox[0] ?? null);
-    const [phone, setPhone] = useState(false);
+    const [width, setWidth] = useState(1024);
     const [generation, setGeneration] = useState(0);
     const [restore, setRestore] = useState('');
     const [notice, setNotice] = useState('');
@@ -149,8 +167,12 @@ export function Layouts(props: Props) {
             <header className="sve-layout-header">
                 <div><a href={endpoints.source}>Visual editor</a><h1>Layout drafts</h1><p>{page} · {locale}{workspace === 'main' ? '' : ' · Private copy'}</p></div>
                 <div className="sve-layout-actions">
-                    <button type="button" aria-pressed={!phone} onClick={() => setPhone(false)}>Desktop</button>
-                    <button type="button" aria-pressed={phone} onClick={() => setPhone(true)}>Phone</button>
+                    <button type="button" aria-pressed={width >= 1024} onClick={() => setWidth(1024)}>Desktop</button>
+                    <button type="button" aria-pressed={width === 768} onClick={() => setWidth(768)}>Tablet</button>
+                    <button type="button" aria-pressed={width <= 390} onClick={() => setWidth(390)}>Phone</button>
+                    <select aria-label="Preview width" value={width} onChange={event => setWidth(Number(event.target.value))}>
+                        {[320, 390, 768, 1024, 1440].map(size => <option key={size} value={size}>{size} px</option>)}
+                    </select>
                     <button type="button" onClick={() => setGeneration(value => value + 1)}>Refresh previews</button>
                 </div>
             </header>
@@ -180,7 +202,9 @@ export function Layouts(props: Props) {
                                 <button type="button" disabled={draft.busy} onClick={draft.useLatest}>Load latest draft</button>
                             </div>
                         </section>}
-                        <Sections tree={draft.tree} fields={fields} media={media} onChange={draft.update} />
+                        {props.inline && <p>Layers · {locale} only. Double-click text or press Enter to edit. Escape cancels. Shared layouts are locked.</p>}
+                        {entry && <p role="status">{entryNotice} <a href={entry.review} target="_blank" rel="noreferrer">Review in CMS ↗</a></p>}
+                        <Sections inline={props.inline && { ...props.inline, entry }} saveTitle={saveTitle} tree={draft.tree} fields={fields} media={media} onChange={draft.update} />
                     </>}
                     {release.reviewer && selected !== null && <div className="sve-layout-actions">
                         <button type="button" disabled={!proposed?.data?.approvalReceipt || transitioning} onClick={() => void transition('approve')}>Approve revision</button>
@@ -208,8 +232,8 @@ export function Layouts(props: Props) {
                     </details>
                 </aside>
                 <section aria-label="Layout previews" className="sve-layout-comparison">
-                    {before?.error ? <p role="alert">{before.error}</p> : <Preview key={'before-' + generation} label="Previous" phone={phone} data={before?.data} />}
-                    {proposed?.error ? <p role="alert">{proposed.error}</p> : <Preview key={'proposed-' + generation + current} label="Proposed" phone={phone} data={proposed?.data} />}
+                    {before?.error ? <p role="alert">{before.error}</p> : <Preview key={'before-' + generation} label="Previous" width={width} data={before?.data} />}
+                    {proposed?.error ? <p role="alert">{proposed.error}</p> : <Preview key={'proposed-' + generation + current} label="Proposed" width={width} data={proposed?.data} />}
                 </section>
             </div>
         </main>

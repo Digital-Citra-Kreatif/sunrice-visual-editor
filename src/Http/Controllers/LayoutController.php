@@ -15,10 +15,12 @@ use Sunrice\VisualEditor\Actions\ActivateLayoutRelease;
 use Sunrice\VisualEditor\Actions\ApproveLayoutRevision;
 use Sunrice\VisualEditor\Actions\RequestLayoutReview;
 use Sunrice\VisualEditor\Actions\SaveLayoutDraft;
+use Sunrice\VisualEditor\Actions\SaveLayoutTitle;
 use Sunrice\VisualEditor\Layout\LayoutRenderer;
 use Sunrice\VisualEditor\Layout\LegacyLayout;
 use Sunrice\VisualEditor\Layout\PreviewReceipt;
 use Sunrice\VisualEditor\Layout\Releases;
+use Sunrice\VisualEditor\Layout\Responsive;
 use Sunrice\VisualEditor\Layout\Revisions;
 use Sunrice\VisualEditor\Layout\Scope;
 use Sunrice\VisualEditor\Support\Access;
@@ -49,6 +51,9 @@ final readonly class LayoutController
             default => 'Draft',
         };
 
+        $inline = config('sunrice-visual-editor.layout.inline') === true && $scope->designer($user) && Scope::writable();
+        $images = config('sunrice-visual-editor.layout.inline') !== true || ($inline && SunriceBridge::mayPickMedia($user))
+            ? $renderer->images($scope, $fields) : [];
         $response = Inertia::render('VisualEditor/Layouts', [
             'recoveryKey' => $scope->key().':'.$actor.':'.$workspace,
             'page' => $scope->path,
@@ -71,7 +76,13 @@ final readonly class LayoutController
             'stage' => $stage,
             'inbox' => $inbox,
             'fields' => $scope->fields,
-            'media' => (object) $renderer->mediaOptions($scope, $fields),
+            'media' => (object) array_map(static fn (array $image): int => $image['id'], $images),
+            'inline' => $inline ? [
+                'scope' => $scope->key(), 'locale' => $scope->locale, 'widths' => Responsive::widths(),
+                'entry' => SunriceBridge::layoutTitle($scope, $user),
+                'saveTitle' => route('sunrice.admin.visual-editor.layout.title', absolute: false),
+                'images' => (object) $images,
+            ] : null,
             'endpoints' => [
                 'save' => route('sunrice.admin.visual-editor.layout.save', absolute: false),
                 'review' => route('sunrice.admin.visual-editor.layout.review', absolute: false),
@@ -100,6 +111,15 @@ final readonly class LayoutController
         $result = $this->write($scope, $user, 'save', fn () => $save->handle($scope, $user, $data['workspace'], $data['base'], $data['operation'], $literal['tree'] ?? null));
 
         return response()->json($result, isset($result['conflict']) ? 409 : 200);
+    }
+
+    public function title(Request $request, SaveLayoutTitle $save): Response
+    {
+        [$scope, $user] = $this->identity($request);
+        abort_if(strlen($request->getContent()) > 4096, 413);
+        $data = $request->validate(['scope' => ['required', 'string'], 'version' => ['required', 'integer', 'min:1'], 'title' => ['required', 'string', 'max:180']]);
+
+        return response()->json($this->write($scope, $user, 'title', fn () => $save->handle($scope, $user, $data['scope'], (int) $data['version'], $data['title'])));
     }
 
     public function review(Request $request, RequestLayoutReview $review): Response

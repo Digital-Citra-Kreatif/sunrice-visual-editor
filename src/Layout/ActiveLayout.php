@@ -32,11 +32,13 @@ final readonly class ActiveLayout
             $fields = SunriceBridge::publicLayoutFields($scope);
             if ($revision === null || $fields === null || $release->schema_version !== SectionRegistry::VERSION
                 || $release->renderer_version !== Releases::rendererVersion()
-                || $release->css_digest !== hash('sha256', $release->css)
-                || $release->css !== $this->renderer->css()) {
+                || $release->css_digest !== hash('sha256', $release->css)) {
                 return null;
             }
             $render = $this->renderer->render($scope, Revisions::tree($revision, $scope), $fields);
+            if ($release->css !== $render['css']) {
+                return null;
+            }
 
             return new HtmlString(SunriceBridge::withLayoutNonce('<style>'.$release->css.'</style>').$render['html']);
         } catch (Throwable) {

@@ -25,6 +25,9 @@ final readonly class SaveLayoutDraft
         abort_if($published === null, 404);
         $actor = Scope::actor($user);
         $tree = $this->registry->validate($input, $scope->fields);
+        if (config('sunrice-visual-editor.layout.inline') === true && in_array('image', array_column($tree, 'type'), true)) {
+            abort_unless(SunriceBridge::mayPickMedia($user), 403);
+        }
         $encoded = json_encode($tree, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
         abort_if(strlen($encoded) > 262144, 413);
         $digest = hash('sha256', $encoded);

@@ -8,6 +8,10 @@ export type Section = {
     media: number | null;
     spacing: 'compact' | 'normal' | 'roomy';
     children: Section[];
+    styles?: Tokens;
+    hidden?: boolean;
+    alt?: string;
+    decorative?: boolean;
 };
 
 export type Revision = { id: string | null; parent: string | null; savedAt: string | null; tree: Section[] };
@@ -61,10 +65,10 @@ export function changes(before: Section[], after: Section[]): string[] {
     };
     const old = flatten(before);
     const next = flatten(after);
-    const labels = { title: 'heading', caption: 'caption', field: 'CMS field', media: 'media', spacing: 'spacing' } as const;
-    const display = (value: string | number | null) => {
+    const labels = { title: 'heading', caption: 'caption', field: 'CMS field', media: 'media', spacing: 'spacing', styles: 'responsive styles', hidden: 'hidden', alt: 'alt text', decorative: 'decorative' } as const;
+    const display = (value: unknown) => {
         if (value === null || value === '') return 'empty';
-        const text = String(value);
+        const text = typeof value === 'object' ? JSON.stringify(value) : String(value ?? 'default');
         return '“' + (text.length > 100 ? text.slice(0, 100) + '…' : text) + '”';
     };
     const result: string[] = [];
@@ -75,7 +79,7 @@ export function changes(before: Section[], after: Section[]): string[] {
             for (const field of Object.keys(labels) as (keyof typeof labels)[]) {
                 const prior = previous.values[field];
                 const current = section.values[field];
-                if (prior !== current) result.push(section.label + ' · ' + labels[field] + ' changed from ' + display(prior) + ' to ' + display(current));
+                if (JSON.stringify(prior) !== JSON.stringify(current)) result.push(section.label + ' · ' + labels[field] + ' changed from ' + display(prior) + ' to ' + display(current));
             }
             if (section.position !== previous.position) result.push('Moved ' + section.label);
         }
@@ -84,4 +88,34 @@ export function changes(before: Section[], after: Section[]): string[] {
         if (!next.has(id)) result.push('Removed ' + section.label);
     });
     return result;
+}
+
+export type Size = 'base' | 'tablet' | 'phone';
+export type Tokens = Partial<Record<Size, Record<string, string>>>;
+export type EntryDraft = { title: string; version: number; review: string };
+export type Inline = {
+    widths: Record<Size, number | null>;
+    scope: string;
+    locale: string;
+    saveTitle: string;
+    entry: EntryDraft | null;
+    images: Record<string, { url: string; alt: string; width: number | null; height: number | null }>;
+};
+
+export function duplicate(node: Section): Section {
+    return { ...node, id: crypto.randomUUID(), children: node.children.map(duplicate) };
+}
+
+export function inherited(node: Section, size: Size, key: string): string {
+    return (size === 'phone' ? node.styles?.tablet?.[key] : undefined)
+        ?? (size !== 'base' ? node.styles?.base?.[key] : undefined)
+        ?? (key === 'spacing' ? node.spacing : 'theme');
+}
+
+export function override(styles: Tokens = {}, size: Size, key: string, value: string): Tokens | undefined {
+    const group = { ...styles[size], [key]: value };
+    if (!value) delete group[key];
+    const next = { ...styles, [size]: group };
+    if (!Object.keys(group).length) delete next[size];
+    return Object.keys(next).length ? next : undefined;
 }
