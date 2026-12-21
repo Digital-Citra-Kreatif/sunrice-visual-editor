@@ -2,8 +2,13 @@ import { useRef, useState } from 'react';
 import { edition, presentation } from './Canvas';
 import { presets, preset, upgrade, type Inline, type Section } from './model';
 
-function Sample({ node, inline }: { node: Section; inline: Inline }) {
+export function Sample({ node, inline }: { node: Section | Section[]; inline: Inline }) {
     function draw(item: Section) {
+        if (item.type === 'image' && item.field) {
+            const image = inline.images[item.field];
+            return <figure key={item.id}>{image?.id === item.media
+                ? <img src={image.url} alt={item.alt} /> : <p>Image changed. Reload before importing.</p>}</figure>;
+        }
         const Heading = item.type === 'card' ? 'h3' : item.type === 'hero' || item.type === 'article-header' ? 'h1' : 'h2';
         const Tag = item.type === 'card' ? 'article' : 'section';
         const style = presentation(item, 'base');
@@ -14,7 +19,8 @@ function Sample({ node, inline }: { node: Section; inline: Inline }) {
             {item.type === 'card-group' && <div className="cards" style={style.grid}>{item.children.filter(child => !child.hidden).map(draw)}</div>}
         </Tag>;
     }
-    return <div className="sv-sample"><div className="sve-layout sve-inline-page">{draw(node)}</div></div>;
+    return <div className="sv-sample"><div className="sve-layout sve-inline-page">{Array.isArray(node)
+        ? <div className="sve-sheet">{node.map(draw)}</div> : draw(node)}</div></div>;
 }
 
 export function Library({ inline, room, insert }: { inline: Inline; room: number; insert(node: Section): void }) {

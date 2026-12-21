@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia;
 use Spatie\Permission\Models\Permission;
 use Sunrice\Admin\Panel;
@@ -12,6 +13,7 @@ use Sunrice\VisualEditor\Blade\Node;
 use Sunrice\VisualEditor\Blade\Template;
 use Sunrice\VisualEditor\Guard\CodeGuard;
 use Sunrice\VisualEditor\Guard\Compiled;
+use Sunrice\VisualEditor\Layout\FragmentImport;
 use Sunrice\VisualEditor\Layout\LayoutRenderer;
 use Sunrice\VisualEditor\Layout\Scope;
 use Sunrice\VisualEditor\Support\Access;
@@ -696,4 +698,11 @@ it('renders library button text without compiling it as Blade', function () {
         'id' => (string) Str::uuid(), 'type' => 'cta', 'version' => 1, 'spacing' => 'normal', 'children' => [], 'href' => '/visit', 'label' => $label,
     ]], []);
     expect($render['html'])->toContain(e($label))->not->toContain('<script>');
+});
+
+it('rejects active content before conversion to layout sections', function () {
+    $parser = new FragmentImport;
+    foreach (['<script/>', '<svg/>', '<form/>', '<iframe/>', '<template/>', '<img src="https://example.org/a"/>', '<p onclick="run()">Hi</p>', '<p>{{ phpinfo() }}</p>', '<p>&#64;php</p>', '<!DOCTYPE a><p>&file;</p>', '<p>broken'] as $fragment) {
+        expect(fn () => $parser->convert($fragment, []))->toThrow(ValidationException::class);
+    }
 });

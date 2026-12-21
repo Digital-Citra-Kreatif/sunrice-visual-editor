@@ -1784,6 +1784,26 @@
 @media (max-width: 760px) {
     .sv-library .sv-catalog { grid-template-columns: minmax(0,1fr); }
 }
+
+.sv-work .sv-import { font: 14px/1.55 system-ui,sans-serif; overflow-wrap: anywhere; }
+.sv-import .sv-paste { display: block; width: 100%; margin-block: 22px 8px; min-height: 150px; border: 2px dashed #659989; background: #eef8f4; color: #164938; font-size: 16px; }
+.sv-import .sv-paste:focus { outline: 3px solid #237860; outline-offset: 3px; }
+.sv-import p { margin: 6px 0; }
+.sv-import [role=alert] { background: #fff0e1; padding: 12px; color: #832f0a; }
+.sv-import .sv-review { display: grid; grid-template-columns: minmax(0,2fr) minmax(0,3fr); gap: 22px; margin-block: 20px; }
+.sv-review > div { max-height: 60dvh; overflow: auto; }
+.sv-review h3 { font-weight: 650; margin-block: 14px 4px; }
+.sv-review ol { list-style: decimal; padding-inline-start: 22px; }
+.sv-import .sv-proof { background: #f2f5f1; padding: 4px 12px 12px; border-radius: 12px; }
+.sv-proof img { width: 100%; max-height: 240px; object-fit: cover; }
+@media (max-width: 680px) {
+    .sv-import .sv-review { grid-template-columns: minmax(0,1fr); }
+}
+.sv-proof .sv-sample .sve-layout { zoom: .48; }
+.sv-import .sv-proof img { max-height: none; }
+.sv-import code { background: #e9f2ed; border-radius: 4px; padding: 3px 5px; margin-right: 4px; }
+.sv-review > div:first-child { padding: 0 8px; }
+.sv-review > div:first-child h3:not(:first-child) { padding-top: 14px; border-top: 1px solid var(--line); }
 .sve-layout.sve-inline-page {
     container-type: inline-size;
     max-width: 1152px;

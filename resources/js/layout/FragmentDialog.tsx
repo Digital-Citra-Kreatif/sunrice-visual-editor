@@ -1,0 +1,82 @@
+import { useRef, useState } from 'react';
+import { Sample } from './Library';
+import { presets, layoutRequest, type Inline, type Section } from './model';
+
+type Report = { count: number; warnings: string[]; tree: Section[]; ticket: string };
+
+export function FragmentDialog({ url, inline, disabled }: { url: string; inline: Inline; disabled: boolean }) {
+    const dialog = useRef<HTMLDialogElement>(null);
+    const source = useRef('');
+    const [report, review] = useState<Report>();
+    const [busy, pending] = useState(false);
+    const [error, message] = useState('');
+    function reset() {
+        source.current = '';
+        review(undefined);
+        message('');
+    }
+    async function convert(html: string) {
+        if (busy) return;
+        message('');
+        if (!html || html.length > 100000 || new TextEncoder().encode(html).length > 100000) {
+            message('Paste a non-empty fragment up to 100 KB.');
+            return;
+        }
+        pending(true);
+        try {
+            if (report) {
+                const { workspace } = await layoutRequest<{ workspace: string }>(url, html, undefined, report.ticket);
+                reset();
+                const next = new URL(location.href);
+                next.searchParams.set('copy', workspace);
+                location.assign(next);
+            } else {
+                const result = await layoutRequest<Report>(url, html, undefined, '');
+                if (result.tree.some(n => n.type === 'image' && inline.images[n.field!]?.id !== n.media)) {
+                    throw new Error('Image options changed. Reload before importing.');
+                }
+                source.current = html;
+                review(result);
+            }
+        } catch (reason) {
+            message(reason instanceof Error ? reason.message : 'Import failed. Please retry.');
+        } finally {
+            pending(false);
+        }
+    }
+    return <>
+        <button aria-haspopup="dialog" disabled={disabled} onClick={() => dialog.current?.showModal()}>Import HTML</button>
+        <dialog className="sv-library sv-import" aria-label="Import HTML" ref={dialog} onClose={reset} onPaste={event => { if (!report && !busy) { event.preventDefault(); void convert(event.clipboardData.getData('text/plain')); } }}
+            onKeyDown={event => event.stopPropagation()} onCancel={event => { if (busy) event.preventDefault(); }}>
+            <div className="sv-row"><h2>{report ? 'Review conversion' : 'Import static HTML'}</h2><strong>Private draft · {report ? '2' : '1'} / 2</strong></div>
+            {report ? <div className="sv-review">
+                <div>
+                    <h3>{report.count} nodes → {report.tree.length} sections</h3>
+                    <ol>{report.tree.map(node => <li key={node.id}>{node.type === 'image' || node.type === 'card' ? 'Image' : presets[node.type][0]} {node.version && '· v' + node.version}
+                        {node.href && ' → ' + node.href}{node.children.length ? ' · ' + node.children.length + ' cards' : ''}</li>)}</ol>
+                    <h3>Proposed bindings</h3>
+                    <p>Text stays local. No CMS fields change.</p>
+                    {report.tree.filter(n => n.type === 'image').map(n => <p key={n.id}>Image → {n.field} · #{n.media}</p>)}
+                    <h3>Conversion notes · {report.warnings.length}</h3>
+                    {report.warnings.map((note, i) => <p key={i}>{note}</p>)}
+                </div>
+                <div className="sv-proof"><h3>Preview · Library styles</h3><Sample node={report.tree} inline={inline}/></div>
+            </div> : <>
+                <p>Creates a separate copy. Your current draft stays here.</p>
+                <button className="sv-paste" disabled={busy} onClick={event => event.currentTarget.focus()}>
+                    {busy ? 'Checking fragment…' : 'Focus here and paste HTML with Ctrl + V or ⌘ V'}
+                </button>
+                <p>100 KB maximum · 500 nodes · 20 levels</p>
+                <p>Use closed, lowercase tags and quoted attributes. Pair a heading with a paragraph, group cards in articles or lists, and use local paths for links. Remove scripts and styles.</p>
+                <p>{Object.keys(inline.images).length ? 'For image src use a published field name such as ' : 'No published images available.'}
+                    {Object.keys(inline.images).map(key => <code key={key}>{`<img src="${key}"> `}</code>)}</p>
+            </>}
+            {error && <p role="alert">{error}</p>}
+            <div className="sv-row">
+                <button disabled={busy} onClick={() => dialog.current?.close()}>Cancel</button>
+                {report && <><button disabled={busy} onClick={reset}>Paste again</button>
+                    <button className="sv-primary" disabled={busy || disabled} onClick={() => void convert(source.current)}>{busy ? 'Creating…' : 'Create private draft'}</button></>}
+            </div>
+        </dialog>
+    </>;
+}
