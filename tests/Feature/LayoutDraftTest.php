@@ -14,6 +14,7 @@ use Sunrice\Cms\Models\EntryTranslation;
 use Sunrice\VisualEditor\Actions\SaveLayoutTitle;
 use Sunrice\VisualEditor\Http\Middleware\PrivateLayout;
 use Sunrice\VisualEditor\Layout\FragmentImport;
+use Sunrice\VisualEditor\Layout\ImportRelease;
 use Sunrice\VisualEditor\Layout\LayoutRenderer;
 use Sunrice\VisualEditor\Layout\Scope;
 use Sunrice\VisualEditor\Support\Access;
@@ -984,4 +985,66 @@ it('validates changed style tokens and identities even when sibling cascades rep
     $this->postJson($this->url.'/save', $body)->assertUnprocessable();
     $body['tree'][2]['cascade'][0][2]['padding'][1] = 12;
     $this->postJson($this->url.'/save', $body)->assertOk()->assertJsonPath('revision.tree.2.cascade.0.2.padding.1', 12);
+});
+
+it('requires new local release approval for a static import and restores Git after opt out', function () {
+    $publisher = layoutUser('publisher@example.com', Access::PUBLISH);
+    configureLayoutRelease($publisher);
+    app()->instance('env', 'local');
+    config(['cache.limiter' => 'file']);
+    config(['sunrice-visual-editor.layout.inline' => true, 'sunrice-visual-editor.layout.library' => true, 'sunrice-visual-editor.layout.import' => true]);
+    file_put_contents($this->templates.'/collections/show.blade.php', '{{ app(\Sunrice\VisualEditor\Layout\ActiveLayout::class)->render() ?? "Git layout" }}');
+    $this->actingAs($this->designer);
+    session()->start();
+    $this->withHeader('X-CSRF-TOKEN', session()->token());
+    $html = '<section style="padding:24px"><h1>Local launch</h1><p>Reviewed text</p></section>';
+    $send = fn (?string $ticket = null) => $this->call('POST', $this->url.'/import', [], [], [], array_filter(['CONTENT_TYPE' => 'text/plain', 'HTTP_ACCEPT' => 'application/json', 'HTTP_X_CSRF_TOKEN' => session()->token(), 'HTTP_X_CONFIRM_IMPORT' => $ticket]), $html);
+    $workspace = $send($send()->assertOk()->json('ticket'))->assertOk()->json('workspace');
+    $id = DB::table('sve_layout_heads')->where('workspace', $workspace)->value('revision');
+    $this->postJson($this->url.'/review', ['revision' => $id])->assertOk();
+    $url = $this->actingAs($this->reviewer)->getJson($this->url.'/preview-link?revision='.$id)->assertOk()->json('url');
+    $receipt = $this->getJson($url)->assertOk()->assertJsonPath('releaseEligible', false)->json('approvalReceipt');
+    $this->postJson($this->url.'/approve', layoutApprovalBody($id, null, $receipt))->assertOk();
+    $activate = fn () => $this->actingAs($publisher)->postJson($this->url.'/activate', releaseLayoutBody($id));
+    $activate()->assertConflict();
+    config(['sunrice-visual-editor.layout.import_release' => true]);
+    $activate()->assertConflict();
+    auth(Access::guard())->forgetUser();
+    $this->get('/')->assertSee('Git layout')->assertDontSee('Local launch');
+    $this->actingAs($this->reviewer)->postJson($this->url.'/approve', layoutApprovalBody($id, null, $receipt))->assertConflict();
+    $preview = $this->getJson($url)->assertOk()->assertJsonPath('releaseEligible', true);
+    $this->postJson($this->url.'/approve', layoutApprovalBody($id, null, $preview->json('approvalReceipt')))->assertOk();
+    $active = $activate()->assertOk()->json();
+    $activate()->assertConflict();
+    auth(Access::guard())->forgetUser();
+    $this->get('/')->assertOk()->assertSee($preview->json('html'), false)->assertSee($preview->json('css'), false);
+    config(['sunrice-visual-editor.layout.import_release' => false]);
+    $this->get('/')->assertSee('Git layout')->assertDontSee('Local launch');
+    $epoch = $this->actingAs($publisher)->postJson($this->url.'/activate', releaseLayoutBody(null, $active['epoch'], true))->assertOk()->json('epoch');
+    $this->postJson($this->url.'/activate', releaseLayoutBody($active['release'], $epoch, true))->assertConflict();
+    config(['sunrice-visual-editor.layout.import_release' => true]);
+    auth(Access::guard())->forgetUser();
+    $this->get('/')->assertSee('Git layout')->assertDontSee('Local launch');
+});
+
+it('keeps mixed trees and legacy copies private even during a local release rehearsal', function () {
+    app()->instance('env', 'local');
+    config(['sunrice-visual-editor.layout.inline' => true, 'sunrice-visual-editor.layout.library' => true, 'sunrice-visual-editor.layout.import' => true, 'sunrice-visual-editor.layout.import_release' => true]);
+    $workspace = 'f5ed1700'.substr((string) Str::uuid(), 8);
+    $leaf = ['id' => 'f5ed1700'.substr((string) Str::uuid(), 8), 'type' => 'fragment', 'element' => 'p', 'children' => []];
+    $wrap = fn (array $child) => [['id' => $workspace, 'type' => 'fragment', 'element' => 'section', 'children' => [$child]]];
+    $tree = $wrap($leaf);
+    expect(ImportRelease::permits($workspace, $tree))->toBeTrue()
+        ->and(ImportRelease::permits('main', $tree))->toBeFalse()
+        ->and(ImportRelease::permits($workspace, []))->toBeFalse();
+    foreach ([['bindings' => ['caption' => 'title']], ['version' => 1], ['type' => 'image', 'element' => 'img'], ['type' => 'cta', 'element' => 'a'], ['id' => (string) Str::uuid()]] as $mixed) {
+        expect(ImportRelease::permits($workspace, $wrap($mixed + $leaf)))->toBeFalse();
+    }
+    $native = layoutPayload()['tree'][0];
+    $native['children'] = [$leaf];
+    expect(ImportRelease::permits('main', [$native]))->toBeFalse();
+    foreach (['staging', 'production'] as $env) {
+        app()->instance('env', $env);
+        expect(ImportRelease::permits($workspace, $tree))->toBeFalse();
+    }
 });

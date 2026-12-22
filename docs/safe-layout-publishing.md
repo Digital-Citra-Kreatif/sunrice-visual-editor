@@ -307,7 +307,7 @@ the workstation isolated until an independent security review.
    Bookmark the new URL. Back returns to the original workspace.
 3. Edit as usual, wait for **Draft saved** and reload. Compare checks the saved
    revision. Imported workspaces and sections reserve the UUID prefix `f5ed1700-` and stay
-   ineligible for activation even after removing every preset. No changes to
+   private by default. See the local rehearsal below. No changes to
    templates, field definitions, CMS entries or the public page are required.
 
 Use balanced lowercase tags, quoted attributes, UTF-8 and XML-compatible
@@ -474,7 +474,7 @@ edit covers the full Tablet range. Preview both sides of each edge.
   imported styles** clears every scope on this layer. Undo and redo use
   the ordinary draft history. Check **Draft saved**, reload, then use
   **Compare** to verify the saved revision. A conflicting tab can save
-  its edits as another private copy. Imported drafts cannot be activated.
+  its edits as another private copy. Imported drafts stay private by default.
 - The optional `edits` map on imported elements has nonempty groups named
   `all`, `desktop`, `tablet` or `phone`, each with at most 32 typed properties.
   The existing tree size limit applies. Linked matches, original inline
@@ -634,3 +634,37 @@ the unchanged link destination and restoration of prior edits.
 - Require separate release approval after target database, browser, cache
   and proxy checks, repeated performance passes and a timed recovery drill
   under traffic. The local pilot cannot qualify in-app publication.
+
+### Local rehearsal for a static HTML release
+
+The sole exception to the private import rule is an isolated local rehearsal.
+Use a disposable database, loopback listener and separate designer, reviewer
+and publisher accounts. Never expose this instance through a proxy or tunnel.
+Anonymous visitors to that local page **will see** the active layout.
+
+1. Meet both sets of prerequisites above for import and layout activation,
+   including the Git fallback slot, verified host, cache bypass, persistent
+   limiter, SQLite and renderer version. Leave source writes disabled. In
+   this lab only, set the boolean `layout.import_release` and the separate
+   `layout_activation` switch to true. Neither is enabled by default.
+2. Import a styled fragment such as
+   `<section style="padding:24px"><h1>Local launch</h1><p>Reviewed text</p></section>`.
+   Only imported static text and containers qualify. Every layer must
+   retain its import marker. Links, images, CMS bindings, mixed trees and
+   preset versions (including plain imports converted to presets) stay
+   private. No raw HTML or CSS goes into the release.
+3. Wait for **Draft saved**, then **Request review**. The reviewer must
+   refresh Compare and approve the saved revision with the rehearsal
+   enabled. Prior private approvals do not carry over. The publisher
+   selects the approved revision and uses **Activate selected revision**.
+   Check the anonymous page against the reviewed preview at each width.
+   Surrounding site styles may affect the final layout.
+4. Choose **Git baseline** and **Restore selected release** before removing
+   the switches. Confirm the anonymous page shows the Blade fallback.
+   Turning off `import_release` alone immediately hides the import on
+   uncached requests but retains the active pointer. Turning it back on
+   can show that release again unless you restored Git. Keep the original
+   activation prerequisites available until rollback is complete.
+
+Staging and production remain excluded. Run the feature checks with
+`vendor/bin/pest tests/Feature/LayoutDraftTest.php`.

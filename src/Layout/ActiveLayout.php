@@ -35,7 +35,11 @@ final readonly class ActiveLayout
                 || $release->css_digest !== hash('sha256', $release->css)) {
                 return null;
             }
-            $render = $this->renderer->render($scope, Revisions::tree($revision, $scope), $fields);
+            $tree = Revisions::tree($revision, $scope);
+            $render = $this->renderer->render($scope, $tree, $fields);
+            if (! ImportRelease::permits($revision->workspace, $tree)) {
+                return null;
+            }
             if ($release->css !== $render['css']) {
                 return null;
             }

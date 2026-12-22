@@ -32,7 +32,7 @@ export type Props = {
     endpoints: { save: string; preview: string; review: string; approve: string; activate: string; source: string };
 };
 type FrameData = { revision: string | null; html: string; css: string };
-type PreviewData = FrameData & { approvalReceipt: string | null; previous?: FrameData | null };
+type PreviewData = FrameData & { releaseEligible: boolean; approvalReceipt: string | null; previous?: FrameData | null };
 
 function usePreview(endpoint: string, revision: string | null, generation: number, enabled: boolean, needTree = false, compareBaseline = false) {
     const [result, setResult] = useState<{ request: string; data?: PreviewData; error?: string; model?: Revision } | null>(null);
@@ -245,6 +245,7 @@ export function Layouts(props: Props) {
                         </section>}
                         <Sections inline={null} saveTitle={saveTitle} tree={draft.tree} fields={fields} media={media} onChange={draft.update} />
                     </>}
+                    {selected && proposed?.data?.releaseEligible === false && <p role="status">Draft only · this revision cannot be activated.</p>}
                     {release.reviewer && selected !== null && <div className="sve-layout-actions">
                         <button type="button" disabled={!proposed?.data?.approvalReceipt || transitioning} onClick={() => void transition('approve')}>Approve revision</button>
                     </div>}
@@ -253,7 +254,7 @@ export function Layouts(props: Props) {
                         {release.readOnly && <p>Read-only emergency mode</p>}
                         {!release.available && <p>Deployment through Git</p>}
                         {release.available && !release.readOnly && <div className="sve-layout-fields">
-                            <button type="button" disabled={!selected || !!restore || !proposed?.data || transitioning} onClick={() => void transition('activate')}>Activate selected revision</button>
+                            <button type="button" disabled={!selected || !!restore || !proposed?.data?.releaseEligible || proposed.data.revision !== selected || transitioning} onClick={() => void transition('activate')}>Activate selected revision</button>
                             <label>Restore layout<select value={restore} onChange={event => setRestore(event.target.value)}>
                                 <option value="">Git baseline</option>
                                 {release.history.filter(item => item.id !== release.active).map(item => <option key={item.id} value={item.id}>{item.created_at} · {item.id}</option>)}
