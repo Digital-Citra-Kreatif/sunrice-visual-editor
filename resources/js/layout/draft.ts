@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { copyIdentity, LayoutRequestError, layoutRequest, type PendingSave, type Revision, type Section } from './model';
+import { useMemo, useEffect, useRef, useState } from 'react';
+import { copyIdentity, draftPayload, LayoutRequestError, layoutRequest, type PendingSave, type Revision, type Section } from './model';
 
 type Recovery = { base: string | null; tree: Section[]; pending: PendingSave | null };
 type SaveAnswer = { revision?: Revision; conflict?: Revision };
@@ -27,7 +27,9 @@ export function useDraft(key: string, editable: boolean, url: string, workspace:
     const [redo, setRedo] = useState<Section[][]>([]);
     const saving = useRef(false);
     const leaving = useRef(false);
-    const dirty = editable && (base !== head.id || JSON.stringify(tree) !== JSON.stringify(head.tree) || pending !== null);
+    const dirty = useMemo(() => editable && (base !== head.id || pending !== null
+        || (tree !== head.tree && JSON.stringify(tree) !== JSON.stringify(head.tree))),
+    [editable, base, head, pending, tree]);
     const [recoveryUnavailable, setRecoveryUnavailable] = useState(false);
 
     useEffect(() => {
@@ -57,7 +59,7 @@ export function useDraft(key: string, editable: boolean, url: string, workspace:
         setError('');
         setPending(body);
         try {
-            const result = await layoutRequest<SaveAnswer>(url, { ...body, scope });
+            const result = await layoutRequest<SaveAnswer>(url, draftPayload(body, scope));
             if (result.conflict) {
                 setConflict(result.conflict);
                 setPending(null);

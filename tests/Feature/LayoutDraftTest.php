@@ -79,8 +79,48 @@ it('keeps revisions private, retries a lost acknowledgement, and preserves a sta
     $this->postJson($this->url.'/save', $payload)->assertOk()->assertExactJson($receipt);
     $this->postJson($this->url.'/save', layoutPayload('Stale nonempty base', $first))->assertConflict();
     $this->getJson($this->url.'/preview-link?revision='.$first)->assertOk()->assertJsonPath('revision.tree.0.caption', 'Private caption');
-    $this->actingAs($this->other)->getJson($this->url.'/preview-link?revision='.$first)->assertNotFound();
+    $compact = $this->url.'/preview-link?compact=1&revision='.$first;
+    $link = $this->getJson($compact)->assertOk()->json();
+    expect($link['revision'])->toBe(['id' => $first]);
+    $this->getJson($link['url'])->assertOk()->assertJsonPath('revision', $first);
+    $this->actingAs($this->other)->getJson($compact)->assertNotFound();
+    $this->getJson($link['url'])->assertNotFound();
+    $this->getJson($this->url.'/preview-link?revision='.$first)->assertNotFound();
     $this->get('/')->assertOk()->assertDontSee('Private caption');
+});
+
+it('validates literal imported saves and retries across transport formats without changing text', function () {
+    $this->actingAs($this->designer);
+    $payload = layoutPayload('  Private & literal  ');
+    $payload['workspace'] = 'f5ed1700-'.substr((string) Str::uuid(), 9);
+    $send = fn (string $body) => $this->call('POST', $this->url.'/save', [], [], [], [
+        'CONTENT_TYPE' => 'application/octet-stream', 'HTTP_ACCEPT' => 'application/json',
+        'HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest', 'HTTP_X_CSRF_TOKEN' => session()->token(),
+    ], $body);
+    foreach (['{', 'null', str_repeat('[', 65).str_repeat(']', 65)] as $invalid) {
+        $send($invalid)->assertUnprocessable();
+    }
+    foreach ([['tree' => [['type' => 'script']]], ['workspace' => 'main'], ['operation' => 'bad'], ['scope' => str_repeat('a', 64)]] as $invalid) {
+        $send(json_encode($invalid + $payload, JSON_THROW_ON_ERROR))->assertUnprocessable();
+    }
+    $send(str_repeat('x', 300001))->assertStatus(413);
+    $receipt = $send(json_encode($payload, JSON_THROW_ON_ERROR))->assertOk()->assertJsonPath('revision.tree.0.caption', '  Private & literal  ')->json();
+    $this->postJson($this->url.'/save', $payload)->assertOk()->assertExactJson($receipt);
+    expect(DB::table('sve_layout_revisions')->count())->toBe(1);
+});
+
+it('binds both halves of a Git comparison to the signed authorized render', function () {
+    $this->actingAs($this->designer);
+    $id = $this->postJson($this->url.'/save', layoutPayload())->assertOk()->json('revision.id');
+    $url = $this->url.'/preview-link?compact=1&revision='.$id;
+    $single = $this->getJson($url)->assertOk()->json('url');
+    $this->getJson($single.'&compare=baseline')->assertForbidden();
+    $paired = $this->getJson($url.'&compare=baseline')->assertOk()->json('url');
+    $base = $this->getJson($this->url.'/preview-link')->assertOk()->json('url');
+    $baseline = $this->getJson($base)->assertOk()->json();
+    $this->getJson($paired)->assertOk()->assertJsonPath('revision', $id)
+        ->assertJsonPath('previous.html', $baseline['html'])->assertJsonPath('previous.css', $baseline['css']);
+    $this->actingAs($this->other)->getJson($paired)->assertNotFound();
 });
 
 it('rolls back the workspace head when the first revision cannot be written', function () {
@@ -110,6 +150,25 @@ it('authorizes signed preview per request and restricts the assigned reviewer to
     $this->postJson('http://localhost'.$this->url.'/save', layoutPayload())->assertForbidden();
     $this->reviewer->revokePermissionTo(Access::REVIEW);
     $this->getJson($reviewUrl)->assertForbidden();
+});
+
+it('keeps the proposed preview and approval when the Git baseline image is unavailable', function () {
+    config([
+        'sunrice-visual-editor.layout.fields' => ['cover' => 'image'],
+        'sunrice-visual-editor.layout.initial' => [
+            ['type' => 'image', 'field' => 'cover', 'media' => 123] + layoutPayload()['tree'][0],
+        ],
+    ]);
+    foreach ([$this->designer, $this->reviewer] as $user) {
+        $user->givePermissionTo(Permission::findOrCreate('sunrice.media.view', Access::guard()));
+    }
+    $id = $this->actingAs($this->designer)->postJson($this->url.'/save', layoutPayload())->assertOk()->json('revision.id');
+    $this->postJson($this->url.'/review', ['revision' => $id])->assertOk();
+    $this->actingAs($this->reviewer);
+    $url = $this->getJson($this->url.'/preview-link?revision='.$id.'&compare=baseline')->assertOk()->json('url');
+    $preview = $this->getJson($url)->assertOk()->assertJsonPath('revision', $id)->assertJsonPath('previous', null);
+    expect($preview->json('html'))->toContain('Private caption');
+    $this->postJson($this->url.'/approve', layoutApprovalBody($id, null, $preview->json('approvalReceipt')))->assertOk();
 });
 
 it('resubmits the current revision to a newly configured reviewer', function () {

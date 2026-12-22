@@ -38,7 +38,7 @@ test('reads what it does not know as the first time', () => {
     assert.deepEqual(readLayout(store({ 'sunrice-visual-editor:layout:2': '{"left":false,"folded":["a"],"share":9}' })), { ...EVERYTHING, left: false, share: 0.7 });
 });
 
-import { changes, copyIdentity, duplicate, inherited, override } from '../../resources/js/layout/model.ts';
+import { changes, draftPayload, copyIdentity, duplicate, inherited, override } from '../../resources/js/layout/model.ts';
 
 test('phone reset restores tablet and then base without mutating earlier revisions', () => {
     const node = { spacing: 'normal', children: [] };
@@ -193,4 +193,11 @@ test('projects published copy without overwriting the original import, width edi
     assert.equal(resolved(photo, inline).alt, 'New');
     assert.equal(resolved(photo, inline).media, 3);
     assert.equal(photo.alt, 'Local');
+});
+
+test('sends identical import bytes without changing the recovery tree', () => {
+    const draft = { workspace: 'f5ed1700-1234', base: null, operation: 'op', tree: [{ caption: '  🌱  ' }] };
+    const payload = draftPayload(draft, 'scope');
+    assert.equal(payload, JSON.stringify({ ...draft, scope: 'scope' }));
+    assert.equal(draftPayload({ ...draft, workspace: 'main' }).tree, draft.tree);
 });

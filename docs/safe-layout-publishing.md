@@ -60,6 +60,23 @@ the selected immutable revision. Preview uses the script-free sandbox fallback.
 The preview request is authenticated and signed for three minutes for the
 current account. The browser renders an opaque-origin frame with scripts and
 navigation privileges disabled. No messaging bridge is involved.
+The panel can request `preview-link?compact=1` when it already has the trees.
+The signed URL and revision ID are unchanged. The full revision remains the
+default for callers that need the tree, including review and restore.
+For a comparison with Git, `compare=baseline` on the link request signs a
+render that includes `previous` with the baseline HTML, CSS and null revision.
+If baseline validation fails, `previous` is null and the previous frame shows
+an error. The proposed preview and its approval receipt remain available.
+Both frames use published fields authorized on that render request. Distinct
+stored revisions still require their own signed links.
+
+Imported draft saves can send the same UTF-8 JSON envelope as
+`application/octet-stream` with `X-Requested-With: XMLHttpRequest` and the
+usual CSRF token. This keeps literal tokens out of form normalization. The
+body is limited to 300,000 bytes, decoded to a maximum JSON depth of 64, and
+subject to the same tree, scope and operation checks. Keep the proxy body
+limit and CSRF middleware in place. Deploy matching panel assets and backend.
+The existing `application/json` format remains supported.
 
 Autosave acknowledges a revision only after the server commits it. A failed
 request can be retried with its original operation ID. Pending edits are kept in

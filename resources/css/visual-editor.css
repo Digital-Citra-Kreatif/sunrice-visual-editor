@@ -1682,6 +1682,8 @@
 .sv-work aside p, .sv-work aside a, .sv-work summary { color: var(--muted); font-size: 12px; margin: 8px 0; }
 .sv-work summary { cursor: pointer; }
 .sv-work .sv-layers button { width: 100%; gap: 10px; min-height: 37px; }
+/* Keep the row in the scroll range while skipping offscreen icon and text layout. */
+.sv-work .sv-layers button { content-visibility: auto; contain-intrinsic-block-size: auto 0px; }
 .sv-work .sv-layers button[data-kind=card] { padding-left: 28px; }
 .sv-work .sv-layers button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sv-work svg { flex-shrink: 0; }
@@ -1696,6 +1698,15 @@
 .sv-work .sve-layout-actions { gap: 5px; }
 .sv-work .sve-layout-actions button { font-size: 12px; padding-inline: 7px; }
 .sv-work .sv-stage, .sv-work .sv-proof { overflow: auto; flex: 1; min-width: 0; padding: 38px 30px; background: #eff2f1 radial-gradient(#d8dedc .8px, transparent 1px) 0 0/16px 16px; }
+/* Resolve the layout-inline.css heading fallback once per sheet. A typed
+   length inherits the computed size without recalculating cqw on each move. */
+@property --sv-default-heading {
+    syntax: "<length>";
+    inherits: true;
+    initial-value: 40px;
+}
+.sv-stage .sve-inline-page > .sve-sheet { --sv-default-heading: clamp(40px, 6cqw, 76px); }
+.sv-stage .sve-inline-page h1:not(.sv-element) { font-size: var(--heading-size, var(--sv-default-heading)); }
 .sv-stage .sve-layout { box-shadow: 0 3px 16px #153d3312, 0 0 0 1px #22393214; }
 .sv-stage [data-node] { cursor: pointer; }
 .sv-stage [data-node]:hover:not(:has([data-node]:hover)) { outline: 1px solid #23987c; }

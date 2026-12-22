@@ -1,5 +1,5 @@
 import { Head } from '@inertiajs/react';
-import { useEffect, useRef, useState } from 'react';
+import { useMemo, useEffect, useRef, useState } from 'react';
 import { useDraft } from './draft';
 import { changes, layoutRequest, type Revision, type Inline, type EntryDraft } from './model';
 import { Sections } from './Sections';
@@ -31,32 +31,35 @@ export type Props = {
     };
     endpoints: { save: string; preview: string; review: string; approve: string; activate: string; source: string };
 };
-type PreviewData = { revision: string | null; html: string; css: string; approvalReceipt: string | null };
+type FrameData = { revision: string | null; html: string; css: string };
+type PreviewData = FrameData & { approvalReceipt: string | null; previous?: FrameData | null };
 
-function usePreview(endpoint: string, revision: string | null, generation: number, enabled: boolean) {
+function usePreview(endpoint: string, revision: string | null, generation: number, enabled: boolean, needTree = false, compareBaseline = false) {
     const [result, setResult] = useState<{ request: string; data?: PreviewData; error?: string; model?: Revision } | null>(null);
-    const request = JSON.stringify([endpoint, revision, generation]);
+    const request = JSON.stringify([endpoint, revision, generation, needTree, compareBaseline]);
     useEffect(() => {
         if (!enabled) return;
         const cancel = new AbortController();
         const url = new URL(endpoint, location.origin);
+        if (compareBaseline) url.searchParams.set('compare', 'baseline');
+        if (!needTree) url.searchParams.set('compact', '1');
         if (revision) url.searchParams.set('revision', revision);
         void (async () => {
             try {
-                const link = await layoutRequest<{ url: string; revision: Revision }>(url.href, undefined, cancel.signal);
+                const link = await layoutRequest<{ url: string; revision: Revision | Pick<Revision, 'id'> }>(url.href, undefined, cancel.signal);
                 const data = await layoutRequest<PreviewData>(link.url, undefined, cancel.signal);
-                if (data.revision !== revision || link.revision.id !== revision) throw new Error('The preview returned a different revision.');
-                if (!cancel.signal.aborted) setResult({ request, data, model: link.revision });
+                if (data.revision !== revision || link.revision.id !== revision || (compareBaseline && data.previous !== null && data.previous?.revision !== null)) throw new Error('The preview returned a different revision.');
+                if (!cancel.signal.aborted) setResult({ request, data, model: 'tree' in link.revision ? link.revision : undefined });
             } catch (failure) {
                 if (!cancel.signal.aborted) setResult({ request, error: failure instanceof Error ? failure.message : 'Preview failed.' });
             }
         })();
         return () => cancel.abort();
-    }, [endpoint, revision, request, enabled]);
+    }, [endpoint, revision, request, enabled, needTree, compareBaseline]);
     return result?.request === request ? result : null;
 }
 
-function Preview({ label, data, width, compact }: { compact?: boolean; label: string; data?: PreviewData; width: number }) {
+function Preview({ label, data, width, compact }: { compact?: boolean; label: string; data?: FrameData; width: number }) {
     const container = useRef<HTMLDivElement>(null);
     const [scale, setScale] = useState(1);
     useEffect(() => {
@@ -105,9 +108,17 @@ export function Layouts(props: Props) {
     const current = restoreRevision ?? selected ?? draft.head.id;
     const [compare, setCompare] = useState(false);
     const [releases, setReleases] = useState(false);
-    const studio = props.inline && !releases;
-    const before = usePreview(endpoints.preview, base.id, generation, !studio || compare);
-    const proposed = usePreview(endpoints.preview, current, generation, !studio || compare);
+    const inline = useMemo(() => props.inline && { ...props.inline, entry }, [props.inline, entry]);
+    const studio = inline && !releases;
+    const enabled = !studio || compare;
+    const same = current === base.id;
+    const compareBaseline = !same && base.id === null;
+    const separate = usePreview(endpoints.preview, base.id, generation, enabled && !same && !compareBaseline);
+    const proposed = usePreview(endpoints.preview, current, generation, enabled, !!(selected || restoreRevision), compareBaseline);
+    const before = same ? proposed : compareBaseline ? {
+        data: proposed?.data?.previous ?? undefined,
+        error: proposed?.data?.previous === null ? 'The Git baseline could not be rendered.' : proposed?.error,
+    } : separate;
     const after = selected || restoreRevision ? proposed?.model?.tree : draft.tree;
     const diff = (!studio || compare) && after ? changes(base.tree, after) : [];
 
@@ -170,9 +181,9 @@ export function Layouts(props: Props) {
         {before?.error ? <p role="alert">{before.error}</p> : <Preview compact={!!studio} key={'before-' + generation} label="Previous" width={width} data={before?.data} />}
         {proposed?.error ? <p role="alert">{proposed.error}</p> : <Preview compact={!!studio} key={'proposed-' + generation + current} label="Proposed" width={width} data={proposed?.data} />}
     </section>;
-    if (studio && props.inline) return <>
+    if (studio && inline) return <>
         <Head title="Layout drafts" />
-        <Workspace {...{ props, draft, width, setWidth, compare, saveTitle }} inline={{ ...props.inline, entry }}
+        <Workspace {...{ props, draft, width, setWidth, compare, saveTitle }} inline={inline}
             showReleases={() => { setSelected(inbox[0] ?? null); setReleases(true); }}
             notice={[notice, entryNotice].filter(Boolean).join(' ')} toggle={() => { setCompare(!compare); setGeneration(value => value + 1); }}
             stage={draft.head.id && draft.head.id === requestedRevision ? 'In review' : draft.head.id === head.id ? props.stage ?? 'Draft' : 'Draft'}

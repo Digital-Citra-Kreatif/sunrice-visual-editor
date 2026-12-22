@@ -85,6 +85,39 @@ try {
         await page.keyboard.insertText(value);
     };
     await title.waitFor();
+    // The canvas must match the responsive hero rule at the sheet's actual
+    // container width, including the 1152px cap and fractional zoom.
+    for (const zoom of ['0.5', '1', '1.25']) {
+        await page.getByLabel('Zoom').selectOption(zoom);
+        for (const width of [390, 768, 1024, 1440]) {
+            await page.getByLabel('Preview width').selectOption(String(width));
+            const [actual, expected] = await title.evaluate(el => {
+                const probe = document.createElement('h1');
+                probe.style.fontSize = 'clamp(40px, 6cqw, 76px)';
+                probe.textContent = el.textContent;
+                el.after(probe);
+                const size = node => [getComputedStyle(node).fontSize, node.offsetHeight];
+                const result = [size(el), size(probe)];
+                probe.remove();
+                return result;
+            });
+            assert.deepEqual(actual, expected);
+        }
+    }
+    await page.getByLabel('Preview width').selectOption('1024');
+    await page.getByLabel('Zoom').selectOption('0');
+    // Editing an unchanged section after reordering must use the latest tree.
+    await title.click();
+    await button(inspect, 'Move down').click();
+    await type(title, 'Moved hero', true);
+    await page.keyboard.press('Enter');
+    const firstKind = () => stage.locator('[data-node]').first().getAttribute('data-kind');
+    assert.equal(await firstKind(), 'image');
+    await button(page, 'Undo').click();
+    assert.equal(await title.innerText(), heading);
+    assert.equal(await firstKind(), 'image');
+    await button(page, 'Undo').click();
+    assert.equal(await firstKind(), 'hero');
     await stage.locator('img').evaluate(el => el.decode());
     await shot('editor');
     const source = page.getByRole('link', { name: /HTML \/ Blade source/ });

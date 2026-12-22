@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { deviceAt, paint } from './paint';
 import { CanvasTools } from './CanvasTools';
 import { publishedCards, resolved, insertSibling, inherited, type Inline, type Section, type Size } from './model';
@@ -144,6 +144,33 @@ export function Cards({ node, inline, render }: { node: Section; inline: Inline;
     return rows.map(row => <article key={row.id} className="space-normal"><h3>{row.title}</h3><p>{row.caption}</p></article>);
 }
 
+// Only a card group needs to know which descendant is selected. Other
+// unchanged sections can keep their existing DOM and editing callbacks.
+const SectionView = memo(function SectionContent({ node, inline, size, selected, select, patch, editing }:
+    Pick<Props, 'inline' | 'size' | 'selected' | 'select' | 'patch' | 'editing'> & { node: Section }) {
+    node = resolved(node, inline);
+    const Tag = node.type === 'image' ? 'figure' : node.type === 'card' ? 'article' : 'section';
+    const image = inline.images[node.field ?? ''];
+    const styles = presentation(node, size);
+    return <Tag className={edition(node)} key={node.id} data-node={node.id} data-kind={node.type} data-selected={node.id === selected} style={styles.box}
+        onFocus={event => { event.stopPropagation(); select(node.id); }}
+        onClick={event => { event.stopPropagation(); select(node.id); }}>
+        {node.type === 'image' ? image && image.id === node.media
+            ? <img tabIndex={0} style={styles.image} src={image.url} alt={node.decorative ? '' : node.alt ?? image.alt}
+                width={image.width ?? undefined} height={image.height ?? undefined} />
+            : <span>Choose a published image</span>
+            : <Copy tag={node.type === 'card' ? 'h3' : node.type === 'hero' || node.type === 'article-header' ? 'h1' : 'h2'}
+                value={node.field ? inline.published[node.field] ?? '' : node.title} locked={!!node.field}
+                editing={editing} apply={title => patch(node.id, { title })} />}
+        {node.type === 'card-group' ? <div className="cards" style={styles.grid}><Cards node={node} inline={inline} render={child =>
+            <SectionView key={child.id} node={child} inline={inline} size={size} selected={selected}
+                select={select} patch={patch} editing={editing}/>}/></div>
+            : <Copy tag={node.type === 'image' ? 'figcaption' : 'p'} value={node.caption} locked={!!node.bindings?.caption}
+                editing={editing} apply={caption => patch(node.id, { caption })} />}
+        {node.type === 'cta' && <span className="preset-action">{node.label}</span>}
+    </Tag>;
+});
+
 export function Canvas(props: Props) {
     const { tree, selected, inline, select, patch, size, width, zoom, editing } = props;
     const stage = useRef<HTMLDivElement>(null);
@@ -157,25 +184,9 @@ export function Canvas(props: Props) {
     function render(node: Section) {
         if (node.hidden) return null;
         if (node.element) return <Element key={node.id} node={node} inline={inline} editor={props}/>;
-        node = resolved(node, inline);
-        const Tag = node.type === 'image' ? 'figure' : node.type === 'card' ? 'article' : 'section';
-        const image = inline.images[node.field ?? ''];
-        const styles = presentation(node, size);
-        return <Tag className={edition(node)} key={node.id} data-node={node.id} data-kind={node.type} data-selected={node.id === selected} style={styles.box}
-            onFocus={event => { event.stopPropagation(); select(node.id); }}
-            onClick={event => { event.stopPropagation(); select(node.id); }}>
-            {node.type === 'image' ? image && image.id === node.media
-                ? <img tabIndex={0} style={styles.image} src={image.url} alt={node.decorative ? '' : node.alt ?? image.alt}
-                    width={image.width ?? undefined} height={image.height ?? undefined} />
-                : <span>Choose a published image</span>
-                : <Copy tag={node.type === 'card' ? 'h3' : node.type === 'hero' || node.type === 'article-header' ? 'h1' : 'h2'}
-                    value={node.field ? inline.published[node.field] ?? '' : node.title} locked={!!node.field}
-                    editing={editing} apply={title => patch(node.id, { title })} />}
-            {node.type === 'card-group' ? <div className="cards" style={styles.grid}><Cards node={node} inline={inline} render={render}/></div>
-                : <Copy tag={node.type === 'image' ? 'figcaption' : 'p'} value={node.caption} locked={!!node.bindings?.caption}
-                    editing={editing} apply={caption => patch(node.id, { caption })} />}
-            {node.type === 'cta' && <span className="preset-action">{node.label}</span>}
-        </Tag>;
+        return <SectionView key={node.id} node={node} inline={inline} size={size}
+            selected={node.type === 'card-group' || node.id === selected ? selected : ''}
+            select={select} patch={patch} editing={editing}/>;
     }
     const { current, siblings, focus, inspect } = props;
     function move(slot: number) {

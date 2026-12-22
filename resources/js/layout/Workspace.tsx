@@ -1,5 +1,5 @@
 import { FragmentDialog } from './FragmentDialog';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { memo, useCallback, useLayoutEffect, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Library, Upgrade } from './Library';
 import { Canvas } from './Canvas';
 import { Sections } from './Sections';
@@ -27,6 +27,16 @@ function Icon({ name }: { name: keyof typeof paths }) {
     return <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round" aria-hidden><path d={paths[name]} /></svg>;
 }
 const names = { fragment:'Imported block', cta: 'Call to action', 'article-header': 'Article header', hero: 'Hero', image: 'Image', 'card-group': 'Card group', card: 'Card' };
+
+const Layer = memo(function Layer({ node, level, selected, select }: {
+    node: Section; level: number; selected: boolean; select(id: string): void;
+}) {
+    return <button style={level ? { paddingInlineStart: 10 + Math.min(level, 7) * 12 } : undefined} aria-pressed={selected} data-kind={node.type} onClick={() => {
+        select(node.id);
+    }}>
+        <Icon name={node.type}/><span>{node.hidden && 'Hidden · '}{node.bindings?.cards || node.bindings?.title || node.bindings?.caption || node.bindings?.image?.field || node.field || node.title || (node.element && (node.label || node.caption || node.element)) || names[node.type]}</span>
+    </button>;
+});
 
 export function Workspace({ props, draft, inline, width, setWidth, compare, toggle, review, saveTitle, children, notice, stage, showReleases }: {
     props: Props;
@@ -82,30 +92,33 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
         window.addEventListener('beforeunload', warn);
         return () => window.removeEventListener('beforeunload', warn);
     }, [editing]);
-    function reveal(next: string) {
+    const reveal = useCallback((next: string) => {
         select(next);
         if (window.innerWidth <= 760) setLayers(false);
         requestAnimationFrame(() => document.querySelector('.sv-stage [data-selected=true]')?.scrollIntoView({ block: 'nearest' }));
-    }
+    }, []);
     function focusSection() {
         document.querySelector<HTMLElement>('.sv-stage [data-selected=true][tabindex], .sv-stage [data-selected=true] > [tabindex]')?.focus();
     }
-    function patch(target: string, data: Partial<Section>) {
+    const selectLayer = useCallback((next: string) => {
+        reveal(next);
+        if (!compare) requestAnimationFrame(focusSection);
+    }, [compare, reveal]);
+    // A memoized section can outlive several reorders and saves. Apply edits
+    // against the latest committed draft, including its current undo history.
+    const latest = useRef(draft);
+    useLayoutEffect(() => { latest.current = draft; });
+    const patch = useCallback((target: string, data: Partial<Section>) => {
         const update = (node: Section): Section => node.id === target ? { ...node, ...data }
             : node.children.length ? { ...node, children: node.children.map(update) } : node;
-        draft.update(tree.map(update));
-    }
+        latest.current.update(latest.current.tree.map(update));
+    }, []);
     // The pre-order walk visits every parent before its children.
     const depth = new Map<string, number>();
     function layer(node: Section) {
         const level = depth.get(node.id) ?? 0;
         if (node.element) node.children.forEach(child => depth.set(child.id, level + 1));
-        return <button key={node.id} style={level ? { paddingInlineStart: 10 + Math.min(level, 7) * 12 } : undefined} aria-pressed={node.id === id} data-kind={node.type} onClick={() => {
-            reveal(node.id);
-            if (!compare) requestAnimationFrame(focusSection);
-        }}>
-            <Icon name={node.type}/><span>{node.hidden && 'Hidden · '}{node.bindings?.cards || node.bindings?.title || node.bindings?.caption || node.bindings?.image?.field || node.field || node.title || (node.element && (node.label || node.caption || node.element)) || names[node.type]}</span>
-        </button>;
+        return <Layer key={node.id} node={node} level={level} selected={node.id === id} select={selectLayer}/>;
     }
     return <main className="sve-layout-admin sv-work" onKeyDown={event => {
         if ((event.target as HTMLElement).closest('dialog')) return;
