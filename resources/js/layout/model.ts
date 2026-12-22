@@ -126,6 +126,7 @@ export type Tokens = Partial<Record<Size, Record<string, string>>>;
 export type EntryDraft = { title: string; version: number; review: string };
 export type Inline = {
     library?: boolean;
+    projectStyles?: { label:string; version:number; paint:Paint }[];
     importRelease?: boolean;
     importUrl?: string | null;
     widths: Record<Size, number | null>;

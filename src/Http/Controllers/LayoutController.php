@@ -24,6 +24,7 @@ use Sunrice\VisualEditor\Layout\ImportRelease;
 use Sunrice\VisualEditor\Layout\LayoutRenderer;
 use Sunrice\VisualEditor\Layout\LegacyLayout;
 use Sunrice\VisualEditor\Layout\PreviewReceipt;
+use Sunrice\VisualEditor\Layout\ProjectStyles;
 use Sunrice\VisualEditor\Layout\Releases;
 use Sunrice\VisualEditor\Layout\Responsive;
 use Sunrice\VisualEditor\Layout\Revisions;
@@ -86,6 +87,7 @@ final readonly class LayoutController
             'media' => (object) array_map(static fn (array $image): int => $image['id'], $images),
             'inline' => $inline ? [
                 'library' => SectionLibrary::enabled(),
+                'projectStyles' => ProjectStyles::catalog(),
                 'bindings' => Bindings::enabled() ? [
                     'path' => $scope->path,
                     'cards' => (object) array_intersect_key(array_filter($fields, 'is_array'), array_flip(array_keys($scope->fields, 'cards'))),
