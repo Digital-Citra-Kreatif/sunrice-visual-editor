@@ -1,3 +1,4 @@
+import { SiteKit } from './SiteKit';
 import { useRef, useState } from 'react';
 import { Sample } from './Library';
 import { descendants, presets, layoutRequest, type Inline, type Section } from './model';
@@ -12,7 +13,9 @@ export function FragmentDialog({ url, inline, disabled }: { url: string; inline:
     const [report, review] = useState<Report>();
     const [busy, pending] = useState(false);
     const [error, message] = useState('');
+    const [kit, site] = useState(false);
     function reset() {
+        site(false);
         if (files.current) files.current.value = '';
         source.current = '';
         setMapping(undefined);
@@ -66,10 +69,10 @@ export function FragmentDialog({ url, inline, disabled }: { url: string; inline:
     }
     return <>
         <button aria-haspopup="dialog" disabled={disabled} onClick={() => dialog.current?.showModal()}>Import HTML</button>
-        <dialog className="sv-library sv-import" aria-label="Import HTML" ref={dialog} onClose={reset} onPaste={event => { if (!report && !mapping && !busy) { event.preventDefault(); void convert(event.clipboardData.getData('text/plain')); } }}
+        <dialog className="sv-library sv-import" aria-label="Import HTML" ref={dialog} onClose={reset} onPaste={event => { if (!kit && !report && !mapping && !busy) { event.preventDefault(); void convert(event.clipboardData.getData('text/plain')); } }}
             onKeyDown={event => event.stopPropagation()} onCancel={event => { if (busy) event.preventDefault(); }}>
-            <div className="sv-row"><h2>{report ? 'Review conversion' : mapping ? 'Match images' : 'Import static HTML'}</h2><strong>Private draft · {report ? '2' : '1'} / 2</strong></div>
-            {report ? <div className="sv-review">
+            <div className="sv-row"><h2>{kit ? 'Site kit' : report ? 'Review conversion' : mapping ? 'Match images' : 'Import static HTML'}</h2><strong>{kit ? 'Private drafts' : report ? 'Private draft · 2 / 2' : 'Private draft · 1 / 2'}</strong></div>
+            {kit ? <SiteKit {...{url, inline, disabled, busy, pending}}/> : report ? <div className="sv-review">
                 <div>
                     <h3>Proposed bindings</h3>
                     <p>Text stays local. No CMS fields change.</p>
@@ -91,6 +94,7 @@ export function FragmentDialog({ url, inline, disabled }: { url: string; inline:
                     </select>
                 </label>)}
             </> : <>
+                <button disabled={busy} onClick={() => {reset(); site(true);}}>Import site kit</button>
                 <p>Creates a separate copy. Your current draft stays here.</p>
                 <label>Linked CSS files (optional)
                     <input ref={files} type="file" multiple accept=".css" disabled={busy} onChange={() => message('')}/>
@@ -106,7 +110,8 @@ export function FragmentDialog({ url, inline, disabled }: { url: string; inline:
             </>}
             {error && <p role="alert">{error}</p>}
             <div className="sv-row">
-                <button disabled={busy} onClick={() => dialog.current?.close()}>Cancel</button>
+                <button disabled={busy} onClick={() => dialog.current?.close()}>{kit ? 'Close' : 'Cancel'}</button>
+                {kit && <button disabled={busy} onClick={reset}>Start over</button>}
                 {mapping && <><button disabled={busy} onClick={reset}>Paste again</button>
                     <button className="sv-primary" disabled={busy || disabled || Object.values(mapping).includes('')} onClick={() => void convert(source.current)}>Review matches</button></>}
                 {report && <><button disabled={busy} onClick={reset}>Paste again</button>
