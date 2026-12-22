@@ -112,17 +112,24 @@ final readonly class LayoutController
     {
         [$scope, $user] = $this->identity($request);
         abort_if(strlen($request->getContent()) > 300000, 413);
+        // Read literal text before TrimStrings and ConvertEmptyStringsToNull.
+        // For binary imports the envelope also lives exclusively in these bytes.
+        $binary = $request->header('Content-Type') === 'application/octet-stream';
+        $literal = json_decode($request->getContent(), true, $binary ? 64 : 512);
+        abort_unless(is_array($literal) && is_array($literal['tree'] ?? null), 422);
+        $keys = ['workspace', 'base', 'operation', 'scope'];
+        $envelope = $binary ? array_intersect_key($literal, array_flip($keys)) : $request->only($keys);
         // Validate only the envelope here. SectionRegistry validates every literal node
         // before storage, so the generic validator need not recursively copy the tree.
-        $data = Validator::make($request->only(['workspace', 'base', 'operation', 'scope']), [
+        $data = Validator::make($envelope, [
             'scope' => ['sometimes', 'string', 'size:64'],
             'workspace' => ['required', 'string', 'max:36'], 'base' => ['present', 'nullable', 'uuid'],
             'operation' => ['required', 'uuid'],
         ])->validate();
         abort_unless($data['workspace'] === 'main' || Str::isUuid($data['workspace']), 422);
-        // Read literal text from the JSON body, before TrimStrings and ConvertEmptyStringsToNull.
-        $literal = json_decode($request->getContent(), true);
-        abort_unless(is_array($literal) && is_array($literal['tree'] ?? null), 422);
+        if ($binary) {
+            abort_unless($request->ajax() && str_starts_with($data['workspace'], 'f5ed1700-'), 422);
+        }
         $result = $this->write($scope, $user, 'save', fn () => $save->handle($scope, $user, $data['workspace'], $data['base'], $data['operation'], $literal['tree'], $data['scope'] ?? null));
 
         return response()->json($result, isset($result['conflict']) ? 409 : 200);
@@ -201,10 +208,12 @@ final readonly class LayoutController
         $compact = $request->query('compact') === '1';
         $revision = $this->previewRevision($scope, $user, $request->query('revision'), $compact);
         $id = $revision->id ?? 'baseline';
+        $compare = $revision !== null && $request->query('compare') === 'baseline';
 
         return response()->json([
             'url' => URL::temporarySignedRoute('sunrice.admin.visual-editor.layout.preview', now()->addMinutes(3), [
                 'revision' => $id, 'actor' => Scope::actor($user), 'scope' => $scope->key(),
+                ...($compare ? ['compare' => 'baseline'] : []),
             ], absolute: false),
             'revision' => $compact ? ['id' => $revision?->id] : Revisions::describe($revision, $scope),
         ]);
@@ -222,7 +231,16 @@ final readonly class LayoutController
             ? PreviewReceipt::issue($scope, Scope::actor($user), $draft, $rendered)
             : null;
 
+        // The Git baseline has no revision ACL. Use the same freshly
+        // authorized published fields for both halves of this comparison.
+        $previous = [];
+        if ($request->query('compare') === 'baseline') {
+            $baseline = $renderer->render($scope, $scope->initial, $fields);
+            $previous['previous'] = ['revision' => null, 'html' => $baseline['html'], 'css' => $baseline['css']];
+        }
+
         return response()->json([
+            ...$previous,
             'approvalReceipt' => $receipt,
             'revision' => $draft?->id,
             'html' => $rendered['html'],

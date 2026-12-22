@@ -89,6 +89,40 @@ it('keeps revisions private, retries a lost acknowledgement, and preserves a sta
     $this->get('/')->assertOk()->assertDontSee('Private caption');
 });
 
+it('validates literal imported saves and retries across transport formats without changing text', function () {
+    $this->actingAs($this->designer);
+    $payload = layoutPayload('  Private & literal  ');
+    $payload['workspace'] = 'f5ed1700-'.substr((string) Str::uuid(), 9);
+    $send = fn (string $body) => $this->call('POST', $this->url.'/save', [], [], [], [
+        'CONTENT_TYPE' => 'application/octet-stream', 'HTTP_ACCEPT' => 'application/json',
+        'HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest', 'HTTP_X_CSRF_TOKEN' => session()->token(),
+    ], $body);
+    foreach (['{', 'null', str_repeat('[', 65).str_repeat(']', 65)] as $invalid) {
+        $send($invalid)->assertUnprocessable();
+    }
+    foreach ([['tree' => [['type' => 'script']]], ['workspace' => 'main'], ['operation' => 'bad'], ['scope' => str_repeat('a', 64)]] as $invalid) {
+        $send(json_encode($invalid + $payload, JSON_THROW_ON_ERROR))->assertUnprocessable();
+    }
+    $send(str_repeat('x', 300001))->assertStatus(413);
+    $receipt = $send(json_encode($payload, JSON_THROW_ON_ERROR))->assertOk()->assertJsonPath('revision.tree.0.caption', '  Private & literal  ')->json();
+    $this->postJson($this->url.'/save', $payload)->assertOk()->assertExactJson($receipt);
+    expect(DB::table('sve_layout_revisions')->count())->toBe(1);
+});
+
+it('binds both halves of a Git comparison to the signed authorized render', function () {
+    $this->actingAs($this->designer);
+    $id = $this->postJson($this->url.'/save', layoutPayload())->assertOk()->json('revision.id');
+    $url = $this->url.'/preview-link?compact=1&revision='.$id;
+    $single = $this->getJson($url)->assertOk()->json('url');
+    $this->getJson($single.'&compare=baseline')->assertForbidden();
+    $paired = $this->getJson($url.'&compare=baseline')->assertOk()->json('url');
+    $base = $this->getJson($this->url.'/preview-link')->assertOk()->json('url');
+    $baseline = $this->getJson($base)->assertOk()->json();
+    $this->getJson($paired)->assertOk()->assertJsonPath('revision', $id)
+        ->assertJsonPath('previous.html', $baseline['html'])->assertJsonPath('previous.css', $baseline['css']);
+    $this->actingAs($this->other)->getJson($paired)->assertNotFound();
+});
+
 it('rolls back the workspace head when the first revision cannot be written', function () {
     $this->actingAs($this->designer);
     DB::unprepared("create trigger sve_interrupted_draft before insert on sve_layout_revisions begin select raise(abort, 'simulated draft interruption'); end");

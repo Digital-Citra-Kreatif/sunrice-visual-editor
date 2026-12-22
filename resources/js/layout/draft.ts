@@ -1,5 +1,5 @@
 import { useMemo, useEffect, useRef, useState } from 'react';
-import { copyIdentity, LayoutRequestError, layoutRequest, type PendingSave, type Revision, type Section } from './model';
+import { copyIdentity, draftPayload, LayoutRequestError, layoutRequest, type PendingSave, type Revision, type Section } from './model';
 
 type Recovery = { base: string | null; tree: Section[]; pending: PendingSave | null };
 type SaveAnswer = { revision?: Revision; conflict?: Revision };
@@ -59,7 +59,7 @@ export function useDraft(key: string, editable: boolean, url: string, workspace:
         setError('');
         setPending(body);
         try {
-            const result = await layoutRequest<SaveAnswer>(url, { ...body, scope });
+            const result = await layoutRequest<SaveAnswer>(url, draftPayload(body, scope));
             if (result.conflict) {
                 setConflict(result.conflict);
                 setPending(null);
