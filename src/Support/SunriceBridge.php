@@ -107,7 +107,60 @@ final class SunriceBridge
             return null;
         }
 
-        return self::layoutValues($scope, $translation);
+        $fields = self::layoutValues($scope, $translation);
+        $sources = config('sunrice-visual-editor.layout.collections', []);
+        if ($user instanceof Authorizable && Bindings::enabled() && is_array($sources) && $sources) {
+            foreach ($scope->fields as $key => $kind) {
+                if (! preg_match('/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/D', $key)
+                    || $kind !== 'cards' || ! array_key_exists($key, $sources)) {
+                    continue;
+                }
+                // A configured collection never falls back to a repeater of the same name.
+                unset($fields[$key]);
+                if (count($sources) > 3 || ! is_array($sources[$key])) {
+                    continue;
+                }
+                $rows = self::collectionCards($scope, $user, $sources[$key]);
+                if ($rows !== []) {
+                    $fields[$key] = $rows;
+                }
+            }
+        }
+
+        return $fields;
+    }
+
+    /**
+     * Private editor only. Resolve once per configured feed, independent of card group count.
+     *
+     * @param  array<string,mixed>  $source
+     * @return list<array{id:string,title:string,caption:string}>
+     */
+    private static function collectionCards(Scope $scope, Authorizable $user, array $source): array
+    {
+        $handle = $source['collection'] ?? null;
+        $limit = $source['limit'] ?? null;
+        if (! is_string($handle) || ! preg_match('/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/D', $handle)
+            || ! is_int($limit) || $limit < 1 || $limit > 12 || array_diff_key($source, ['collection' => true, 'limit' => true])
+            || ! CmsAccess::entries($user, 'view', $handle, locale: $scope->locale)) {
+            return [];
+        }
+        $collection = Collection::query()->where('handle', $handle)->first();
+        if ($collection === null) {
+            return [];
+        }
+        $query = EntryTranslation::query()->live()->where('collection_id', $collection->getKey())
+            ->where('locale', $scope->locale)->where('id', '<>', $scope->translation)
+            ->orderByDesc('published_at')->orderByDesc('id')->limit($limit);
+        $cards = [];
+        foreach (app(EntryVisibility::class)->apply($query, everyone: true)->get(['id', 'title', 'published_at']) as $row) {
+            if (trim($row->title) === '' || mb_strlen($row->title) > 180 || $row->published_at === null) {
+                return [];
+            }
+            $cards[] = ['id' => 'entry-'.$row->id, 'title' => $row->title, 'caption' => $row->published_at->toDateString()];
+        }
+
+        return $cards;
     }
 
     /** @return array<string, mixed> */

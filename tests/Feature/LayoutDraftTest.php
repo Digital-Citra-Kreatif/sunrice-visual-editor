@@ -11,6 +11,7 @@ use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Models\Permission;
 use Sunrice\Admin\Panel;
 use Sunrice\Cms\Models\EntryTranslation;
+use Sunrice\Cms\Site\EntryVisibility;
 use Sunrice\VisualEditor\Actions\SaveLayoutTitle;
 use Sunrice\VisualEditor\Http\Middleware\PrivateLayout;
 use Sunrice\VisualEditor\Layout\FragmentImport;
@@ -801,6 +802,39 @@ function enableLayoutBindings(): void
         'sunrice-visual-editor.layout.bindings' => true,
     ]);
 }
+
+it('previews only authorized public collection cards and stores no content snapshot', function () {
+    config([
+        'sunrice-visual-editor.layout.fields' => ['recent' => 'cards'],
+        'sunrice-visual-editor.layout.collections' => ['recent' => ['collection' => 'articles', 'limit' => 2]],
+    ]);
+    enableLayoutBindings();
+    $url = '/admin/visual-editor/layout';
+    $this->actingAs($this->designer)->getJson($url.'/preview-link')->assertOk();
+    $this->withHeader('X-CSRF-TOKEN', session()->token());
+    $body = layoutPayload();
+    $body['scope'] = Scope::forRequest(request())->key();
+    $body['tree'][0] = ['type' => 'card-group', 'caption' => '', 'bindings' => ['cards' => 'recent']] + $body['tree'][0];
+    $id = $this->postJson($url.'/save', $body)->assertOk()->json('revision.id');
+    $preview = $this->getJson($url.'/preview-link?revision='.$id)->assertOk()->json('url');
+    $render = fn () => $this->getJson($preview)->assertOk()->json('html');
+    expect($render())->toContain('Fifth post', 'Fourth post')->not->toContain('Third post');
+    expect(DB::table('sve_layout_revisions')->value('tree'))->not->toContain('Fifth post');
+    EntryTranslation::query()->where('slug', 'fifth-post')->update(['published_at' => now()->addDay()]);
+    app(EntryVisibility::class)->add(static function ($query, $everyone) {
+        if ($everyone) {
+            $query->where('slug', '<>', 'fourth-post');
+        }
+    }, static fn () => 'local');
+    expect($render())->toContain('Third post', 'Second post')->not->toContain('Fourth post', 'Fifth post');
+    $this->designer->givePermissionTo(Permission::findOrCreate('cms.entries.pages.view', Access::guard()));
+    $this->designer->revokePermissionTo('cms.entries.view');
+    $this->getJson($preview)->assertUnprocessable();
+    $this->designer->givePermissionTo(Permission::findOrCreate('cms.entries.articles.view', Access::guard()));
+    expect($render())->toContain('Third post');
+    config(['sunrice-visual-editor.layout.collections.recent.limit' => 13]);
+    $this->getJson($preview)->assertUnprocessable();
+});
 
 it('projects only published plain fields and visible repeater rows with bounded queries', function () {
     enableLayoutBindings();
