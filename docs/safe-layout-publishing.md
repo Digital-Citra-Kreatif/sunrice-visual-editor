@@ -344,7 +344,19 @@ selector, event or raw attribute is retained as styling.
   Rem lengths use a 16 px root. Fluid clamps use the preview container width.
   Heights in vh depend on the actual viewport. Images default to a width cap.
 - Use local system, Georgia, Arial or generic font stacks, numeric weights,
-  unitless line height and small em tracking. Platform fonts can change wrapping.
+  unitless line height or 8–240 px, and small em tracking or −4 to 16 px
+  with up to two decimal places. Platform fonts can change wrapping.
+- Single lengths also accept 0–100 vw on dimensions, 0–16 vw for spacing
+  and radii and whole percentages through 100 for spacing and radii. Use
+  a bounded pixel/vw clamp for fluid type. The editor converts vw to cqw
+  relative to the preview sheet. Keep multi-value spacing in pixels or rem.
+- For a two-color gradient, use `background:linear-gradient(135deg,#fff,#e2b077)`.
+  Use an integer angle from 0 to 360 and two supported hex or named colors.
+  The background shorthand clears the previous color or image. Use
+  `background-color` and `background-image` to set the two separately.
+  Also supported are inline grids and flexboxes, reverse flex directions,
+  align-self, overflow-wrap, justified text, and wrap, balance or pretty
+  for text-wrap. Browser support can vary.
 - Review omitted declarations before confirming. Malformed or unsafe values
   such as URLs block conversion. Classes and IDs are discarded.
   Double-click text or press Enter. Use the inspector for link labels and paths,
@@ -405,16 +417,56 @@ unlinked, select the complete matching set and paste again.
   `screen and`. Combine two conditions with `and`. **Preview width** includes
   matching breakpoint edges between 320 and 1920 px. The canvas uses the
   chosen width even when scaled. Compare uses the saved sandbox's viewport.
-  Inspector changes override linked declarations at every width. To change
-  individual media rules, edit the source files and import a new copy.
+  To change the original media rules, edit the source files and import a new copy.
+- Define up to 32 case-sensitive literal constants in top-level `:root`
+  blocks in the selected files. For example, `:root { --Ink: #163c36; }`
+  and `h1 { color: var(--Ink, #333); }`. Later definitions in link order
+  win. Both linked and inline declarations can reference them. A name starts
+  with two hyphens and an ASCII letter, then up to 29 letters, digits,
+  underscores or hyphens. Values and fallbacks are simple literals up to
+  64 characters. Use at most four references per value. The resolved value
+  must fit 160 characters and pass the same typed grammar. A missing name
+  without a fallback blocks import. No variable names or expressions persist.
+  Scoped definitions, aliases, nested functions in fallbacks, custom fonts,
+  calc, hover, animations and image URLs remain outside the supported subset.
 - Review omissions before confirming. Unsupported selectors such as pseudo
   classes, unsupported properties or values, and unsupported media or other
   at-rule blocks can be skipped with notes. Remove inline style elements,
-  comments that split tokens, nested rules, imports, URLs, custom variables,
+  comments that split tokens, nested rules, imports, URLs, scoped variables,
   escapes, quoted strings,
   `!important` and executable syntax. Unsafe or malformed input can block the
   entire import. Local image field bindings still apply.
 
+### Editing an imported layer
+
+Select a layer and choose **Preview width**. **Edit scope** starts on that
+device only. By default Phone ends at 767 px, Tablet spans 768–1023 px,
+and Desktop starts at 1024 px. The project phone and tablet settings supply
+the actual edges. Imported media queries still run at their own widths.
+A query at 850 px can change the imported design inside Tablet. A Tablet
+edit covers the full Tablet range. Preview both sides of each edge.
+
+- Choose **All widths** explicitly for shared changes. A device edit wins
+  over the shared value. Changing layer or device returns to device scope.
+  The inspector lists scopes with edits and flags any device value masking
+  a shared change. Inherited/default means no explicit declaration here.
+  Numeric controls use the displayed units. Entering pixels replaces a fluid
+  value for that scope. A striped color well means unset or transparent.
+  Choosing a color makes it opaque. Hide a gradient to expose the fill.
+- Reset one property with its arrow or reset the current scope. **Restore
+  imported styles** clears every scope on this layer. Undo and redo use
+  the ordinary draft history. Check **Draft saved**, reload, then use
+  **Compare** to verify the saved revision. A conflicting tab can save
+  its edits as another private copy. Imported drafts cannot be activated.
+- The optional `edits` map on imported elements has nonempty groups named
+  `all`, `desktop`, `tablet` or `phone`, each with at most 32 typed properties.
+  The existing tree size limit applies. Linked matches, original inline
+  `paint`, shared edits and the active device group apply in that order.
+  Reset removes empty groups. Older drafts need no migration. Changes made
+  before this feature are part of their saved inline baseline.
+
+Set `RESPONSIVE=1` for the Almanac fixture, custom edge checks, phone edits,
+undo, redo, shared and device precedence, reset, reload and conflict recovery.
 Set `LINKED=1` when running the fidelity driver below to test Tideline and
 Studio with two files each at 390, 767, 768, 1023, 1024 and 1440 px.
 Set `RECORD_IMPORT=1` to record the editor. Use `MEASURE_IMPORT=1` with linked files for five additional timed saves per design.
@@ -427,3 +479,141 @@ stripped comparison. Both fixtures require the same authorized garden image.
 Run `BASE_URL=http://127.0.0.1:PORT node tests/Browser/layout-import.mjs` on
 a disposable Tideline lab with the designer account, garden and cover images.
 Set `EVIDENCE_DIR` and optionally `RECORD_IMPORT=1` for screenshots and video.
+
+### Moving and sizing on the canvas
+
+Select a layer on the page or in Layers. The action bar shows the layer
+kind, order controls and, when supported, its width on the current device.
+Use **Inspect** or Alt+Enter from the canvas to focus the inspector. Escape
+from the inspector heading or **Focus on canvas** returns to the layer.
+
+- **Order applies at all widths** within this draft. Drag the dotted grip
+  above a selection onto a sibling. The blue line marks the insertion point
+  before or after that sibling. Dropping without a line leaves order alone.
+  The arrows and Alt+Up / Alt+Down move one place in document order, even
+  in a reversed flex row. Reordering preserves each subtree. You cannot
+  drag into another group or page. Use the buttons for offscreen targets.
+- **Width applies to the displayed device** even if the inspector is set to
+  All widths. Drag the right handle to preview 10–100% of the containing
+  block or equal grid track. The outline previews width only. Text reflows
+  on release. Use minus/plus for five percentage points, or focus the handle
+  and use Left/Right for one point, Shift for ten. Reset width removes only
+  this device's width override, revealing any shared or imported value.
+- Width handles are for imported layers with a measurable width. Fixed
+  presets, inline text links, flex children, unequal grid tracks and some
+  margin, padding and min/max constraints use the inspector instead.
+  Under **Size and layout**, Fluid width and Fluid cap set width and
+  max-width as integer percentages from 10 to 100. Their pixel fields
+  replace the same properties. Existing height, image fit, type, spacing
+  and constraints still apply. Check the saved result at both device edges.
+- Escape cancels a drag. Each completed gesture adds one history step and
+  uses normal autosave. Undo and redo also work with Ctrl/Cmd+Z and
+  Ctrl/Cmd+Shift+Z outside text inputs. Wait for **Draft saved** before
+  reloading. Guides and tools stay outside the preview and saved document.
+
+For the interaction check run the fidelity driver above with
+`RESPONSIVE=1 CANVAS_TOOLS=1`. This uses the signed private preview and
+the same disposable Almanac fixture. Run the regular responsive comparison
+separately without `CANVAS_TOOLS`.
+
+### Map published content in the private inspector
+
+Use an isolated local copy with the inline editor, library and import enabled.
+Keep activation off. The bindings pilot requires the same loopback host and
+client and local public disk as import. Add these keys inside the existing
+single-page `layout` configuration. Substitute handles from the actual
+published entry blueprint and grant designers only the fields they may read.
+
+```php
+'bindings' => true,
+'fields' => [
+    'title' => 'text',
+    'intro' => 'text',
+    'garden' => 'image',
+    'cover' => 'image',
+    'harvest' => 'cards',
+],
+'cards' => [
+    'harvest' => ['title' => 'crop', 'caption' => 'description'],
+],
+```
+
+1. Select a heading, paragraph, leaf list item, caption, button, image or
+   card group. Imported HTML uses the same inspector. Choose a source in
+   **Published CMS** or **Published image**. Text on the canvas becomes
+   read-only while mapped. Links keep their validated local paths.
+2. Check the locale and fallback. A mapping applies at every width.
+   A card group displays the visible published rows in CMS order and
+   keeps the original cards for unbinding. Use the group's style controls
+   for layout. Row contents are edited in the CMS.
+3. Wait for **Draft saved**, then **Compare**. The sandbox reads the
+   current publication. Reload the editor after publishing CMS changes.
+   A later publication can change every use of a field. Existing review
+   and revision checks still apply. Mapping never saves a CMS draft.
+4. Choose **Local** to restore the underlying copy or cards, or **Restore
+   original image** for the previous pinned image and alt settings.
+   Undo and redo work within this session. If a dependency disappears,
+   reload and restore local content or choose another available source.
+   An unavailable image requires a valid replacement or removing the layer.
+   Invalid references block save and signed preview.
+5. Only authorized title editors see the separate CMS draft control.
+   Use **Review in CMS** for publication. All other edits to CMS content
+   stay in the CMS. A saved CMS draft never substitutes for published text.
+
+Only the configured live translation and the CMS's normal shared fields
+are used. Text slots accept unconditional plain text or textarea fields,
+plus the entry title. Limits are 60 characters for button labels, 180 for
+headings and 1,000 for captions. Use an existing single media field pointing
+to a public, resizable, same-origin local image. Inline image access requires
+`sunrice.media.view`. A configured repeater needs 1–12 visible rows with
+distinct stable CMS row IDs, a plain title and an optional plain caption.
+The stored and expanded trees each have a 500-node ceiling. Layout saves
+with mappings require the inspector's page and locale scope key. Older
+trees remain readable. No schema creation, expressions, arbitrary URLs,
+nested repeaters, flexible blocks, custom field types or cross-entry lookups.
+
+Run `node tests/Browser/layout-bindings.mjs` with the loopback lab variables
+above and the example mapping. The fixture uses the published intro
+“A field guide to coastal gardens”, visible crops Dune carrots, Coastal kale
+and Sea fennel, a hidden row, garden ID 2 and a different cover image.
+Set `RECORD_IMPORT=1` to capture the interaction.
+With the same fixture, `CMS_BINDINGS=1 node tests/Browser/layout-import.mjs`
+also checks a styled HTML paste, saved heading, paragraph and link label,
+the unchanged link destination and restoration of prior edits.
+
+## Release checklist for the private pilots
+
+- Keep import, device edits, canvas controls and CMS mapping on a disposable
+  loopback installation. Keep activation and source writes off. Use a separate
+  database, session keys, cache, media disk and logs. Confirm the persistent
+  limiter survives process restarts. Never use an array cache for qualification.
+- Inventory the exact host, site, path, view, translation ID, locale, field
+  handles, media pins, breakpoints and preset versions. Back up the database,
+  media and matching code and assets together. Test restoration on a second
+  isolated copy. Check that visitors still receive the reviewed Blade view.
+- Phases 6–9 require no new tables or revision conversion over Phase 5.
+  Keep the PHP package and compiled panel assets together. Reload open tabs.
+  Check existing field mappings against the current unconditional plain text,
+  textarea and media definitions before editing. Resolve unavailable sources
+  in the CMS or restore local content while the compatible pilot is available.
+  Preserve the original revisions. Earlier readers may reject the new keys.
+- Verify role separation with independent sessions. Inline image approval
+  requires current media access. Release checks that access for the publisher
+  and rechecks the reviewer on promotion. After a role change, refresh the
+  comparison and verify access again. Never grant media access just to clear
+  an error.
+- Test a lost response, an outdated tab, a private copy, process restart and
+  preview expiry. Compare the actual saved revision in each project range.
+  Check anonymous responses, proxy caches and logs for draft content and
+  signed URLs. Record timings, versions and outcomes without request bodies.
+- Stop on disclosure, authorization failure, lost edits or mixed revisions.
+  Set the read-only switch, refresh configuration and restart workers.
+  Preserve the database and audit evidence. Keep activation off and use
+  the reviewed Git fallback. Restore matching application and panel versions,
+  verify anonymous pages and existing drafts, then repeat the failed check
+  in isolation. Never roll the CMS database back over newer publications
+  to undo a layout. Keep incompatible revisions for recovery with their
+  matching reader.
+- Require separate release approval after target database, browser, cache
+  and proxy checks, repeated performance passes and a timed recovery drill
+  under traffic. The local pilot cannot qualify in-app publication.

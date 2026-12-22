@@ -14,7 +14,7 @@ final class SectionRegistry
     private const MAX_NODES = 500;
 
     private const PROPERTIES = [
-        'cascade' => true, 'element' => true, 'paint' => true, 'version' => true, 'label' => true, 'href' => true, 'id' => true, 'type' => true, 'title' => true, 'caption' => true, 'field' => true,
+        'bindings' => true, 'edits' => true, 'cascade' => true, 'element' => true, 'paint' => true, 'version' => true, 'label' => true, 'href' => true, 'id' => true, 'type' => true, 'title' => true, 'caption' => true, 'field' => true,
         'media' => true, 'spacing' => true, 'children' => true,
         'styles' => true, 'hidden' => true, 'alt' => true, 'decorative' => true,
     ];
@@ -53,6 +53,10 @@ final class SectionRegistry
     private function nodes(array $nodes, array $fields, array &$ids, ?string $required = null, int $depth = 1): array
     {
         $result = [];
+        // Adjacent imported siblings often match the same stylesheet rules.
+        // Reuse only a strictly identical cascade already validated in this list.
+        $lastCascade = null;
+        $importEnabled = null;
         foreach ($nodes as $data) {
             if (! is_array($data) || array_diff_key($data, self::PROPERTIES) !== []) {
                 throw ValidationException::withMessages(['tree' => 'A section has an unsupported property.']);
@@ -76,21 +80,25 @@ final class SectionRegistry
             }
             $definition = self::TYPES[$type];
             $extra = [];
-            if ($type === 'fragment' || array_key_exists('element', $data) || array_key_exists('cascade', $data) || array_key_exists('paint', $data) || $required === 'fragment') {
+            if ($type === 'fragment' || array_key_exists('edits', $data) || array_key_exists('element', $data) || array_key_exists('cascade', $data) || array_key_exists('paint', $data) || $required === 'fragment') {
                 $element = $data['element'] ?? null;
                 $container = in_array($element, ['main', 'header', 'section', 'article', 'div', 'ul', 'ol', 'li', 'figure'], true);
-                if (! FragmentImport::enabled(request()) || $depth > 20 || ! FragmentStyle::valid($data['paint'] ?? null)
-                    || (array_key_exists('cascade', $data) && ! FragmentStyle::validCascade($data['cascade'])) || ! is_string($element) || match ($type) {
-                        'fragment' => ! $container && ! in_array($element, ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'figcaption'], true),
-                        'image' => $element !== 'img',
-                        'cta' => $element !== 'a',
-                        default => true,
-                    } || ($title !== '' && ! in_array($element, ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'], true))
-                    || ($caption !== '' && (! in_array($element, ['p', 'figcaption', 'li'], true) || $children))
-                    || (! $container && $children) || isset($data['styles']) || ($type !== 'image' && $field !== null)) {
+                $importEnabled ??= FragmentImport::enabled(request());
+                if (! $importEnabled || $depth > 20 || ! FragmentStyle::valid($data['paint'] ?? null)
+                    || (array_key_exists('edits', $data) && ! FragmentStyle::validEdits($data['edits']))
+                    || (array_key_exists('cascade', $data) && ($lastCascade === null || $lastCascade !== $data['cascade'])
+                        && ! FragmentStyle::validCascade($data['cascade'])) || ! is_string($element) || match ($type) {
+                            'fragment' => ! $container && ! in_array($element, ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'figcaption'], true),
+                            'image' => $element !== 'img',
+                            'cta' => $element !== 'a',
+                            default => true,
+                        } || ($title !== '' && ! in_array($element, ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'], true))
+                        || ($caption !== '' && (! in_array($element, ['p', 'figcaption', 'li'], true) || $children))
+                        || (! $container && $children) || isset($data['styles']) || ($type !== 'image' && $field !== null)) {
                     throw ValidationException::withMessages(['tree' => 'Invalid imported element or presentation.']);
                 }
-                $extra = ['element' => $element, 'paint' => $data['paint']] + array_intersect_key($data, ['cascade' => true]);
+                $lastCascade = $data['cascade'] ?? null;
+                $extra = ['element' => $element, 'paint' => $data['paint']] + array_intersect_key($data, ['cascade' => true, 'edits' => true]);
             }
             $id = strtolower($id);
             if (isset($ids[$id]) || count($ids) >= self::MAX_NODES || ($required !== null && $required !== 'fragment' ? $type !== $required : $type === 'card')
@@ -107,6 +115,7 @@ final class SectionRegistry
                 'spacing' => $spacing,
                 'children' => $this->nodes($children, $fields, $ids, $definition['children'], $depth + 1),
                 ...$extra,
+                ...Bindings::validate($data, $fields),
                 ...SectionLibrary::validate($data, $type),
                 ...Responsive::validate($data, $type),
             ];

@@ -30,7 +30,9 @@ final readonly class ApproveLayoutRevision
         abort_unless($draft->schema_version === SectionRegistry::VERSION, 409, 'This draft requires a schema migration.');
         $fields = SunriceBridge::layoutFields($scope, $user);
         abort_if($fields === null, 409, 'The published entry is unavailable.');
-        $rendered = $this->renderer->render($scope, Revisions::tree($draft, $scope), $fields);
+        $tree = Revisions::tree($draft, $scope);
+        $rendered = $this->renderer->render($scope, $tree, $fields);
+        abort_unless(SunriceBridge::mayUseLayoutMedia($user, $tree), 403);
         $fingerprint = Releases::fingerprint($draft, $rendered);
 
         PreviewReceipt::verify($receipt, $scope, $actor, $revision, $expected, $fingerprint);

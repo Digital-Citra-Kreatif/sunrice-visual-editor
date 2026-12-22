@@ -9,6 +9,8 @@ export function descendants(tree: Section[]): Section[] {
 }
 
 export type SectionType = 'fragment' | 'cta' | 'article-header' | 'hero' | 'image' | 'card-group' | 'card';
+export type Paint = Record<string, (string | number)[]>;
+export type PaintScope = 'all' | 'desktop' | 'tablet' | 'phone';
 export type Section = {
     id: string;
     type: SectionType;
@@ -18,9 +20,11 @@ export type Section = {
     media: number | null;
     spacing: 'compact' | 'normal' | 'roomy';
     children: Section[];
+    bindings?: Partial<Record<'title' | 'caption' | 'label' | 'cards', string>> & { image?: { field: string; id: number; alt?: string; decorative?: boolean } };
     element?: string;
-    cascade?: [number, number | null, Record<string, (string | number)[]>][];
-    paint?: Record<string, (string | number)[]>;
+    cascade?: [number, number | null, Paint][];
+    paint?: Paint;
+    edits?: Partial<Record<PaintScope, Paint>>;
     version?: 1 | 2;
     label?: string;
     href?: string;
@@ -82,7 +86,7 @@ export function changes(before: Section[], after: Section[]): string[] {
     };
     const old = flatten(before);
     const next = flatten(after);
-    const labels = { element: 'element', paint: 'imported styles', cascade: 'linked styles', type: 'section type', version: 'preset version', label: 'button label', href: 'link', title: 'heading', caption: 'caption', field: 'CMS field', media: 'media', spacing: 'spacing', styles: 'responsive styles', hidden: 'hidden', alt: 'alt text', decorative: 'decorative' } as const;
+    const labels = { bindings: 'CMS mappings', element: 'element', paint: 'imported styles', edits: 'style overrides', cascade: 'linked styles', type: 'section type', version: 'preset version', label: 'button label', href: 'link', title: 'heading', caption: 'caption', field: 'CMS field', media: 'media', spacing: 'spacing', styles: 'responsive styles', hidden: 'hidden', alt: 'alt text', decorative: 'decorative' } as const;
     const display = (value: unknown) => {
         if (value === null || value === '') return 'empty';
         const text = typeof value === 'object' ? JSON.stringify(value) : String(value ?? 'default');
@@ -91,8 +95,10 @@ export function changes(before: Section[], after: Section[]): string[] {
     const result: string[] = [];
     next.forEach((section, id) => {
         const previous = old.get(id);
-        if (!previous) result.push('Added ' + section.label);
-        else {
+        if (!previous) {
+            result.push('Added ' + section.label);
+            if (section.values.bindings) result.push(section.label + ' · CMS mappings ' + display(section.values.bindings));
+        } else {
             for (const field of Object.keys(labels) as (keyof typeof labels)[]) {
                 const prior = previous.values[field];
                 const current = section.values[field];
@@ -118,6 +124,10 @@ export type Inline = {
     locale: string;
     saveTitle: string;
     entry: EntryDraft | null;
+    bindings?: {
+        path: string;
+        cards: Record<string, { id: string; title: string; caption: string }[]>;
+    } | null;
     published: Record<string, string>;
     images: Record<string, { id: number; url: string; alt: string; width: number | null; height: number | null }>;
 };
@@ -169,4 +179,48 @@ export function preset(type: keyof typeof presets, version: 1 | 2): Section {
 // Edition 2 changes the palette and one default only. Never replace instance content.
 export function upgrade(node: Section, keepLocal = true): Section {
     return { ...node, version: 2, spacing: keepLocal && node.spacing === 'compact' ? 'compact' : 'roomy' };
+}
+
+// A slot is the gap before an index in the original sibling list.
+export function insertSibling(tree: Section[], siblings: Section[], source: number, slot: number): Section[] {
+    if (!siblings[source] || !Number.isInteger(slot) || slot < 0 || slot > siblings.length
+        || slot === source || slot === source + 1) return tree;
+    if (tree === siblings) {
+        const next = tree.slice();
+        next.splice(source, 1);
+        next.splice(slot > source ? slot - 1 : slot, 0, tree[source]);
+        return next;
+    }
+    let changed = false;
+    const next = tree.map(node => {
+        if (!node.children.length) return node;
+        const children = insertSibling(node.children, siblings, source, slot);
+        if (children === node.children) return node;
+        changed = true;
+        return { ...node, children };
+    });
+    return changed ? next : tree;
+}
+
+export function resolved(node: Section, inline: Inline): Section {
+    const map = node.bindings;
+    if (!map) return node;
+    const result = { ...node };
+    for (const key of ['title','label','caption'] as const) {
+        const field = map[key];
+        if (field && Object.hasOwn(inline.published, field)) result[key] = inline.published[field];
+    }
+    if (map.image) {
+        result.field = map.image.field;
+        result.media = map.image.id;
+        result.alt = map.image.alt;
+        result.decorative = map.image.decorative;
+    }
+    return result;
+}
+
+export function publishedCards(node: Section, inline: Inline) {
+    const key = node.bindings?.cards;
+    const rows = key && inline.bindings?.cards[key];
+    return Array.isArray(rows) ? rows : undefined;
 }

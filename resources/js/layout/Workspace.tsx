@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Library, Upgrade } from './Library';
 import { Canvas } from './Canvas';
 import { Sections } from './Sections';
-import { descendants, changes, type Inline, type Section, type Size } from './model';
+import { descendants, publishedCards, changes, type Inline, type Section, type Size } from './model';
 import type { useDraft } from './draft';
 import type { Props } from './Layouts';
 
@@ -51,7 +51,8 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
     const inspector = useRef<HTMLElement>(null);
     const { tree } = draft;
     const all = descendants(tree);
-    const current = all.find(node => node.id === selection) ?? tree[0];
+    const fallbackCards = new Set(all.flatMap(node => publishedCards(node, inline) ? node.children : []));
+    const current = all.find(node => node.id === selection && !fallbackCards.has(node)) ?? tree[0];
     const id = current?.id ?? '';
     const invalid = all.find(node => (node.title.length > 180 && Array.from(node.title).length > 180)
         || (node.caption.length > 1000 && Array.from(node.caption).length > 1000));
@@ -63,13 +64,14 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
         : editing ? 'Editing'
         : draft.dirty ? 'Autosave pending'
         : draft.head.id ? 'Draft saved' : 'Baseline';
+    const imported = props.workspace.startsWith('f5ed1700-');
     const phone = inline.widths.phone!;
     const tablet = inline.widths.tablet!;
     const size: Size = width <= phone ? 'phone' : width <= tablet ? 'tablet' : 'base';
     const devices = { Desktop: Math.max(1024, tablet + 1), Tablet: Math.min(tablet, Math.max(phone + 1, 768)), Phone: Math.min(390, phone) };
     const edges = all.flatMap(node => (node.cascade ?? []).flatMap(([min,max]) =>
         [min-1,min,...(max === null ? [] : [max,max+1])])).filter(n => n >= 320 && n <= 1920);
-    const widths = [...new Set([320,390,768,1024,1440,...edges,...Object.values(devices)])].sort((a,b) => a-b);
+    const widths = [...new Set([320,390,768,1024,1440,phone,phone+1,tablet,tablet+1,...edges,...Object.values(devices)])].sort((a,b) => a-b);
     useEffect(() => {
         inspector.current?.scrollTo(0, 0);
         document.querySelector('.sv-layers [aria-pressed=true]')?.scrollIntoView({ block: 'nearest' });
@@ -102,11 +104,12 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
             reveal(node.id);
             if (!compare) requestAnimationFrame(focusSection);
         }}>
-            <Icon name={node.type}/><span>{node.hidden && 'Hidden · '}{node.field || node.title || (node.element && (node.label || node.caption || node.element)) || names[node.type]}</span>
+            <Icon name={node.type}/><span>{node.hidden && 'Hidden · '}{node.bindings?.cards || node.bindings?.title || node.bindings?.caption || node.bindings?.image?.field || node.field || node.title || (node.element && (node.label || node.caption || node.element)) || names[node.type]}</span>
         </button>;
     }
     return <main className="sve-layout-admin sv-work" onKeyDown={event => {
         if ((event.target as HTMLElement).closest('dialog')) return;
+        if (event.key === 'Escape' && event.target === inspector.current) focusSection();
         if (event.key === 'Escape' && (event.target as HTMLElement).closest('.sv-layers')) {
             setLayers(false);
             layerToggle.current?.focus();
@@ -124,7 +127,7 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
     }}>
         <header>
             <button ref={layerToggle} title="Layers" aria-label="Layers" aria-pressed={layers} onClick={() => setLayers(!layers)}><Icon name="Layers"/></button>
-            <h1>{props.page === '/' ? 'Home' : props.page} <small>{props.locale} · {props.workspace === 'main' ? stage : 'Private copy'}</small></h1>
+            <h1>{props.page === '/' ? 'Home' : props.page} <small>{props.locale} · {props.workspace === 'main' ? stage : imported ? 'Private draft only' : 'Private copy'}</small></h1>
             {inline.library && !compare && <Library inline={inline} room={500-all.length} insert={node => {
                 draft.update([...tree, node]);
                 reveal(node.id);
@@ -148,7 +151,8 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
                 <span role="status">{status}</span>
             </button>
             <button aria-pressed={compare} onClick={toggle}><Icon name="Compare"/>Compare</button>
-            <button className="sv-primary" disabled={!draft.head.id || draft.dirty || editing || stage === 'In review'} onClick={review}>Request review</button>
+            {!imported &&
+                <button className="sv-primary" disabled={!draft.head.id || draft.dirty || editing || stage === 'In review'} onClick={review}>Request review</button>}
         </header>
         {(invalid || notice || draft.error || draft.recoveryUnavailable || draft.conflict) && <div className="sv-message" role="alert">
             {invalid && <button onClick={() => reveal(invalid.id)}>Shorten this section to 180 heading characters and 1,000 caption characters.</button>}
@@ -163,17 +167,19 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
         <div className="sv-body">
             {layers && <aside className="sv-layers" aria-label="Page layers">
                 <h2>Layers</h2>
-                {all.map(layer)}
+                {all.filter(node => !fallbackCards.has(node)).map(layer)}
                 <details><summary>Locked Blade</summary>{props.locked.path}<p>{props.locked.reason}</p></details>
                 {(props.release.publisher || props.inbox.length > 0) && <button onClick={showReleases}>Review and releases</button>}
                 <a href={props.endpoints.source} target="_blank" rel="noreferrer">HTML / Blade source ↗</a>
                 <p>Visual editor → Code → Template. Editing requires code access and source writes.</p>
             </aside>}
-            {compare ? children : <Canvas {...{ tree, inline, selected: id, select, patch, size, width, zoom, editing: setEditing }} />}
+            {compare ? children : <Canvas current={current} siblings={parent?.children ?? tree} active={editing} update={draft.update}
+                focus={focusSection} inspect={() => inspector.current?.focus()} {...{ tree, inline, selected: id, select, patch, size, width, zoom, editing: setEditing }} />}
             {!compare && <aside ref={inspector} tabIndex={-1} aria-label="Inspector">
                 <h2>{current && <Icon name={current.type}/>}{current ? current.element || names[current.type] : 'Page'}</h2>
                 {current && <>
                     <p>{current.hidden ? 'Hidden on the canvas.' : editing ? 'Enter to apply · Escape to cancel'
+                        : current.bindings ? 'Published content · Local edits retained'
                         : current.type === 'image' ? (current.element ? 'Choose an image below.' : 'Choose an image below or edit its caption on the canvas.')
                         : current.type === 'cta' ? 'Edit the link below.'
                         : current.element && current.children.length ? 'Select a layer to edit its content.'
@@ -187,7 +193,7 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
                 </>}
                 {inline.library && current?.version && !current.element && <Upgrade key={current.id} inline={inline} node={current} apply={next => patch(current.id, next)}/>}
                 <Sections inline={inline} inspect={{ id, width, size, select: reveal }} saveTitle={saveTitle} tree={tree} fields={props.fields} media={props.media} onChange={draft.update}/>
-                {inline.entry && current?.field === 'title' && <a href={inline.entry.review} target="_blank" rel="noreferrer">Review in CMS ↗</a>}
+                {inline.entry && (current?.field === 'title' || Object.values(current?.bindings ?? {}).includes('title')) && <a href={inline.entry.review} target="_blank" rel="noreferrer">Review in CMS ↗</a>}
                 <h2>Add section</h2>
                 <div className="sve-layout-actions">{(['hero','image','card-group'] as const).map(type =>
                     <button key={type} aria-label={'Add ' + names[type].toLowerCase()} disabled={all.length >= 500 || (type === 'image' && !Object.keys(props.media).length)} onClick={() => {

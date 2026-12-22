@@ -55,7 +55,7 @@ while ($reader->read()) {
         }
         $attrs = [];
         $keys = [];
-        $paint = [];
+        $inline = null;
         if (in_array($tag, ['figure', 'figcaption'], true)) {
             $styled = true;
         }
@@ -71,7 +71,7 @@ while ($reader->read()) {
             }
             if ($key === 'style') {
                 $styled = true;
-                $paint = declarations($reader->value, "Node $count", $warnings);
+                $inline = [$reader->value, "Node $count"];
             } elseif ($tag === 'link' && in_array($key, ['href', 'rel'], true)) {
                 $attrs[$key] = $reader->value;
             } elseif ($key === 'class' || $key === 'id') {
@@ -106,7 +106,7 @@ while ($reader->read()) {
 
             continue;
         }
-        $stack[] = ['keys' => $keys, 'paint' => $paint, 'tag' => $tag, 'attrs' => $attrs, 'text' => '', 'children' => []];
+        $stack[] = ['keys' => $keys, 'paint' => [], 'inline' => $inline, 'tag' => $tag, 'attrs' => $attrs, 'text' => '', 'children' => []];
         if (! $empty) {
             continue;
         }

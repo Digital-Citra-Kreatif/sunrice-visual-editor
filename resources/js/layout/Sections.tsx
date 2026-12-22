@@ -1,3 +1,4 @@
+import { Bindings } from './Bindings';
 import { useState } from 'react';
 import { ImportedStyles } from './ImportedStyles';
 import { Text, Styles } from './Inline';
@@ -41,17 +42,25 @@ export function Sections({ tree, fields, media, cards, inline, saveTitle, remain
                         ? <Sections key={section.id} cards={section.type==='card-group'} inspect={inspect} inline={inline} saveTitle={saveTitle} remaining={room} tree={section.children} fields={fields} media={media} onChange={children => patch({ children })} />
                         : null;
                 }
-                const options = section.type === 'image' ? Object.keys(media) : Object.keys(fields).filter(field => fields[field] === 'text');
-                const image = inline?.images[section.field ?? ''];
+                const options = section.type === 'image' ? Object.keys(media) : inline ? Object.keys(inline.published) : Object.keys(fields).filter(field => fields[field] === 'text');
+                const mapped = section.bindings?.image;
+                const usesTitle = section.field === 'title' || Object.values(section.bindings ?? {}).includes('title');
+                const source = mapped?.field ?? section.field;
+                const pin = mapped?.id ?? section.media;
+                const description = mapped ?? section;
+                const describe = (values: Pick<Section, 'alt' | 'decorative'>) => mapped
+                    ? patch({ bindings: { ...section.bindings, image: { ...mapped, ...values } } }) : patch(values);
+                const image = inline?.images[source ?? ''];
                 const controls = <div className="sve-layout-fields">
+                    {inline?.bindings && <Bindings node={section} inline={inline} patch={patch}/>}
                     {section.type === 'cta' && <>
-                        <label>Button label<input maxLength={60} required value={section.label} onChange={e => patch({ label: e.target.value })}/></label>
+                        <label>{section.bindings?.label ? 'Local button label' : 'Button label'}<input maxLength={60} required value={section.label} onChange={e => patch({ label: e.target.value })}/></label>
                         <label>Local path<input maxLength={240} required placeholder="/visit" value={section.href} onChange={e => patch({ href: e.target.value })}/></label>
                     </>}
-                    {inline && section.type !== 'image' && section.field && (
-                        section.field === 'title' && inline.entry
+                    {inline && (usesTitle || section.type !== 'image' && section.field) && (
+                        usesTitle && inline.entry
                             ? <Text key={inline.entry.version} label={'CMS draft title · ' + inline.locale} limit={180} value={inline.entry.title} apply={saveTitle} cms />
-                            : <p>Published {section.field} · Edit in CMS</p>
+                            : <p>Published {usesTitle ? 'title' : section.field} · Edit in CMS</p>
                     )}
                     {!inline && section.type !== 'image' && <label>Heading<input maxLength={180} value={section.title} onChange={event => patch({ title: event.target.value })} /></label>}
                     {!inline && section.type !== 'card-group' && <label>Caption<textarea aria-label="Caption" maxLength={1000} value={section.caption} onChange={event => patch({ caption: event.target.value })} /></label>}
@@ -59,9 +68,12 @@ export function Sections({ tree, fields, media, cards, inline, saveTitle, remain
                         <legend>Published image · {inline.locale}</legend>
                         <div className="sve-layout-picker">
                             {Object.entries(inline.images).map(([field, choice]) => (
-                                <button key={field} type="button" aria-pressed={field === section.field && media[field] === section.media}
+                                <button key={field} type="button" aria-pressed={field === source && media[field] === pin}
                                     onClick={() => {
-                                        if (field !== section.field || media[field] !== section.media) {
+                                        if (field === source && choice.id === pin) return;
+                                        if (inline.bindings && (mapped || inline.images[section.field ?? '']?.id === section.media)) {
+                                            patch({ bindings: { ...section.bindings, image: { field, id: choice.id} } });
+                                        } else {
                                             patch({ field, media: media[field], alt: undefined, decorative: undefined });
                                         }
                                     }}>
@@ -71,19 +83,25 @@ export function Sections({ tree, fields, media, cards, inline, saveTitle, remain
                                 </button>
                             ))}
                         </div>
-                        {!image || media[section.field ?? ''] !== section.media ? <p role="alert">Select an available published image before saving.</p> : null}
+                        {mapped && <button type="button" onClick={() => {
+                            const bindings = { ...section.bindings };
+                            delete bindings.image;
+                            patch({ bindings: Object.keys(bindings).length ? bindings : undefined });
+                        }}>Restore original image · {section.field}</button>}
+                        {!image || media[source ?? ''] !== pin ? <p role="alert">Select an available published image before saving.</p> : null}
                     </fieldset>}
-                    {!section.element && options.length > 0 && (!inline || section.type !== 'image') && <label>{section.type === 'image' ? 'Published image' : 'Published heading'}
+                    {!inline?.bindings && !section.element && (options.length > 0 || section.field) && (!inline || section.type !== 'image') && <label>{section.type === 'image' ? 'Published image' : 'Published heading'}
                         <select value={section.field ?? ''} onChange={event => patch({ field: event.target.value || null, media: media[event.target.value] ?? null, alt: undefined, decorative: undefined })}>
                             {section.type !== 'image' && <option value="">Local heading</option>}
+                            {section.field && !options.includes(section.field) && <option disabled value={section.field}>{section.field} · unavailable</option>}
                             {options.map(option => <option key={option}>{option}</option>)}
                         </select>
                     </label>}
                     {inline && image && section.type === 'image' && <>
-                        <label><input type="checkbox" checked={!!section.decorative} onChange={event => patch({ decorative: event.target.checked })} /> Decorative image</label>
-                        {!section.decorative && <Text key={section.field} label="Alt text" limit={300} value={section.alt ?? image.alt} apply={alt => patch({ alt: alt.trim() || undefined })} />}
+                        <label><input type="checkbox" checked={!!description.decorative} onChange={event => describe({ decorative: event.target.checked })} /> Decorative image</label>
+                        {!description.decorative && <Text key={source} label="Alt text" limit={300} value={description.alt ?? image.alt} apply={alt => describe({ alt: alt.trim() || undefined })} />}
                     </>}
-                    {section.element ? <ImportedStyles width={inspect?.width} node={section} patch={patch}/> : inline ? <Styles current={inspect?.size} node={section} widths={inline.widths} patch={patch} /> : <label>Spacing<select aria-label="Spacing" value={section.spacing} onChange={event => patch({ spacing: event.target.value as Section['spacing'] })}>
+                    {section.element && inline ? <ImportedStyles key={section.id + inspect?.size} widths={inline.widths} width={inspect?.width} node={section} patch={patch}/> : inline ? <Styles current={inspect?.size} node={section} widths={inline.widths} patch={patch} /> : <label>Spacing<select aria-label="Spacing" value={section.spacing} onChange={event => patch({ spacing: event.target.value as Section['spacing'] })}>
                         <option value="compact">Compact</option><option value="normal">Normal</option><option value="roomy">Roomy</option>
                     </select></label>}
                     <div className="sve-layout-actions">
@@ -99,7 +117,7 @@ export function Sections({ tree, fields, media, cards, inline, saveTitle, remain
                         </>}
                         <button type="button" onClick={() => onChange(tree.filter(node => node.id !== section.id))}>Remove</button>
                     </div>
-                    {section.type === 'card-group' && <Sections cards inspect={inspect} inline={inline} saveTitle={saveTitle} remaining={room} tree={section.children} fields={fields} media={media} onChange={children => patch({ children })} />}
+                    {section.type === 'card-group' && !section.bindings?.cards && <Sections cards inspect={inspect} inline={inline} saveTitle={saveTitle} remaining={room} tree={section.children} fields={fields} media={media} onChange={children => patch({ children })} />}
                 </div>;
                 if (inspect) return <div key={section.id}>{controls}</div>;
                 return (

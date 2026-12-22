@@ -7,6 +7,7 @@ namespace Sunrice\VisualEditor\Actions;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Sunrice\VisualEditor\Layout\Bindings;
 use Sunrice\VisualEditor\Layout\LayoutRenderer;
 use Sunrice\VisualEditor\Layout\Revisions;
 use Sunrice\VisualEditor\Layout\Scope;
@@ -18,25 +19,20 @@ final readonly class SaveLayoutDraft
     public function __construct(private SectionRegistry $registry, private LayoutRenderer $renderer) {}
 
     /** @return array<string, mixed> */
-    public function handle(Scope $scope, Authenticatable $user, string $workspace, ?string $base, string $operation, mixed $input): array
+    public function handle(Scope $scope, Authenticatable $user, string $workspace, ?string $base, string $operation, mixed $input, ?string $expectedScope = null): array
     {
         abort_unless(Scope::writable() && $scope->designer($user), 403);
         $published = SunriceBridge::layoutFields($scope, $user);
         abort_if($published === null, 404);
         $actor = Scope::actor($user);
         $tree = $this->registry->validate($input, $scope->fields);
+        if ($expectedScope !== null || Bindings::present($tree)) {
+            abort_unless($expectedScope === $scope->key(), 422, 'Page or language changed. Reload this workspace.');
+        }
         if (array_column($tree, 'element') !== []) {
             abort_unless(str_starts_with($workspace, 'f5ed1700-'), 403);
         }
-        $hasImage = false;
-        array_walk_recursive($tree, static function ($value, $key) use (&$hasImage) {
-            if ($key === 'type' && $value === 'image') {
-                $hasImage = true;
-            }
-        });
-        if (config('sunrice-visual-editor.layout.inline') === true && $hasImage) {
-            abort_unless(SunriceBridge::mayPickMedia($user), 403);
-        }
+        abort_unless(SunriceBridge::mayUseLayoutMedia($user, $tree), 403);
         $encoded = json_encode($tree, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
         abort_if(strlen($encoded) > 262144, 413);
         $digest = hash('sha256', $encoded);

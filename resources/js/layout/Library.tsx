@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Element, edition, presentation } from './Canvas';
-import { presets, preset, upgrade, type Inline, type Section } from './model';
+import { Cards, Element, edition, presentation } from './Canvas';
+import { resolved, presets, preset, upgrade, type Inline, type Section } from './model';
 
 export function Sample({ node, inline }: { node: Section | Section[]; inline: Inline }) {
     const sample = useRef<HTMLDivElement>(null);
@@ -14,10 +14,11 @@ export function Sample({ node, inline }: { node: Section | Section[]; inline: In
     }, [imported]);
     function draw(item: Section) {
         if (item.element) return <Element key={item.id} node={item} inline={inline} sampleWidth={width}/>;
+        item = resolved(item, inline);
         if (item.type === 'image' && item.field) {
             const image = inline.images[item.field];
             return <figure key={item.id}>{image?.id === item.media
-                ? <img src={image.url} alt={item.alt} /> : <p>Image changed. Reload before importing.</p>}</figure>;
+                ? <img src={image.url} alt={item.decorative ? '' : item.alt ?? image.alt} /> : <p>Image changed. Reload before importing.</p>}</figure>;
         }
         const Heading = item.type === 'card' ? 'h3' : item.type === 'hero' || item.type === 'article-header' ? 'h1' : 'h2';
         const Tag = item.type === 'card' ? 'article' : 'section';
@@ -26,7 +27,7 @@ export function Sample({ node, inline }: { node: Section | Section[]; inline: In
             <Heading>{item.field ? inline.published[item.field] : item.title}</Heading>
             {item.caption && <p>{item.caption}</p>}
             {item.label && <span className="preset-action">{item.label}</span>}
-            {item.type === 'card-group' && <div className="cards" style={style.grid}>{item.children.filter(child => !child.hidden).map(draw)}</div>}
+            {item.type === 'card-group' && <div className="cards" style={style.grid}><Cards node={item} inline={inline} render={draw}/></div>}
         </Tag>;
     }
     return <div className="sv-sample"><div ref={sample} className="sve-layout sve-inline-page">{Array.isArray(node)

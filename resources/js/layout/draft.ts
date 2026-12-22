@@ -14,7 +14,7 @@ function recover(key: string, editable: boolean): Recovery | null {
     }
 }
 
-export function useDraft(key: string, editable: boolean, url: string, workspace: string, initial: Revision) {
+export function useDraft(key: string, editable: boolean, url: string, workspace: string, initial: Revision, scope?: string) {
     const [recovery] = useState(() => recover(key, editable));
     const [head, setHead] = useState(initial);
     const [base, setBase] = useState(() => recovery ? recovery.base : initial.id);
@@ -57,7 +57,7 @@ export function useDraft(key: string, editable: boolean, url: string, workspace:
         setError('');
         setPending(body);
         try {
-            const result = await layoutRequest<SaveAnswer>(url, body);
+            const result = await layoutRequest<SaveAnswer>(url, { ...body, scope });
             if (result.conflict) {
                 setConflict(result.conflict);
                 setPending(null);

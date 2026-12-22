@@ -8,20 +8,24 @@ namespace Sunrice\VisualEditor\Layout;
 final class FragmentStyle
 {
     private const CHOICES = [
-        'display' => 'block inline-block grid flex',
-        'flex-direction' => 'row column',
+        'display' => 'block inline-block grid flex inline-flex inline-grid',
+        'flex-direction' => 'row column row-reverse column-reverse',
         'flex-wrap' => 'wrap nowrap',
         'justify-content' => 'start end center flex-start flex-end space-between space-around space-evenly',
         'align-items' => 'start end center stretch baseline flex-start flex-end',
         'object-fit' => 'contain cover fill',
-        'text-align' => 'left right center start end',
+        'text-align' => 'left right center start end justify',
+        'align-self' => 'auto start end center stretch baseline flex-start flex-end',
+        'overflow-wrap' => 'normal anywhere break-word',
+        'text-wrap' => 'wrap balance pretty',
+        'background-image' => 'none',
         'font-style' => 'normal italic',
         'text-decoration' => 'none underline',
         'text-transform' => 'uppercase lowercase capitalize none',
         'box-sizing' => 'border-box content-box',
     ];
 
-    private const FONTS = ['georgia,serif', 'system-ui,sans-serif', 'arial,sans-serif', 'serif', 'sans-serif', 'monospace', 'system-ui', 'georgia', 'arial'];
+    private const FONTS = ['georgia,serif', 'system-ui,sans-serif', 'arial,sans-serif', 'serif', 'sans-serif', 'monospace', 'system-ui', 'georgia', 'arial', 'georgia,times,serif', 'system-ui,arial,sans-serif', 'ui-sans-serif,system-ui,sans-serif', 'helvetica,arial,sans-serif'];
 
     /** @return list<int|float|string>|null */
     public static function parse(string $name, string $value): ?array
@@ -56,6 +60,19 @@ final class FragmentStyle
         if ($name === 'letter-spacing' && preg_match('/^(-?0?\.\d{1,3})em$/D', $v, $m) && $m[1] >= -0.1 && $m[1] <= 0.5) {
             return ['em', (float) $m[1] === 0.0 ? 0 : (float) $m[1]];
         }
+        if ($name === 'background-image' && preg_match('/^linear-gradient\( *(\d{1,3})deg *, *([#a-z0-9]+) *, *([#a-z0-9]+) *\)$/D', $v, $m) && $m[1] <= 360) {
+            $start = self::normalizeColor($m[2]);
+            $end = self::normalizeColor($m[3]);
+            if (self::color($start) && self::color($end)) {
+                return ['gradient', (int) $m[1], substr($start, 1), substr($end, 1)];
+            }
+        }
+        if ($name === 'line-height' && preg_match('/^(\d{1,3})px$/D', $v, $m) && $m[1] >= 8 && $m[1] <= 240) {
+            return ['px', (int) $m[1]];
+        }
+        if ($name === 'letter-spacing' && preg_match('/^(-?\d{1,2}(?:\.\d{1,2})?)px$/D', $v, $m) && $m[1] >= -4 && $m[1] <= 16) {
+            return ['px', (float) $m[1] == (int) $m[1] ? (int) $m[1] : (float) $m[1]];
+        }
         if ($name === 'grid-template-columns') {
             $grid = str_replace(' ', '', $v);
             if (preg_match('/^repeat\(auto-fit,minmax\(min\(100%,(\d{2,3})px\),1fr\)\)$/D', $grid, $m) && $m[1] >= 80) {
@@ -84,6 +101,13 @@ final class FragmentStyle
         $font = $name === 'font-size';
         if (! $dimension && ! $font && ! preg_match('/^(?:(?:margin|padding)(?:-top|-bottom|-left|-right)?|(?:row-|column-)?gap|border-radius)$/D', $name)) {
             return null;
+        }
+        if (preg_match('/^(\d{1,3}(?:\.\d{1,2})?|\.\d{1,2})vw$/D', $v, $m)
+            && ! $font && $m[1] <= ($dimension ? 100 : 16)) {
+            return ['vw', (float) $m[1] == (int) $m[1] ? (int) $m[1] : (float) $m[1]];
+        }
+        if (! $font && ! $dimension && preg_match('/^(\d{1,3})%$/D', $v, $m) && $m[1] <= 100) {
+            return ['%', (int) $m[1]];
         }
         $max = $dimension ? 1920 : ($font ? 160 : 320);
         $min = $font ? 8 : 0;
@@ -150,6 +174,7 @@ final class FragmentStyle
             'hex' => '#'.$a,
             'edge' => "{$a}px $b #$c",
             'shadow' => "{$a}px {$b}px {$c}px #$d",
+            'gradient' => "linear-gradient({$a}deg,#$b,#$c)",
             'fluid' => "clamp({$a}px,{$b}vw,{$c}px)",
             'fit' => "repeat(auto-fit,minmax(min(100%,{$a}px),1fr))",
             'columns' => "repeat($a,minmax(0,1fr))",
@@ -169,6 +194,20 @@ final class FragmentStyle
             }
             [$min,$max,$paint] = $layer;
             if (! is_int($min) || $min < 0 || $min > 9999 || ($max !== null && (! is_int($max) || $max < $min || $max > 9999)) || ! $paint || ! self::valid($paint)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    public static function validEdits(mixed $groups): bool
+    {
+        if (! is_array($groups) || ! $groups || array_diff_key($groups, array_flip(['all', 'phone', 'tablet', 'desktop']))) {
+            return false;
+        }
+        foreach ($groups as $paint) {
+            if (! $paint || ! self::valid($paint)) {
                 return false;
             }
         }

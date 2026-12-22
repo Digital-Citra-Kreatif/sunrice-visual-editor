@@ -1,9 +1,16 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import { paint } from './paint';
-import { inherited, type Inline, type Section, type Size } from './model';
+import { deviceAt, paint } from './paint';
+import { CanvasTools } from './CanvasTools';
+import { publishedCards, resolved, insertSibling, inherited, type Inline, type Section, type Size } from './model';
 
 type Props = {
     tree: Section[];
+    current?: Section;
+    siblings: Section[];
+    update(tree: Section[]): void;
+    active: boolean;
+    focus(): void;
+    inspect(): void;
     inline: Inline;
     selected: string;
     select(id: string): void;
@@ -99,9 +106,11 @@ const textTags = ['p', 'figcaption', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li'] a
 const containers = ['div', 'header', 'main', 'section', 'article', 'figure', 'ul', 'ol', 'li'] as const;
 
 export function Element({ node, inline, editor, sampleWidth }: FragmentProps) {
+    node = resolved(node, inline);
+    const width = editor?.width ?? sampleWidth ?? 390;
     const attrs = {
         className: 'sv-element',
-        style: paint(node, editor?.width ?? sampleWidth),
+        style: paint(node, width, deviceAt(width, inline.widths)),
         'data-node': editor && node.id,
         'data-kind': node.element,
         'data-selected': editor && editor.selected === node.id,
@@ -119,7 +128,7 @@ export function Element({ node, inline, editor, sampleWidth }: FragmentProps) {
     const Tag = textTags.find(name => name === tag);
     if (Tag && !node.children.length) {
         const field = tag.startsWith('h') ? 'title' : 'caption';
-        return editor ? <Copy attrs={attrs} tag={Tag} value={node[field]} editing={editor.editing}
+        return editor ? <Copy attrs={attrs} tag={Tag} locked={!!node.bindings?.[field]} value={node[field]} editing={editor.editing}
             apply={text => editor.patch(node.id, { [field]: text })}/> : <Tag {...attrs}>{node[field]}</Tag>;
     }
     const Container = containers.find(name => name === tag);
@@ -127,6 +136,12 @@ export function Element({ node, inline, editor, sampleWidth }: FragmentProps) {
     return <Container {...attrs} tabIndex={editor ? -1 : undefined}>
         {node.children.map(child => <Element key={child.id} node={child} inline={inline} editor={editor} sampleWidth={sampleWidth}/>)}
     </Container>;
+}
+
+export function Cards({ node, inline, render }: { node: Section; inline: Inline; render(child: Section): React.ReactNode }) {
+    const rows = publishedCards(node, inline);
+    if (!rows) return node.children.filter(child => !child.hidden).map(render);
+    return rows.map(row => <article key={row.id} className="space-normal"><h3>{row.title}</h3><p>{row.caption}</p></article>);
 }
 
 export function Canvas(props: Props) {
@@ -142,6 +157,7 @@ export function Canvas(props: Props) {
     function render(node: Section) {
         if (node.hidden) return null;
         if (node.element) return <Element key={node.id} node={node} inline={inline} editor={props}/>;
+        node = resolved(node, inline);
         const Tag = node.type === 'image' ? 'figure' : node.type === 'card' ? 'article' : 'section';
         const image = inline.images[node.field ?? ''];
         const styles = presentation(node, size);
@@ -155,15 +171,38 @@ export function Canvas(props: Props) {
                 : <Copy tag={node.type === 'card' ? 'h3' : node.type === 'hero' || node.type === 'article-header' ? 'h1' : 'h2'}
                     value={node.field ? inline.published[node.field] ?? '' : node.title} locked={!!node.field}
                     editing={editing} apply={title => patch(node.id, { title })} />}
-            {node.type === 'card-group' ? <div className="cards" style={styles.grid}>{node.children.map(render)}</div>
-                : <Copy tag={node.type === 'image' ? 'figcaption' : 'p'} value={node.caption}
+            {node.type === 'card-group' ? <div className="cards" style={styles.grid}><Cards node={node} inline={inline} render={render}/></div>
+                : <Copy tag={node.type === 'image' ? 'figcaption' : 'p'} value={node.caption} locked={!!node.bindings?.caption}
                     editing={editing} apply={caption => patch(node.id, { caption })} />}
             {node.type === 'cta' && <span className="preset-action">{node.label}</span>}
         </Tag>;
     }
-    return <div className="sv-stage" ref={stage} aria-label="Editable canvas">
-        <div style={{ width, zoom: scale, margin: 'auto' }}>
-            <div className="sve-layout sve-inline-page"><div className="sve-sheet">{tree.map(render)}</div></div>
+    const { current, siblings, focus, inspect } = props;
+    function move(slot: number) {
+        if (!current) return;
+        const next = insertSibling(tree, siblings, siblings.indexOf(current), slot);
+        if (next !== tree) {
+            props.update(next);
+            requestAnimationFrame(() => {
+                focus();
+                stage.current?.querySelector('[data-selected=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+            });
+        }
+    }
+    return <div className="sv-board" onKeyDown={event => {
+        if (!current || props.active) return;
+        if (event.key === 'Escape') focus();
+        if (event.altKey && ['ArrowUp','ArrowDown'].includes(event.key)) {
+            event.preventDefault();
+            move(siblings.indexOf(current)+(event.key === 'ArrowUp' ? -1 : 2));
+        }
+    }}>
+        {current && !props.active && <CanvasTools node={current} scope={deviceAt(width, inline.widths)}
+            {...{ stage, siblings, focus, inspect, scale, move, patch }} />}
+        <div className="sv-stage" ref={stage} aria-label="Editable canvas">
+            <div style={{ width, zoom: scale, margin: 'auto' }}>
+                <div className="sve-layout sve-inline-page"><div className="sve-sheet">{tree.map(render)}</div></div>
+            </div>
         </div>
     </div>;
 }

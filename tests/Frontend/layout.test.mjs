@@ -121,3 +121,76 @@ test('linked declarations follow canvas width, declaration order and inline over
     node.paint.padding = ['px', 42];
     assert.equal(paint(node,390).paddingLeft,'42px');
 });
+
+import { deviceAt, editPaint } from '../../resources/js/layout/paint.ts';
+
+test('device edits compose with imported rules, custom project edges and all-width edits without mutating history', () => {
+    const widths = { base:null, phone:650, tablet:950 };
+    const original = { cascade:[[0,800,{'padding-left':['px',12]}]], paint:{color:['hex','abc']} };
+    const global = {...original, edits:editPaint(original,'all','color',['hex','123'])};
+    const mobile = {...global, edits:editPaint(global,'phone','color',['hex','fff'])};
+    const node = {...mobile, edits:editPaint(mobile,'desktop','padding-left',['px',33])};
+    const at = w => paint(node,w,deviceAt(w,widths));
+    assert.deepEqual(at(650),{paddingLeft:'12px',color:'#fff'});
+    assert.deepEqual(at(651),{paddingLeft:'12px',color:'#123'});
+    assert.deepEqual(at(950),{color:'#123'});
+    assert.deepEqual(at(951),{color:'#123',paddingLeft:'33px'});
+    assert.deepEqual(editPaint(node,'desktop'),mobile.edits);
+    assert.deepEqual(editPaint(mobile,'phone','color'),global.edits);
+    assert.equal(editPaint(global,'all'),undefined);
+    assert.deepEqual(paint(original,390),{color:'#abc',paddingLeft:'12px'});
+});
+
+test('typed gradients and fluid lengths use the canvas container and reject recovered URL tokens', () => {
+    const node = {paint:{'background-image':['gradient',90,'111','222aaa'], gap:['vw',2.5], 'line-height':['px',22]}};
+    assert.deepEqual(paint(node),{backgroundImage:'linear-gradient(90deg,#111,#222aaa)', rowGap:'2.5cqw',columnGap:'2.5cqw',lineHeight:'22px'});
+    for (const bad of [['gradient',0,'aaa','fff);url(x)'],['choice','url(foo)'],['choice','inherit']]) {
+        assert.equal(paint({edits:{phone:{'background-image':bad}}},390,'phone').backgroundImage,undefined);
+    }
+});
+
+import { insertSibling } from '../../resources/js/layout/model.ts';
+import { fluidWidth } from '../../resources/js/layout/paint.ts';
+
+test('canvas slots insert within the same group without swapping distant siblings', () => {
+    const items = ['a','b','c','d'].map(id => ({id,children:[]}));
+    const other = {id:'other',children:[]};
+    const tree = [other,{id:'group',children:items}];
+    const moved = insertSibling(tree,items,0,4);
+    assert.deepEqual(moved[1].children.map(n=>n.id),['b','c','d','a']);
+    assert.equal(moved[0],other);
+    assert.equal(moved[1].children[3],items[0]);
+    assert.deepEqual(insertSibling(moved,moved[1].children,3,0),tree);
+    for (const slot of [-1,1,2,5,1.5]) assert.equal(insertSibling(tree,items,1,slot),tree);
+    assert.equal(insertSibling(tree,items.slice(),0,3),tree);
+    assert.equal(insertSibling(tree,items,8,3),tree);
+});
+
+test('fluid handles round to integer percentages and reset only this width', () => {
+    assert.deepEqual([-5,0,9,60.7,101].map(fluidWidth),[10,10,10,61,100]);
+    const node = { paint:{width:['px',450]}, edits:{tablet:{width:['%',90]},phone:{height:['px',120]}} };
+    const edits = editPaint(node,'phone','width',['%',fluidWidth(78.9)]);
+    assert.equal(paint({...node,edits},390,'phone').width,'79%');
+    assert.equal(paint({...node,edits},768,'tablet').width,'90%');
+    assert.equal(paint({...node,edits},1440,'desktop').width,'450px');
+    assert.deepEqual(editPaint({...node,edits},'phone','width'),node.edits);
+});
+
+import { resolved } from '../../resources/js/layout/model.ts';
+
+test('projects published copy without overwriting the original import, width edits or fallback alt text', () => {
+    const original = { id: 'a', type: 'fragment', title: 'Original', children: [], edits: { phone: { width: ['%', 65] } } };
+    const mapped = { ...original, bindings: { title: 'intro' } };
+    const inline = { published: { intro: 'Live' } };
+    const view = resolved(mapped, inline);
+    assert.equal(view.title, 'Live');
+    assert.equal(mapped.title, original.title);
+    assert.strictEqual(view.edits, original.edits);
+    assert.equal(resolved(mapped, { published: {} }).title, 'Original');
+    assert.match(changes([original], [mapped]).join(), /CMS mappings.*intro/);
+    assert.match(changes([], [mapped]).join(), /CMS mappings.*intro/);
+    const photo = { field: 'garden', media: 2, alt: 'Local', bindings: { image: { field: 'cover', id: 3, alt: 'New' } } };
+    assert.equal(resolved(photo, inline).alt, 'New');
+    assert.equal(resolved(photo, inline).media, 3);
+    assert.equal(photo.alt, 'Local');
+});

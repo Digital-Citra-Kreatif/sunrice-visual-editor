@@ -74,7 +74,16 @@ final class Responsive
         if (isset($node['element'])) {
             $selector = '.sve-layout.sve-inline-page .sve-sheet .sv-element.sv-e-'.$node['id'];
             $css = '';
-            foreach ([...($node['cascade'] ?? []), [0, null, $node['paint']]] as [$min,$max,$paint]) {
+            $layers = [...($node['cascade'] ?? []), [0, null, $node['paint']]];
+            if (isset($node['edits'])) {
+                ['phone' => $phone, 'tablet' => $tablet] = self::widths();
+                foreach (['all' => [0, null], 'phone' => [0, $phone], 'tablet' => [$phone + 1, $tablet], 'desktop' => [$tablet + 1, null]] as $scope => [$from, $to]) {
+                    if (isset($node['edits'][$scope])) {
+                        $layers[] = [$from, $to, $node['edits'][$scope]];
+                    }
+                }
+            }
+            foreach ($layers as [$min,$max,$paint]) {
                 $properties = [];
                 foreach ($paint as $name => $tokens) {
                     $properties[] = $name.':'.str_replace('vw', 'cqw', FragmentStyle::format($tokens));

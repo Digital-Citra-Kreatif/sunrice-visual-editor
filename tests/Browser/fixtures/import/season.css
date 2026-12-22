@@ -1,0 +1,10 @@
+:root { --Ink: #163c36; }
+@media (max-width: 850px) {
+    section { grid-template-columns:1fr; }
+    img { height:280px; }
+    h1 { font-size:50px; }
+}
+@media (max-width: 767px) {
+    h1 { font-size:38px; }
+    p { font-size:16px; line-height:24px; }
+}

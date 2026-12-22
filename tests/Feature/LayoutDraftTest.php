@@ -14,6 +14,7 @@ use Sunrice\Cms\Models\EntryTranslation;
 use Sunrice\VisualEditor\Actions\SaveLayoutTitle;
 use Sunrice\VisualEditor\Http\Middleware\PrivateLayout;
 use Sunrice\VisualEditor\Layout\FragmentImport;
+use Sunrice\VisualEditor\Layout\LayoutRenderer;
 use Sunrice\VisualEditor\Layout\Scope;
 use Sunrice\VisualEditor\Support\Access;
 use Sunrice\VisualEditor\Support\SunriceBridge;
@@ -684,6 +685,16 @@ it('binds selected CSS bytes to the review and persists only typed matching rule
     $payload['tree'] = json_decode($revision->tree, true);
     $payload['workspace'] = $workspace;
     $payload['base'] = $revision->id;
+    foreach ([['all' => ['width' => ['choice', 'url(x)']]], ['tablet' => null], ['phone' => ['color' => ['hex', '000;display:none']]], ['@media' => $p['paint']]] as $bad) {
+        $payload['tree'][0]['edits'] = $bad;
+        $this->withHeader('X-CSRF-TOKEN', session()->token())->postJson($this->url.'/save', $payload)->assertUnprocessable();
+    }
+    $payload['tree'][0]['edits'] = ['desktop' => ['gap' => ['px', 25]], 'all' => ['gap' => ['px', 10]], 'phone' => ['gap' => ['px', 5]], 'tablet' => ['gap' => ['px', 15]]];
+    $id = $this->postJson($this->url.'/save', $payload)->assertOk()->json('revision.id');
+    $link = $this->getJson($this->url.'/preview-link?revision='.$id)->assertOk()->json('url');
+    $css = $this->getJson($link)->assertOk()->json('css');
+    expect($css)->toContain('@media (max-width:767px)', '@media (min-width:768px) and (max-width:1023px)', '@media (min-width:1024px)');
+    expect(strpos($css, 'gap:10px'))->toBeLessThan(strpos($css, 'gap:25px'));
     foreach ([['0', null, $p['paint']], [900, 500, $p['paint']], [0, null, ['color' => ['hex', 'abc;position:fixed']]], [0, '900px', $p['paint']]] as $bad) {
         $payload['tree'][0]['cascade'] = [$bad];
         $this->withHeader('X-CSRF-TOKEN', session()->token())->postJson($this->url.'/save', $payload)->assertUnprocessable();
@@ -698,4 +709,220 @@ it('preserves compound and descendant selector boundaries around CSS comments', 
     expect($report['tree'][0]['children'][0]['cascade'])->toBe([[0, null, ['color' => ['hex', '0000ff']]]])
         ->and($report['tree'][1]['cascade'])->toBe([[0, null, ['color' => ['hex', 'ff0000']]]]);
     expect(fn () => $convert('.ou/**//**/ter {color:red}'))->toThrow(ValidationException::class);
+});
+
+it('resolves bounded root constants in link order before parsing typed values', function () {
+    $parser = new FragmentImport;
+    $html = '<link rel="stylesheet" href="a.css"><link rel="stylesheet" href="b.css"><p style="color:var(--Ink, red)">Test</p>';
+    $convert = fn (string $css) => $parser->convert(json_encode(['html' => $html, 'files' => [
+        ['name' => 'a.css', 'css' => ':root{--Ink:red} p{background:linear-gradient(90deg,var(--Ink),var(--sky, #abc));width:var(--w, 80vw)}'],
+        ['name' => 'b.css', 'css' => $css],
+    ]], JSON_THROW_ON_ERROR), []);
+    $node = $convert(':root{--Ink:#123;--ink:#000}')['tree'][0];
+    expect($node['paint']['color'])->toBe(['hex', '123'])
+        ->and($node['cascade'][0][2]['background-image'])->toBe(['gradient', 90, '123', 'abc'])
+        ->and($node['cascade'][0][2]['width'])->toBe(['vw', 80])
+        ->and(json_encode($node))->not->toContain('--Ink', 'var(');
+    foreach ([':root{--a:var(--a)}', ':root{--a:url(foo)}', 'p{--a:red}', 'p{width:var(--missing)}',
+        'p{color:var(--Ink,url(x))}', 'p{color:var(--Ink,var(--ink))}', 'p{padding:var(--a,2)px}',
+        ':root{'.implode(';', array_map(fn ($i) => "--x$i:red", range(1, 33))).'}'] as $bad) {
+        expect(fn () => $convert($bad))->toThrow(ValidationException::class);
+    }
+});
+
+function enableLayoutBindings(): void
+{
+    app()->instance('env', 'local');
+    config([
+        'sunrice-visual-editor.layout_activation' => false,
+        'sunrice-visual-editor.layout.inline' => true,
+        'sunrice-visual-editor.layout.library' => true,
+        'sunrice-visual-editor.layout.import' => true,
+        'sunrice-visual-editor.layout.bindings' => true,
+    ]);
+}
+
+it('projects only published plain fields and visible repeater rows with bounded queries', function () {
+    enableLayoutBindings();
+    $this->setUpEveryField();
+    $translation = $this->everything->mainTranslation();
+    $data = $translation->data;
+    $data['steps'][] = ['_hidden' => true, '_id' => 'hidden', 'label' => 'Hidden row'];
+    $data['removed'] = 'Orphan data';
+    $data['summary'] = '<script>alert(1)</script>';
+    $translation->forceFill(['data' => $data, 'draft_data' => ['summary' => 'Private draft']])->save();
+    config([
+        'sunrice-visual-editor.layout.path' => '/things/everything',
+        'sunrice-visual-editor.layout.translation' => $translation->id,
+        'sunrice-visual-editor.layout.fields' => ['summary' => 'text', 'steps' => 'cards', 'body' => 'text', 'removed' => 'text'],
+        'sunrice-visual-editor.layout.cards' => ['steps' => ['title' => 'label']],
+    ]);
+    $this->actingAs($this->designer);
+    $this->getJson($this->url.'/preview-link')->assertOk();
+    $this->withHeader('X-CSRF-TOKEN', session()->token());
+    $body = layoutPayload();
+    $body['scope'] = Scope::forRequest(request())->key();
+    $body['tree'][0]['bindings'] = ['caption' => 'summary'];
+    $body['tree'][] = ['type' => 'card-group', 'caption' => '', 'bindings' => ['cards' => 'steps']] + layoutPayload()['tree'][0];
+    $this->postJson($this->url.'/save', ['scope' => str_repeat('a', 64)] + $body)->assertUnprocessable();
+    $id = $this->postJson($this->url.'/save', $body)->assertOk()->assertJsonPath('revision.tree.0.caption', 'Private caption')->json('revision.id');
+    $preview = $this->getJson($this->url.'/preview-link?revision='.$id)->assertOk()->json('url');
+    $html = $this->getJson($preview)->assertOk()->json('html');
+    expect($html)->toContain('Cut', 'Sand', '&lt;script&gt;')->not->toContain('Hidden row', 'Private draft', 'Orphan data', '<script>');
+    $scope = Scope::forRequest(request());
+    $renderer = app(LayoutRenderer::class);
+    $measure = function (int $groups) use ($renderer, $body, $scope) {
+        $tree = [];
+        for ($i = 0; $i < $groups; $i++) {
+            $tree[] = ['id' => (string) Str::uuid()] + $body['tree'][1];
+        }
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $values = SunriceBridge::layoutFields($scope, $this->designer);
+        expect($values)->not->toHaveKeys(['body', 'removed']);
+        $renderer->render($scope, $tree, $values);
+        DB::disableQueryLog();
+
+        return count(DB::getQueryLog());
+    };
+    $single = $measure(1);
+    expect($measure(100))->toBeLessThanOrEqual($single);
+    foreach (['body', 'removed', 'steps', 'summary.upper', '{{ $x }}'] as $bad) {
+        $body['operation'] = (string) Str::uuid();
+        $body['tree'][0]['bindings'] = ['caption' => $bad];
+        $this->postJson($this->url.'/save', $body)->assertUnprocessable();
+    }
+    config(['sunrice-visual-editor.layout.cards.steps.title' => 'text']);
+    $this->getJson($preview)->assertUnprocessable();
+    config(['sunrice-visual-editor.layout.cards.steps.title' => 'label']);
+    $data['steps'] = array_map(fn ($n) => ['_id' => 'row'.$n, 'label' => 'Card '.$n], range(1, 13));
+    $translation->forceFill(['data' => $data])->save();
+    $this->getJson($preview)->assertUnprocessable();
+    unset($data['steps']);
+    $translation->forceFill(['data' => $data])->save();
+    $this->getJson($preview)->assertUnprocessable();
+    expect(DB::table('sve_layout_revisions')->count())->toBe(1);
+});
+
+it('isolates translated published bindings and rejects foreign scopes, unsupported slots and activation', function () {
+    enableLayoutBindings();
+    $this->actingAs($this->designer);
+    $this->getJson($this->url.'/preview-link')->assertOk();
+    $this->withHeader('X-CSRF-TOKEN', session()->token());
+    $body = layoutPayload();
+    $body['scope'] = Scope::forRequest(request())->key();
+    $body['tree'][0]['bindings'] = ['caption' => 'title'];
+    $this->postJson($this->url.'/save', ['scope' => str_repeat('a', 64)] + $body)->assertUnprocessable();
+    $id = $this->postJson($this->url.'/save', $body)->assertOk()->json('revision.id');
+    $url = $this->getJson($this->url.'/preview-link?revision='.$id)->json('url');
+    $this->getJson($url)->assertOk()->assertSee('Home');
+    $body['operation'] = (string) Str::uuid();
+    $body['tree'][0]['bindings'] = ['cards' => 'title'];
+    $this->postJson($this->url.'/save', $body)->assertUnprocessable();
+    config(['sunrice-visual-editor.layout_activation' => true]);
+    $this->getJson($url)->assertUnprocessable();
+    config(['sunrice-visual-editor.layout_activation' => false, 'sunrice-cms.locales' => ['en', 'id'], 'sunrice-visual-editor.layout.locale' => 'id']);
+    $this->getJson($url)->assertNotFound();
+    $translation = EntryTranslation::query()->where('slug', 'home')->firstOrFail()->replicate();
+    $translation->forceFill(['locale' => 'id', 'title' => 'Beranda', 'slug' => 'beranda', 'draft_title' => 'Belum terbit'])->save();
+    config(['sunrice-visual-editor.layout.translation' => $translation->id, 'sunrice-visual-editor.layout.path' => SunriceBridge::pagePath($translation)]);
+    $this->getJson($url)->assertNotFound();
+    $body = layoutPayload();
+    $body['scope'] = Scope::forRequest(request())->key();
+    $body['tree'][0]['bindings'] = ['caption' => 'title'];
+    $this->postJson($this->url.'/save', ['scope' => str_repeat('a', 64)] + $body)->assertUnprocessable();
+    $id = $this->postJson($this->url.'/save', $body)->assertOk()->json('revision.id');
+    $url = $this->getJson($this->url.'/preview-link?revision='.$id)->json('url');
+    $this->getJson($url)->assertOk()->assertSee('Beranda')->assertDontSee('Belum terbit');
+});
+
+it('requires a scoped pin, public file and ongoing media permission for a replacement', function () {
+    enableLayoutBindings();
+    $this->setUpEveryField();
+    $translation = $this->everything->mainTranslation();
+    $media = $translation->values()['cover'];
+    Storage::fake('public');
+    Storage::disk('public')->put($media->path, 'fixture', 'public');
+    config([
+        'sunrice-visual-editor.layout.path' => '/things/everything',
+        'sunrice-visual-editor.layout.translation' => $translation->id,
+        'sunrice-visual-editor.layout.fields' => ['cover' => 'image'],
+    ]);
+    $this->actingAs($this->designer);
+    $this->getJson($this->url.'/preview-link')->assertOk();
+    $this->withHeader('X-CSRF-TOKEN', session()->token());
+    $body = layoutPayload();
+    $body['tree'][0] = ['type' => 'image', 'field' => 'cover', 'media' => $media->id,
+        'alt' => 'Original', 'bindings' => ['image' => ['field' => 'cover', 'id' => $media->id, 'alt' => 'Replacement']]] + $body['tree'][0];
+    $this->postJson($this->url.'/save', $body)->assertUnprocessable();
+    $body['scope'] = Scope::forRequest(request())->key();
+    $this->postJson($this->url.'/save', $body)->assertForbidden();
+    $this->designer->givePermissionTo(Permission::findOrCreate('sunrice.media.view', Access::guard()));
+    foreach ([['id' => $media->id + 1], ['field' => 'photos'], ['url' => '/storage/untrusted.jpg'], ['alt' => str_repeat('a', 301)]] as $extra) {
+        $bad = $body;
+        $bad['tree'][0]['bindings']['image'] = $extra + $bad['tree'][0]['bindings']['image'];
+        $this->postJson($this->url.'/save', $bad)->assertUnprocessable();
+    }
+    $id = $this->postJson($this->url.'/save', $body)->assertOk()->assertJsonPath('revision.tree.0.alt', 'Original')->json('revision.id');
+    $url = $this->getJson($this->url.'/preview-link?revision='.$id)->json('url');
+    $this->getJson($url)->assertOk()->assertSee('Replacement');
+    $this->designer->revokePermissionTo('sunrice.media.view');
+    $this->getJson($url)->assertUnprocessable()->assertDontSee($media->path);
+    $this->designer->givePermissionTo('sunrice.media.view');
+    Storage::disk('public')->delete($media->path);
+    $this->getJson($url)->assertUnprocessable();
+});
+
+it('rechecks inline media rights between preview, approval and release', function () {
+    $this->setUpEveryField();
+    $publisher = layoutUser('publisher@example.com', Access::PUBLISH);
+    configureLayoutRelease($publisher);
+    $translation = $this->everything->mainTranslation();
+    $media = $translation->values()['cover'];
+    Storage::fake('public');
+    Storage::disk('public')->put($media->path, 'fixture', 'public');
+    config([
+        'sunrice-visual-editor.layout.inline' => true,
+        'sunrice-visual-editor.layout.path' => '/things/everything',
+        'sunrice-visual-editor.layout.translation' => $translation->id,
+        'sunrice-visual-editor.layout.fields' => ['cover' => 'image'],
+    ]);
+    $permission = Permission::findOrCreate('sunrice.media.view', Access::guard());
+    $this->designer->givePermissionTo($permission);
+    $this->reviewer->givePermissionTo($permission);
+    $body = layoutPayload();
+    $body['tree'][0] = ['type' => 'image', 'field' => 'cover', 'media' => $media->id] + $body['tree'][0];
+    $id = $this->actingAs($this->designer)->postJson($this->url.'/save', $body)->assertOk()->json('revision.id');
+    $this->postJson($this->url.'/review', ['revision' => $id])->assertOk();
+    $url = $this->actingAs($this->reviewer)->getJson($this->url.'/preview-link?revision='.$id)->assertOk()->json('url');
+    $approval = layoutApprovalBody($id, null, $this->getJson($url)->assertOk()->json('approvalReceipt'));
+    $this->reviewer->revokePermissionTo($permission);
+    $this->postJson($this->url.'/approve', $approval)->assertForbidden();
+    expect(DB::table('sve_layout_approvals')->count())->toBe(0);
+    $this->reviewer->givePermissionTo($permission);
+    $this->postJson($this->url.'/approve', $approval)->assertOk();
+    $this->actingAs($publisher)->postJson($this->url.'/activate', releaseLayoutBody($id))->assertForbidden();
+    $publisher->givePermissionTo($permission);
+    $this->reviewer->revokePermissionTo($permission);
+    $this->postJson($this->url.'/activate', releaseLayoutBody($id))->assertConflict();
+    expect(DB::table('sve_layout_releases')->count())->toBe(0)
+        ->and(DB::table('sve_layout_active')->value('epoch'))->toBeNull();
+});
+
+it('validates changed style tokens and identities even when sibling cascades repeat', function () {
+    enableLayoutBindings();
+    $this->actingAs($this->designer);
+    $this->getJson($this->url.'/preview-link')->assertOk();
+    $this->withHeader('X-CSRF-TOKEN', session()->token());
+    $body = layoutPayload();
+    $body['workspace'] = 'f5ed1700'.substr((string) Str::uuid(), 8);
+    $node = ['type' => 'fragment', 'element' => 'p', 'title' => '', 'paint' => [],
+        'cascade' => [[0, 767, ['padding' => ['px', 12]]]]] + $body['tree'][0];
+    $body['tree'] = [$node, ['id' => (string) Str::uuid()] + $node, $node];
+    $this->postJson($this->url.'/save', $body)->assertUnprocessable();
+    $body['tree'][2]['id'] = (string) Str::uuid();
+    $body['tree'][2]['cascade'][0][2]['padding'][1] = '12';
+    $this->postJson($this->url.'/save', $body)->assertUnprocessable();
+    $body['tree'][2]['cascade'][0][2]['padding'][1] = 12;
+    $this->postJson($this->url.'/save', $body)->assertOk()->assertJsonPath('revision.tree.2.cascade.0.2.padding.1', 12);
 });

@@ -1808,6 +1808,46 @@
 .sv-stage .sve-layout .sve-sheet .sv-element[data-selected=true] { outline: 2px solid #12846a; }
 .sv-stage .sve-layout .sve-sheet .sv-element[contenteditable=plaintext-only] { cursor: text; outline: 2px dashed #12846a; }
 .sv-stage .sve-layout .sve-sheet .sv-element[contenteditable=plaintext-only]::before { content: none; }
+
+.sv-work .sv-import-styles > button { font-size: 12px; padding: 4px 7px; margin-bottom: 5px; }
+.sv-work .sv-property { display: flex; align-items: center; gap: 4px; font-size: 12px; min-height: 50px; border-bottom: 1px solid var(--line); }
+.sv-work .sv-property > div { flex: 1; text-transform: capitalize; }
+.sv-work .sv-property small { display: block; font-size: 11px; color: var(--muted); text-transform: none; }
+.sv-work .sv-property[data-edited=true] small { color: var(--accent); font-weight: 600; }
+.sv-work .sv-property :is(input, select) { width: 88px; min-width: 0; height: 32px; padding: 3px 6px; font-size: 12px; }
+.sv-work .sv-property button { padding: 3px 6px; font-size: 16px; }
+.sv-work .sv-property input[data-empty=true] { background: repeating-linear-gradient(135deg, white 0 5px, var(--line) 5px 6px); }
+.sv-work .sv-property input[data-empty=true]::-webkit-color-swatch { opacity: 0; }
+.sv-work .sv-property input[data-empty=true]::-moz-color-swatch { opacity: 0; }
+
+.sv-board { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; flex: 1; isolation: isolate; padding-top: 44px; }
+.sv-context { position: absolute; inset: 0 0 auto; height: 44px; display: flex; gap: 4px; align-items: center; padding: 0 10px; overflow-x: auto; white-space: nowrap; border-bottom: 1px solid var(--line); background: white; font-size: 12px; }
+.sv-context strong { color: #087359; }
+.sv-context span { color: #52675f; margin: 0 4px 0 8px; }
+.sv-context button { justify-content: center; min-width: 32px; }
+.sv-overlay { position: absolute; inset: 44px 0 0; z-index: 1; pointer-events: none; overflow: hidden; }
+.sv-work .sv-overlay button { pointer-events: auto; position: absolute; justify-content: center; touch-action: none; user-select: none; width: 30px; min-height: 26px; height: 26px; padding: 0; cursor: grab; background: #087359; color: white; border: 1px solid white; font-size: 17px; }
+.sv-work .sv-overlay button:enabled:hover { background: #064d3c; }
+.sv-work .sv-overlay button.sv-resize { cursor: ew-resize; width: 22px; height: 28px; }
+.sv-board .sv-stage [data-selected=true][data-node]::before { display: none; }
+.sv-guide { position: absolute; background: #2254de; color: white; box-shadow: 0 0 0 1px white; }
+.sv-guide[data-resize=true] { border: 2px solid #2254de; background: #2254de18; }
+.sv-guide span { position: absolute; bottom: 100%; left: 0; background: #2254de; padding: 4px 8px; font-size: 12px; white-space: nowrap; border-radius: 5px 5px 0 0; }
+.sv-context .sv-device-width { text-transform: capitalize; border-left: 1px solid var(--line); padding-left: 12px; }
+.sv-context button:last-child { margin-left: auto; }
+.sv-overlay button:focus-visible, .sv-context button:focus-visible { outline: 2px solid #2254de; outline-offset: 1px; }
+.sv-context button span { margin: 0; }
+@media (max-width: 1050px) {
+    .sv-context { padding: 0 5px; gap: 2px; font-size: 11px; }
+    .sv-context span { margin: 0 3px; }
+    .sv-context .sv-device-width { padding-left: 5px; }
+    .sv-context button span, .sv-context button:last-child { display: none; }
+}
+
+.sv-work .sv-bind { display:grid; gap:10px; padding:12px; border:1px solid #badad3; border-radius:8px; background:#f3faf8; overflow-wrap:anywhere; }
+.sv-work .sv-bind p { margin:4px 0 0; font-size:12px; line-height:1.45; color:#435d59; }
+.sv-work .sv-bind strong { display:block; margin-top:6px; color:#126655; max-height:5em; overflow:auto; }
+.sv-work .sv-bind > div { min-width:0; }
 .sve-layout.sve-inline-page {
     container-type: inline-size;
     max-width: 1152px;

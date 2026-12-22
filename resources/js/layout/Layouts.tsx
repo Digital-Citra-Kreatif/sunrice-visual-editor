@@ -92,7 +92,7 @@ export function Layouts(props: Props) {
         setEntry(saved);
         setEntryNotice('CMS draft saved. Preview uses published content until CMS review and publication.');
     }
-    const draft = useDraft('sunrice-layout:' + recoveryKey, editable, endpoints.save, workspace, head);
+    const draft = useDraft('sunrice-layout:' + recoveryKey, editable, endpoints.save, workspace, head, props.inline?.scope);
     const [requestedRevision, setRequestedRevision] = useState<string | null>(null);
     const [selected, setSelected] = useState<string | null>(props.inline ? null : inbox[0] ?? null);
     const [width, setWidth] = useState(1024);

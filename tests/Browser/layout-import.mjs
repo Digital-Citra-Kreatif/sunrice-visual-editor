@@ -26,7 +26,7 @@ try {
     const original = base + '/admin/visual-editor/layout?copy=' + crypto.randomUUID();
     await page.goto(original);
     const initial = await page.locator('.sv-stage').innerText();
-    const fragment = `<section class="coast"><h1>Tideline Growers</h1><p>Seeds for coastal gardens.</p></section>
+    const fragment = `<section class="coast"${process.env.CMS_BINDINGS ? ' style="color: navy"' : ''}><h1>Tideline Growers</h1><p>Seeds for coastal gardens.</p></section>
 <img src="garden" alt="Trial greenhouse">
 <article><h3>Coastal kale</h3><p>Broad leaves for a windy spring.</p></article>
 <article><h3>Dune carrots</h3><p>Short roots for sandy beds.</p></article>
@@ -89,6 +89,36 @@ try {
     assert.notEqual(await stage.locator('img').getAttribute('src'), previousImage);
     await button('Phone').click();
     await shot('edited');
+    if (process.env.CMS_BINDINGS) {
+        const inspector = page.getByLabel('Inspector', { exact: true });
+        const slots = [
+            ['h1', 'Published heading', 'The Tideline nursery'],
+            ['p', 'Published caption', 'Seeds for coastal gardens.'],
+            ['a', 'Published button label', 'Visit the greenhouse'],
+        ];
+        const live = 'A field guide to coastal gardens';
+        for (const [tag, field] of slots) {
+            await stage.locator(tag).first().click();
+            await inspector.getByLabel(field).selectOption('intro');
+            assert.equal(await stage.locator(tag).first().textContent(), live);
+        }
+        await page.getByText('Draft saved', { exact: true }).waitFor();
+        await page.reload();
+        await stage.locator('h1').waitFor();
+        await button('Compare').click();
+        const proposed = page.frameLocator('iframe[title=Proposed]');
+        for (const [tag] of slots) assert.equal(await proposed.locator(tag).first().textContent(), live);
+        assert.equal(await proposed.locator('a').getAttribute('href'), '/visit');
+        await shot('bound');
+        await button('Compare').click();
+        for (const [tag, field, originalText] of slots) {
+            await stage.locator(tag).first().click();
+            await inspector.getByLabel(field).selectOption('');
+            assert.equal(await stage.locator(tag).first().textContent(), originalText);
+        }
+        await page.getByText('Draft saved', { exact: true }).waitFor();
+        console.log('Nested imported heading, paragraph and button passed save, preview and unbind');
+    }
     await page.goto(original);
     await button('Import HTML').waitFor();
     assert.equal(await stage.getByText('The Tideline nursery').count(), 0);
