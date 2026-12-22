@@ -689,3 +689,27 @@ Anonymous visitors to that local page **will see** the active layout.
 
 Staging and production remain excluded. Run the feature checks with
 `vendor/bin/pest tests/Feature/LayoutDraftTest.php`.
+
+### Dynamic collection cards in the private inspector
+
+With private bindings enabled and activation off, a developer can expose a
+named feed inside the layout configuration. For example, add `'recent' => 'cards'`
+to `fields` and configure:
+
+```php
+'collections' => [
+    'recent' => ['collection' => 'articles', 'limit' => 6],
+],
+```
+
+Select a card group and choose **recent** under **Published cards**. Reload
+after changes in the CMS. Choose Local to restore the original cards.
+Only the binding name is saved. The current page is excluded. Each feed
+returns the latest 1–12 public titles and publication dates in the exact
+page language, ordered by publication time then translation ID descending.
+The editor checks collection view access and public visibility on each
+request. It resolves the feed once per request regardless of reuse.
+
+Use up to three distinct aliases, separate from repeater fields. Unknown,
+empty or inaccessible feeds block a bound preview or save. No arbitrary
+filters, query strings, raw fields, cross-locale fallback or public rendering.
