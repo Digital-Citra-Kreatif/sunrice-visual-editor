@@ -27,9 +27,9 @@ final class FragmentImport
 
     /**
      * @param  array<string,array<string,mixed>>  $images
-     * @return array{tree:list<array<string,mixed>>,warnings:list<string>,count:int}
+     * @return array{tree:list<array<string,mixed>>,warnings:list<string>,count:int}|array{paths:list<string>}
      */
-    public function convert(string $html, array $images): array
+    public function convert(string $html, array $images, bool $discover = false): array
     {
         abort_if(strlen($html) > 100000, 413);
         try {
@@ -43,6 +43,13 @@ final class FragmentImport
         }
         if (isset($result['error'])) {
             $this->invalid($result['error']);
+        }
+        if (isset($result['paths'])) {
+            if (! $discover || ! $images) {
+                $this->invalid('Map each local image to an available published image field.');
+            }
+
+            return ['paths' => $result['paths']];
         }
         $this->index = 0;
         $this->warnings = $result['warnings'];

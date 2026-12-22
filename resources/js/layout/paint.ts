@@ -27,6 +27,11 @@ export function cssValue(parts: (string | number)[]) {
         case 'vw': return String(a)+'cqw';
         case 'fluid': return 'clamp('+a+'px,'+b+'cqw,'+c+'px)';
         case 'fit': return 'repeat(auto-fit,minmax(min(100%,'+a+'px),1fr))';
+        case 'tracks': {
+            const weights = parts.slice(1);
+            if (weights.length < 2 || weights.some(w => typeof w !== 'number' || !Number.isInteger(w) || w < 10 || w > 1200)) return;
+            return weights.map(w => 'minmax(0,' + Number(w)/100 + 'fr)').join(' ');
+        }
         case 'columns': return 'repeat('+a+',minmax(0,1fr))';
         case 'px': return parts.slice(1).map(x=>x==='auto'?'auto':x+'px').join(' ');
         case 'ch': case 'vh': case 'em': case '%': return String(a)+kind;

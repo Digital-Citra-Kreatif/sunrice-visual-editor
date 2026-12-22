@@ -318,7 +318,24 @@ with a 16 MiB PHP heap, 128 MiB address space, one CPU second and a two-second
 wall timeout. Declarations and processing instructions are blocked before
 parsing, external resolution is disabled and there is no recovery parser.
 
-For plain fragments without figures, linked CSS or inline styles the original library mapping applies.
+### Match local images
+
+Paste an image field name directly or keep local raster paths in the markup,
+for example `<img src="images/hero.webp" alt="Greenhouse">`. Choose a published
+image field for each distinct path, then choose **Review matches**. Check the
+preview and media IDs before creating the draft. The same path reuses its
+selection. Paths with the same filename in separate folders stay distinct.
+Use **Paste again** to change a match. The editor never reads or uploads the
+referenced file. It saves the authorized field and media ID, not the path.
+
+Use up to 24 paths of at most 200 ASCII characters each. Use simple names with
+letters, digits, underscores, dots and hyphens, optional leading `/` or `./`,
+and JPEG, JPG, PNG, WebP, AVIF or GIF extensions. URLs, query strings, SVG
+and parent directories are excluded. The combined 100 KB limit includes the
+encoded mapping. Changes to the mapping require another conversion review.
+
+For plain fragments without figures, semantic navigation, footers, asides,
+linked CSS or inline styles the original library mapping applies.
 
 - `main`, `section`, `header` and `div` flatten into ordered sections.
   `h1` becomes a Hero and `h2`–`h6` become article headers. The following
@@ -327,7 +344,7 @@ For plain fragments without figures, linked CSS or inline styles the original li
   of up to 24 cards. Each card accepts plain text or a heading with an
   optional paragraph. Whitespace collapses and list markers are lost.
 - Use standalone links with the library's local paths and plain labels.
-  An image's `src` must name an authorized published image field. Use
+  Match each image to an authorized published image field. Use
   optional literal `alt`. No URLs, uploads or external lookup.
 - Presets use version 2. Images use the existing image section. Classes and
   IDs are dropped with notes. Embedded stylesheets, scripts, event attributes, templates,
@@ -336,7 +353,7 @@ For plain fragments without figures, linked CSS or inline styles the original li
 
 ### Preserving a styled fragment
 
-A stylesheet link, inline style, `figure` or `figcaption` switches the entire paste to nested
+A stylesheet link, inline style, `nav`, `aside`, `footer`, `figure` or `figcaption` switches the entire paste to nested
 editable elements. Containers keep their order, headings retain their level
 and paragraphs, links and images stay separate. For example, try
 
@@ -355,7 +372,10 @@ The private preview scopes generated rules by element ID. No stylesheet,
 selector, event or raw attribute is retained as styling.
 
 - Use block, flex with wrapping and alignment, equal grid tracks or the
-  auto-fit pattern above. Test fixed widths on a phone.
+  auto-fit pattern above. Unequal grids support two to four tracks such as
+  `1.25fr 2fr` or `minmax(0,1fr) minmax(0,2fr)`. Use 0.1–12 fr per track
+  with up to two decimal places. Tracks use a zero minimum, so long content
+  can shrink differently from plain CSS. Test fixed widths on a phone.
 - Use pixel spacing, dimensions and radii, percentage widths, hex or comma
   RGB colors, solid backgrounds, simple borders and a single colored shadow.
   Rem lengths use a 16 px root. Fluid clamps use the preview container width.
@@ -368,7 +388,8 @@ selector, event or raw attribute is retained as styling.
   a bounded pixel/vw clamp for fluid type. The editor converts vw to cqw
   relative to the preview sheet. Keep multi-value spacing in pixels or rem.
 - For a two-color gradient, use `background:linear-gradient(135deg,#fff,#e2b077)`.
-  Use an integer angle from 0 to 360 and two supported hex or named colors.
+  Use an integer angle from 0 to 360 or a direction such as `to right`.
+  Stops accept hex (including #RGBA), named colors and comma RGB/RGBA.
   The background shorthand clears the previous color or image. Use
   `background-color` and `background-image` to set the two separately.
   Also supported are inline grids and flexboxes, reverse flex directions,
