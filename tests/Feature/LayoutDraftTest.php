@@ -152,6 +152,25 @@ it('authorizes signed preview per request and restricts the assigned reviewer to
     $this->getJson($reviewUrl)->assertForbidden();
 });
 
+it('keeps the proposed preview and approval when the Git baseline image is unavailable', function () {
+    config([
+        'sunrice-visual-editor.layout.fields' => ['cover' => 'image'],
+        'sunrice-visual-editor.layout.initial' => [
+            ['type' => 'image', 'field' => 'cover', 'media' => 123] + layoutPayload()['tree'][0],
+        ],
+    ]);
+    foreach ([$this->designer, $this->reviewer] as $user) {
+        $user->givePermissionTo(Permission::findOrCreate('sunrice.media.view', Access::guard()));
+    }
+    $id = $this->actingAs($this->designer)->postJson($this->url.'/save', layoutPayload())->assertOk()->json('revision.id');
+    $this->postJson($this->url.'/review', ['revision' => $id])->assertOk();
+    $this->actingAs($this->reviewer);
+    $url = $this->getJson($this->url.'/preview-link?revision='.$id.'&compare=baseline')->assertOk()->json('url');
+    $preview = $this->getJson($url)->assertOk()->assertJsonPath('revision', $id)->assertJsonPath('previous', null);
+    expect($preview->json('html'))->toContain('Private caption');
+    $this->postJson($this->url.'/approve', layoutApprovalBody($id, null, $preview->json('approvalReceipt')))->assertOk();
+});
+
 it('resubmits the current revision to a newly configured reviewer', function () {
     $replacement = layoutUser('replacement@example.com', Access::REVIEW);
     $this->actingAs($this->designer);

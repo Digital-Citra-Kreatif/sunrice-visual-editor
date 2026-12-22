@@ -65,6 +65,8 @@ The signed URL and revision ID are unchanged. The full revision remains the
 default for callers that need the tree, including review and restore.
 For a comparison with Git, `compare=baseline` on the link request signs a
 render that includes `previous` with the baseline HTML, CSS and null revision.
+If baseline validation fails, `previous` is null and the previous frame shows
+an error. The proposed preview and its approval receipt remain available.
 Both frames use published fields authorized on that render request. Distinct
 stored revisions still require their own signed links.
 

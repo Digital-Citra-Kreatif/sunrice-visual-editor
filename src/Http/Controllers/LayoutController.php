@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Sunrice\VisualEditor\Actions\ActivateLayoutRelease;
 use Sunrice\VisualEditor\Actions\ApproveLayoutRevision;
@@ -235,8 +236,13 @@ final readonly class LayoutController
         // authorized published fields for both halves of this comparison.
         $previous = [];
         if ($request->query('compare') === 'baseline') {
-            $baseline = $renderer->render($scope, $scope->initial, $fields);
-            $previous['previous'] = ['revision' => null, 'html' => $baseline['html'], 'css' => $baseline['css']];
+            try {
+                $baseline = $renderer->render($scope, $scope->initial, $fields);
+                $previous['previous'] = ['revision' => null, 'html' => $baseline['html'], 'css' => $baseline['css']];
+            } catch (ValidationException) {
+                // A stale binding in Git must not hide a valid replacement.
+                $previous['previous'] = null;
+            }
         }
 
         return response()->json([
