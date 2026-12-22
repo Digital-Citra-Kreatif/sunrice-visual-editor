@@ -26,8 +26,9 @@ try {
     const original = base + '/admin/visual-editor/layout?copy=' + crypto.randomUUID();
     await page.goto(original);
     const initial = await page.locator('.sv-stage').innerText();
+    const targets = !!process.env.KIT_PAGES;
     let writes = 0;
-    await page.route('**/layout/import', async route => {
+    await page.route('**/layout/import*', async route => {
         if (route.request().headers()['x-confirm-import'] && ++writes === 2)
             return route.fulfill({ status: 503, json: { message: 'Try again' } });
         return route.continue();
@@ -37,9 +38,9 @@ try {
     const file = (name, text) => ({name, mimeType:'text/plain', buffer:Buffer.from(text)});
     await page.locator('.sv-import input[type=file]').setInputFiles([
         file('_header.html','<link rel="stylesheet" href="base.css"><header><p>TIDELINE GROWERS</p></header>'),
-        file('home.html','<main><h1>Coastal seeds</h1><p>Grown for salt and wind.</p></main>'),
+        file('home.html',(targets ? '<img src="images/shore.jpg" alt="Coast">' : '') + '<main><h1>Coastal seeds</h1><p>Grown for salt and wind.</p></main>'),
         file('about.html','<main><h1>Our farm</h1><p>Meet our growers.</p></main>'),
-        file('_footer.html','<footer><img src="images/shore.jpg" alt="Coast"><p>North Coast</p></footer>'),
+        file('_footer.html',targets ? '<footer><p>North Coast</p></footer>' : '<footer><img src="images/shore.jpg" alt="Coast"><p>North Coast</p></footer>'),
         file('base.css','header,footer{background-color:#123c30;color:#ffffff;padding:16px}main{padding:32px;background-color:#e5eedc}h1{color:#163e31;font-size:42px}'),
     ]);
     await page.locator(".sv-import select").selectOption("garden");
@@ -47,6 +48,7 @@ try {
     await page.locator('.sv-proof, .sv-import [role=alert]').first().waitFor();
     assert.equal(await page.locator('.sv-import [role=alert]').count(), 0, await page.locator('.sv-import').innerText());
     await button('about.html').click();
+    if (targets) await page.getByText('→ /about · en').waitFor();
     await shot('kit');
     assert.equal(writes, 0);
     await button('Create private drafts').click();
@@ -63,6 +65,21 @@ try {
         const stage = page.locator('.sv-stage');
         await stage.getByText(i ? 'Our farm' : 'Coastal seeds').waitFor();
         assert.match(await stage.innerText(), /North Coast/);
+        if (targets) {
+            assert.ok(new URL(link).searchParams.has('kit'));
+            assert.ok((await page.locator('.sv-work h1').first().innerText()).startsWith(i ? '/about' : 'Home'));
+            if (i) {
+                await stage.locator('h1').first().press('Enter');
+                await page.keyboard.insertText('Our coastal farm');
+                await page.keyboard.press('Enter');
+                await page.getByText('Draft saved', { exact: true }).waitFor();
+                await page.reload();
+                await stage.getByText('Our coastal farm').waitFor();
+                await shot('about');
+                await button('Compare').click();
+                await page.frameLocator('iframe[title=Proposed]').getByText('Our coastal farm').waitFor();
+            }
+        }
     }
     console.log('Site kit passed');
 } finally {

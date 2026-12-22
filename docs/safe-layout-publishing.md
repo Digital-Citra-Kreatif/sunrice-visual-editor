@@ -780,3 +780,42 @@ across pages. Closing the dialog discards the in-memory list.
 
 Run `BASE_URL=http://127.0.0.1:PORT node tests/Browser/site-kit.mjs` on
 the disposable import fixture to exercise partial failure and recovery.
+
+#### Map kit filenames to existing CMS pages
+
+By default the kit creates copies of the current layout. To give each
+fragment a separate CMS context in a disposable local project, keep
+`layout_activation` false and set `layout.kit_pages` inside the layout
+configuration. For example, replace both IDs with actual **translation**
+IDs in the configured locale, not entry IDs.
+
+```php
+'kit_pages' => [
+    'home.html' => ['path' => '/', 'translation' => 1],
+    'about.html' => ['path' => '/about', 'translation' => 2],
+],
+```
+
+Use one to eight unique translations sharing the parent template and
+field configuration. The same host, designer list and locale apply.
+Use exact filenames. The shared header and footer do not need entries.
+The picker resolves destinations only after selecting files. Each page
+must be live, publicly visible, viewable by this designer and match the
+configured path and language. A missing destination stops the kit before
+creation. Check each path and locale beside its filename before confirming.
+Match images per destination because the same field can hold different
+published assets on each page.
+
+These are isolated layout drafts. No CMS entries, titles, menu items,
+templates, links or public routes are written. The initial layout for a
+destination is empty. Compare shows the draft against that empty state,
+not a capture of the public website. Keep the draft URLs. The destination
+key binds the page to its parent scope, and access is checked on each
+request. Moving or unpublishing a page, changing the parent scope or
+removing a mapping can make its copies inaccessible. Restore the original
+configuration and visibility to recover them. Review, title edits, release
+and activation are unavailable in destination workspaces.
+
+On the disposable Home/About fixture above with the garden image on Home,
+run `KIT_PAGES=1 BASE_URL=http://127.0.0.1:PORT node tests/Browser/site-kit.mjs`.
+Verify separate destinations, partial retry, editing, reload and signed preview.

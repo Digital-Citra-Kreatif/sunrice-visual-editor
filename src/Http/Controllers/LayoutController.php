@@ -21,6 +21,7 @@ use Sunrice\VisualEditor\Actions\SaveLayoutTitle;
 use Sunrice\VisualEditor\Layout\Bindings;
 use Sunrice\VisualEditor\Layout\FragmentImport;
 use Sunrice\VisualEditor\Layout\ImportRelease;
+use Sunrice\VisualEditor\Layout\KitTargets;
 use Sunrice\VisualEditor\Layout\LayoutRenderer;
 use Sunrice\VisualEditor\Layout\LegacyLayout;
 use Sunrice\VisualEditor\Layout\PreviewReceipt;
@@ -40,13 +41,16 @@ final readonly class LayoutController
     public function show(Request $request, LegacyLayout $legacy, LayoutRenderer $renderer): Response
     {
         [$scope, $user, $fields] = $this->context($request);
+        $target = $scope->kitParent !== null;
+        $query = $target ? ['kit' => $scope->key()] : [];
         $actor = Scope::actor($user);
         $workspace = $request->query('copy', 'main');
         abort_unless(is_string($workspace) && ($workspace === 'main' || Str::isUuid($workspace)), 404);
         $head = $scope->designer($user) ? Revisions::head($scope, $actor, $workspace)->value('revision') : null;
+        abort_if($target && $head === null, 404);
         $inbox = $scope->reviewer($user) ? Revisions::reviews($scope)->where('reviewer', $actor)->latest('requested_at')->limit(50)->pluck('revision')->all() : [];
 
-        $publish = Releases::publisher($scope, $user);
+        $publish = ! $target && Releases::publisher($scope, $user);
         $state = Releases::state($scope)->first();
         $active = Releases::selected($scope);
         $inbox = $publish ? array_values(array_unique([...$inbox, ...Releases::approvals($scope)->latest('expires_at')->limit(50)->pluck('revision')->all()])) : $inbox;
@@ -74,7 +78,7 @@ final readonly class LayoutController
                 'reviewer' => Scope::writable() && $scope->reviewer($user),
                 'publisher' => $publish,
                 'readOnly' => ! Scope::writable(),
-                'available' => Releases::available($scope),
+                'available' => ! $target && Releases::available($scope),
                 'epoch' => $state->epoch ?? null,
                 'active' => $state->release ?? null,
                 'history' => $publish ? Releases::all($scope)->latest('created_at')->limit(25)->get(['id', 'revision', 'created_at']) : [],
@@ -92,18 +96,19 @@ final readonly class LayoutController
                     'path' => $scope->path,
                     'cards' => (object) array_intersect_key(array_filter($fields, 'is_array'), array_flip(array_keys($scope->fields, 'cards'))),
                 ] : null,
-                'importRelease' => ImportRelease::enabled() && Releases::available($scope),
-                'importUrl' => FragmentImport::enabled($request) ? route('sunrice.admin.visual-editor.layout.import', absolute: false) : null,
+                'importRelease' => ! $target && ImportRelease::enabled() && Releases::available($scope),
+                'kitUrl' => ! $target && FragmentImport::enabled($request) && config('sunrice-visual-editor.layout.kit_pages', []) !== [] ? route('sunrice.admin.visual-editor.layout.kit-pages', absolute: false) : null,
+                'importUrl' => ! $target && FragmentImport::enabled($request) ? route('sunrice.admin.visual-editor.layout.import', absolute: false) : null,
                 'scope' => $scope->key(), 'locale' => $scope->locale, 'widths' => Responsive::widths(),
-                'entry' => SunriceBridge::layoutTitle($scope, $user),
+                'entry' => $target ? null : SunriceBridge::layoutTitle($scope, $user),
                 'saveTitle' => route('sunrice.admin.visual-editor.layout.title', absolute: false),
                 'images' => (object) $images,
                 'published' => (object) array_intersect_key(array_filter($fields, 'is_string'), array_flip(array_keys($scope->fields, 'text'))),
             ] : null,
             'endpoints' => [
-                'save' => route('sunrice.admin.visual-editor.layout.save', absolute: false),
+                'save' => route('sunrice.admin.visual-editor.layout.save', $query, absolute: false),
                 'review' => route('sunrice.admin.visual-editor.layout.review', absolute: false),
-                'preview' => route('sunrice.admin.visual-editor.layout.preview-link', absolute: false),
+                'preview' => route('sunrice.admin.visual-editor.layout.preview-link', $query, absolute: false),
                 'approve' => route('sunrice.admin.visual-editor.layout.approve', absolute: false),
                 'activate' => route('sunrice.admin.visual-editor.layout.activate', absolute: false),
                 'source' => route('sunrice.admin.visual-editor.show', absolute: false),
@@ -132,12 +137,34 @@ final readonly class LayoutController
             'operation' => ['required', 'uuid'],
         ])->validate();
         abort_unless($data['workspace'] === 'main' || Str::isUuid($data['workspace']), 422);
+        if ($scope->kitParent !== null) {
+            abort_unless(str_starts_with($data['workspace'], 'f5ed1700-') && ($data['scope'] ?? null) === $scope->key(), 422);
+        }
         if ($binary) {
             abort_unless($request->ajax() && str_starts_with($data['workspace'], 'f5ed1700-'), 422);
         }
         $result = $this->write($scope, $user, 'save', fn () => $save->handle($scope, $user, $data['workspace'], $data['base'], $data['operation'], $literal['tree'], $data['scope'] ?? null));
 
         return response()->json($result, isset($result['conflict']) ? 409 : 200);
+    }
+
+    public function kitPages(Request $request, LayoutRenderer $renderer): Response
+    {
+        [$scope, $user] = $this->context($request);
+        abort_unless(KitTargets::enabled($request) && $scope->designer($user), 404);
+        $media = SunriceBridge::mayPickMedia($user);
+        $pages = [];
+        foreach (KitTargets::pages($scope) as $name => $page) {
+            $fields = SunriceBridge::layoutFields($page, $user);
+            if ($fields !== null) {
+                $pages[$name] = [
+                    'key' => $page->key(), 'path' => $page->path, 'locale' => $page->locale,
+                    'images' => (object) ($media ? $renderer->images($page, $fields) : []),
+                ];
+            }
+        }
+
+        return response()->json((object) $pages);
     }
 
     public function import(Request $request, FragmentImport $parser, SectionRegistry $registry, LayoutRenderer $renderer, SaveLayoutDraft $save): Response
@@ -223,6 +250,7 @@ final readonly class LayoutController
         return response()->json([
             'url' => URL::temporarySignedRoute('sunrice.admin.visual-editor.layout.preview', now()->addMinutes(3), [
                 'revision' => $id, 'actor' => Scope::actor($user), 'scope' => $scope->key(),
+                ...($scope->kitParent !== null ? ['kit' => $scope->key()] : []),
                 ...($compare ? ['compare' => 'baseline'] : []),
             ], absolute: false),
             'revision' => $compact ? ['id' => $revision?->id] : Revisions::describe($revision, $scope),
@@ -257,7 +285,7 @@ final readonly class LayoutController
 
         return response()->json([
             ...$previous,
-            'releaseEligible' => $draft !== null && ImportRelease::permits($draft->workspace, $tree),
+            'releaseEligible' => $scope->kitParent === null && $draft !== null && ImportRelease::permits($draft->workspace, $tree),
             'approvalReceipt' => $receipt,
             'revision' => $draft?->id,
             'html' => $rendered['html'],
@@ -310,6 +338,21 @@ final readonly class LayoutController
         $scope = Scope::forRequest($request);
         $user = $request->user(Access::guard());
         abort_unless($scope !== null && $user !== null && ($scope->designer($user) || $scope->reviewer($user) || Releases::publisher($scope, $user)), 404);
+
+        // Only the private controller resolves kit destinations. Public rendering
+        // and the CMS page cache always use the original scope.
+        if ($request->query->has('kit')) {
+            abort_unless(KitTargets::enabled($request) && $scope->designer($user)
+                && $request->routeIs('sunrice.admin.visual-editor.layout.show', 'sunrice.admin.visual-editor.layout.import',
+                    'sunrice.admin.visual-editor.layout.save', 'sunrice.admin.visual-editor.layout.preview-link',
+                    'sunrice.admin.visual-editor.layout.preview'), 404);
+            foreach (KitTargets::pages($scope) as $page) {
+                if ($request->query('kit') === $page->key()) {
+                    return [$page, $user];
+                }
+            }
+            abort(404);
+        }
 
         return [$scope, $user];
     }

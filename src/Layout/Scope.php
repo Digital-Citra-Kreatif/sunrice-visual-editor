@@ -26,6 +26,7 @@ final readonly class Scope
         public string $reviewer,
         public array $fields,
         public array $initial,
+        public ?string $kitParent = null,
     ) {}
 
     public static function forRequest(Request $request): ?self
@@ -52,7 +53,9 @@ final readonly class Scope
 
     public function key(): string
     {
-        return hash('sha256', serialize([$this->site, $this->host, $this->path, $this->template, $this->locale, $this->translation]));
+        $identity = [$this->site, $this->host, $this->path, $this->template, $this->locale, $this->translation];
+
+        return hash('sha256', serialize($this->kitParent === null ? $identity : ['kit', $this->kitParent, $identity]));
     }
 
     public function designer(?Authenticatable $user): bool
