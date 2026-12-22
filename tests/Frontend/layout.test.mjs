@@ -195,10 +195,9 @@ test('projects published copy without overwriting the original import, width edi
     assert.equal(photo.alt, 'Local');
 });
 
-test('sends identical import bytes without changing the recovery tree', async () => {
+test('sends identical import bytes without changing the recovery tree', () => {
     const draft = { workspace: 'f5ed1700-1234', base: null, operation: 'op', tree: [{ caption: '  🌱  ' }] };
     const payload = draftPayload(draft, 'scope');
-    assert.ok(payload instanceof Blob);
-    assert.equal(await payload.text(), JSON.stringify({ ...draft, scope: 'scope' }));
+    assert.equal(payload, JSON.stringify({ ...draft, scope: 'scope' }));
     assert.equal(draftPayload({ ...draft, workspace: 'main' }).tree, draft.tree);
 });

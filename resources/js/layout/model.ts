@@ -38,10 +38,10 @@ export type Revision = { id: string | null; parent: string | null; savedAt: stri
 export type PendingSave = { workspace: string; base: string | null; operation: string; tree: Section[] };
 
 // Imported trees contain thousands of literal CSS tokens. Transport the same
-// JSON bytes as a Blob so generic form middleware need not rewrite each leaf.
+// JSON bytes as an opaque body so generic form middleware need not rewrite each leaf.
 export function draftPayload(save: PendingSave, scope?: string) {
     const payload = { ...save, scope };
-    return save.workspace.startsWith('f5ed1700-') ? new Blob([JSON.stringify(payload)]) : payload;
+    return save.workspace.startsWith('f5ed1700-') ? JSON.stringify(payload) : payload;
 }
 
 export class LayoutRequestError extends Error {
@@ -55,7 +55,7 @@ export class LayoutRequestError extends Error {
 
 export async function layoutRequest<T>(url: string, body?: unknown, signal?: AbortSignal, importTicket?: string): Promise<T> {
     const token = document.cookie.split('; ').find(value => value.startsWith('XSRF-TOKEN='))?.slice(11) ?? '';
-    const contentType = body instanceof Blob ? 'application/octet-stream' : importTicket === undefined ? 'application/json' : 'text/plain';
+    const contentType = importTicket !== undefined ? 'text/plain' : typeof body === 'string' ? 'application/octet-stream' : 'application/json';
     const response = await fetch(url, {
         credentials: 'same-origin', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer', signal,
         method: body === undefined ? 'GET' : 'POST',
@@ -65,7 +65,7 @@ export async function layoutRequest<T>(url: string, body?: unknown, signal?: Abo
             ...(importTicket ? { 'X-Confirm-Import': importTicket } : {}),
             ...(body === undefined ? {} : { 'Content-Type': contentType, 'X-XSRF-TOKEN': decodeURIComponent(token) }),
         },
-        body: body instanceof Blob ? body : importTicket !== undefined ? String(body) : JSON.stringify(body),
+        body: typeof body === 'string' ? body : JSON.stringify(body),
     });
     const data = await response.json();
     if (!response.ok && !(response.status === 409 && data.conflict)) {
