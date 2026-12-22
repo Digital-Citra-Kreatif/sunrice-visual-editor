@@ -8,12 +8,14 @@ export function FragmentDialog({ url, inline, disabled }: { url: string; inline:
     const dialog = useRef<HTMLDialogElement>(null);
     const files = useRef<HTMLInputElement>(null);
     const source = useRef('');
+    const [mapping, setMapping] = useState<Record<string,string>>();
     const [report, review] = useState<Report>();
     const [busy, pending] = useState(false);
     const [error, message] = useState('');
     function reset() {
         if (files.current) files.current.value = '';
         source.current = '';
+        setMapping(undefined);
         review(undefined);
         message('');
     }
@@ -35,19 +37,25 @@ export function FragmentDialog({ url, inline, disabled }: { url: string; inline:
             } else {
                 const selected = Array.from(files.current?.files ?? []);
                 if (selected.length > 8 || selected.reduce((sum,f) => sum + f.size, 0) > 100000) throw new Error('Choose up to eight files within 100 KB.');
-                if (selected.length) {
-                    const decoder = new TextDecoder('utf-8', { fatal: true });
-                    const sheets = await Promise.all(selected.map(async file => ({
+                const decoder = new TextDecoder('utf-8', { fatal: true });
+                const bundle = mapping ? JSON.parse(source.current) : {
+                    html, files: await Promise.all(selected.map(async file => ({
                         name: file.name, css: decoder.decode(await file.arrayBuffer()),
-                    })));
-                    html = JSON.stringify({ html, files: sheets });
-                    if (new TextEncoder().encode(html).length > 100000) throw new Error('HTML and CSS together must fit within 100 KB including encoding.');
+                    }))),
+                };
+                if (mapping || selected.length) html = JSON.stringify({ ...bundle, images: mapping });
+                if (new TextEncoder().encode(html).length > 100000) throw new Error('HTML, CSS and image mappings together must fit within 100 KB including encoding.');
+                const result = await layoutRequest<Report | { paths: string[] }>(url, html, undefined, '');
+                if ('paths' in result) {
+                    source.current = JSON.stringify(bundle);
+                    setMapping(Object.fromEntries(result.paths.map(path => [path, ''])));
+                    return;
                 }
-                const result = await layoutRequest<Report>(url, html, undefined, '');
                 if (descendants(result.tree).some(n => n.type === 'image' && inline.images[n.field!]?.id !== n.media)) {
                     throw new Error('Image options changed. Reload before importing.');
                 }
                 source.current = html;
+                setMapping(undefined);
                 review(result);
             }
         } catch (reason) {
@@ -58,9 +66,9 @@ export function FragmentDialog({ url, inline, disabled }: { url: string; inline:
     }
     return <>
         <button aria-haspopup="dialog" disabled={disabled} onClick={() => dialog.current?.showModal()}>Import HTML</button>
-        <dialog className="sv-library sv-import" aria-label="Import HTML" ref={dialog} onClose={reset} onPaste={event => { if (!report && !busy) { event.preventDefault(); void convert(event.clipboardData.getData('text/plain')); } }}
+        <dialog className="sv-library sv-import" aria-label="Import HTML" ref={dialog} onClose={reset} onPaste={event => { if (!report && !mapping && !busy) { event.preventDefault(); void convert(event.clipboardData.getData('text/plain')); } }}
             onKeyDown={event => event.stopPropagation()} onCancel={event => { if (busy) event.preventDefault(); }}>
-            <div className="sv-row"><h2>{report ? 'Review conversion' : 'Import static HTML'}</h2><strong>Private draft · {report ? '2' : '1'} / 2</strong></div>
+            <div className="sv-row"><h2>{report ? 'Review conversion' : mapping ? 'Match images' : 'Import static HTML'}</h2><strong>Private draft · {report ? '2' : '1'} / 2</strong></div>
             {report ? <div className="sv-review">
                 <div>
                     <h3>Proposed bindings</h3>
@@ -73,7 +81,16 @@ export function FragmentDialog({ url, inline, disabled }: { url: string; inline:
                         {node.href && ' → ' + node.href}{node.children.length ? ' · ' + node.children.length + (node.children.length === 1 ? ' child' : ' children') : ''}</li>)}</ol>
                 </div>
                 <div className="sv-proof"><h3>Preview · {report.tree[0]?.element ? 'Imported styles' : 'Library styles'}</h3><Sample node={report.tree} inline={inline}/></div>
-            </div> : <>
+            </div> : mapping ? <>
+                <p>Choose a published image for each path. Repeated paths use the same image. Files are never fetched.</p>
+                {Object.entries(mapping).map(([path, field]) => <label key={path} style={{overflowWrap:'anywhere'}}>{path}
+                    <select disabled={busy} value={field} onChange={event => setMapping({...mapping, [path]:event.target.value})}>
+                        <option value="">Choose image…</option>
+                        {Object.entries(inline.images).map(([key, image]) =>
+                            <option key={key} value={key}>{key} · #{image.id} {image.alt}</option>)}
+                    </select>
+                </label>)}
+            </> : <>
                 <p>Creates a separate copy. Your current draft stays here.</p>
                 <label>Linked CSS files (optional)
                     <input ref={files} type="file" multiple accept=".css" disabled={busy} onChange={() => message('')}/>
@@ -84,12 +101,14 @@ export function FragmentDialog({ url, inline, disabled }: { url: string; inline:
                 </button>
                 <p>100 KB combined maximum · 500 nodes · 20 levels</p>
                 <p>Use closed, lowercase tags and quoted attributes. Pair a heading with a paragraph, group cards in articles or lists, and use local paths for links. Remove scripts. Simple linked and inline styles are mapped to editable blocks. Use hex colors, pixel lengths and auto-fit grids. Classes and IDs are used only for matching.</p>
-                <p>{Object.keys(inline.images).length ? 'For image src use a published field name such as ' : 'No published images available.'}
+                <p>{Object.keys(inline.images).length ? 'Use local image paths and match them after pasting, or enter a published field name such as ' : 'No published images available.'}
                     {Object.keys(inline.images).map(key => <code key={key}>{`<img src="${key}"> `}</code>)}</p>
             </>}
             {error && <p role="alert">{error}</p>}
             <div className="sv-row">
                 <button disabled={busy} onClick={() => dialog.current?.close()}>Cancel</button>
+                {mapping && <><button disabled={busy} onClick={reset}>Paste again</button>
+                    <button className="sv-primary" disabled={busy || disabled || Object.values(mapping).includes('')} onClick={() => void convert(source.current)}>Review matches</button></>}
                 {report && <><button disabled={busy} onClick={reset}>Paste again</button>
                     <button className="sv-primary" disabled={busy || disabled} onClick={() => void convert(source.current)}>{busy ? 'Creating…' : 'Create private draft'}</button></>}
             </div>

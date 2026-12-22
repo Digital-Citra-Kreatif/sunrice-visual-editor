@@ -18,7 +18,9 @@ require __DIR__.'/sheets.php';
 $links = [];
 $styled = false;
 $input = stream_get_contents(STDIN, 100001);
-$files = unpackSheets($input);
+$aliases = [];
+$paths = [];
+$files = unpackSheets($input, $aliases);
 if (! $input || strlen($input) > 100000 || ! preg_match('//u', $input) || str_contains($input, "\0")) {
     reject('Paste up to 100 KB of UTF-8 HTML.');
 }
@@ -42,7 +44,7 @@ while ($reader->read()) {
     }
     if ($reader->nodeType === XMLReader::ELEMENT) {
         $tag = $reader->name;
-        if ($depth && ! preg_match('/^(figure|figcaption|section|main|div|header|article|h[1-6]|p|ul|ol|li|a|img|link)$/D', $tag)) {
+        if ($depth && ! preg_match('/^(figure|figcaption|section|main|div|header|footer|aside|nav|article|h[1-6]|p|ul|ol|li|a|img|link)$/D', $tag)) {
             $reason = match (strtolower($tag)) {
                 'script', 'template' => 'scripts or templates',
                 'style', 'link' => 'stylesheets',
@@ -56,7 +58,7 @@ while ($reader->read()) {
         $attrs = [];
         $keys = [];
         $inline = null;
-        if (in_array($tag, ['figure', 'figcaption'], true)) {
+        if (in_array($tag, ['figure', 'figcaption', 'footer', 'aside', 'nav'], true)) {
             $styled = true;
         }
         $empty = $reader->isEmptyElement;
@@ -95,6 +97,18 @@ while ($reader->read()) {
                 };
                 $blocked[] = "Node $count · $reason";
             }
+        }
+        // Paths are opaque identifiers. Never open a file or resolve a URL.
+        if ($tag === 'img' && isset($attrs['src']) && str_contains($attrs['src'], '.')) {
+            $path = $attrs['src'];
+            if (strlen($path) > 200 || ! preg_match('~^(?:\./|/)?(?:[a-z0-9_-][a-z0-9_.-]*/)*[a-z0-9_-][a-z0-9_.-]*\.(?:jpe?g|png|webp|avif|gif)$~iD', $path)) {
+                reject('Use local raster image paths without queries or traversal.');
+            }
+            $paths[$path] = true;
+            if (count($paths) > 24) {
+                reject('Map up to 24 local image paths.');
+            }
+            $attrs['src'] = $aliases[$path] ?? '';
         }
         if ($tag === 'link') {
             $href = $attrs['href'] ?? '';
@@ -135,4 +149,11 @@ if ($blocked) {
     reject('Remove blocked content. '.implode(' • ', $blocked));
 }
 applySheets($root, $files, $links, $warnings);
+if (array_diff_key($aliases, $paths)) {
+    reject('Remove image mappings not used by this fragment.');
+}
+if (array_diff_key($paths, $aliases)) {
+    echo json_encode(['paths' => array_keys($paths)], JSON_THROW_ON_ERROR);
+    exit;
+}
 echo json_encode(compact('styled', 'root', 'warnings', 'count'), JSON_THROW_ON_ERROR);

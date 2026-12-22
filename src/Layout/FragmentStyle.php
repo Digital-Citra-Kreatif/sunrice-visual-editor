@@ -60,6 +60,10 @@ final class FragmentStyle
         if ($name === 'letter-spacing' && preg_match('/^(-?0?\.\d{1,3})em$/D', $v, $m) && $m[1] >= -0.1 && $m[1] <= 0.5) {
             return ['em', (float) $m[1] === 0.0 ? 0 : (float) $m[1]];
         }
+        if ($name === 'background-image') {
+            $v = preg_replace_callback('/^linear-gradient\\( *to +(top|right|bottom|left) *,/', static fn ($m) => 'linear-gradient('.['top' => 0, 'right' => 90, 'bottom' => 180, 'left' => 270][$m[1]].'deg,', $v);
+            $v = preg_replace_callback('/(?<=[, ])rgba?\\([0-9., ]{1,40}\\)/', static fn ($m) => self::normalizeColor($m[0]), $v);
+        }
         if ($name === 'background-image' && preg_match('/^linear-gradient\( *(\d{1,3})deg *, *([#a-z0-9]+) *, *([#a-z0-9]+) *\)$/D', $v, $m) && $m[1] <= 360) {
             $start = self::normalizeColor($m[2]);
             $end = self::normalizeColor($m[3]);
@@ -74,6 +78,21 @@ final class FragmentStyle
             return ['px', (float) $m[1] == (int) $m[1] ? (int) $m[1] : (float) $m[1]];
         }
         if ($name === 'grid-template-columns') {
+            // Store hundredths to keep fractional tracks stable across JSON round trips.
+            $tracks = preg_split('/ +/', preg_replace('/minmax\\( *0 *, *(\\d+(?:\\.\\d{1,2})?fr) *\\)/', '$1', $v));
+            if (count($tracks) >= 2 && count($tracks) <= 4) {
+                $weights = [];
+                foreach ($tracks as $track) {
+                    if (! preg_match('/^(\\d{1,2}(?:\\.\\d{1,2})?)fr$/D', $track, $match) || $match[1] < 0.1 || $match[1] > 12) {
+                        $weights = [];
+                        break;
+                    }
+                    $weights[] = (int) round((float) $match[1] * 100);
+                }
+                if ($weights) {
+                    return count(array_unique($weights)) === 1 ? ['columns', count($weights)] : ['tracks', ...$weights];
+                }
+            }
             $grid = str_replace(' ', '', $v);
             if (preg_match('/^repeat\(auto-fit,minmax\(min\(100%,(\d{2,3})px\),1fr\)\)$/D', $grid, $m) && $m[1] >= 80) {
                 return ['fit', (int) $m[1]];
@@ -142,6 +161,9 @@ final class FragmentStyle
 
     private static function normalizeColor(string $value): string
     {
+        if (preg_match('/^#([0-9a-f])([0-9a-f])([0-9a-f])([0-9a-f])$/D', $value, $digits)) {
+            return '#'.$digits[1].$digits[1].$digits[2].$digits[2].$digits[3].$digits[3].$digits[4].$digits[4];
+        }
         $names = ['white' => '#ffffff', 'black' => '#000000', 'transparent' => '#00000000', 'red' => '#ff0000', 'blue' => '#0000ff', 'green' => '#008000'];
         if (isset($names[$value])) {
             return $names[$value];
@@ -177,6 +199,7 @@ final class FragmentStyle
             'gradient' => "linear-gradient({$a}deg,#$b,#$c)",
             'fluid' => "clamp({$a}px,{$b}vw,{$c}px)",
             'fit' => "repeat(auto-fit,minmax(min(100%,{$a}px),1fr))",
+            'tracks' => implode(' ', array_map(static fn ($x) => is_int($x) ? 'minmax(0,'.($x / 100).'fr)' : '', array_slice($t, 1))),
             'columns' => "repeat($a,minmax(0,1fr))",
             'px' => implode(' ', array_map(fn ($x) => $x === 'auto' ? 'auto' : $x.'px', array_slice($t, 1))),
             default => $a.$t[0],

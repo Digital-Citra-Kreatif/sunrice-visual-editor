@@ -1048,3 +1048,38 @@ it('keeps mixed trees and legacy copies private even during a local release rehe
         expect(ImportRelease::permits($workspace, $tree))->toBeFalse();
     }
 });
+
+it('matches exact local image paths to authorized fields before issuing a conversion ticket', function () {
+    enableLayoutBindings();
+    $this->setUpEveryField();
+    $translation = $this->everything->mainTranslation();
+    $media = $translation->values()['cover'];
+    Storage::fake('public');
+    Storage::disk('public')->put($media->path, 'fixture', 'public');
+    config([
+        'sunrice-visual-editor.layout.path' => '/things/everything',
+        'sunrice-visual-editor.layout.translation' => $translation->id,
+        'sunrice-visual-editor.layout.fields' => ['cover' => 'image'],
+    ]);
+    $this->actingAs($this->designer);
+    $this->getJson($this->url.'/preview-link')->assertOk();
+    $html = '<aside><img src="a/hero.webp" alt="First"><img src="b/hero.webp"><img src="a/hero.webp"></aside><footer><nav><p>Contact</p></nav></footer>';
+    $send = fn (string $body, ?string $ticket = null) => $this->call('POST', $this->url.'/import', [], [], [], array_filter(['CONTENT_TYPE' => 'text/plain', 'HTTP_ACCEPT' => 'application/json', 'HTTP_X_CSRF_TOKEN' => session()->token(), 'HTTP_X_CONFIRM_IMPORT' => $ticket]), $body);
+    $send($html)->assertUnprocessable();
+    $this->designer->givePermissionTo(Permission::findOrCreate('sunrice.media.view', Access::guard()));
+    $send($html)->assertOk()->assertExactJson(['paths' => ['a/hero.webp', 'b/hero.webp']]);
+    $bundle = fn (array $images) => json_encode(['html' => $html, 'files' => [], 'images' => $images], JSON_THROW_ON_ERROR);
+    $map = ['a/hero.webp' => 'cover', 'b/hero.webp' => 'cover'];
+    $send($bundle(['a/hero.webp' => 'unknown'] + $map))->assertUnprocessable();
+    $send($bundle(['unused.jpg' => 'cover'] + $map))->assertUnprocessable();
+    foreach (['../hero.jpg', 'https://example.org/a.png', '//host/a.png', 'a.svg', 'a.png?x'] as $bad) {
+        $send('<img src="'.$bad.'">')->assertUnprocessable();
+    }
+    $review = $send($bundle($map))->assertOk()->assertJsonPath('tree.0.children.0.media', $media->id)->assertJsonPath('tree.0.children.0.alt', 'First');
+    $this->assertDatabaseCount('sve_layout_revisions', 0);
+    $ticket = $review->json('ticket');
+    $send($html, $ticket)->assertUnprocessable();
+    $send($bundle(array_reverse($map)), $ticket)->assertConflict();
+    $send($bundle($map), $ticket)->assertOk();
+    expect(DB::table('sve_layout_revisions')->value('tree'))->not->toContain('hero.webp');
+});

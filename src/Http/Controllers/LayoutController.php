@@ -154,7 +154,12 @@ final readonly class LayoutController
             $images = SunriceBridge::mayPickMedia($user) ? $renderer->images($scope, $fields) : [];
             $html = stream_get_contents($request->getContent(true), 100001);
             abort_if($html === false, 400);
-            $report = $parser->convert($html, $images);
+            $report = $parser->convert($html, $images, ! $request->hasHeader('X-Confirm-Import'));
+            if (isset($report['paths'])) {
+                $outcome = 'map-images';
+
+                return response()->json($report);
+            }
             $tree = $registry->validate($report['tree'], $scope->fields);
             abort_if(strlen(json_encode($tree, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)) > 262144, 413);
             $dependencies = $renderer->dependencies($tree, $fields);

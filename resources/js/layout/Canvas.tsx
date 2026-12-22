@@ -103,7 +103,7 @@ export function edition(node: Section) {
 type FragmentProps = { node: Section; inline: Inline; editor?: Props; sampleWidth?: number };
 
 const textTags = ['p', 'figcaption', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li'] as const;
-const containers = ['div', 'header', 'main', 'section', 'article', 'figure', 'ul', 'ol', 'li'] as const;
+const containers = ['div', 'header', 'footer', 'aside', 'nav', 'main', 'section', 'article', 'figure', 'ul', 'ol', 'li'] as const;
 
 export function Element({ node, inline, editor, sampleWidth }: FragmentProps) {
     node = resolved(node, inline);

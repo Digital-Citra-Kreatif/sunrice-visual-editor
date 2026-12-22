@@ -5,7 +5,7 @@ declare(strict_types=1);
 use Sunrice\VisualEditor\Layout\FragmentStyle;
 
 // Loaded only by the isolated fragment worker. Filenames are opaque lookup keys.
-function unpackSheets(string &$input): array
+function unpackSheets(string &$input, array &$aliases): array
 {
     if (! str_starts_with($input, '{')) {
         return [];
@@ -13,6 +13,15 @@ function unpackSheets(string &$input): array
     $bundle = json_decode($input, true, 5);
     if (! is_string($bundle['html'] ?? null) || ! is_array($bundle['files'] ?? null) || ! array_is_list($bundle['files']) || count($bundle['files']) > 8) {
         reject('Choose up to eight CSS files.');
+    }
+    $aliases = $bundle['images'] ?? [];
+    if (! is_array($aliases) || count($aliases) > 24) {
+        reject('Map up to 24 local image paths.');
+    }
+    foreach ($aliases as $field) {
+        if (! is_string($field) || ! preg_match('/^[a-zA-Z_][a-zA-Z0-9_-]{0,63}$/D', $field)) {
+            reject('Choose a published image field.');
+        }
     }
     $input = $bundle['html'];
     $files = [];
