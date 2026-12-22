@@ -85,6 +85,18 @@ try {
         await page.keyboard.insertText(value);
     };
     await title.waitFor();
+    // Editing an unchanged section after reordering must use the latest tree.
+    await title.click();
+    await button(inspect, 'Move down').click();
+    await type(title, 'Moved hero', true);
+    await page.keyboard.press('Enter');
+    const firstKind = () => stage.locator('[data-node]').first().getAttribute('data-kind');
+    assert.equal(await firstKind(), 'image');
+    await button(page, 'Undo').click();
+    assert.equal(await title.innerText(), heading);
+    assert.equal(await firstKind(), 'image');
+    await button(page, 'Undo').click();
+    assert.equal(await firstKind(), 'hero');
     await stage.locator('img').evaluate(el => el.decode());
     await shot('editor');
     const source = page.getByRole('link', { name: /HTML \/ Blade source/ });

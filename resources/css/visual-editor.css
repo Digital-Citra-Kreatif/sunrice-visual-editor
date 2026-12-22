@@ -1682,6 +1682,8 @@
 .sv-work aside p, .sv-work aside a, .sv-work summary { color: var(--muted); font-size: 12px; margin: 8px 0; }
 .sv-work summary { cursor: pointer; }
 .sv-work .sv-layers button { width: 100%; gap: 10px; min-height: 37px; }
+/* Keep the row in the scroll range while skipping offscreen icon and text layout. */
+.sv-work .sv-layers button { content-visibility: auto; contain-intrinsic-block-size: auto 0px; }
 .sv-work .sv-layers button[data-kind=card] { padding-left: 28px; }
 .sv-work .sv-layers button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sv-work svg { flex-shrink: 0; }

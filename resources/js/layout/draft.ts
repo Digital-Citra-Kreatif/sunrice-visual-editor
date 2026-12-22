@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useMemo, useEffect, useRef, useState } from 'react';
 import { copyIdentity, LayoutRequestError, layoutRequest, type PendingSave, type Revision, type Section } from './model';
 
 type Recovery = { base: string | null; tree: Section[]; pending: PendingSave | null };
@@ -27,7 +27,9 @@ export function useDraft(key: string, editable: boolean, url: string, workspace:
     const [redo, setRedo] = useState<Section[][]>([]);
     const saving = useRef(false);
     const leaving = useRef(false);
-    const dirty = editable && (base !== head.id || JSON.stringify(tree) !== JSON.stringify(head.tree) || pending !== null);
+    const dirty = useMemo(() => editable && (base !== head.id || pending !== null
+        || (tree !== head.tree && JSON.stringify(tree) !== JSON.stringify(head.tree))),
+    [editable, base, head, pending, tree]);
     const [recoveryUnavailable, setRecoveryUnavailable] = useState(false);
 
     useEffect(() => {

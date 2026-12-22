@@ -197,14 +197,16 @@ final readonly class LayoutController
     public function previewLink(Request $request): Response
     {
         [$scope, $user] = $this->context($request);
-        $revision = $this->previewRevision($scope, $user, $request->query('revision'));
+        // A designer comparing their own draft already has both trees.
+        $compact = $request->query('compact') === '1';
+        $revision = $this->previewRevision($scope, $user, $request->query('revision'), $compact);
         $id = $revision->id ?? 'baseline';
 
         return response()->json([
             'url' => URL::temporarySignedRoute('sunrice.admin.visual-editor.layout.preview', now()->addMinutes(3), [
                 'revision' => $id, 'actor' => Scope::actor($user), 'scope' => $scope->key(),
             ], absolute: false),
-            'revision' => Revisions::describe($revision, $scope),
+            'revision' => $compact ? ['id' => $revision?->id] : Revisions::describe($revision, $scope),
         ]);
     }
 
@@ -277,13 +279,15 @@ final readonly class LayoutController
         return [$scope, $user];
     }
 
-    private function previewRevision(Scope $scope, Authenticatable $user, mixed $id): ?\stdClass
+    private function previewRevision(Scope $scope, Authenticatable $user, mixed $id, bool $compact = false): ?\stdClass
     {
         if ($id === null || $id === 'baseline') {
             return null;
         }
         abort_unless(is_string($id) && Str::isUuid($id), 404);
-        $revision = Revisions::get($scope, $id);
+        $revision = $compact
+            ? Revisions::all($scope)->where('id', $id)->first(['id', 'actor'])
+            : Revisions::get($scope, $id);
         abort_unless($revision !== null, 404);
         $owner = $scope->designer($user) && $revision->actor === Scope::actor($user);
         $reviewer = $scope->reviewer($user) && Revisions::reviews($scope)->where(['revision' => $id, 'reviewer' => Scope::actor($user)])->exists();

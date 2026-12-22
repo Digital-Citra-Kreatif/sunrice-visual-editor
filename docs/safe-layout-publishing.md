@@ -60,6 +60,9 @@ the selected immutable revision. Preview uses the script-free sandbox fallback.
 The preview request is authenticated and signed for three minutes for the
 current account. The browser renders an opaque-origin frame with scripts and
 navigation privileges disabled. No messaging bridge is involved.
+The panel can request `preview-link?compact=1` when it already has the trees.
+The signed URL and revision ID are unchanged. The full revision remains the
+default for callers that need the tree, including review and restore.
 
 Autosave acknowledges a revision only after the server commits it. A failed
 request can be retried with its original operation ID. Pending edits are kept in

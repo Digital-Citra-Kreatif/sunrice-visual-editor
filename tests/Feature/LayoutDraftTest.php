@@ -79,7 +79,13 @@ it('keeps revisions private, retries a lost acknowledgement, and preserves a sta
     $this->postJson($this->url.'/save', $payload)->assertOk()->assertExactJson($receipt);
     $this->postJson($this->url.'/save', layoutPayload('Stale nonempty base', $first))->assertConflict();
     $this->getJson($this->url.'/preview-link?revision='.$first)->assertOk()->assertJsonPath('revision.tree.0.caption', 'Private caption');
-    $this->actingAs($this->other)->getJson($this->url.'/preview-link?revision='.$first)->assertNotFound();
+    $compact = $this->url.'/preview-link?compact=1&revision='.$first;
+    $link = $this->getJson($compact)->assertOk()->json();
+    expect($link['revision'])->toBe(['id' => $first]);
+    $this->getJson($link['url'])->assertOk()->assertJsonPath('revision', $first);
+    $this->actingAs($this->other)->getJson($compact)->assertNotFound();
+    $this->getJson($link['url'])->assertNotFound();
+    $this->getJson($this->url.'/preview-link?revision='.$first)->assertNotFound();
     $this->get('/')->assertOk()->assertDontSee('Private caption');
 });
 
