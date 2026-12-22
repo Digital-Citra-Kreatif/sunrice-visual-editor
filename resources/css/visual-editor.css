@@ -1698,6 +1698,15 @@
 .sv-work .sve-layout-actions { gap: 5px; }
 .sv-work .sve-layout-actions button { font-size: 12px; padding-inline: 7px; }
 .sv-work .sv-stage, .sv-work .sv-proof { overflow: auto; flex: 1; min-width: 0; padding: 38px 30px; background: #eff2f1 radial-gradient(#d8dedc .8px, transparent 1px) 0 0/16px 16px; }
+/* Resolve the layout-inline.css heading fallback once per sheet. A typed
+   length inherits the computed size without recalculating cqw on each move. */
+@property --sv-default-heading {
+    syntax: "<length>";
+    inherits: true;
+    initial-value: 40px;
+}
+.sv-stage .sve-inline-page > .sve-sheet { --sv-default-heading: clamp(40px, 6cqw, 76px); }
+.sv-stage .sve-inline-page h1:not(.sv-element) { font-size: var(--heading-size, var(--sv-default-heading)); }
 .sv-stage .sve-layout { box-shadow: 0 3px 16px #153d3312, 0 0 0 1px #22393214; }
 .sv-stage [data-node] { cursor: pointer; }
 .sv-stage [data-node]:hover:not(:has([data-node]:hover)) { outline: 1px solid #23987c; }
