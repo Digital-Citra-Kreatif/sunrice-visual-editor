@@ -9,6 +9,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Sunrice\VisualEditor\Layout\ImportRelease;
 use Sunrice\VisualEditor\Layout\LayoutRenderer;
 use Sunrice\VisualEditor\Layout\Releases;
 use Sunrice\VisualEditor\Layout\Revisions;
@@ -42,12 +43,7 @@ final readonly class ActivateLayoutRelease
         abort_if($fields === null, 409, 'The published entry is unavailable.');
         $rendered = $this->renderer->render($scope, $tree, $fields);
         abort_unless(SunriceBridge::mayUseLayoutMedia($user, $tree), 403);
-        abort_if(str_starts_with($draft->workspace ?? '', 'f5ed1700-'), 409, 'Imported workspaces are private drafts only.');
-        // Older conflict recovery clients can save the same nodes under a fresh workspace.
-        foreach ($tree as $node) {
-            abort_if(isset($node['element']) || str_starts_with($node['id'], 'f5ed1700-'), 409, 'Imported sections are private drafts only.');
-        }
-        abort_if(array_column($tree, 'version') !== [], 409, 'Library sections are for local drafts only.');
+        abort_unless(ImportRelease::permits($draft->workspace ?? 'main', $tree), 409, 'This layout is draft-only. Local import releases require static text and containers only.');
         abort_if($draft !== null && $draft->schema_version !== SectionRegistry::VERSION, 409, 'This layout requires a schema migration.');
         abort_if($prior !== null && ($prior->schema_version !== SectionRegistry::VERSION
                 || $prior->renderer_version !== Releases::rendererVersion()

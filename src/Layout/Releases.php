@@ -104,6 +104,12 @@ final class Releases
     /** @param array{html: string, css: string, dependencies: string} $rendered */
     public static function fingerprint(stdClass $revision, array $rendered): string
     {
-        return hash('sha256', serialize([self::rendererVersion(), $revision->schema_version, $revision->digest, $rendered]));
+        $parts = [self::rendererVersion(), $revision->schema_version, $revision->digest, $rendered];
+        if (str_starts_with($revision->workspace, 'f5ed1700-') && ImportRelease::enabled()) {
+            // Private preview receipts and approvals must not become release approvals.
+            $parts[] = 'local-static-import-v1';
+        }
+
+        return hash('sha256', serialize($parts));
     }
 }

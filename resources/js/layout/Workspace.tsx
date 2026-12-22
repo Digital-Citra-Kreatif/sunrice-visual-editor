@@ -75,6 +75,8 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
         : draft.dirty ? 'Autosave pending'
         : draft.head.id ? 'Draft saved' : 'Baseline';
     const imported = props.workspace.startsWith('f5ed1700-');
+    const localReview = imported && inline.importRelease && all.length > 0 && all.every(node =>
+        node.type === 'fragment' && node.element && node.id.startsWith('f5ed1700-') && !node.bindings && !node.version);
     const phone = inline.widths.phone!;
     const tablet = inline.widths.tablet!;
     const size: Size = width <= phone ? 'phone' : width <= tablet ? 'tablet' : 'base';
@@ -140,7 +142,7 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
     }}>
         <header>
             <button ref={layerToggle} title="Layers" aria-label="Layers" aria-pressed={layers} onClick={() => setLayers(!layers)}><Icon name="Layers"/></button>
-            <h1>{props.page === '/' ? 'Home' : props.page} <small>{props.locale} · {props.workspace === 'main' ? stage : imported ? 'Private draft only' : 'Private copy'}</small></h1>
+            <h1>{props.page === '/' ? 'Home' : props.page} <small>{props.locale} · {props.workspace === 'main' ? stage : localReview ? 'Local only · ' + stage : imported ? 'Private draft only' : 'Private copy'}</small></h1>
             {inline.library && !compare && <Library inline={inline} room={500-all.length} insert={node => {
                 draft.update([...tree, node]);
                 reveal(node.id);
@@ -164,9 +166,10 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
                 <span role="status">{status}</span>
             </button>
             <button aria-pressed={compare} onClick={toggle}><Icon name="Compare"/>Compare</button>
-            {!imported &&
+            {(!imported || localReview) &&
                 <button className="sv-primary" disabled={!draft.head.id || draft.dirty || editing || stage === 'In review'} onClick={review}>Request review</button>}
         </header>
+        {imported && inline.importRelease && !localReview && <div className="sv-message" role="status">Only static imported text and containers can enter local review. Links, images, bindings and presets stay private.</div>}
         {(invalid || notice || draft.error || draft.recoveryUnavailable || draft.conflict) && <div className="sv-message" role="alert">
             {invalid && <button onClick={() => reveal(invalid.id)}>Shorten this section to 180 heading characters and 1,000 caption characters.</button>}
             {draft.error && <div><strong>Layout draft not saved. </strong>{draft.error}</div>}

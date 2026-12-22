@@ -20,6 +20,7 @@ use Sunrice\VisualEditor\Actions\SaveLayoutDraft;
 use Sunrice\VisualEditor\Actions\SaveLayoutTitle;
 use Sunrice\VisualEditor\Layout\Bindings;
 use Sunrice\VisualEditor\Layout\FragmentImport;
+use Sunrice\VisualEditor\Layout\ImportRelease;
 use Sunrice\VisualEditor\Layout\LayoutRenderer;
 use Sunrice\VisualEditor\Layout\LegacyLayout;
 use Sunrice\VisualEditor\Layout\PreviewReceipt;
@@ -89,6 +90,7 @@ final readonly class LayoutController
                     'path' => $scope->path,
                     'cards' => (object) array_intersect_key(array_filter($fields, 'is_array'), array_flip(array_keys($scope->fields, 'cards'))),
                 ] : null,
+                'importRelease' => ImportRelease::enabled() && Releases::available($scope),
                 'importUrl' => FragmentImport::enabled($request) ? route('sunrice.admin.visual-editor.layout.import', absolute: false) : null,
                 'scope' => $scope->key(), 'locale' => $scope->locale, 'widths' => Responsive::widths(),
                 'entry' => SunriceBridge::layoutTitle($scope, $user),
@@ -225,7 +227,8 @@ final readonly class LayoutController
         [$scope, $user, $fields] = $this->context($request);
         abort_unless($request->query('actor') === Scope::actor($user) && $request->query('scope') === $scope->key(), 404);
         $draft = $this->previewRevision($scope, $user, $revision);
-        $rendered = $renderer->render($scope, Revisions::tree($draft, $scope), $fields);
+        $tree = Revisions::tree($draft, $scope);
+        $rendered = $renderer->render($scope, $tree, $fields);
 
         $receipt = $draft !== null && $scope->reviewer($user) && $draft->actor !== Scope::actor($user)
             && Revisions::reviews($scope)->where(['revision' => $draft->id, 'reviewer' => Scope::actor($user)])->exists()
@@ -247,6 +250,7 @@ final readonly class LayoutController
 
         return response()->json([
             ...$previous,
+            'releaseEligible' => $draft !== null && ImportRelease::permits($draft->workspace, $tree),
             'approvalReceipt' => $receipt,
             'revision' => $draft?->id,
             'html' => $rendered['html'],
