@@ -1,3 +1,4 @@
+import { edgeSpeed } from './appearance';
 import { useLayoutEffect, useRef, useState, type PointerEvent, type RefObject } from 'react';
 import { editPaint, fluidWidth } from './paint';
 import type { PaintScope, Section } from './model';
@@ -79,7 +80,39 @@ export function CanvasTools({ stage, node, siblings, scope, scale, move, patch, 
     const selected = () => stage.current?.querySelector<HTMLElement>('[data-selected=true]');
     const origin = box?.origin;
     const position = (r: Box) => ({ left: r.left - origin!.left, top: r.top - origin!.top });
+    const frame = useRef<number | undefined>(undefined);
+    function stopScroll() {
+        if (frame.current !== undefined) cancelAnimationFrame(frame.current);
+        frame.current = undefined;
+    }
+    function follow(e: Pointer) {
+        const active = drag.current;
+        if (!active || active.id !== e.pointerId) return;
+        active.pointer = { pointerId: e.pointerId, clientX: e.clientX, clientY: e.clientY };
+        setGuide(preview(e));
+        if (active.resize || frame.current !== undefined) return;
+        let last = performance.now();
+        const tick = (now: number) => {
+            frame.current = undefined;
+            const area = stage.current;
+            if (!area || active !== drag.current || !active.pointer) return;
+            const {clientX, clientY} = active.pointer;
+            const bounds = area.getBoundingClientRect();
+            if (clientX < bounds.left || clientX > bounds.right) return;
+            const y = clientY - bounds.top;
+            if (Math.hypot(y + area.scrollTop - active.startY, clientX - bounds.left + area.scrollLeft - active.start) < 4) return;
+            const speed = edgeSpeed(y, bounds.height);
+            if (!speed) return;
+            const before = area.scrollTop;
+            area.scrollTop += Math.sign(speed) * Math.max(1, Math.abs(speed) * Math.min(32, Math.max(0, now-last)) / 1000);
+            if (area.scrollTop === before) return;
+            last = now;
+            frame.current = requestAnimationFrame(tick);
+        };
+        frame.current = requestAnimationFrame(tick);
+    }
     function cancel() {
+        stopScroll();
         const active = drag.current;
         if (!active) return;
         drag.current = undefined;
@@ -178,7 +211,7 @@ export function CanvasTools({ stage, node, siblings, scope, scale, move, patch, 
         </div>
         <div className="sv-overlay" ref={overlay}
             onLostPointerCapture={cancel} onPointerCancel={cancel}
-            onPointerMove={e => { if (drag.current?.id === e.pointerId) setGuide(preview(e)); }}
+            onPointerMove={follow}
             onPointerUp={e => {
                 if (drag.current?.id !== e.pointerId) return;
                 const result = preview(e);

@@ -530,7 +530,15 @@ from the inspector heading or **Focus on canvas** returns to the layer.
   before or after that sibling. Dropping without a line leaves order alone.
   The arrows and Alt+Up / Alt+Down move one place in document order, even
   in a reversed flex row. Reordering preserves each subtree. You cannot
-  drag into another group or page. Use the buttons for offscreen targets.
+  drag into another group or page. Hold the pointer near the top or bottom
+  edge inside the canvas to scroll. Move away from the edge to stop.
+- **Copy style** takes the selected imported layer’s explicit appearance at
+  the displayed width. **Paste style** merges color, typography, background,
+  border and shadow overrides into the target device only. Other device
+  overrides, layout, content and CMS links stay intact. Reset individual
+  properties or use Undo to revert a paste. Copied values stay in the open
+  canvas and disappear on reload. Paste is disabled if the result would
+  exceed 32 properties for that device.
 - **Width applies to the displayed device** even if the inspector is set to
   All widths. Drag the right handle to preview 10–100% of the containing
   block or equal grid track. The outline previews width only. Text reflows

@@ -1,3 +1,5 @@
+import { appearance, withAppearance } from './appearance';
+import { deviceAt } from './paint';
 import { FragmentDialog } from './FragmentDialog';
 import { memo, useCallback, useLayoutEffect, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Library, Upgrade } from './Library';
@@ -56,6 +58,7 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
     const [layers, setLayers] = useState(() => window.innerWidth > 760);
     const [zoom, setZoom] = useState(0);
     const [editing, setEditing] = useState(false);
+    const [copied, copy] = useState<ReturnType<typeof appearance>>();
     const [selection, select] = useState('');
     const layerToggle = useRef<HTMLButtonElement>(null);
     const inspector = useRef<HTMLElement>(null);
@@ -77,6 +80,9 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
     const imported = props.workspace.startsWith('f5ed1700-');
     const localReview = imported && inline.importRelease && all.length > 0 && all.every(node =>
         node.type === 'fragment' && node.element && node.id.startsWith('f5ed1700-') && !node.bindings && !node.version);
+    const availableStyle = current?.element ? appearance(current, width, inline.widths) : {};
+    const nextStyle = copied && current?.element ? withAppearance(current, width, inline.widths, copied) : undefined;
+    const targetDevice = deviceAt(width, inline.widths);
     const phone = inline.widths.phone!;
     const tablet = inline.widths.tablet!;
     const size: Size = width <= phone ? 'phone' : width <= tablet ? 'tablet' : 'base';
@@ -207,6 +213,16 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
                             <button onClick={focusSection} title="Alt + Enter on the canvas returns to the inspector">Focus on canvas</button>}
                     </div>
                 </>}
+                {current?.element && <div>
+                    <div className="sve-layout-actions">
+                        <button disabled={editing || !Object.keys(availableStyle).length} onClick={() => copy(availableStyle)}>Copy style</button>
+                        <button disabled={editing || !nextStyle || draft.busy || !!draft.conflict}
+                            onClick={() => nextStyle && patch(id, { edits: nextStyle })}>Paste style</button>
+                    </div>
+                    {copied && <small role="status">{nextStyle
+                        ? Object.keys(copied).length + ' appearance properties · paste to ' + targetDevice + ' only'
+                        : 'Too many overrides. Reset some styles first.'}</small>}
+                </div>}
                 {inline.library && current?.version && !current.element && <Upgrade key={current.id} inline={inline} node={current} apply={next => patch(current.id, next)}/>}
                 <Sections inline={inline} inspect={{ id, width, size, select: reveal }} saveTitle={saveTitle} tree={tree} fields={props.fields} media={props.media} onChange={draft.update}/>
                 {inline.entry && (current?.field === 'title' || Object.values(current?.bindings ?? {}).includes('title')) && <a href={inline.entry.review} target="_blank" rel="noreferrer">Review in CMS ↗</a>}
