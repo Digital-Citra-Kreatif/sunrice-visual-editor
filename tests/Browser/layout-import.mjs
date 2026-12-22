@@ -69,6 +69,26 @@ try {
     await page.locator('.sv-stage aside img[alt="Mapped greenhouse"]').evaluate(el => el.decode());
     assert.ok(!page.url().includes('greenhouse.webp'));
     await shot('mapped-draft');
+    if (process.env.PROJECT_STYLES) {
+        const sample = page.locator('.sv-stage aside p');
+        await button('Phone').click();
+        await sample.click();
+        const originalColor = await sample.evaluate(el => el.style.color);
+        await page.getByLabel('Project style').selectOption({ label:'Forest · v1' });
+        await button('Apply to Phone').click();
+        const color = () => sample.evaluate(el => el.style.color);
+        assert.equal(await color(), 'rgb(20, 103, 68)');
+        await shot('project-style');
+        await button('Undo').click();
+        assert.equal(await color(), originalColor);
+        await button('Redo').click();
+        await page.getByText('Draft saved', {exact:true}).waitFor();
+        await page.reload();
+        await button('Desktop').click();
+        assert.equal(await color(), originalColor);
+        await button('Phone').click();
+        assert.equal(await color(), 'rgb(20, 103, 68)');
+    }
     await page.goto(original);
     await open();
     await shot('paste');

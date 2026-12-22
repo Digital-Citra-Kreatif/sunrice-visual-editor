@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { activePaint, cssValue, deviceAt, editPaint, expandSpacing, sides } from './paint';
 import type { Inline, Paint, PaintScope, Section } from './model';
 
-type Props = { widths: Inline['widths']; width?: number; node: Section; patch(data: Partial<Section>): void };
+type Props = { styles?: Inline['projectStyles']; widths: Inline['widths']; width?: number; node: Section; patch(data: Partial<Section>): void };
 
 const labels = { phone: 'Phone', tablet: 'Tablet', desktop: 'Desktop', all: 'All widths' };
 function Numeric({ value, set, ...props }: { value?: number; step: number; set(n: number): void; min: number; max: number; 'aria-label': string; disabled: boolean }) {
@@ -15,7 +15,9 @@ function Numeric({ value, set, ...props }: { value?: number; step: number; set(n
         }}/>;
 }
 
-export function ImportedStyles({ node, patch, width = 1024, widths }: Props) {
+export function ImportedStyles({ node, patch, width = 1024, widths, styles = [] }: Props) {
+    const [choiceIndex, choose] = useState('');
+    const chosen = choiceIndex ? styles[Number(choiceIndex)] : undefined;
     const device = deviceAt(width, widths);
     const [all, setAll] = useState(false);
     const scope: PaintScope = all ? 'all' : device;
@@ -62,6 +64,11 @@ export function ImportedStyles({ node, patch, width = 1024, widths }: Props) {
             {options.map(value => <option key={value}>{value}</option>)}
         </select>);
     }
+    const merged = { ...local };
+    for (const [key, value] of Object.entries(chosen?.paint ?? {})) {
+        delete merged[key];
+        merged[key] = value;
+    }
     const text = !['img','figure'].includes(node.element ?? '');
     return <fieldset className="sv-import-styles">
         <legend>Imported styles</legend>
@@ -70,6 +77,18 @@ export function ImportedStyles({ node, patch, width = 1024, widths }: Props) {
             <option value="all">All widths</option>
         </select></label>
         <p>{all ? 'Device overrides take priority.' : 'Switch preview width to edit another device.'}</p>
+        {styles.length > 0 && <>
+            <label>Project style<select value={choiceIndex} onChange={e => choose(e.target.value)}>
+                <option value="">Choose a style…</option>
+                {styles.map(({label, version}, i) => <option key={label} value={i}>{label} · v{version}</option>)}
+            </select></label>
+            {chosen && <>
+                <p>{Object.entries(chosen.paint).map(([name, token]) => name + ' ' + cssValue(token)?.replaceAll('cqw','vw')).join(' · ')}</p>
+                <button type="button" disabled={Object.keys(merged).length > 32}
+                    onClick={() => patch({ edits: { ...node.edits, [scope]: merged } })}>Apply to {labels[scope]}</button>
+                {Object.keys(merged).length > 32 && <p role="alert">Reset some overrides before applying this style.</p>}
+            </>}
+        </>}
         {node.edits && <p>Edited for {(Object.keys(labels) as PaintScope[]).filter(key => node.edits?.[key]).map(key => labels[key].toLowerCase()).join(', ')}.</p>}
         {Object.keys(local).length > 0 && <button type="button" onClick={() => set()}>Reset {labels[scope].toLowerCase()} edits</button>}
         {node.edits && <button type="button" onClick={() => patch({ edits: undefined })} title="Remove all overrides on this layer at every width">Restore imported styles</button>}

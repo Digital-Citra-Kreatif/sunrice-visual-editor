@@ -475,6 +475,32 @@ unlinked, select the complete matching set and paste again.
   `!important` and executable syntax. Unsafe or malformed input can block the
   entire import. Local image field bindings still apply.
 
+### Project styles for imported layers
+
+Configure up to 24 named styles in the local import workspace. Keep these
+definitions in Git and increment the version when updating a definition.
+For example, inside the existing layout array:
+
+```php
+'project_styles' => [
+    'Forest' => [
+        'version' => 1,
+        'values' => ['color' => '#146744', 'font-weight' => '700'],
+    ],
+],
+```
+
+Select an imported layer, choose the edit scope and a **Project style**,
+review its values and apply. The editor merges this version as one undoable
+edit. Other devices and properties are preserved. Device-specific edits
+still win over All widths. Later library changes do not silently restyle
+existing drafts. Select a new version explicitly to adopt it.
+
+Each style accepts 1–16 supported typography, color, background, border,
+shadow, gap or padding declarations. Invalid definitions are omitted as a
+whole. Only typed values reach the canvas. Set `PROJECT_STYLES=1` when
+running the import browser check with the Forest fixture above.
+
 ### Editing an imported layer
 
 Select a layer and choose **Preview width**. **Edit scope** starts on that
