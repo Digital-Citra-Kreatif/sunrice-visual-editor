@@ -747,3 +747,36 @@ request. It resolves the feed once per request regardless of reuse.
 Use up to three distinct aliases, separate from repeater fields. Unknown,
 empty or inaccessible feeds block a bound preview or save. No arbitrary
 filters, query strings, raw fields, cross-locale fallback or public rendering.
+
+### Site kit (private import)
+
+In **Import HTML → Import site kit**, multi-select 1–8 UTF-8 HTML fragments
+and up to eight linked stylesheets. Optional lowercase `_header.html` and
+`_footer.html` are copied before and after each fragment. Put common
+stylesheet links in the header and page-specific links in the page. Use
+unique filenames, including across directories. Select files explicitly.
+No folder traversal, archive extraction, remote fetching or script execution.
+
+For example, select these four files together.
+
+- `_header.html` — `<link rel="stylesheet" href="base.css"><header><p>Studio</p></header>`
+- `base.css` — `header { color: #164535 }`
+- `home.html` — `<main><h1>Home</h1></main>`
+- `about.html` — `<main><h1>About</h1></main>`
+
+Use one path convention across all pages. The same local image path gets
+one published image selection across the kit (24 distinct paths maximum).
+The selection limit is 500 KB total. Each assembled page including JSON
+encoding must fit the existing 100 KB import limit. Shared parts become
+independent copies. No new CMS routes, link rewrites or global sync.
+
+Check each preview before creating drafts. Review tickets expire after
+three minutes. Creation runs sequentially within the current layout scope,
+one private copy per page. Keep each **Open draft** link before closing.
+If creation stops, retry within the ticket lifetime to skip acknowledged
+pages and reuse the remaining tickets. After expiry check existing copies
+before starting over with missing pages only. This is not a transaction
+across pages. Closing the dialog discards the in-memory list.
+
+Run `BASE_URL=http://127.0.0.1:PORT node tests/Browser/site-kit.mjs` on
+the disposable import fixture to exercise partial failure and recovery.

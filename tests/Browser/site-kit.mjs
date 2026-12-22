@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import { chromium } from 'playwright-core';
+
+const base = process.env.BASE_URL;
+if (!base || !['127.0.0.1', 'localhost'].includes(new URL(base).hostname)) throw new Error('Use a disposable loopback import fixture.');
+const dir = process.env.EVIDENCE_DIR ?? '/tmp/sve-import';
+await mkdir(dir, { recursive: true });
+const browser = await chromium.launch({ channel: 'chrome' });
+const viewport = { width: 1440, height: 940 };
+const auth = await browser.newPage();
+try {
+    await auth.goto(base + '/admin/login');
+    await auth.locator('#email').fill('designer@example.com');
+    await auth.locator('#password').fill('Sunrice-Demo-2026!');
+    await Promise.all([auth.waitForURL(url => !url.pathname.endsWith('/login')), auth.locator('button[type=submit]').click()]);
+    const page = await browser.newPage({ viewport, storageState: await auth.context().storageState(),
+        ...(process.env.RECORD_IMPORT && { recordVideo: { dir, size: viewport } }) });
+    page.setDefaultTimeout(15000);
+    const shot = async name => {
+        await page.screenshot({ path: dir + '/' + name + '.png' });
+        if (process.env.RECORD_IMPORT) await page.waitForTimeout(1150);
+    };
+    const button = name => page.getByRole('button', { name, exact: true });
+    await page.context().grantPermissions(['clipboard-write'], { origin: base });
+    const original = base + '/admin/visual-editor/layout?copy=' + crypto.randomUUID();
+    await page.goto(original);
+    const initial = await page.locator('.sv-stage').innerText();
+    let writes = 0;
+    await page.route('**/layout/import', async route => {
+        if (route.request().headers()['x-confirm-import'] && ++writes === 2)
+            return route.fulfill({ status: 503, json: { message: 'Try again' } });
+        return route.continue();
+    });
+    await button('Import HTML').click();
+    await button('Import site kit').click();
+    const file = (name, text) => ({name, mimeType:'text/plain', buffer:Buffer.from(text)});
+    await page.locator('.sv-import input[type=file]').setInputFiles([
+        file('_header.html','<link rel="stylesheet" href="base.css"><header><p>TIDELINE GROWERS</p></header>'),
+        file('home.html','<main><h1>Coastal seeds</h1><p>Grown for salt and wind.</p></main>'),
+        file('about.html','<main><h1>Our farm</h1><p>Meet our growers.</p></main>'),
+        file('_footer.html','<footer><img src="images/shore.jpg" alt="Coast"><p>North Coast</p></footer>'),
+        file('base.css','header,footer{background-color:#123c30;color:#ffffff;padding:16px}main{padding:32px;background-color:#e5eedc}h1{color:#163e31;font-size:42px}'),
+    ]);
+    await page.locator(".sv-import select").selectOption("garden");
+    await button("Review pages").click();
+    await page.locator('.sv-proof, .sv-import [role=alert]').first().waitFor();
+    assert.equal(await page.locator('.sv-import [role=alert]').count(), 0, await page.locator('.sv-import').innerText());
+    await button('about.html').click();
+    await shot('kit');
+    assert.equal(writes, 0);
+    await button('Create private drafts').click();
+    await page.getByText('about.html · Try again').waitFor();
+    await button('Retry remaining drafts').click();
+    await page.getByText('Pages · 2 of 2 created').waitFor();
+    assert.equal(writes, 3);
+    const links = await page.locator('.sv-import a[target=_blank]').evaluateAll(nodes => nodes.map(n => n.href));
+    assert.equal(new Set(links).size, 2);
+    await button('Close').click();
+    assert.equal(await page.locator('.sv-stage').innerText(), initial);
+    for (const [i, link] of links.entries()) {
+        await page.goto(link);
+        const stage = page.locator('.sv-stage');
+        await stage.getByText(i ? 'Our farm' : 'Coastal seeds').waitFor();
+        assert.match(await stage.innerText(), /North Coast/);
+    }
+    console.log('Site kit passed');
+} finally {
+    await browser.close();
+}
