@@ -1117,3 +1117,42 @@ it('matches exact local image paths to authorized fields before issuing a conver
     $send($bundle($map), $ticket)->assertOk();
     expect(DB::table('sve_layout_revisions')->value('tree'))->not->toContain('hero.webp');
 });
+
+it('keeps site kit drafts tied to the authorized page across import, save and signed preview', function () {
+    enableLayoutBindings();
+    $this->setUpEveryField();
+    $translation = $this->everything->mainTranslation();
+    config(['sunrice-visual-editor.layout.kit_pages' => [
+        'home.html' => ['path' => '/', 'translation' => config('sunrice-visual-editor.layout.translation')],
+        'thing.html' => ['path' => '/things/everything', 'translation' => $translation->id],
+    ]]);
+    $this->actingAs($this->designer);
+    $pages = $this->getJson($this->url.'/kit-pages')->assertOk()->json();
+    $kit = '?kit='.$pages['thing.html']['key'];
+    $body = '<section style="color:#ffffff"><h1>Kit page</h1></section>';
+    $send = fn (string $query, ?string $ticket = null) => $this->call('POST', $this->url.'/import'.$query, [], [], [], array_filter(['CONTENT_TYPE' => 'text/plain', 'HTTP_ACCEPT' => 'application/json', 'HTTP_X_CSRF_TOKEN' => session()->token(), 'HTTP_X_CONFIRM_IMPORT' => $ticket]), $body);
+    $proof = $send($kit)->assertOk()->json();
+    $send('?kit='.$pages['home.html']['key'], $proof['ticket'])->assertConflict();
+    $workspace = $send($kit, $proof['ticket'])->assertOk()->json('workspace');
+    $this->get($this->url.$kit.'&copy='.$workspace)->assertOk();
+    $this->get($this->url.'?kit='.$pages['home.html']['key'].'&copy='.$workspace)->assertNotFound();
+    $revision = DB::table('sve_layout_revisions')->where('workspace', $workspace)->first();
+    $payload = layoutPayload(base: $revision->id);
+    $payload['workspace'] = $workspace;
+    $this->withHeader('X-CSRF-TOKEN', session()->token());
+    $this->postJson($this->url.'/save'.$kit, $payload)->assertUnprocessable();
+    $payload['scope'] = $pages['thing.html']['key'];
+    $id = $this->postJson($this->url.'/save'.$kit, $payload)->assertOk()->json('revision.id');
+    $link = $this->getJson($this->url.'/preview-link'.$kit.'&revision='.$id)->assertOk()->json('url');
+    $this->getJson($link)->assertOk()->assertJsonPath('releaseEligible', false);
+    foreach (['title', 'activate', 'review', 'approve'] as $action) {
+        $this->postJson($this->url.'/'.$action.$kit)->assertNotFound();
+    }
+    $this->actingAs($this->other)->getJson($link)->assertNotFound();
+    $this->actingAs($this->reviewer)->getJson($this->url.'/kit-pages')->assertNotFound();
+    $this->actingAs($this->designer);
+    config(['sunrice-visual-editor.layout.kit_pages.thing' => []]);
+    $this->getJson($this->url.'/kit-pages')->assertUnprocessable();
+    config(['sunrice-visual-editor.layout_activation' => true]);
+    $this->getJson($link)->assertNotFound();
+});

@@ -129,6 +129,7 @@ export type Inline = {
     projectStyles?: { label:string; version:number; paint:Paint }[];
     importRelease?: boolean;
     importUrl?: string | null;
+    kitUrl?: string | null;
     widths: Record<Size, number | null>;
     scope: string;
     locale: string;
