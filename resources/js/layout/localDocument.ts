@@ -17,7 +17,20 @@ const attributes = new Set(
 const escape = (s: string) =>
     s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 const pathPattern = /^(?:[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\/)*[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/;
-const local = (path: string) => path.replace(/^\.\//, '');
+// Resolve only inside the selected tree. Never fall back to browser URL resolution.
+function local(path: string, sheet = '') {
+    if (!path || path.length > 512 || path.startsWith('/') || /[:\\]/.test(path)) return '';
+    const segments = sheet.split('/').slice(0, -1);
+    for (const segment of path.split('/')) {
+        if (segment === '.') continue;
+        if (segment === '..') {
+            if (!segments.length) return '';
+            segments.pop();
+        } else if (pathPattern.test(segment)) segments.push(segment);
+        else return '';
+    }
+    return segments.join('/');
+}
 const policy =
     "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'; object-src 'none'; connect-src 'none'";
 export type TextPart = { tag: string; value: string };
@@ -58,18 +71,18 @@ export async function localPage(files: File[]): Promise<LocalPage> {
     const assets = new Map<string, string>();
     const notes = new Set<string>();
     let remaining = 24000000;
-    function asset(path: string) {
+    function asset(path: string, sheet = '') {
         if (path.startsWith('data:image/svg+xml,') && path.length <= 16000 && !assets.has(path)) {
             const sanitized = vector(decodeURIComponent(path.slice('data:image/svg+xml,'.length)));
             if (sanitized) assets.set(path, sanitized);
         }
-        const url = assets.get(local(path));
+        const url = assets.get(path.startsWith('data:image/svg+xml,') ? path : local(path, sheet));
         if (!url) notes.add('Missing or unsupported asset');
         remaining -= url?.length ?? 0;
         if (remaining < 0) throw new Error('Expanded assets exceed 24 MB.');
         return url ?? '';
     }
-    function css(input: string) {
+    function css(input: string, sheet = '') {
         // Scan once even on repeated unterminated comment openers.
         const pieces: string[] = [];
         let cursor = 0;
@@ -88,7 +101,7 @@ export async function localPage(files: File[]): Promise<LocalPage> {
         return input.replace(/url\((?:\s*"([^"]*)"\s*|\s*'([^']*)'\s*|([^()'"]*))\)/gi, (_, a, b, c) => {
             const path = (a ?? b ?? c).trim();
             if (/^#[\w-]+$/.test(path)) return 'url(' + path + ')';
-            return 'url("' + asset(path) + '")';
+            return 'url("' + asset(path, sheet) + '")';
         });
     }
     const parts: TextPart[] = [];
@@ -183,7 +196,7 @@ export async function localPage(files: File[]): Promise<LocalPage> {
         const href = local(sheet.getAttribute('href') ?? '');
         if (sheet.localName === 'link' && !/\.css$/i.test(href)) throw new Error('Select a local CSS file.');
         const text = sheet.localName === 'style' ? (sheet.textContent ?? '') : await read(href);
-        append(styleTag + css(text) + '</style>');
+        append(styleTag + css(text, sheet.localName === 'link' ? href : '') + '</style>');
     }
     append('</head><body>');
     for (const child of root.childNodes) visit(child, 0);

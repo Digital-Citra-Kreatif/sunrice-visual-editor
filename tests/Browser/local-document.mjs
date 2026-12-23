@@ -66,6 +66,7 @@ try {
     await choose(folder);
     await frame.locator('h1').first().waitFor();
     await frame.locator('body').evaluate(async () => document.fonts.ready);
+    assert.equal(await panel.locator('input[webkitdirectory]').count(), 0);
     assert.equal(await panel.locator('iframe').getAttribute('sandbox'), '');
     assert.equal(await frame.locator('script,iframe,embed,object,[onclick],a[href],form[action]').count(), 0);
     if (process.env.EXPECT_FONT) {
@@ -107,18 +108,30 @@ try {
     await button('Open local website').click();
     const { mkdtemp, writeFile } = await import('node:fs/promises');
     const fixture = await mkdtemp(dir + '/inert-');
+    await mkdir(fixture + '/css/images', { recursive: true });
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2"><rect width="2" height="2"/></svg>';
+    await writeFile(fixture + '/css/images/local.svg', svg);
+    await writeFile(fixture + '/other.svg', svg);
+    await writeFile(
+        fixture + '/css/site.css',
+        'h1{background-image:url(images/local.svg)}a{background-image:url(../other.svg)}form{background-image:url(../../other.svg)}',
+    );
     await writeFile(
         fixture + '/index.html',
-        `<meta http-equiv="refresh" content="0;url=https://example.invalid">
+        `<link rel="stylesheet" href="css/site.css"><meta http-equiv="refresh" content="0;url=https://example.invalid">
         <h1 onclick="alert(1)">Static only</h1><a href="https://example.invalid">Link</a>
         <script>location='https://example.invalid'</script><img src="https://example.invalid/a.png">
-        <style>h1{background:url(https://example.invalid/x)}</style><iframe src="https://example.invalid"></iframe>
+        <style>input{background:url(https://example.invalid/x)}</style><iframe src="https://example.invalid"></iframe>
         <form action="https://example.invalid"><input></form>`,
     );
     await choose(fixture);
     await frame.getByText('Static only').waitFor();
     assert.equal(await frame.locator('script,iframe,embed,object,[onclick],a[href],form[action],img[src]').count(), 0);
     assert.equal(await frame.locator('form[inert]').count(), 1);
+    for (const tag of ['h1', 'a', 'form']) {
+        const bg = await frame.locator(tag).evaluate((el) => getComputedStyle(el).backgroundImage);
+        assert.equal(bg.includes('data:image/svg+xml;base64,'), tag !== 'form', tag);
+    }
     assert.deepEqual(events, []);
     console.log('Local document passed', engine);
 } finally {

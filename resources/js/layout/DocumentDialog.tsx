@@ -150,13 +150,11 @@ function DocumentEditor({ doc }: { doc: LocalPage }) {
 
 export function DocumentDialog({ disabled }: { disabled: boolean }) {
     const dialog = useRef<HTMLDialogElement>(null);
-    const input = useRef<HTMLInputElement>(null);
+
     const [doc, open] = useState<LocalPage>();
     const [error, fail] = useState('');
     const [busy, wait] = useState(false);
-    useEffect(() => {
-        input.current?.setAttribute('webkitdirectory', '');
-    }, []);
+
     async function load(files: File[]) {
         wait(true);
         fail('');
@@ -198,20 +196,24 @@ export function DocumentDialog({ disabled }: { disabled: boolean }) {
                     Static preview only. Scripts and navigation are off. Download your text before closing. Nothing is
                     published or uploaded to the CMS.
                 </p>
-                <label hidden={!!doc}>
-                    Select a trusted folder with index.html, CSS, images and WOFF2 fonts (12 MB maximum).
-                    <input
-                        ref={input}
-                        type="file"
-                        multiple
-                        disabled={busy}
-                        onChange={(e) => {
-                            const files = Array.from(e.target.files ?? []);
-                            e.target.value = '';
-                            if (files.length) void load(files);
-                        }}
-                    />
-                </label>
+                {!doc && (
+                    <label>
+                        Select a trusted folder with index.html, CSS, images and WOFF2 fonts (12 MB maximum).
+                        <input
+                            ref={(el) => {
+                                el?.setAttribute('webkitdirectory', '');
+                            }}
+                            type="file"
+                            multiple
+                            disabled={busy}
+                            onChange={(e) => {
+                                const files = Array.from(e.target.files ?? []);
+                                e.target.value = '';
+                                if (files.length) void load(files);
+                            }}
+                        />
+                    </label>
+                )}
                 {busy && <p role="status">Reading local files…</p>}
                 {error && <p role="alert">{error}</p>}
                 {doc && <DocumentEditor doc={doc} />}
