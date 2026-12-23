@@ -1,3 +1,4 @@
+import { DirectDocument } from './DirectDocument';
 import { DocumentTransfer, type Destination } from './DocumentTransfer';
 import { descendants } from './model';
 import { useEffect, useRef, useState } from 'react';
@@ -14,6 +15,7 @@ function DocumentEditor({
     pending(value: boolean): void;
     locked: boolean;
 }) {
+    const [direct, edit] = useState('');
     const [transfer, send] = useState(false);
     const [source, pick] = useState('');
     const options = descendants(destination.tree).flatMap((n) =>
@@ -31,12 +33,13 @@ function DocumentEditor({
     const matches = values.map((_, i) => i).filter((i) => values[i].toLowerCase().includes(filter.toLowerCase()));
     const [scale, zoom] = useState(1);
     useEffect(() => {
+        if (direct) return;
         const obs = new ResizeObserver(([e]) => {
             if (e.contentRect.width) zoom(Math.min(1, e.contentRect.width / size));
         });
         obs.observe(holder.current!);
         return () => obs.disconnect();
-    }, [size]);
+    }, [size, direct]);
     function update(next: string[]) {
         try {
             preview(doc.render(next));
@@ -71,6 +74,25 @@ function DocumentEditor({
         link.click();
         setTimeout(() => URL.revokeObjectURL(link.href), 10000);
     }
+    function end() {
+        edit('');
+        pending(false);
+    }
+    if (direct)
+        return (
+            <DirectDocument
+                html={direct}
+                values={values}
+                width={size}
+                resize={resize}
+                cancel={end}
+                finish={(next, last) => {
+                    update(next);
+                    if (last >= 0) select(last);
+                    end();
+                }}
+            />
+        );
     return (
         <>
             {transfer && (
@@ -81,6 +103,21 @@ function DocumentEditor({
             )}
             <fieldset className="sv-doc-edit" disabled={locked} hidden={transfer}>
                 <div className="sv-row">
+                    <button
+                        className="sv-primary"
+                        disabled={locked || dirty || !values.length}
+                        onClick={() => {
+                            try {
+                                edit(doc.render(values, true));
+                                pending(true);
+                                fail('');
+                            } catch {
+                                fail('Direct editing unavailable. Use the text panel.');
+                            }
+                        }}
+                    >
+                        Edit on page
+                    </button>
                     <button
                         disabled={locked || dirty || active < 0 || !values[active]?.trim()}
                         onClick={() => send(true)}
@@ -262,8 +299,8 @@ export function DocumentDialog({ disabled, destination }: { disabled: boolean; d
                     </button>
                 </div>
                 <p>
-                    Scripts and navigation are off. Download local edits before closing. Only text you explicitly send
-                    leaves the preview.
+                    Site scripts and navigation are off. Download local edits before closing. Only text you explicitly
+                    send leaves the preview.
                 </p>
                 {!doc && (
                     <label>
@@ -283,7 +320,7 @@ export function DocumentDialog({ disabled, destination }: { disabled: boolean; d
                         />
                     </label>
                 )}
-                {busy && <p role="status">Reading local files…</p>}
+                {busy && !doc && <p role="status">Reading local files…</p>}
                 {error && <p role="alert">{error}</p>}
                 {doc && <DocumentEditor doc={doc} destination={destination} pending={wait} locked={busy || disabled} />}
             </dialog>

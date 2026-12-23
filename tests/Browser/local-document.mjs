@@ -57,7 +57,7 @@ try {
             el.dispatchEvent(new Event('change', { bubbles: true }));
         }, files);
     };
-    const frame = panel.frameLocator('iframe');
+    const frame = panel.frameLocator('iframe[title="Local document"]');
     const events = [];
     await page.route('**/*', (route) => {
         events.push(route.request().url().slice(0, 100));
@@ -85,6 +85,43 @@ try {
     assert.ok(index);
     await panel.locator('select[size]').selectOption(index);
     await page.screenshot({ path: dir + '/' + engine + '-doc.png' });
+    await button('Edit on page').click();
+    const direct = panel.frameLocator('iframe[title="Edit website"]');
+    const apply = button('Apply to local preview');
+    await panel.getByText(/Click text to edit/).waitFor();
+    assert.equal(await panel.locator('iframe').getAttribute('sandbox'), 'allow-scripts');
+    const headingInPage = direct.locator('h1').first();
+    async function clickText() {
+        await headingInPage.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+        const frameBox = await panel.locator('iframe').boundingBox();
+        const point = await headingInPage.evaluate((el) => {
+            const rect = el.getBoundingClientRect();
+            return [(rect.left + rect.width / 2) / innerWidth, (rect.top + rect.height / 2) / innerHeight];
+        });
+        await page.mouse.click(frameBox.x + point[0] * frameBox.width, frameBox.y + point[1] * frameBox.height);
+    }
+    await clickText();
+    const editor = direct.getByRole('textbox', { name: 'Edit website text' });
+    await editor.fill('Deteksi dini kebakaran di area produksi');
+    await page.screenshot({ path: dir + '/' + engine + '-editing.png' });
+    await editor.press('Enter');
+    await page.getByLabel('Edit width').selectOption('390');
+    await headingInPage.scrollIntoViewIfNeeded();
+    assert.equal(await headingInPage.innerText(), 'Deteksi dini kebakaran di area produksi');
+    await clickText();
+    await editor.fill('Cancelled');
+    await editor.press('Escape');
+    await apply.click();
+    await frame.getByText('Deteksi dini kebakaran di area produksi', { exact: true }).first().waitFor();
+    await button('Reset block').click();
+    await frame.getByText(original, { exact: true }).first().waitFor();
+    await button('Edit on page').click();
+    await panel.getByText(/Click text to edit/).waitFor();
+    await clickText();
+    await editor.fill('Discarded');
+    await button('Discard session').click();
+    await frame.getByText(original, { exact: true }).first().waitFor();
+    await page.getByLabel('Document width').selectOption('1440');
     await panel.getByRole('searchbox').fill(original.slice(0, 6));
     assert.ok(await panel.locator('select[size] option').count());
     await panel.locator('select[size]').selectOption(index);
@@ -228,6 +265,19 @@ try {
             const bg = await frame.locator(tag).evaluate((el) => getComputedStyle(el).backgroundImage);
             assert.equal(bg.includes('data:image/svg+xml;base64,'), tag !== 'form', tag);
         }
+        assert.deepEqual(events, []);
+        await button('Edit on page').click();
+        await panel.getByText(/Click text to edit/).waitFor();
+        assert.equal(await direct.locator('script').count(), 1);
+        assert.equal(
+            await direct.locator('script[src],iframe,embed,object,[onclick],a[href],form[action],img[src]').count(),
+            0,
+        );
+        await clickText();
+        await editor.fill('Plain <b>text</b>');
+        await apply.click();
+        await frame.getByText('Plain <b>text</b>', { exact: true }).waitFor();
+        assert.equal(await frame.locator('script,b').count(), 0);
         assert.deepEqual(events, []);
         console.log('Local document passed', engine);
     }
