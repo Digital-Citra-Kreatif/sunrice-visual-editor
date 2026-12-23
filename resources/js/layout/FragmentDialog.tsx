@@ -1,3 +1,4 @@
+import { DocumentDialog } from './DocumentDialog';
 import { SiteKit } from './SiteKit';
 import { useRef, useState } from 'react';
 import { Sample } from './Library';
@@ -95,6 +96,7 @@ export function FragmentDialog({ url, inline, disabled }: { url: string; inline:
                 </label>)}
             </> : <>
                 <button disabled={busy} onClick={() => {reset(); site(true);}}>Import site kit</button>
+                <DocumentDialog disabled={busy || disabled}/>
                 <p>Creates a separate copy. Your current draft stays here.</p>
                 <label>Linked CSS files (optional)
                     <input ref={files} type="file" multiple accept=".css" disabled={busy} onChange={() => message('')}/>

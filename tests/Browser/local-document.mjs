@@ -1,0 +1,145 @@
+import assert from 'node:assert/strict';
+import { mkdir, readFile, readdir } from 'node:fs/promises';
+import { chromium, firefox, webkit } from 'playwright-core';
+
+const base = process.env.BASE_URL;
+if (!base || !['127.0.0.1', 'localhost'].includes(new URL(base).hostname))
+    throw new Error('Use a disposable loopback import fixture.');
+const dir = process.env.EVIDENCE_DIR ?? '/tmp/sve-import';
+await mkdir(dir, { recursive: true });
+const engine = process.env.KIT_BROWSER ?? 'chrome';
+assert.ok(['chrome', 'firefox', 'webkit'].includes(engine));
+const browser =
+    engine === 'chrome'
+        ? await chromium.launch({ channel: 'chrome' })
+        : await (engine === 'firefox' ? firefox : webkit).launch();
+const viewport = { width: 1440, height: 940 };
+const auth = await browser.newPage();
+try {
+    await auth.goto(base + '/admin/login');
+    await auth.locator('#email').fill('designer@example.com');
+    await auth.locator('#password').fill('Sunrice-Demo-2026!');
+    await Promise.all([
+        auth.waitForURL((url) => !url.pathname.endsWith('/login')),
+        auth.locator('button[type=submit]').click(),
+    ]);
+    const page = await browser.newPage({ viewport, storageState: await auth.context().storageState() });
+    await page.goto(base + '/admin/visual-editor/layout?copy=' + crypto.randomUUID());
+    const button = (name) => page.getByRole('button', { name, exact: true });
+    await button('Import HTML').click();
+    await button('Open local website').click();
+    const panel = page.locator('.sv-document');
+    const choose = async (folder) => {
+        const input = panel.locator('input[webkitdirectory]');
+        if (engine !== 'webkit') return input.setInputFiles(folder);
+        // Playwright GTK does not complete native directory selection.
+        // Exercise the editor with the same FileList, including its relative paths.
+        const files = [];
+        for (const entry of await readdir(folder, { recursive: true, withFileTypes: true })) {
+            if (!entry.isFile()) continue;
+            const path = entry.parentPath + '/' + entry.name;
+            files.push({
+                name: entry.name,
+                path: path.slice(folder.lastIndexOf('/') + 1),
+                data: (await readFile(path)).toString('base64'),
+            });
+        }
+        await input.evaluate((el, files) => {
+            const transfer = new DataTransfer();
+            for (const { name, path, data } of files) {
+                const file = new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], name);
+                Object.defineProperty(file, 'webkitRelativePath', { value: path });
+                transfer.items.add(file);
+            }
+            el.files = transfer.files;
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+        }, files);
+    };
+    const frame = panel.frameLocator('iframe');
+    const events = [];
+    await page.route('**/*', (route) => {
+        events.push(route.request().url().slice(0, 100));
+        return route.abort();
+    });
+    const folder = process.env.LOCAL_SITE;
+    assert.ok(folder);
+    await choose(folder);
+    await frame.locator('h1').first().waitFor();
+    await frame.locator('body').evaluate(async () => document.fonts.ready);
+    assert.equal(await panel.locator('input[webkitdirectory]').count(), 0);
+    assert.equal(await panel.locator('iframe').getAttribute('sandbox'), '');
+    assert.equal(await frame.locator('script,iframe,embed,object,[onclick],a[href],form[action]').count(), 0);
+    if (process.env.EXPECT_FONT) {
+        const font = await frame
+            .locator('h1')
+            .first()
+            .evaluate((e) => getComputedStyle(e).fontFamily);
+        assert.ok(font.includes(process.env.EXPECT_FONT), font);
+    }
+    const original = await frame.locator('h1').first().innerText();
+    const index = await panel
+        .locator('option')
+        .evaluateAll((nodes) => nodes.find((n) => n.textContent.startsWith('h1 · '))?.value);
+    assert.ok(index);
+    await panel.locator('select[size]').selectOption(index);
+    await page.screenshot({ path: dir + '/' + engine + '-doc.png' });
+    await panel.getByRole('searchbox').fill(original.slice(0, 6));
+    assert.ok(await panel.locator('select[size] option').count());
+    await panel.locator('select[size]').selectOption(index);
+    await panel.locator('textarea').fill('Edited <b>text</b>');
+    await button('Apply text').click();
+    await frame.getByText('Edited <b>text</b>', { exact: true }).first().waitFor();
+    const [download] = await Promise.all([page.waitForEvent('download'), button('Download text draft').click()]);
+    await button('Reset block').click();
+    await frame.getByText(original, { exact: true }).first().waitFor();
+    const restore = panel.locator('input[accept=".json"]');
+    await restore.setInputFiles({
+        name: 'other.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({ version: 1, source: 'different', values: [] })),
+    });
+    await panel.getByRole('alert').waitFor();
+    assert.equal(await frame.locator('h1').first().innerText(), original);
+    await restore.setInputFiles(await download.path());
+    await frame.getByText('Edited <b>text</b>', { exact: true }).first().waitFor();
+    await page.getByLabel('Document width').selectOption('390');
+    assert.equal(await frame.locator('body').evaluate(() => innerWidth), 390);
+    await button('Close website').click();
+    await button('Open local website').click();
+    const { mkdtemp, writeFile } = await import('node:fs/promises');
+    const fixture = await mkdtemp(dir + '/inert-');
+    await mkdir(fixture + '/css/images', { recursive: true });
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2"><rect width="2" height="2"/></svg>';
+    await writeFile(fixture + '/css/images/local.svg', svg);
+    await writeFile(fixture + '/other.svg', svg);
+    await writeFile(
+        fixture + '/css/site.css',
+        'h1{background-image:url(images/local.svg)}a{background-image:url(../other.svg)}form{background-image:url(../../other.svg)}',
+    );
+    await writeFile(fixture + '/print.css', 'h1{display:none}');
+    await writeFile(
+        fixture + '/index.html',
+        `<link rel="stylesheet" href="css/site.css"><link rel="stylesheet" href="print.css" media="print">
+        <style media="(min-width: 1000px)">a{display:none}</style>
+        <meta http-equiv="refresh" content="0;url=https://example.invalid">
+        <h1 onclick="alert(1)">Static only</h1><a href="https://example.invalid">Link</a>
+        <script>location='https://example.invalid'</script><img src="https://example.invalid/a.png">
+        <style>input{background:url(https://example.invalid/x)}</style><iframe src="https://example.invalid"></iframe>
+        <form action="https://example.invalid"><input></form>`,
+    );
+    await choose(fixture);
+    await frame.getByText('Static only').waitFor();
+    assert.equal(await frame.locator('a').isVisible(), false);
+    await page.getByLabel('Document width').selectOption('390');
+    await frame.locator('a').waitFor();
+    assert.equal(await frame.locator('script,iframe,embed,object,[onclick],a[href],form[action],img[src]').count(), 0);
+    assert.equal(await frame.locator('form[inert]').count(), 1);
+    for (const tag of ['h1', 'a', 'form']) {
+        const bg = await frame.locator(tag).evaluate((el) => getComputedStyle(el).backgroundImage);
+        assert.equal(bg.includes('data:image/svg+xml;base64,'), tag !== 'form', tag);
+    }
+    assert.deepEqual(events, []);
+    console.log('Local document passed', engine);
+} finally {
+    await browser.close();
+}
