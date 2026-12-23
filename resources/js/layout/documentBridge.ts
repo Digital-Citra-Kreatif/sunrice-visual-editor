@@ -7,13 +7,22 @@ function bridge() {
         const port = event.ports[0];
         const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_COMMENT);
         const nodes = new Map<Node, number>();
+        const blocks = new Map<number, Node>();
+        const wrappers = new Map<number, HTMLSpanElement>();
+        const pictures = new Map(
+            Array.from(document.querySelectorAll<HTMLImageElement>('img[data-sv-picture]'), (el) => [
+                Number(el.dataset.svPicture),
+                el,
+            ]),
+        );
         const changes = new Map<number, string>();
         while (walker.nextNode()) {
             const marker = walker.currentNode;
             const match = /^sv-text-(\d+)$/.exec(marker.nodeValue || '');
             if (match && marker.nextSibling?.nodeType === 3) nodes.set(marker.nextSibling, Number(match[1]));
         }
-        if (!nodes.size) return;
+        for (const [node, id] of nodes) blocks.set(id, node);
+        if (!nodes.size && !pictures.size) return;
         let current: HTMLSpanElement | null = null;
         let commit: (() => void) | null = null;
         let last = -1;
@@ -21,6 +30,7 @@ function bridge() {
         function start(node: Node) {
             const index = nodes.get(node);
             if (index === undefined || current || !node.parentElement) return;
+            port.postMessage({ kind: 'text', id: index });
             const before = node.textContent || '';
             const field = document.createElement('span');
             field.contentEditable = 'plaintext-only';
@@ -69,6 +79,10 @@ function bridge() {
         document.addEventListener('drop', (e) => e.preventDefault(), true);
         document.addEventListener('click', (e) => {
             if (!(e.target instanceof Element) || current) return;
+            if (e.target instanceof HTMLImageElement && e.target.hasAttribute('data-sv-picture')) {
+                port.postMessage({ kind: 'images', id: Number(e.target.dataset.svPicture) });
+                return;
+            }
             const candidates = Array.from(e.target.childNodes).filter((n) => nodes.has(n));
             if (candidates.length === 1 && !e.target.childElementCount) {
                 e.preventDefault();
@@ -91,6 +105,35 @@ function bridge() {
             }
         });
         port.onmessage = (e) => {
+            if (e.data?.kind === 'images') {
+                const { id, url, alt, focus } = e.data;
+                const img = pictures.get(id);
+                if (!img) return;
+                if (focus) img.scrollIntoView({ block: 'center' });
+                if (typeof url === 'string' && /^data:image\/(webp|jpeg|png);base64,/.test(url)) img.src = url;
+                if (typeof alt === 'string') img.alt = alt;
+                return;
+            }
+            if (e.data?.kind === 'text') {
+                commit?.();
+                const { id, css } = e.data;
+                const node = blocks.get(id);
+                if (!node || typeof css !== 'string') return;
+                let wrapper = wrappers.get(id);
+                if (!css) {
+                    wrapper?.replaceWith(node);
+                    wrappers.delete(id);
+                    return;
+                }
+                if (!wrapper) {
+                    wrapper = document.createElement('span');
+                    node.parentElement?.replaceChild(wrapper, node);
+                    wrapper.appendChild(node);
+                    wrappers.set(id, wrapper);
+                }
+                wrapper.style.cssText = css;
+                return;
+            }
             if (e.data === 'apply') {
                 commit?.();
                 if (invalid) {

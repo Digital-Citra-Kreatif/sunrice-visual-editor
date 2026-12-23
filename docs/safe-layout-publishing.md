@@ -855,10 +855,10 @@ Playwright WebKit does not replace Safari on physical devices.
 In the isolated HTML import pilot, choose **Import HTML → Open local
 website**. Select a trusted, self-contained folder with a top-level
 `index.html`. Choose a width, search for a text block, edit it and select
-**Apply text**. Use **Reset block** to undo that block. **Download text
-draft** saves the text of the page in plaintext JSON. Protect the download
+**Apply text**. Use **Reset block** to undo that block. **Download local
+draft** saves text and design choices in plaintext JSON. Protect the download
 as you would the original. To resume, reopen the folder and choose **Restore
-text**. The SHA-256 check identifies the same HTML input. It does not
+draft**. The SHA-256 check identifies the same HTML input. It does not
 authenticate the draft or check updated styles and images. Closing discards
 local changes.
 
@@ -941,8 +941,8 @@ Open a trusted local folder as in Phase 18. Apply pending panel changes,
 then choose **Edit on page**. Click visible text and type. Enter or blur
 keeps that edit in the session. Escape reverts the current block. Switch
 widths without reloading. **Discard session** returns to the prior preview.
-**Apply to local preview** commits the text changes in memory. Download
-the text draft before closing, or use the separate Phase 19 transfer workflow.
+**Apply to local preview** applies changes in memory. Download
+the local draft before closing, or use the separate Phase 19 transfer workflow.
 This does not save the design to the CMS or modify the source folder.
 
 Use the keyboard-accessible text panel for hidden, overlapping or complex
@@ -963,3 +963,30 @@ fails, discard the session and use the panel.
 The local-document browser test also covers scaled pointer coordinates,
 viewport changes, cancellation, escaped text, inert source content and
 network isolation in direct mode.
+
+### Phase 21 · Local image replacement and typography
+
+Put any replacement photos in the trusted folder before opening it.
+In **Edit on page**, click an image or use **Image on page** for images
+covered by other elements. Choose **Replace with** and edit **Alt text**
+(up to 500 characters). **Reset image** restores both original values.
+Choices are local PNG, JPEG and WebP files with matching signatures.
+This check does not authenticate files. CSS backgrounds, SVG replacement
+and fetching images from URLs are outside this workflow.
+
+Click text to set color, size, weight or line height. **Reset style**
+removes the override. Check each width before applying. These overrides
+apply across widths and may change wrapping. Available fonts and weights
+depend on the selected site.
+
+The parent keeps validated overrides for up to 500 text and 500 image
+targets. The frame reports selection indices. Updates send only the
+affected style or image, omitting image bytes for alt-only edits.
+The existing 24 MB expanded asset limit includes repeated replacements.
+**Apply to local preview** and **Download local draft** save changes
+locally. Version 2 JSON references images by path, so keep the folder
+alongside it. Older text drafts still load and reset design overrides.
+Only the separate text transfer can send content to Sunrice.
+
+Run the local-document test with TEST_LOCAL_DESIGN=1 on the Sigana
+fixture to exercise replacement, typography, restore and network isolation.

@@ -1,3 +1,4 @@
+import { blankDesign } from './localDesign';
 import { DirectDocument } from './DirectDocument';
 import { DocumentTransfer, type Destination } from './DocumentTransfer';
 import { descendants } from './model';
@@ -15,6 +16,7 @@ function DocumentEditor({
     pending(value: boolean): void;
     locked: boolean;
 }) {
+    const [design, setDesign] = useState(blankDesign);
     const [direct, edit] = useState('');
     const [transfer, send] = useState(false);
     const [source, pick] = useState('');
@@ -40,9 +42,10 @@ function DocumentEditor({
         obs.observe(holder.current!);
         return () => obs.disconnect();
     }, [size, direct]);
-    function update(next: string[]) {
+    function update(next: string[], appearance = design) {
         try {
-            preview(doc.render(next));
+            preview(doc.render(next, false, appearance));
+            setDesign(appearance);
             search('');
             if (active < 0) select(0);
             setValues(next);
@@ -53,14 +56,20 @@ function DocumentEditor({
         }
     }
     async function restore(file: File) {
+        fail('');
         pending(true);
         try {
-            if (file.size > 2000000) throw Error();
+            if (file.size > 5000000) throw Error();
             const data = JSON.parse(await file.text());
-            if (data.version !== 1 || data.source !== doc.source || !Array.isArray(data.values)) throw Error();
-            update(data.values);
+            if (![1, 2].includes(data.version) || data.source !== doc.source || !Array.isArray(data.values))
+                throw Error();
+            if (data.version === 2 && JSON.stringify(data.targets) !== JSON.stringify(doc.images.map((i) => i.path)))
+                throw Error();
+            const restored = data.version === 2 ? data.design : blankDesign();
+            doc.validate(restored);
+            update(data.values, restored);
         } catch {
-            fail('Choose a text draft saved for this index.html.');
+            fail('Choose a draft for this index.html with matching local images and valid styles.');
         } finally {
             pending(false);
         }
@@ -68,9 +77,20 @@ function DocumentEditor({
     function save() {
         const link = document.createElement('a');
         link.href = URL.createObjectURL(
-            new Blob([JSON.stringify({ version: 1, source: doc.source, values })], { type: 'application/json' }),
+            new Blob(
+                [
+                    JSON.stringify({
+                        version: 2,
+                        source: doc.source,
+                        targets: doc.images.map((i) => i.path),
+                        values,
+                        design,
+                    }),
+                ],
+                { type: 'application/json' },
+            ),
         );
-        link.download = 'sunrice-text.json';
+        link.download = 'sunrice-design.json';
         link.click();
         setTimeout(() => URL.revokeObjectURL(link.href), 10000);
     }
@@ -82,12 +102,14 @@ function DocumentEditor({
         return (
             <DirectDocument
                 html={direct}
+                doc={doc}
+                initial={design}
                 values={values}
                 width={size}
                 resize={resize}
                 cancel={end}
-                finish={(next, last) => {
-                    update(next);
+                finish={(next, last, appearance) => {
+                    update(next, appearance);
                     if (last >= 0) select(last);
                     end();
                 }}
@@ -105,7 +127,7 @@ function DocumentEditor({
                 <div className="sv-row">
                     <button
                         className="sv-primary"
-                        disabled={locked || dirty || !values.length}
+                        disabled={locked || dirty || (!values.length && !doc.images.length)}
                         onClick={() => {
                             try {
                                 edit(doc.render(values, true));
@@ -130,7 +152,7 @@ function DocumentEditor({
                         <option value="390">Phone · 390</option>
                     </select>
                     <label>
-                        Restore text{' '}
+                        Restore draft{' '}
                         <input
                             type="file"
                             accept=".json"
@@ -142,7 +164,7 @@ function DocumentEditor({
                         />
                     </label>
                     <button className="sv-primary" disabled={dirty} onClick={save}>
-                        Download text draft
+                        Download local draft
                     </button>
                 </div>
                 {error && <p role="alert">{error}</p>}
