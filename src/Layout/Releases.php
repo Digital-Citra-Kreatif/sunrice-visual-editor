@@ -44,7 +44,11 @@ final class Releases
             return false;
         }
         if (($store['driver'] ?? null) !== 'database') {
-            return ($store['driver'] ?? null) !== 'array' || app()->environment('testing');
+            return match ($store['driver'] ?? null) {
+                'redis', 'file' => true,
+                'array' => app()->environment('testing'),
+                default => false,
+            };
         }
 
         // A database limiter increments with a read and write inside a transaction.

@@ -17,6 +17,7 @@ use Sunrice\VisualEditor\Http\Middleware\PrivateLayout;
 use Sunrice\VisualEditor\Layout\FragmentImport;
 use Sunrice\VisualEditor\Layout\ImportRelease;
 use Sunrice\VisualEditor\Layout\LayoutRenderer;
+use Sunrice\VisualEditor\Layout\Releases;
 use Sunrice\VisualEditor\Layout\Scope;
 use Sunrice\VisualEditor\Support\Access;
 use Sunrice\VisualEditor\Support\SunriceBridge;
@@ -282,6 +283,14 @@ it('activates a reviewed release atomically and restores the Blade fallback with
 
     auth(Access::guard())->forgetUser();
     $this->get('/')->assertOk()->assertSee('Private caption')->assertSee($preview['html'], false)->assertSee($preview['css'], false)->assertDontSee('Git layout');
+    config(['sunrice-cms.cache.pages' => true]);
+    $this->get('/')->assertOk()->assertSee('Git layout')->assertDontSee('Private caption');
+    config(['sunrice-cms.cache.pages' => false]);
+    $revision = DB::table('sve_layout_revisions')->where('id', $id);
+    $original = $revision->value('tree');
+    $revision->update(['tree' => str_replace('Private caption', 'Unexpected copy', $original)]);
+    $this->get('/')->assertOk()->assertSee('Git layout')->assertDontSee('Unexpected copy');
+    $revision->update(['tree' => $original]);
     EntryTranslation::query()->where('slug', 'home')->update(['title' => 'Updated entry title']);
 
     $this->actingAs($publisher);
@@ -291,6 +300,12 @@ it('activates a reviewed release atomically and restores the Blade fallback with
     config(['sunrice-visual-editor.read_only' => false]);
     $restored = $this->postJson($this->url.'/activate', releaseLayoutBody(null, $result['epoch'], true))->assertOk()->json();
     $this->get('/')->assertOk()->assertSee('Git layout')->assertSee('Updated entry title')->assertDontSee('Private caption');
+    $artifact = DB::table('sve_layout_releases')->where('id', $result['release']);
+    $css = $artifact->value('css');
+    $artifact->update(['css' => 'incomplete']);
+    $this->postJson($this->url.'/activate', releaseLayoutBody($result['release'], $restored['epoch'], true))->assertConflict();
+    $this->get('/')->assertOk()->assertSee('Git layout');
+    $artifact->update(['css' => $css]);
     $this->postJson($this->url.'/activate', releaseLayoutBody($result['release'], $restored['epoch'], true))->assertOk();
     $this->get('/')->assertOk()->assertSee('Private caption')->assertSee('Updated entry title');
 
@@ -1155,4 +1170,16 @@ it('keeps site kit drafts tied to the authorized page across import, save and si
     $this->getJson($this->url.'/kit-pages')->assertUnprocessable();
     config(['sunrice-visual-editor.layout_activation' => true]);
     $this->getJson($link)->assertNotFound();
+});
+
+it('blocks activation with unknown or nonpersistent rate limiter stores', function () {
+    configureLayoutRelease(layoutUser('publisher@example.com', Access::PUBLISH));
+    $scope = Scope::forRequest(Request::create('http://localhost/'));
+    config(['cache.limiter' => 'pilot']);
+    foreach (['null', 'failover', 'unknown', null] as $driver) {
+        config(['cache.stores.pilot' => ['driver' => $driver]]);
+        expect(Releases::available($scope))->toBeFalse();
+    }
+    config(['cache.stores.pilot' => ['driver' => 'redis']]);
+    expect(Releases::available($scope))->toBeTrue();
 });
