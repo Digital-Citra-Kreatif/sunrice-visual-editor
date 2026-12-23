@@ -184,7 +184,7 @@ export async function localPage(files: File[]): Promise<LocalPage> {
         assets.set(name, 'data:' + type + ';base64,' + data);
     }
     const nonce = document.querySelector<HTMLMetaElement>('meta[property=csp-nonce]')?.nonce ?? '';
-    const styleTag = /^[a-zA-Z0-9+/_=-]+$/.test(nonce) ? '<style nonce="' + nonce + '">' : '<style>';
+    const styleTag = /^[a-zA-Z0-9+/_=-]+$/.test(nonce) ? '<style nonce="' + nonce + '"' : '<style';
     const sheets = root.querySelectorAll('link[rel=stylesheet],style');
     if (sheets.length > 8) throw new Error('Use at most eight stylesheets.');
     append(
@@ -196,7 +196,9 @@ export async function localPage(files: File[]): Promise<LocalPage> {
         const href = local(sheet.getAttribute('href') ?? '');
         if (sheet.localName === 'link' && !/\.css$/i.test(href)) throw new Error('Select a local CSS file.');
         const text = sheet.localName === 'style' ? (sheet.textContent ?? '') : await read(href);
-        append(styleTag + css(text, sheet.localName === 'link' ? href : '') + '</style>');
+        const media = sheet.getAttribute('media');
+        const condition = media ? ' media="' + escape(media) + '"' : '';
+        append(styleTag + condition + '>' + css(text, sheet.localName === 'link' ? href : '') + '</style>');
     }
     append('</head><body>');
     for (const child of root.childNodes) visit(child, 0);

@@ -116,9 +116,12 @@ try {
         fixture + '/css/site.css',
         'h1{background-image:url(images/local.svg)}a{background-image:url(../other.svg)}form{background-image:url(../../other.svg)}',
     );
+    await writeFile(fixture + '/print.css', 'h1{display:none}');
     await writeFile(
         fixture + '/index.html',
-        `<link rel="stylesheet" href="css/site.css"><meta http-equiv="refresh" content="0;url=https://example.invalid">
+        `<link rel="stylesheet" href="css/site.css"><link rel="stylesheet" href="print.css" media="print">
+        <style media="(min-width: 1000px)">a{display:none}</style>
+        <meta http-equiv="refresh" content="0;url=https://example.invalid">
         <h1 onclick="alert(1)">Static only</h1><a href="https://example.invalid">Link</a>
         <script>location='https://example.invalid'</script><img src="https://example.invalid/a.png">
         <style>input{background:url(https://example.invalid/x)}</style><iframe src="https://example.invalid"></iframe>
@@ -126,6 +129,9 @@ try {
     );
     await choose(fixture);
     await frame.getByText('Static only').waitFor();
+    assert.equal(await frame.locator('a').isVisible(), false);
+    await page.getByLabel('Document width').selectOption('390');
+    await frame.locator('a').waitFor();
     assert.equal(await frame.locator('script,iframe,embed,object,[onclick],a[href],form[action],img[src]').count(), 0);
     assert.equal(await frame.locator('form[inert]').count(), 1);
     for (const tag of ['h1', 'a', 'form']) {
