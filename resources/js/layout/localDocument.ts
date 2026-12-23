@@ -35,7 +35,7 @@ function local(path: string, sheet = '') {
 }
 const policy =
     "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'; object-src 'none'; connect-src 'none'";
-export type TextPart = { tag: string; value: string };
+export type TextPart = { tag: string; value: string; standalone?: boolean };
 export type LocalPage = {
     parts: TextPart[];
     source: string;
@@ -128,7 +128,13 @@ export async function localPage(files: File[]): Promise<LocalPage> {
         if (node.nodeType === 3) {
             const value = node.textContent ?? '';
             if (!vectorOnly && value.trim() && !node.parentElement?.closest('svg,form,textarea,select')) {
-                parts.push({ tag: node.parentElement?.localName ?? 'text', value });
+                const tag = node.parentElement?.localName ?? 'text';
+                parts.push({
+                    tag,
+                    value,
+                    standalone:
+                        node.parentElement?.childNodes.length === 1 && /^(p|div|h[1-6]|li|blockquote)$/.test(tag),
+                });
                 chunks.push('');
             } else append(escape(value));
             return;
@@ -299,7 +305,7 @@ export async function localPage(files: File[]): Promise<LocalPage> {
                                     documentBridge +
                                     '</script><meta name="viewport"',
                             );
-                    const css = typography(design.text[i] ?? {});
+                    const css = typography(design.text[i] ?? {}, parts[i]?.standalone);
                     const content =
                         (edit && i < parts.length ? '<!--sv-text-' + i + '-->' : '') + escape(values[i] ?? '');
                     return chunk + (css ? '<span style="' + css + '">' + content + '</span>' : content);

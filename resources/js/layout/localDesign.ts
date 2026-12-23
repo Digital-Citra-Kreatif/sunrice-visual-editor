@@ -7,7 +7,7 @@ export const weights = [300, 400, 500, 600, 700, 800, 900];
 export const leading = [1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.8, 2];
 
 // Always reconstruct CSS from checked primitives, including for restored drafts.
-export function typography(style: Typography) {
+export function typography(style: Typography, standalone = false) {
     const { color, size, weight, line } = style;
     if (
         !style ||
@@ -21,6 +21,8 @@ export function typography(style: Typography) {
     )
         throw Error('Unsupported text style.');
     return [
+        // Isolate a standalone paragraph from its parent's minimum line box.
+        standalone && line && 'display:block',
         color && 'color:' + color,
         size && 'font-size:' + size + 'px',
         weight && 'font-weight:' + weight,

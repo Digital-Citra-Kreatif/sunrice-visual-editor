@@ -26,7 +26,12 @@ export function DirectDocument({
     const [target, select] = useState<Selection | null>(null);
     const [design, setDesign] = useState(initial);
     function send({ kind, id }: Selection, includeImage = true) {
-        if (kind === 'text') port.current?.postMessage({ kind, id, css: typography(current.current.text[id] ?? {}) });
+        if (kind === 'text')
+            port.current?.postMessage({
+                kind,
+                id,
+                css: typography(current.current.text[id] ?? {}, doc.parts[id]?.standalone),
+            });
         else {
             const pic = current.current.images[id] ?? doc.images[id];
             port.current?.postMessage({

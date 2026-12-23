@@ -47,13 +47,14 @@ try {
             });
         }
         await input.evaluate((el, files) => {
-            const transfer = new DataTransfer();
+            // Keep the JS wrappers alive until the change handler copies the paths.
+            const chosen = [];
             for (const { name, path, data } of files) {
                 const file = new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], name);
                 Object.defineProperty(file, 'webkitRelativePath', { value: path });
-                transfer.items.add(file);
+                chosen.push(file);
             }
-            el.files = transfer.files;
+            Object.defineProperty(el, 'files', { value: chosen, configurable: true });
             el.dispatchEvent(new Event('change', { bubbles: true }));
         }, files);
     };
@@ -307,6 +308,7 @@ try {
         <style media="(min-width: 1000px)">a{display:none}</style>
         <meta http-equiv="refresh" content="0;url=https://example.invalid">
         <h1 onclick="alert(1)">Static only</h1><a href="https://example.invalid">Link</a>
+        <p style="width:145px;font-size:24px;line-height:2">First second third fourth fifth</p>
         <script>location='https://example.invalid'</script><img src="https://example.invalid/a.png">
         <style>input{background:url(https://example.invalid/x)}</style><iframe src="https://example.invalid"></iframe>
         <form action="https://example.invalid"><input></form>`,
@@ -333,10 +335,21 @@ try {
             await direct.locator('script[src],iframe,embed,object,[onclick],a[href],form[action],img[src]').count(),
             0,
         );
+        const paragraph = direct.locator('p').first();
+        const height = (node) => node.evaluate((el) => el.getBoundingClientRect().height);
+        const before = await height(paragraph);
+        if (design) {
+            await clickText(paragraph);
+            await editor.press('Enter');
+            await page.getByLabel('Line height', { exact: true }).selectOption('1');
+            await direct.locator('p span[style]').waitFor();
+            assert.ok((await height(paragraph)) < before * 0.75);
+        }
         await clickText();
         await editor.fill('Plain <b>text</b>');
         await apply.click();
         await frame.getByText('Plain <b>text</b>', { exact: true }).waitFor();
+        if (design) assert.ok((await height(frame.locator('p').first())) < before * 0.75);
         assert.equal(await frame.locator('script,b').count(), 0);
         assert.deepEqual(events, []);
         if (design) {
