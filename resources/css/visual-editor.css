@@ -1872,3 +1872,14 @@
 .sv-doc-frame { overflow:hidden; background:#eee; height:63vh; }
 .sv-doc-frame iframe { border:0; transform-origin:top left; max-width:none; }
 @media(max-width:760px) { .sv-doc-grid { grid-template-columns:minmax(0,1fr); } }
+.sv-transfer { max-width: 860px; margin: 20px auto; }
+.sv-transfer .sv-row { margin-bottom: 16px; }
+.sv-transfer [aria-pressed=true] { background: #d9f1ea; color: #104c40; }
+.sv-transfer :is(ol,.sv-text-list) { max-height: 43vh; overflow: auto; margin: 14px 0; }
+.sv-transfer .sv-text-list label { display: grid; grid-template-columns: auto 80px 1fr; gap: 12px; padding: 9px; border-bottom: 1px solid #dbe5e2; cursor: pointer; }
+.sv-transfer .sv-text-list label:has(:checked) { background: #eef8f4; }
+.sv-doc-edit { border: 0; padding: 0; margin: 0; min-width: 0; }
+.sv-doc-edit[hidden] { display: none; }
+.sv-doc-grid details select { height: auto; min-height: 36px; }
+.sv-doc-grid details { margin-block: 8px; }
+.sv-doc-grid summary { cursor: pointer; color: #145e4c; }

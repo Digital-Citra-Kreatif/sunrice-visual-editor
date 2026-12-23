@@ -1,7 +1,25 @@
+import { DocumentTransfer, type Destination } from './DocumentTransfer';
+import { descendants } from './model';
 import { useEffect, useRef, useState } from 'react';
 import { localPage, type LocalPage } from './localDocument';
 
-function DocumentEditor({ doc }: { doc: LocalPage }) {
+function DocumentEditor({
+    doc,
+    destination,
+    pending,
+    locked,
+}: {
+    doc: LocalPage;
+    destination: Destination;
+    pending(value: boolean): void;
+    locked: boolean;
+}) {
+    const [transfer, send] = useState(false);
+    const [source, pick] = useState('');
+    const options = descendants(destination.tree).flatMap((n) =>
+        [n.title, n.caption, n.label].filter((x): x is string => !!x),
+    );
+    if (destination.inline.entry) options.unshift(destination.inline.entry.title);
     const [values, setValues] = useState(() => doc.parts.map((p) => p.value));
     const [active, select] = useState(0);
     const [filter, search] = useState('');
@@ -13,7 +31,9 @@ function DocumentEditor({ doc }: { doc: LocalPage }) {
     const matches = values.map((_, i) => i).filter((i) => values[i].toLowerCase().includes(filter.toLowerCase()));
     const [scale, zoom] = useState(1);
     useEffect(() => {
-        const obs = new ResizeObserver(([e]) => zoom(Math.min(1, e.contentRect.width / size)));
+        const obs = new ResizeObserver(([e]) => {
+            if (e.contentRect.width) zoom(Math.min(1, e.contentRect.width / size));
+        });
         obs.observe(holder.current!);
         return () => obs.disconnect();
     }, [size]);
@@ -30,6 +50,7 @@ function DocumentEditor({ doc }: { doc: LocalPage }) {
         }
     }
     async function restore(file: File) {
+        pending(true);
         try {
             if (file.size > 2000000) throw Error();
             const data = JSON.parse(await file.text());
@@ -37,6 +58,8 @@ function DocumentEditor({ doc }: { doc: LocalPage }) {
             update(data.values);
         } catch {
             fail('Choose a text draft saved for this index.html.');
+        } finally {
+            pending(false);
         }
     }
     function save() {
@@ -50,105 +73,151 @@ function DocumentEditor({ doc }: { doc: LocalPage }) {
     }
     return (
         <>
-            <div className="sv-row">
-                <select aria-label="Document width" value={size} onChange={(e) => resize(+e.target.value)}>
-                    <option value="1440">Desktop · 1440</option>
-                    <option value="768">Tablet · 768</option>
-                    <option value="390">Phone · 390</option>
-                </select>
-                <label>
-                    Restore text{' '}
-                    <input
-                        type="file"
-                        accept=".json"
-                        onChange={(e) => {
-                            const f = e.target.files?.[0];
-                            e.target.value = '';
-                            if (f) void restore(f);
-                        }}
-                    />
-                </label>
-                <button className="sv-primary" disabled={dirty} onClick={save}>
-                    Download text draft
-                </button>
-            </div>
-            {error && <p role="alert">{error}</p>}
-            <div className="sv-doc-grid">
-                <div>
+            {transfer && (
+                <DocumentTransfer
+                    {...{ destination, parts: doc.parts, values, active, locked, pending }}
+                    back={() => send(false)}
+                />
+            )}
+            <fieldset className="sv-doc-edit" disabled={locked} hidden={transfer}>
+                <div className="sv-row">
+                    <button
+                        disabled={locked || dirty || active < 0 || !values[active]?.trim()}
+                        onClick={() => send(true)}
+                    >
+                        Use in Sunrice
+                    </button>
+                    <select aria-label="Document width" value={size} onChange={(e) => resize(+e.target.value)}>
+                        <option value="1440">Desktop · 1440</option>
+                        <option value="768">Tablet · 768</option>
+                        <option value="390">Phone · 390</option>
+                    </select>
                     <label>
-                        Find text
+                        Restore text{' '}
                         <input
-                            type="search"
-                            value={filter}
+                            type="file"
+                            accept=".json"
                             onChange={(e) => {
-                                const query = e.target.value;
-                                search(query);
-                                const first = values.findIndex((v) => v.toLowerCase().includes(query.toLowerCase()));
-                                select(first);
+                                const f = e.target.files?.[0];
+                                e.target.value = '';
+                                if (f) void restore(f);
                             }}
                         />
                     </label>
-                    <select
-                        aria-label="Text blocks"
-                        size={8}
-                        value={matches.includes(active) ? active : -1}
-                        onChange={(e) => select(+e.target.value)}
-                    >
-                        {matches.map((i) => (
-                            <option key={i} value={i}>
-                                {doc.parts[i].tag} · {values[i].slice(0, 80)}
-                            </option>
-                        ))}
-                    </select>
-                    {!matches.length && <p role="status">No matching text</p>}
-                    {doc.parts[active] && (
-                        <>
-                            <label>
-                                Text · {doc.parts[active].tag}
-                                <textarea
-                                    rows={4}
-                                    maxLength={10000}
-                                    value={values[active]}
-                                    onChange={(e) => {
-                                        search('');
-                                        const next = values.slice();
-                                        next[active] = e.target.value;
-                                        setValues(next);
-                                        change(true);
-                                    }}
-                                />
-                            </label>
-                            <button disabled={!dirty} onClick={() => update(values)}>
-                                Apply text
-                            </button>
-                            <button
-                                onClick={() => {
-                                    const next = values.slice();
-                                    next[active] = doc.parts[active].value;
-                                    update(next);
+                    <button className="sv-primary" disabled={dirty} onClick={save}>
+                        Download text draft
+                    </button>
+                </div>
+                {error && <p role="alert">{error}</p>}
+                <div className="sv-doc-grid">
+                    <div>
+                        <label>
+                            Find text
+                            <input
+                                type="search"
+                                value={filter}
+                                onChange={(e) => {
+                                    const query = e.target.value;
+                                    search(query);
+                                    const first = values.findIndex((v) =>
+                                        v.toLowerCase().includes(query.toLowerCase()),
+                                    );
+                                    select(first);
                                 }}
-                            >
-                                Reset block
-                            </button>
-                        </>
-                    )}
-                    <p>{doc.notes.join(' · ')}</p>
+                            />
+                        </label>
+                        <select
+                            aria-label="Text blocks"
+                            size={8}
+                            value={matches.includes(active) ? active : -1}
+                            onChange={(e) => select(+e.target.value)}
+                        >
+                            {matches.map((i) => (
+                                <option key={i} value={i}>
+                                    {doc.parts[i].tag} · {values[i].slice(0, 80)}
+                                </option>
+                            ))}
+                        </select>
+                        {!matches.length && <p role="status">No matching text</p>}
+                        {doc.parts[active] && (
+                            <>
+                                <label>
+                                    Text · {doc.parts[active].tag}
+                                    <textarea
+                                        rows={4}
+                                        maxLength={10000}
+                                        value={values[active]}
+                                        onChange={(e) => {
+                                            search('');
+                                            const next = values.slice();
+                                            next[active] = e.target.value;
+                                            setValues(next);
+                                            change(true);
+                                        }}
+                                    />
+                                </label>
+                                {!!options.length && (
+                                    <details>
+                                        <summary>Copy from current draft</summary>
+                                        <select
+                                            aria-label="Draft text"
+                                            value={source}
+                                            onChange={(e) => pick(e.target.value)}
+                                        >
+                                            <option value="">Select text…</option>
+                                            {options.map((v, i) => (
+                                                <option key={i} value={i}>
+                                                    {i === 0 && destination.inline.entry ? 'CMS title' : 'Canvas'} ·{' '}
+                                                    {v.slice(0, 80)}
+                                                </option>
+                                            ))}
+                                        </select>
+                                        {source !== '' && <p>{options[+source]}</p>}
+                                        <button
+                                            disabled={dirty || source === '' || !options[+source]}
+                                            onClick={() => {
+                                                const next = values.slice();
+                                                next[active] = options[+source];
+                                                update(next);
+                                                pick('');
+                                            }}
+                                        >
+                                            Use in local preview
+                                        </button>
+                                    </details>
+                                )}
+                                <button disabled={!dirty} onClick={() => update(values)}>
+                                    Apply text
+                                </button>
+                                <button
+                                    onClick={() => {
+                                        const next = values.slice();
+                                        next[active] = doc.parts[active].value;
+                                        update(next);
+                                    }}
+                                >
+                                    Reset block
+                                </button>
+                            </>
+                        )}
+                        <p>{doc.notes.join(' · ')}</p>
+                    </div>
+                    <div ref={holder} className="sv-doc-frame">
+                        <iframe
+                            sandbox=""
+                            title="Local document"
+                            referrerPolicy="no-referrer"
+                            srcDoc={html}
+                            style={{ width: size, height: 100 / scale + '%', transform: 'scale(' + scale + ')' }}
+                        />
+                    </div>
                 </div>
-                <div ref={holder} className="sv-doc-frame">
-                    <iframe
-                        sandbox=""
-                        title="Local document"
-                        referrerPolicy="no-referrer"
-                        srcDoc={html}
-                        style={{ width: size, height: 100 / scale + '%', transform: 'scale(' + scale + ')' }}
-                    />
-                </div>
-            </div>
+            </fieldset>
         </>
     );
 }
 
-export function DocumentDialog({ disabled }: { disabled: boolean }) {
+export function DocumentDialog({ disabled, destination }: { disabled: boolean; destination: Destination }) {
     const dialog = useRef<HTMLDialogElement>(null);
 
     const [doc, open] = useState<LocalPage>();
@@ -193,8 +262,8 @@ export function DocumentDialog({ disabled }: { disabled: boolean }) {
                     </button>
                 </div>
                 <p>
-                    Static preview only. Scripts and navigation are off. Download your text before closing. Nothing is
-                    published or uploaded to the CMS.
+                    Scripts and navigation are off. Download local edits before closing. Only text you explicitly send
+                    leaves the preview.
                 </p>
                 {!doc && (
                     <label>
@@ -216,7 +285,7 @@ export function DocumentDialog({ disabled }: { disabled: boolean }) {
                 )}
                 {busy && <p role="status">Reading local files…</p>}
                 {error && <p role="alert">{error}</p>}
-                {doc && <DocumentEditor doc={doc} />}
+                {doc && <DocumentEditor doc={doc} destination={destination} pending={wait} locked={busy || disabled} />}
             </dialog>
         </>
     );

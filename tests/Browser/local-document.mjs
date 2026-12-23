@@ -24,6 +24,8 @@ try {
         auth.locator('button[type=submit]').click(),
     ]);
     const page = await browser.newPage({ viewport, storageState: await auth.context().storageState() });
+    page.setDefaultTimeout(45000);
+
     await page.goto(base + '/admin/visual-editor/layout?copy=' + crypto.randomUUID());
     const button = (name) => page.getByRole('button', { name, exact: true });
     await button('Import HTML').click();
@@ -89,57 +91,146 @@ try {
     await panel.locator('textarea').fill('Edited <b>text</b>');
     await button('Apply text').click();
     await frame.getByText('Edited <b>text</b>', { exact: true }).first().waitFor();
-    const [download] = await Promise.all([page.waitForEvent('download'), button('Download text draft').click()]);
-    await button('Reset block').click();
-    await frame.getByText(original, { exact: true }).first().waitFor();
-    const restore = panel.locator('input[accept=".json"]');
-    await restore.setInputFiles({
-        name: 'other.json',
-        mimeType: 'application/json',
-        buffer: Buffer.from(JSON.stringify({ version: 1, source: 'different', values: [] })),
-    });
-    await panel.getByRole('alert').waitFor();
-    assert.equal(await frame.locator('h1').first().innerText(), original);
-    await restore.setInputFiles(await download.path());
-    await frame.getByText('Edited <b>text</b>', { exact: true }).first().waitFor();
-    await page.getByLabel('Document width').selectOption('390');
-    assert.equal(await frame.locator('body').evaluate(() => innerWidth), 390);
-    await button('Close website').click();
-    await button('Open local website').click();
-    const { mkdtemp, writeFile } = await import('node:fs/promises');
-    const fixture = await mkdtemp(dir + '/inert-');
-    await mkdir(fixture + '/css/images', { recursive: true });
-    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2"><rect width="2" height="2"/></svg>';
-    await writeFile(fixture + '/css/images/local.svg', svg);
-    await writeFile(fixture + '/other.svg', svg);
-    await writeFile(
-        fixture + '/css/site.css',
-        'h1{background-image:url(images/local.svg)}a{background-image:url(../other.svg)}form{background-image:url(../../other.svg)}',
-    );
-    await writeFile(fixture + '/print.css', 'h1{display:none}');
-    await writeFile(
-        fixture + '/index.html',
-        `<link rel="stylesheet" href="css/site.css"><link rel="stylesheet" href="print.css" media="print">
+    if (process.env.TEST_DOCUMENT_TRANSFER === '1') {
+        // Only on a disposable fixture. This changes a private CMS draft.
+        const text = 'Sistem proteksi kebakaran untuk industri ' + engine;
+        const suffix = crypto.randomUUID().slice(0, 6);
+        const nextTitle = text + ' ' + suffix;
+        await panel.locator('textarea').fill(text);
+        await button('Apply text').click();
+        await frame.getByText(text).waitFor();
+        assert.deepEqual(events, []);
+        await page.unroute('**/*');
+        const writes = [];
+        page.on('request', (req) => {
+            if (req.method() === 'POST') writes.push(req);
+        });
+        await button('Use in Sunrice').click();
+        await button('Review selected text (1)').click();
+        await button('Create private copy').waitFor();
+        await page.screenshot({ path: dir + '/' + engine + '-review.png' });
+        await button('Create private copy').click();
+        const link = panel.getByRole('link', { name: 'Open editable canvas' });
+        await link.waitFor();
+        assert.deepEqual(
+            writes.map((r) => r.postData()),
+            ['<h1>' + text + '</h1>', '<h1>' + text + '</h1>'],
+        );
+        const canvas = await browser.newPage({ viewport, storageState: await page.context().storageState() });
+        canvas.setDefaultTimeout(60000);
+        await canvas.goto(await link.getAttribute('href'));
+        const heading = canvas.locator('.sv-stage').getByText(text, { exact: true });
+        await heading.waitFor();
+        await heading.dblclick();
+        const edited = 'Deteksi dini kebakaran di area produksi';
+        const box = canvas.locator('.sv-stage [contenteditable="plaintext-only"]');
+        await box.fill(edited);
+        const saved = canvas.waitForResponse(
+            (r) => r.url().includes('/layout/save') && r.request().method() === 'POST',
+        );
+        await box.press('Enter');
+        assert.equal((await saved).status(), 200);
+        await canvas.reload();
+        await canvas.locator('.sv-stage').getByText(edited, { exact: true }).waitFor();
+        await canvas.screenshot({ path: dir + '/' + engine + '-canvas.png' });
+        await canvas.getByRole('button', { name: 'Import HTML', exact: true }).click();
+        await canvas.getByRole('button', { name: 'Open local website' }).click();
+        const stale = canvas.locator('.sv-document');
+        if (engine === 'chrome') {
+            await stale.locator('input[webkitdirectory]').setInputFiles(folder);
+            await stale.locator('select[size]').selectOption(index);
+            await stale.locator('summary').click();
+            await stale.getByLabel('Draft text', { exact: true }).selectOption('1');
+            await stale.getByRole('button', { name: 'Use in local preview' }).click();
+            await stale.frameLocator('iframe').getByText(edited).waitFor();
+            await stale.getByRole('button', { name: 'Use in Sunrice' }).click();
+            await stale.getByRole('button', { name: 'CMS page title' }).click();
+        }
+        await button('Back to website').click();
+        await frame.getByText(text).waitFor();
+        await panel.locator('textarea').fill(nextTitle);
+        await button('Apply text').click();
+        await button('Use in Sunrice').click();
+        await button('CMS page title').click();
+        await button('Save CMS title draft').click();
+        await panel.getByRole('link', { name: 'Review in CMS' }).waitFor();
+        assert.equal(writes.length, 3);
+        assert.equal(writes[2].postDataJSON().title, nextTitle);
+        if (engine === 'chrome') {
+            const rejection = canvas.waitForResponse((r) => r.url().includes('/layout/title'));
+            await stale.getByRole('button', { name: 'Save CMS title draft' }).click();
+            assert.equal((await rejection).status(), 409);
+            await stale.getByRole('alert').waitFor();
+        }
+        await canvas.close();
+        await page.reload();
+        await button('Import HTML').click();
+        await button('Open local website').click();
+        await choose(folder);
+        await frame.locator('h1').first().waitFor();
+        await panel.locator('select[size]').selectOption(index);
+        await panel.locator('summary').click();
+        await page.getByLabel('Draft text', { exact: true }).selectOption('0');
+        await button('Use in local preview').click();
+        await frame.getByText(nextTitle).waitFor();
+        await page.screenshot({ path: dir + '/' + engine + '-restored.png' });
+        console.log('Canvas and CMS drafts passed', engine);
+    } else {
+        const [download] = await Promise.all([page.waitForEvent('download'), button('Download text draft').click()]);
+        await button('Reset block').click();
+        await frame.getByText(original, { exact: true }).first().waitFor();
+        const restore = panel.locator('input[accept=".json"]');
+        await restore.setInputFiles({
+            name: 'other.json',
+            mimeType: 'application/json',
+            buffer: Buffer.from(JSON.stringify({ version: 1, source: 'different', values: [] })),
+        });
+        await panel.getByRole('alert').waitFor();
+        assert.equal(await frame.locator('h1').first().innerText(), original);
+        await restore.setInputFiles(await download.path());
+        await frame.getByText('Edited <b>text</b>', { exact: true }).first().waitFor();
+        await page.getByLabel('Document width').selectOption('390');
+        assert.equal(await frame.locator('body').evaluate(() => innerWidth), 390);
+        await button('Close website').click();
+        await button('Open local website').click();
+        const { mkdtemp, writeFile } = await import('node:fs/promises');
+        const fixture = await mkdtemp(dir + '/inert-');
+        await mkdir(fixture + '/css/images', { recursive: true });
+        const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2"><rect width="2" height="2"/></svg>';
+        await writeFile(fixture + '/css/images/local.svg', svg);
+        await writeFile(fixture + '/other.svg', svg);
+        await writeFile(
+            fixture + '/css/site.css',
+            'h1{background-image:url(images/local.svg)}a{background-image:url(../other.svg)}form{background-image:url(../../other.svg)}',
+        );
+        await writeFile(fixture + '/print.css', 'h1{display:none}');
+        await writeFile(
+            fixture + '/index.html',
+            `<link rel="stylesheet" href="css/site.css"><link rel="stylesheet" href="print.css" media="print">
         <style media="(min-width: 1000px)">a{display:none}</style>
         <meta http-equiv="refresh" content="0;url=https://example.invalid">
         <h1 onclick="alert(1)">Static only</h1><a href="https://example.invalid">Link</a>
         <script>location='https://example.invalid'</script><img src="https://example.invalid/a.png">
         <style>input{background:url(https://example.invalid/x)}</style><iframe src="https://example.invalid"></iframe>
         <form action="https://example.invalid"><input></form>`,
-    );
-    await choose(fixture);
-    await frame.getByText('Static only').waitFor();
-    assert.equal(await frame.locator('a').isVisible(), false);
-    await page.getByLabel('Document width').selectOption('390');
-    await frame.locator('a').waitFor();
-    assert.equal(await frame.locator('script,iframe,embed,object,[onclick],a[href],form[action],img[src]').count(), 0);
-    assert.equal(await frame.locator('form[inert]').count(), 1);
-    for (const tag of ['h1', 'a', 'form']) {
-        const bg = await frame.locator(tag).evaluate((el) => getComputedStyle(el).backgroundImage);
-        assert.equal(bg.includes('data:image/svg+xml;base64,'), tag !== 'form', tag);
+        );
+        await choose(fixture);
+        await frame.getByText('Static only').waitFor();
+        assert.equal(await frame.locator('a').isVisible(), false);
+        await page.getByLabel('Document width').selectOption('390');
+        await frame.locator('a').waitFor();
+        assert.equal(
+            await frame.locator('script,iframe,embed,object,[onclick],a[href],form[action],img[src]').count(),
+            0,
+        );
+        assert.equal(await frame.locator('form[inert]').count(), 1);
+        for (const tag of ['h1', 'a', 'form']) {
+            const bg = await frame.locator(tag).evaluate((el) => getComputedStyle(el).backgroundImage);
+            assert.equal(bg.includes('data:image/svg+xml;base64,'), tag !== 'form', tag);
+        }
+        assert.deepEqual(events, []);
+        console.log('Local document passed', engine);
     }
-    assert.deepEqual(events, []);
-    console.log('Local document passed', engine);
 } finally {
     await browser.close();
 }
