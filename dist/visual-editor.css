@@ -1859,6 +1859,11 @@
 .sv-work .sv-bind p { margin:4px 0 0; font-size:12px; line-height:1.45; color:#435d59; }
 .sv-work .sv-bind strong { display:block; margin-top:6px; color:#126655; max-height:5em; overflow:auto; }
 .sv-work .sv-bind > div { min-width:0; }
+
+/* WebKit's all: revert on imported elements also resets the native editing mode. */
+.sv-stage .sve-layout.sve-inline-page .sve-sheet .sv-element[contenteditable=plaintext-only] {
+    -webkit-user-modify: read-write-plaintext-only;
+}
 .sve-layout.sve-inline-page {
     container-type: inline-size;
     max-width: 1152px;

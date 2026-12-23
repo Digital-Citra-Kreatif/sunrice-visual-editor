@@ -33,7 +33,12 @@ final class Revisions
     /** @return list<array<string, mixed>> */
     public static function tree(?stdClass $revision, Scope $scope): array
     {
-        return $revision === null ? $scope->initial : json_decode($revision->tree, true, flags: JSON_THROW_ON_ERROR);
+        if ($revision === null) {
+            return $scope->initial;
+        }
+        abort_unless($revision->digest === hash('sha256', $revision->tree), 409, 'Stored layout content changed. Restore a verified revision.');
+
+        return json_decode($revision->tree, true, flags: JSON_THROW_ON_ERROR);
     }
 
     /** @return array<string, mixed> */

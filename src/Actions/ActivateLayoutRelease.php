@@ -47,6 +47,7 @@ final readonly class ActivateLayoutRelease
         abort_if($draft !== null && $draft->schema_version !== SectionRegistry::VERSION, 409, 'This layout requires a schema migration.');
         abort_if($prior !== null && ($prior->schema_version !== SectionRegistry::VERSION
                 || $prior->renderer_version !== Releases::rendererVersion()
+                || $prior->css !== $rendered['css']
                 || $prior->css_digest !== hash('sha256', $rendered['css'])), 409, 'This release needs the earlier renderer. Restore it through Git.');
         $selection = $rollback ? $target : (string) Str::uuid();
         $epoch = (string) Str::uuid();

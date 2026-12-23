@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
-import { chromium } from 'playwright-core';
+import { chromium, firefox, webkit } from 'playwright-core';
 
 const base = process.env.BASE_URL;
 if (!base || !['127.0.0.1', 'localhost'].includes(new URL(base).hostname)) throw new Error('Use a disposable loopback import fixture.');
 const dir = process.env.EVIDENCE_DIR ?? '/tmp/sve-import';
 await mkdir(dir, { recursive: true });
-const browser = await chromium.launch({ channel: 'chrome' });
+const engine = process.env.KIT_BROWSER ?? 'chrome';
+assert.ok(['chrome', 'firefox', 'webkit'].includes(engine));
+const browser = engine === 'chrome' ? await chromium.launch({ channel: 'chrome' })
+    : await (engine === 'firefox' ? firefox : webkit).launch();
 const viewport = { width: 1440, height: 940 };
 const auth = await browser.newPage();
 try {
@@ -16,13 +19,12 @@ try {
     await Promise.all([auth.waitForURL(url => !url.pathname.endsWith('/login')), auth.locator('button[type=submit]').click()]);
     const page = await browser.newPage({ viewport, storageState: await auth.context().storageState(),
         ...(process.env.RECORD_IMPORT && { recordVideo: { dir, size: viewport } }) });
-    page.setDefaultTimeout(15000);
+    page.setDefaultTimeout(30000);
     const shot = async name => {
         await page.screenshot({ path: dir + '/' + name + '.png' });
         if (process.env.RECORD_IMPORT) await page.waitForTimeout(1150);
     };
     const button = name => page.getByRole('button', { name, exact: true });
-    await page.context().grantPermissions(['clipboard-write'], { origin: base });
     const original = base + '/admin/visual-editor/layout?copy=' + crypto.randomUUID();
     await page.goto(original);
     const initial = await page.locator('.sv-stage').innerText();
@@ -70,8 +72,12 @@ try {
             assert.ok((await page.locator('.sv-work h1').first().innerText()).startsWith(i ? '/about' : 'Home'));
             if (i) {
                 await stage.locator('h1').first().press('Enter');
-                await page.keyboard.insertText('Our coastal farm');
+                await stage.locator('h1[role=textbox]').waitFor();
+                assert.ok(await stage.locator('h1').first().evaluate(node => node.isContentEditable));
+                await page.keyboard.type('Our coastal farm');
+                const saved = page.waitForResponse(r => r.url().includes('/layout/save'));
                 await page.keyboard.press('Enter');
+                assert.equal((await saved).status(), 200);
                 await page.getByText('Draft saved', { exact: true }).waitFor();
                 await page.reload();
                 await stage.getByText('Our coastal farm').waitFor();

@@ -21,7 +21,7 @@ final readonly class ActiveLayout
             return null;
         }
         try {
-            if (! Releases::configured($scope)) {
+            if (! Releases::configured($scope) || ! SunriceBridge::layoutCacheIsBypassed()) {
                 return null;
             }
             $release = Releases::selected($scope);
@@ -31,6 +31,7 @@ final readonly class ActiveLayout
             $revision = Revisions::get($scope, $release->revision);
             $fields = SunriceBridge::publicLayoutFields($scope);
             if ($revision === null || $fields === null || $release->schema_version !== SectionRegistry::VERSION
+                || $revision->schema_version !== SectionRegistry::VERSION
                 || $release->renderer_version !== Releases::rendererVersion()
                 || $release->css_digest !== hash('sha256', $release->css)) {
                 return null;

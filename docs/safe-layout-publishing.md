@@ -819,3 +819,33 @@ and activation are unavailable in destination workspaces.
 On the disposable Home/About fixture above with the garden image on Home,
 run `KIT_PAGES=1 BASE_URL=http://127.0.0.1:PORT node tests/Browser/site-kit.mjs`.
 Verify separate destinations, partial retry, editing, reload and signed preview.
+
+### Release checks and recovery
+
+Before rehearsal, verify a persistent file, Redis or database limiter. Array
+is accepted only in automated tests. Unknown drivers, null and failover
+stores cannot authorize a release. A driver name does not establish
+durability. Check persistence across restarts and shared access on the
+actual host before enabling a pilot.
+
+The public slot rechecks the CMS page cache and nonce policy on each render.
+If they drift it uses the Git fallback. Verify the origin sends
+`Cache-Control: private, no-store` on the configured path and verify the
+same at the edge. Purge previously cached pages at the proxy before a
+rehearsal and after rollback. This package cannot evict third-party caches.
+
+Stored revision bytes must match their saved digest. A mismatch stops
+editing that revision and makes the public slot fall back to Blade. A
+rollback to a stored artifact also requires its exact stylesheet to match
+the current render. These checks detect storage inconsistency. They do
+not protect against someone able to rewrite both data and digest.
+
+If the editor cannot open the active revision, turn off layout activation
+through deployment configuration, reload workers and verify the Git page
+anonymously. Preserve the database and audit log. Restore a known-good
+backup in isolation and verify the page and approval history before
+recovery. Do not regenerate a digest from damaged data.
+
+For the isolated Site Kit test above, set `KIT_BROWSER` to `chrome`,
+`firefox` or `webkit` and use a separate evidence directory for each run.
+Playwright WebKit does not replace Safari on physical devices.
