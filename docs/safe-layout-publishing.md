@@ -849,3 +849,54 @@ recovery. Do not regenerate a digest from damaged data.
 For the isolated Site Kit test above, set `KIT_BROWSER` to `chrome`,
 `firefox` or `webkit` and use a separate evidence directory for each run.
 Playwright WebKit does not replace Safari on physical devices.
+
+### Phase 18 · Local website preview and text drafts
+
+In the isolated HTML import pilot, choose **Import HTML → Open local
+website**. Select a trusted, self-contained folder with a top-level
+`index.html`. Choose a width, search for a text block, edit it and select
+**Apply text**. Use **Reset block** to undo that block. **Download text
+draft** saves the text of the page in plaintext JSON. Protect the download
+as you would the original. To resume, reopen the folder and choose **Restore
+text**. The SHA-256 check identifies the same HTML input. It does not
+authenticate the draft or check updated styles and images. Closing discards
+local changes.
+
+This path previews static layouts and keeps text changes in browser memory.
+It never creates a CMS revision, writes source files, or enables publication.
+For CMS editing and release review, keep using the typed importer or Site Kit.
+A static visual match does not imply interactive or CMS compatibility.
+
+- Use simple relative paths and UTF-8. Select up to 256 files, with 12 MB
+  of supported files total, 2 MB per asset, 200 KB per HTML, CSS or SVG
+  file, 8 stylesheets, 2,000 elements, depth 40 and 24 MB of expanded asset
+  references. Prefer local WOFF2, PNG, JPEG, WebP and simple SVG drawings.
+- The editor reconstructs supported elements in an opaque sandbox with
+  scripts and connections disabled. The preview uses local CSS, separate
+  from the typed CMS style rules. Keep the iframe sandbox, parent CSP and
+  frame CSP in place. Do not reuse this HTML in the panel or public renderer.
+  Only open trusted designs. Complex styles or highly compressed images can
+  exhaust rendering resources even within the limits.
+- Remote references, scripts, navigation and form submission are disabled.
+  Dynamic menus, animations driven by scripts, unsupported markup, root
+  attributes, CSS imports, image sets and escaped CSS can differ or fail.
+  Check warnings and compare the result before editing.
+
+Run the following on trusted frozen fixtures (one subdirectory per site)
+with Chrome, project dev dependencies and Python with Pillow. Use a fresh
+output path outside the fixture tree. Protect screenshots as private data.
+
+```sh
+node tests/Browser/document-fidelity.mjs "$SITES" "$SHOTS"
+python3 tests/Browser/document-diff.py "$SITES" "$SHOTS" > scores.csv
+BASE_URL=http://127.0.0.1:8000 LOCAL_SITE="$SITES/example" KIT_BROWSER=chrome node tests/Browser/local-document.mjs
+```
+
+The first two commands compare static source and generated output with
+JavaScript off and reduced motion at 1440×900 and 390×844. Each full page
+and first viewport must match at least 95% of pixels within 8 levels per RGB
+channel. The CSV also lists exact percentages. Timings include local
+conversion and an edit serialization check, excluding paint and CMS saves.
+The last command needs the disposable designer fixture with import enabled
+and an editable H1. It checks the actual sandbox, text download and restore,
+and blocked requests. WebKit GTK uses a simulated directory FileList.

@@ -1864,6 +1864,14 @@
 .sv-stage .sve-layout.sve-inline-page .sve-sheet .sv-element[contenteditable=plaintext-only] {
     -webkit-user-modify: read-write-plaintext-only;
 }
+
+.sv-work dialog.sv-document { width: min(1600px,96vw); }
+.sv-doc-grid { display:grid; grid-template-columns: minmax(230px,22%) minmax(0,1fr); gap:18px; }
+.sv-doc-grid :is(input,select,textarea) { width:100%; display:block; margin:6px 0 12px; }
+.sv-doc-grid select { height:175px; }
+.sv-doc-frame { overflow:hidden; background:#eee; height:63vh; }
+.sv-doc-frame iframe { border:0; transform-origin:top left; max-width:none; }
+@media(max-width:760px) { .sv-doc-grid { grid-template-columns:minmax(0,1fr); } }
 .sve-layout.sve-inline-page {
     container-type: inline-size;
     max-width: 1152px;

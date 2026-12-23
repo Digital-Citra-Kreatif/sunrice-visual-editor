@@ -1,0 +1,205 @@
+// Local-only static preview. Never insert source nodes or CSS in the admin DOM.
+const htmlTags = new Set(
+    'form label textarea select option input a abbr address article aside b blockquote br button caption code dd details div dl dt em figcaption figure footer h1 h2 h3 h4 h5 h6 header hr i img li main mark nav ol p s section small span strong sub summary sup table tbody td tfoot th thead time tr u ul'.split(
+        ' ',
+    ),
+);
+const vectors = new Set(
+    'svg pattern path circle rect ellipse g defs linearGradient radialGradient stop clipPath line polygon polyline text textPath symbol use'.split(
+        ' ',
+    ),
+);
+const attributes = new Set(
+    'placeholder rows checked selected textLength lengthAdjust clipPathUnits patternUnits class id lang dir hidden open width height alt role colspan rowspan datetime viewBox preserveAspectRatio d fill fill-rule fill-opacity stroke stroke-width stroke-linecap stroke-linejoin stroke-dasharray stroke-dashoffset stroke-opacity cx cy r rx ry x y x1 x2 y1 y2 points transform offset opacity stop-color stop-opacity font-size font-family font-weight letter-spacing text-anchor pathLength clip-path gradientUnits gradientTransform'.split(
+        ' ',
+    ),
+);
+const escape = (s: string) =>
+    s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+const pathPattern = /^(?:[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\/)*[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/;
+const local = (path: string) => path.replace(/^\.\//, '');
+const policy =
+    "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'; object-src 'none'; connect-src 'none'";
+export type TextPart = { tag: string; value: string };
+export type LocalPage = { parts: TextPart[]; source: string; notes: string[]; render: (values: string[]) => string };
+
+function encode(bytes: Uint8Array) {
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 16384) binary += String.fromCharCode(...bytes.subarray(i, i + 16384));
+    return btoa(binary);
+}
+
+export async function localPage(files: File[]): Promise<LocalPage> {
+    if (files.length > 256) throw new Error('Choose a site folder with at most 256 files.');
+    const selected = new Map<string, File>();
+    let total = 0;
+    for (const f of files) {
+        const name = f.webkitRelativePath ? f.webkitRelativePath.split('/').slice(1).join('/') : f.name;
+        if (!/^(index\.html|.+\.(css|woff2|webp|png|jpg|jpeg|svg))$/i.test(name)) continue;
+        if (name.length > 240 || !pathPattern.test(name) || selected.has(name))
+            throw new Error('Use unique, simple local paths.');
+        total += f.size;
+        if (total > 12000000 || f.size > 2000000) throw new Error('Use up to 12 MB total and 2 MB per asset.');
+        selected.set(name, f);
+    }
+    async function read(name: string) {
+        const f = selected.get(name);
+        if (!f || f.size > 200000) throw new Error('Choose index.html and linked CSS files up to 200 KB each.');
+        return new TextDecoder('utf-8', { fatal: true }).decode(await f.arrayBuffer());
+    }
+    const source = await read('index.html');
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(source));
+    const template = document.createElement('template');
+    template.innerHTML = source;
+    const root = template.content;
+    if (root.querySelectorAll('*').length > 2000) throw new Error('Use at most 2,000 elements.');
+    if (!root.querySelector('main,section,header,h1,article,div,p'))
+        throw new Error('Choose a page with visible content.');
+    const assets = new Map<string, string>();
+    const notes = new Set<string>();
+    let remaining = 24000000;
+    function asset(path: string) {
+        if (path.startsWith('data:image/svg+xml,') && path.length <= 16000 && !assets.has(path)) {
+            const sanitized = vector(decodeURIComponent(path.slice('data:image/svg+xml,'.length)));
+            if (sanitized) assets.set(path, sanitized);
+        }
+        const url = assets.get(local(path));
+        if (!url) notes.add('Missing or unsupported asset');
+        remaining -= url?.length ?? 0;
+        if (remaining < 0) throw new Error('Expanded assets exceed 24 MB.');
+        return url ?? '';
+    }
+    function css(input: string) {
+        // Scan once even on repeated unterminated comment openers.
+        const pieces: string[] = [];
+        let cursor = 0;
+        for (;;) {
+            const start = input.indexOf('/*', cursor);
+            if (start < 0) break;
+            const end = input.indexOf('*/', start + 2);
+            if (end < 0) throw new Error('Unclosed CSS comment.');
+            pieces.push(input.slice(cursor, start));
+            cursor = end + 2;
+        }
+        input = pieces.join('') + input.slice(cursor);
+        if ((input.match(/url\(/gi)?.length ?? 0) > 256) throw new Error('Too many CSS references.');
+        if (/<|@import|@namespace|image-set\s*\(|\\|\/\*/i.test(input))
+            throw new Error('Simplify CSS. Imports, escapes and embedded markup are unavailable.');
+        return input.replace(/url\((?:\s*"([^"]*)"\s*|\s*'([^']*)'\s*|([^()'"]*))\)/gi, (_, a, b, c) => {
+            const path = (a ?? b ?? c).trim();
+            if (/^#[\w-]+$/.test(path)) return 'url(' + path + ')';
+            return 'url("' + asset(path) + '")';
+        });
+    }
+    const parts: TextPart[] = [];
+    const chunks: string[] = [''];
+    function append(value: string) {
+        chunks[chunks.length - 1] += value;
+    }
+    function visit(node: Node, depth: number, vectorOnly = false) {
+        if (depth > 40) throw new Error('Markup is nested too deeply.');
+        if (node.nodeType === 3) {
+            const value = node.textContent ?? '';
+            if (!vectorOnly && value.trim() && !node.parentElement?.closest('svg,form,textarea,select')) {
+                parts.push({ tag: node.parentElement?.localName ?? 'text', value });
+                chunks.push('');
+            } else append(escape(value));
+            return;
+        }
+        if (node.nodeType !== 1) return;
+        const el = node as Element;
+        const tag = el.localName;
+        const svg = el.namespaceURI === 'http://www.w3.org/2000/svg';
+        if (
+            !(svg
+                ? vectors.has(tag)
+                : !vectorOnly && el.namespaceURI === 'http://www.w3.org/1999/xhtml' && htmlTags.has(tag))
+        ) {
+            if (!['meta', 'title', 'link', 'script', 'template'].includes(tag)) notes.add('Skipped ' + tag);
+            return;
+        }
+        append('<' + tag);
+        if (['form', 'input', 'textarea', 'select'].includes(tag)) append(' inert autocomplete="off"');
+        if (tag === 'svg') append(' xmlns="http://www.w3.org/2000/svg"');
+        for (const { name, value } of Array.from(el.attributes)) {
+            if (name === 'type' && tag === 'input' && /^(radio|text|email|tel|search|checkbox)$/.test(value))
+                append(' type="' + value + '"');
+            else if (attributes.has(name) || /^(aria|data)-[a-z0-9-]+$/.test(name)) {
+                if (/url\s*\(/i.test(value) && !/^url\(#[\w-]+\)$/.test(value)) continue;
+                append(' ' + name + '="' + escape(value) + '"');
+            } else if (name === 'style' && !vectorOnly) append(' style="' + escape(css(value)) + '"');
+            else if (name === 'href' && svg && /^#[\w-]+$/.test(value)) append(' href="' + value + '"');
+            else if (name === 'src' && tag === 'img') {
+                const url = asset(value);
+                if (url.startsWith('data:image/')) append(' src="' + url + '"');
+            }
+        }
+        append('>');
+        if (['input', 'br', 'hr', 'img'].includes(tag)) return;
+        for (const child of node.childNodes) visit(child, depth + 1, vectorOnly);
+        append('</' + tag + '>');
+    }
+    // Only serialize supported drawing primitives. Never reuse an SVG data
+    // URI verbatim, or expose its scripts, links or foreign HTML to the frame.
+    let drawings = 0;
+    function vector(markup: string) {
+        if (++drawings > 128) throw new Error('Use up to 128 different vector images.');
+        const t = document.createElement('template');
+        t.innerHTML = markup;
+        const svg = t.content.querySelector('svg');
+        if (!svg || t.content.querySelectorAll('*').length > 2000) return '';
+        chunks.push('');
+        visit(svg, 0, true);
+        return 'data:image/svg+xml;base64,' + encode(new TextEncoder().encode(chunks.pop()!));
+    }
+    for (const [name, file] of selected) {
+        if (/\.(html|css)$/i.test(name)) continue;
+        const ext = name.split('.').pop()!.toLowerCase();
+        if (ext === 'svg') {
+            const data = vector(await read(name));
+            if (data) assets.set(name, data);
+            continue;
+        }
+        const data = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result).split(',')[1]);
+            reader.onerror = () => reject(new Error('Unable to read local asset.'));
+            reader.readAsDataURL(file);
+        });
+        if (ext === 'woff2' && atob(data.slice(0, 8)).slice(0, 4) !== 'wOF2') throw new Error('Invalid WOFF2 font.');
+        const type = ext === 'woff2' ? 'font/woff2' : 'image/' + (ext === 'jpg' ? 'jpeg' : ext);
+        assets.set(name, 'data:' + type + ';base64,' + data);
+    }
+    const nonce = document.querySelector<HTMLMetaElement>('meta[property=csp-nonce]')?.nonce ?? '';
+    const styleTag = /^[a-zA-Z0-9+/_=-]+$/.test(nonce) ? '<style nonce="' + nonce + '">' : '<style>';
+    const sheets = root.querySelectorAll('link[rel=stylesheet],style');
+    if (sheets.length > 8) throw new Error('Use at most eight stylesheets.');
+    append(
+        '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' +
+            policy +
+            '"><meta name="viewport" content="width=device-width,initial-scale=1">',
+    );
+    for (const sheet of sheets) {
+        const href = local(sheet.getAttribute('href') ?? '');
+        if (sheet.localName === 'link' && !/\.css$/i.test(href)) throw new Error('Select a local CSS file.');
+        const text = sheet.localName === 'style' ? (sheet.textContent ?? '') : await read(href);
+        append(styleTag + css(text) + '</style>');
+    }
+    append('</head><body>');
+    for (const child of root.childNodes) visit(child, 0);
+    append('</body></html>');
+    return {
+        parts,
+        source: encode(new Uint8Array(digest)),
+        notes: [...notes],
+        render(values) {
+            if (
+                values.length !== parts.length ||
+                values.some((v) => typeof v !== 'string') ||
+                values.join('').length > 250000
+            )
+                throw new Error('Invalid text draft.');
+            return chunks.map((chunk, i) => chunk + escape(values[i] ?? '')).join('');
+        },
+    };
+}
