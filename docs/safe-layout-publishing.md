@@ -862,8 +862,8 @@ text**. The SHA-256 check identifies the same HTML input. It does not
 authenticate the draft or check updated styles and images. Closing discards
 local changes.
 
-This path previews static layouts and keeps text changes in browser memory.
-It never creates a CMS revision, writes source files, or enables publication.
+Offline preview keeps text changes in browser memory until an explicit transfer.
+Preview alone never creates a CMS revision, writes source files, or enables publication.
 For CMS editing and release review, keep using the typed importer or Site Kit.
 A static visual match does not imply interactive or CMS compatibility.
 
@@ -900,3 +900,37 @@ conversion and an edit serialization check, excluding paint and CMS saves.
 The last command needs the disposable designer fixture with import enabled
 and an editable H1. It checks the actual sandbox, text download and restore,
 and blocked requests. WebKit GTK uses a simulated directory FileList.
+
+### Phase 19 · Move selected text between the website and Sunrice
+
+Open a trusted website as above, select a text block, apply any local edits
+and choose **Use in Sunrice**. Check the destination page and language.
+Opening this screen is local. Nothing is synchronized automatically.
+
+- **Private canvas copy** starts with the selected block checked. Choose up
+  to 50 blocks in document order. **Review selected text** sends the checked
+  text in generated heading and paragraph tags to the existing private import
+  route. The page markup, styling, fonts and images stay local. Headings are
+  limited to 180 characters and paragraphs to 1,000. The combined request
+  must fit in 100 KB. Existing parser restrictions still apply.
+  Review the converted blocks and warnings before choosing **Create private
+  copy**. Open the link in the result, double-click the heading on the canvas,
+  edit and press Enter. Wait for the saved status before reloading. This is
+  a separate text layout using Sunrice styles. Never replace a full page
+  with this copy without reviewing its contents.
+- **CMS page title** appears when the current user can edit the entry draft.
+  Compare the existing and proposed title before saving. This updates just
+  the current locale's draft title through the normal versioned CMS operation.
+  A stale version requires reloading and reviewing again. Download local work
+  before reloading. Neither action publishes the page.
+- To reuse a change in the original design, open the folder from the desired
+  canvas or entry, select the destination text block and expand **Copy from
+  current draft**. Inspect the local canvas text or CMS draft title and choose
+  **Use in local preview**. The list uses stored text, including local fallback
+  values, without resolving published bindings. Download JSON to retain local
+  edits. There is no persistent link to files on the user's device.
+
+For a disposable loopback lab only, run the Phase 18 browser test with
+`TEST_DOCUMENT_TRANSFER=1` and the Sigana fixture. This writes private layout
+copies and changes the CMS draft title. Chrome also checks that a concurrent
+stale title save is rejected. Run without that variable for offline checks.

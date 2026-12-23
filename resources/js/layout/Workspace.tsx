@@ -153,7 +153,7 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
                 draft.update([...tree, node]);
                 reveal(node.id);
             }}/>}
-            {inline.importUrl && !compare && <FragmentDialog url={inline.importUrl} inline={inline} disabled={editing || draft.busy || draft.dirty || !!draft.conflict}/>}
+            {inline.importUrl && !compare && <FragmentDialog destination={{page:props.page, inline, tree, saveTitle}} url={inline.importUrl} inline={inline} disabled={editing || draft.busy || draft.dirty || !!draft.conflict}/>}
             <button aria-label="Undo" title="Undo" disabled={!draft.canUndo && !editing} onClick={draft.undoEdit}><Icon name="Undo"/></button>
             <button aria-label="Redo" title="Redo" disabled={!draft.canRedo} onClick={draft.redoEdit}><Icon name="Redo"/></button>
             <div className="sv-devices">

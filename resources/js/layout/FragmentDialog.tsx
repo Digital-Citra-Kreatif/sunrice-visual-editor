@@ -1,3 +1,4 @@
+import type { Destination } from './DocumentTransfer';
 import { DocumentDialog } from './DocumentDialog';
 import { SiteKit } from './SiteKit';
 import { useRef, useState } from 'react';
@@ -6,7 +7,7 @@ import { descendants, presets, layoutRequest, type Inline, type Section } from '
 
 type Report = { count: number; warnings: string[]; tree: Section[]; ticket: string };
 
-export function FragmentDialog({ url, inline, disabled }: { url: string; inline: Inline; disabled: boolean }) {
+export function FragmentDialog({ url, inline, disabled, destination }: { destination: Destination; url: string; inline: Inline; disabled: boolean }) {
     const dialog = useRef<HTMLDialogElement>(null);
     const files = useRef<HTMLInputElement>(null);
     const source = useRef('');
@@ -96,7 +97,7 @@ export function FragmentDialog({ url, inline, disabled }: { url: string; inline:
                 </label>)}
             </> : <>
                 <button disabled={busy} onClick={() => {reset(); site(true);}}>Import site kit</button>
-                <DocumentDialog disabled={busy || disabled}/>
+                <DocumentDialog destination={destination} disabled={busy || disabled}/>
                 <p>Creates a separate copy. Your current draft stays here.</p>
                 <label>Linked CSS files (optional)
                     <input ref={files} type="file" multiple accept=".css" disabled={busy} onChange={() => message('')}/>
