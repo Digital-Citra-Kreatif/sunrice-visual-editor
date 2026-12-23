@@ -72,8 +72,12 @@ try {
             assert.ok((await page.locator('.sv-work h1').first().innerText()).startsWith(i ? '/about' : 'Home'));
             if (i) {
                 await stage.locator('h1').first().press('Enter');
-                await page.keyboard.insertText('Our coastal farm');
+                await stage.locator('h1[role=textbox]').waitFor();
+                assert.ok(await stage.locator('h1').first().evaluate(node => node.isContentEditable));
+                await page.keyboard.type('Our coastal farm');
+                const saved = page.waitForResponse(r => r.url().includes('/layout/save'));
                 await page.keyboard.press('Enter');
+                assert.equal((await saved).status(), 200);
                 await page.getByText('Draft saved', { exact: true }).waitFor();
                 await page.reload();
                 await stage.getByText('Our coastal farm').waitFor();
