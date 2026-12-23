@@ -1,3 +1,4 @@
+import { blankDesign, typography, validateDesign, type LocalDesign, type Picture } from './localDesign';
 import { documentBridge } from './documentBridge';
 // Local-only static preview. Never insert source nodes or CSS in the admin DOM.
 const htmlTags = new Set(
@@ -34,12 +35,15 @@ function local(path: string, sheet = '') {
 }
 const policy =
     "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'; object-src 'none'; connect-src 'none'";
-export type TextPart = { tag: string; value: string };
+export type TextPart = { tag: string; value: string; standalone?: boolean };
 export type LocalPage = {
     parts: TextPart[];
     source: string;
     notes: string[];
-    render: (values: string[], edit?: boolean) => string;
+    images: Picture[];
+    assets: Map<string, string>;
+    validate: (design: LocalDesign) => void;
+    render: (values: string[], edit?: boolean, design?: LocalDesign) => string;
 };
 
 function encode(bytes: Uint8Array) {
@@ -110,6 +114,10 @@ export async function localPage(files: File[]): Promise<LocalPage> {
             return 'url("' + asset(path, sheet) + '")';
         });
     }
+    const images: Picture[] = [];
+    const presentAlt = new Set<number>();
+    const positions = new Map<number, { start: number; id: number; slot: 'src' | 'alt' }[]>();
+    const raster = new Map<string, string>();
     const parts: TextPart[] = [];
     const chunks: string[] = [''];
     function append(value: string) {
@@ -120,7 +128,13 @@ export async function localPage(files: File[]): Promise<LocalPage> {
         if (node.nodeType === 3) {
             const value = node.textContent ?? '';
             if (!vectorOnly && value.trim() && !node.parentElement?.closest('svg,form,textarea,select')) {
-                parts.push({ tag: node.parentElement?.localName ?? 'text', value });
+                const tag = node.parentElement?.localName ?? 'text';
+                parts.push({
+                    tag,
+                    value,
+                    standalone:
+                        node.parentElement?.childNodes.length === 1 && /^(p|div|h[1-6]|li|blockquote)$/.test(tag),
+                });
                 chunks.push('');
             } else append(escape(value));
             return;
@@ -137,10 +151,26 @@ export async function localPage(files: File[]): Promise<LocalPage> {
             if (!['meta', 'title', 'link', 'script', 'template'].includes(tag)) notes.add('Skipped ' + tag);
             return;
         }
+        const path = tag === 'img' ? local(el.getAttribute('src') ?? '') : '';
+        const replaceable = raster.has(path);
+        const id = images.length;
+        if (replaceable) images.push({ path, alt: el.getAttribute('alt') ?? '' });
+        function reserve(slot: 'src' | 'alt') {
+            const chunk = chunks.length - 1;
+            const list = positions.get(chunk) ?? [];
+            list.push({ start: chunks[chunk].length, id, slot });
+            positions.set(chunk, list);
+        }
         append('<' + tag);
         if (['form', 'input', 'textarea', 'select'].includes(tag)) append(' inert autocomplete="off"');
         if (tag === 'svg') append(' xmlns="http://www.w3.org/2000/svg"');
         for (const { name, value } of Array.from(el.attributes)) {
+            if (name === 'data-sv-picture') continue;
+            if (replaceable && name === 'alt') {
+                presentAlt.add(id);
+                reserve('alt');
+                continue;
+            }
             if (name === 'type' && tag === 'input' && /^(radio|text|email|tel|search|checkbox)$/.test(value))
                 append(' type="' + value + '"');
             else if (attributes.has(name) || /^(aria|data)-[a-z0-9-]+$/.test(name)) {
@@ -150,7 +180,10 @@ export async function localPage(files: File[]): Promise<LocalPage> {
             else if (name === 'href' && svg && /^#[\w-]+$/.test(value)) append(' href="' + value + '"');
             else if (name === 'src' && tag === 'img') {
                 const url = asset(value);
-                if (url.startsWith('data:image/')) append(' src="' + url + '"');
+                if (replaceable) {
+                    reserve('src');
+                    if (!el.hasAttribute('alt')) reserve('alt');
+                } else if (url.startsWith('data:image/')) append(' src="' + url + '"');
             }
         }
         append('>');
@@ -189,6 +222,17 @@ export async function localPage(files: File[]): Promise<LocalPage> {
         const type = ext === 'woff2' ? 'font/woff2' : 'image/' + (ext === 'jpg' ? 'jpeg' : ext);
         assets.set(name, 'data:' + type + ';base64,' + data);
     }
+    // Only offer matching raster signatures. Selected folders must still be trusted.
+    for (const [name, url] of assets) {
+        if (!/\.(png|jpe?g|webp)$/i.test(name)) continue;
+        const prefix = atob(url.slice(url.indexOf(',') + 1, url.indexOf(',') + 17));
+        if (
+            (url.startsWith('data:image/webp;') && prefix.startsWith('RIFF') && prefix.slice(8) === 'WEBP') ||
+            (url.startsWith('data:image/jpeg;') && prefix.startsWith('\xff\xd8\xff')) ||
+            (url.startsWith('data:image/png;') && prefix.startsWith('\x89PNG\r\n\x1a\n'))
+        )
+            raster.set(name, url);
+    }
     const nonce = document.querySelector<HTMLMetaElement>('meta[property=csp-nonce]')?.nonce ?? '';
     const styleTag = /^[a-zA-Z0-9+/_=-]+$/.test(nonce) ? '<style nonce="' + nonce + '"' : '<style';
     const sheets = root.querySelectorAll('link[rel=stylesheet],style');
@@ -209,11 +253,16 @@ export async function localPage(files: File[]): Promise<LocalPage> {
     append('</head><body>');
     for (const child of root.childNodes) visit(child, 0);
     append('</body></html>');
+    const validate = (design: LocalDesign) => validateDesign(design, parts.length, images, raster, remaining);
     return {
+        images,
+        assets: raster,
+        validate,
         parts,
         source: encode(new Uint8Array(digest)),
         notes: [...notes],
-        render(values, edit = false) {
+        render(values, edit = false, design = blankDesign()) {
+            validate(design);
             if (
                 values.length !== parts.length ||
                 values.some((v) => typeof v !== 'string') ||
@@ -224,6 +273,26 @@ export async function localPage(files: File[]): Promise<LocalPage> {
                 throw Error('Direct editing requires a panel nonce.');
             return chunks
                 .map((chunk, i) => {
+                    const list = positions.get(i);
+                    if (list) {
+                        let from = 0;
+                        const out: string[] = [];
+                        for (const { start, id, slot } of list) {
+                            const picture = design.images[id] ?? images[id];
+                            out.push(chunk.slice(from, start));
+                            if (slot === 'src')
+                                out.push(
+                                    edit ? ' data-sv-picture="' + id + '"' : '',
+                                    ' src="',
+                                    raster.get(picture.path)!,
+                                    '"',
+                                );
+                            else if (design.images[id] || presentAlt.has(id))
+                                out.push(' alt="', escape(picture.alt), '"');
+                            from = start;
+                        }
+                        chunk = out.join('') + chunk.slice(from);
+                    }
                     if (edit && i === 0)
                         chunk = chunk
                             .replace(policy, policy.replace("script-src 'none'", "script-src 'nonce-" + nonce + "'"))
@@ -236,9 +305,10 @@ export async function localPage(files: File[]): Promise<LocalPage> {
                                     documentBridge +
                                     '</script><meta name="viewport"',
                             );
-                    return (
-                        chunk + (edit && i < parts.length ? '<!--sv-text-' + i + '-->' : '') + escape(values[i] ?? '')
-                    );
+                    const css = typography(design.text[i] ?? {}, parts[i]?.standalone);
+                    const content =
+                        (edit && i < parts.length ? '<!--sv-text-' + i + '-->' : '') + escape(values[i] ?? '');
+                    return chunk + (css ? '<span style="' + css + '">' + content + '</span>' : content);
                 })
                 .join('');
         },

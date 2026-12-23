@@ -47,13 +47,14 @@ try {
             });
         }
         await input.evaluate((el, files) => {
-            const transfer = new DataTransfer();
+            // Keep the JS wrappers alive until the change handler copies the paths.
+            const chosen = [];
             for (const { name, path, data } of files) {
                 const file = new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], name);
                 Object.defineProperty(file, 'webkitRelativePath', { value: path });
-                transfer.items.add(file);
+                chosen.push(file);
             }
-            el.files = transfer.files;
+            Object.defineProperty(el, 'files', { value: chosen, configurable: true });
             el.dispatchEvent(new Event('change', { bubbles: true }));
         }, files);
     };
@@ -91,10 +92,10 @@ try {
     await panel.getByText(/Click text to edit/).waitFor();
     assert.equal(await panel.locator('iframe').getAttribute('sandbox'), 'allow-scripts');
     const headingInPage = direct.locator('h1').first();
-    async function clickText() {
-        await headingInPage.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    async function clickText(node = headingInPage) {
+        await node.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
         const frameBox = await panel.locator('iframe').boundingBox();
-        const point = await headingInPage.evaluate((el) => {
+        const point = await node.evaluate((el) => {
             const rect = el.getBoundingClientRect();
             return [(rect.left + rect.width / 2) / innerWidth, (rect.top + rect.height / 2) / innerHeight];
         });
@@ -105,6 +106,22 @@ try {
     await editor.fill('Deteksi dini kebakaran di area produksi');
     await page.screenshot({ path: dir + '/' + engine + '-editing.png' });
     await editor.press('Enter');
+    const design = process.env.TEST_LOCAL_DESIGN === '1';
+    const alt = 'Teknisi memeriksa sistem pemadam kebakaran';
+    if (design) {
+        await page.getByLabel('Size (px)', { exact: true }).selectOption('48');
+        await page.getByLabel('Color', { exact: true }).fill('#fff1cd');
+        await page.getByLabel('Weight', { exact: true }).selectOption('700');
+        await page.getByLabel('Line height', { exact: true }).selectOption('1.2');
+        await direct.locator('h1 span').first().waitFor();
+        await page.screenshot({ path: dir + '/' + engine + '-type.png' });
+        await page.getByLabel('Image on page').selectOption('0');
+        await page.getByLabel('Replace with').selectOption('assets/images/p2.webp');
+        await page.getByLabel('Alt text', { exact: true }).fill(alt);
+        await direct.getByAltText(alt, { exact: true }).evaluate((img) => img.decode());
+        await headingInPage.scrollIntoViewIfNeeded();
+        await page.screenshot({ path: dir + '/' + engine + '-image.png' });
+    }
     await page.getByLabel('Edit width').selectOption('390');
     await headingInPage.scrollIntoViewIfNeeded();
     assert.equal(await headingInPage.innerText(), 'Deteksi dini kebakaran di area produksi');
@@ -113,12 +130,23 @@ try {
     await editor.press('Escape');
     await apply.click();
     await frame.getByText('Deteksi dini kebakaran di area produksi', { exact: true }).first().waitFor();
+    if (design) {
+        await frame.getByAltText(alt, { exact: true }).waitFor();
+        assert.equal(
+            await frame
+                .locator('h1 span')
+                .first()
+                .evaluate((n) => getComputedStyle(n).fontSize),
+            '48px',
+        );
+    }
     await button('Reset block').click();
     await frame.getByText(original, { exact: true }).first().waitFor();
     await button('Edit on page').click();
     await panel.getByText(/Click text to edit/).waitFor();
     await clickText();
     await editor.fill('Discarded');
+    if (design) await button('Reset style').click();
     await button('Discard session').click();
     await frame.getByText(original, { exact: true }).first().waitFor();
     await page.getByLabel('Document width').selectOption('1440');
@@ -213,8 +241,11 @@ try {
         await page.screenshot({ path: dir + '/' + engine + '-restored.png' });
         console.log('Canvas and CMS drafts passed', engine);
     } else {
-        const [download] = await Promise.all([page.waitForEvent('download'), button('Download text draft').click()]);
-        await button('Reset block').click();
+        const [download] = await Promise.all([page.waitForEvent('download'), button('Download local draft').click()]);
+        await download.path();
+        await button('Close website').click();
+        await button('Open local website').click();
+        await choose(folder);
         await frame.getByText(original, { exact: true }).first().waitFor();
         const restore = panel.locator('input[accept=".json"]');
         await restore.setInputFiles({
@@ -224,8 +255,38 @@ try {
         });
         await panel.getByRole('alert').waitFor();
         assert.equal(await frame.locator('h1').first().innerText(), original);
-        await restore.setInputFiles(await download.path());
+        if (design) {
+            const draft = JSON.parse(await (await import('node:fs/promises')).readFile(await download.path(), 'utf8'));
+            assert.equal(draft.design.images[0].path, 'assets/images/p2.webp');
+            assert.equal(draft.design.text[index].weight, 700);
+            for (const bad of [
+                { ...draft.design, images: { 0: { path: 'https://example.invalid/image.png', alt: '' } } },
+                { ...draft.design, text: { 0: { color: 'red;background:none' } } },
+            ]) {
+                await restore.setInputFiles({
+                    name: 'invalid.json',
+                    mimeType: 'application/json',
+                    buffer: Buffer.from(JSON.stringify({ ...draft, design: bad })),
+                });
+                await panel.getByRole('alert').waitFor();
+            }
+        }
+        await restore.setInputFiles({
+            name: 'restored.json',
+            mimeType: 'application/json',
+            buffer: await readFile(await download.path()),
+        });
         await frame.getByText('Edited <b>text</b>', { exact: true }).first().waitFor();
+        if (design) {
+            await frame.getByAltText(alt, { exact: true }).waitFor();
+            assert.equal(
+                await frame
+                    .locator('h1 span')
+                    .first()
+                    .evaluate((n) => getComputedStyle(n).fontWeight),
+                '700',
+            );
+        }
         await page.getByLabel('Document width').selectOption('390');
         assert.equal(await frame.locator('body').evaluate(() => innerWidth), 390);
         await button('Close website').click();
@@ -247,6 +308,7 @@ try {
         <style media="(min-width: 1000px)">a{display:none}</style>
         <meta http-equiv="refresh" content="0;url=https://example.invalid">
         <h1 onclick="alert(1)">Static only</h1><a href="https://example.invalid">Link</a>
+        <p style="width:145px;font-size:24px;line-height:2">First second third fourth fifth</p>
         <script>location='https://example.invalid'</script><img src="https://example.invalid/a.png">
         <style>input{background:url(https://example.invalid/x)}</style><iframe src="https://example.invalid"></iframe>
         <form action="https://example.invalid"><input></form>`,
@@ -273,12 +335,45 @@ try {
             await direct.locator('script[src],iframe,embed,object,[onclick],a[href],form[action],img[src]').count(),
             0,
         );
+        const paragraph = direct.locator('p').first();
+        const height = (node) => node.evaluate((el) => el.getBoundingClientRect().height);
+        const before = await height(paragraph);
+        if (design) {
+            await clickText(paragraph);
+            await editor.press('Enter');
+            await page.getByLabel('Line height', { exact: true }).selectOption('1');
+            await direct.locator('p span[style]').waitFor();
+            assert.ok((await height(paragraph)) < before * 0.75);
+        }
         await clickText();
         await editor.fill('Plain <b>text</b>');
         await apply.click();
         await frame.getByText('Plain <b>text</b>', { exact: true }).waitFor();
+        if (design) assert.ok((await height(frame.locator('p').first())) < before * 0.75);
         assert.equal(await frame.locator('script,b').count(), 0);
         assert.deepEqual(events, []);
+        if (design) {
+            await button('Close website').click();
+            await button('Open local website').click();
+            const photos = await mkdtemp(dir + '/images-');
+            await writeFile(photos + '/index.html', '<main><img src="one.webp" width="240" alt="Original"></main>');
+            await writeFile(photos + '/one.webp', await readFile(folder + '/assets/images/p1.webp'));
+            await writeFile(photos + '/two.webp', await readFile(folder + '/assets/images/p2.webp'));
+            await choose(photos);
+            await button('Edit on page').click();
+            await panel.getByText(/Click text to edit/).waitFor();
+            const picture = direct.locator('img').first();
+            await picture.evaluate((img) => img.decode());
+            await clickText(picture);
+            await page.getByLabel('Replace with').selectOption('two.webp');
+            await page.getByLabel('Alt text', { exact: true }).fill('Second');
+            await direct.getByAltText('Second').waitFor();
+            await button('Reset image').click();
+            await direct.getByAltText('Original').waitFor();
+            await apply.click();
+            await frame.getByAltText('Original').waitFor();
+            assert.deepEqual(events, []);
+        }
         console.log('Local document passed', engine);
     }
 } finally {

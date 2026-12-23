@@ -1885,6 +1885,11 @@
 .sv-doc-grid summary { cursor: pointer; color: #145e4c; }
 .sv-doc-frame.sv-direct { height: 68vh; margin-top: 12px; display: flex; justify-content: center; }
 .sv-doc-frame.sv-direct iframe { flex-shrink: 0; transform-origin: top center; }
+.sv-design-tools { display:flex; flex-wrap:wrap; gap:12px; align-items:end; min-height:56px; margin-top:8px; }
+.sv-design-tools label { min-width:0; font-size:12px; }
+.sv-design-tools :is(input,select) { max-width:220px; height:34px; }
+.sv-design-tools input[type=color] { padding:2px; width:50px; cursor:pointer; }
+.sv-design-tools + .sv-direct { height:59vh; }
 .sve-layout.sve-inline-page {
     container-type: inline-size;
     max-width: 1152px;

@@ -1,7 +1,12 @@
+import { DesignTools, type Selection } from './DesignTools';
+import { typography, type LocalDesign, type Picture, type Typography } from './localDesign';
+import type { LocalPage } from './localDocument';
 import { useEffect, useRef, useState } from 'react';
 
 export function DirectDocument({
     html,
+    doc,
+    initial,
     values,
     width,
     resize,
@@ -9,12 +14,57 @@ export function DirectDocument({
     cancel,
 }: {
     html: string;
+    doc: LocalPage;
+    initial: LocalDesign;
     values: string[];
     width: number;
     resize(n: number): void;
-    finish(next: string[], last: number): void;
+    finish(next: string[], last: number, design: LocalDesign): void;
     cancel(): void;
 }) {
+    const current = useRef(initial);
+    const [target, select] = useState<Selection | null>(null);
+    const [design, setDesign] = useState(initial);
+    function send({ kind, id }: Selection, includeImage = true) {
+        if (kind === 'text')
+            port.current?.postMessage({
+                kind,
+                id,
+                css: typography(current.current.text[id] ?? {}, doc.parts[id]?.standalone),
+            });
+        else {
+            const pic = current.current.images[id] ?? doc.images[id];
+            port.current?.postMessage({
+                kind,
+                id,
+                url: includeImage ? doc.assets.get(pic.path) : undefined,
+                alt: pic.alt,
+            });
+        }
+    }
+    function patch(selection: Selection, value: Picture | Typography | null | undefined) {
+        const { kind, id } = selection;
+        if (value === undefined) {
+            select(selection);
+            port.current?.postMessage({ ...selection, focus: true });
+            return;
+        }
+        const previous = current.current.images[id] ?? doc.images[id];
+        const changed = { ...current.current[kind] };
+        if (value) changed[id] = value;
+        else delete changed[id];
+        const next = { ...current.current, [kind]: changed };
+        try {
+            doc.validate(next);
+        } catch (e) {
+            fail(e instanceof Error ? e.message : 'Invalid design.');
+            return;
+        }
+        fail('');
+        current.current = next;
+        setDesign(next);
+        send(selection, kind === 'images' && previous.path !== (next.images[id] ?? doc.images[id]).path);
+    }
     const holder = useRef<HTMLDivElement>(null);
     const port = useRef<MessagePort | null>(null);
     const [scale, zoom] = useState(1);
@@ -53,8 +103,19 @@ export function DirectDocument({
         local.onmessage = ({ data }) => {
             if (local !== port.current || !data) return;
             if (data.ready === true) {
+                for (const kind of ['text', 'images'] as const)
+                    for (const key of Object.keys(current.current[kind])) send({ kind, id: +key });
                 enable(true);
                 fail('');
+                return;
+            }
+            if (
+                (data.kind === 'text' || data.kind === 'images') &&
+                Number.isInteger(data.id) &&
+                data.id >= 0 &&
+                data.id < (data.kind === 'text' ? values.length : doc.images.length)
+            ) {
+                select({ kind: data.kind, id: data.id });
                 return;
             }
             if (data.invalid === true) {
@@ -90,13 +151,13 @@ export function DirectDocument({
                     next[i] = text;
                 }
                 if (next.join('').length > 250000) throw Error();
-                finish(next, Number.isInteger(last) && last >= 0 && last < next.length ? last : -1);
+                finish(next, Number.isInteger(last) && last >= 0 && last < next.length ? last : -1, current.current);
             } catch {
                 fail('Unable to apply edits. Check text lengths.');
             }
         };
         // Opaque sandbox origins cannot be addressed by an origin string.
-        // The handshake contains no admin data or capabilities beyond text edits.
+        // The handshake contains no admin data or capabilities.
         frame.contentWindow?.postMessage('sunrice-edit', '*', [channel.port2]);
     }
     return (
@@ -109,7 +170,11 @@ export function DirectDocument({
                 </select>
                 <span role="status">
                     {ready
-                        ? 'Click text to edit. Enter keeps it, Esc reverts it. · ' + count + ' changed'
+                        ? 'Click text to edit or select an image. Enter keeps text, Esc reverts it. · ' +
+                          count +
+                          ' text edits · ' +
+                          (Object.keys(design.images).length + Object.keys(design.text).length) +
+                          ' overrides'
                         : 'Preparing editor…'}
                 </span>
                 <button onClick={cancel}>Discard session</button>
@@ -125,6 +190,7 @@ export function DirectDocument({
                     Apply to local preview
                 </button>
             </div>
+            {ready && <DesignTools {...{ doc, target, design, patch }} />}
             {error && <p role="alert">{error}</p>}
             <div className="sv-doc-frame sv-direct" ref={holder}>
                 <iframe
