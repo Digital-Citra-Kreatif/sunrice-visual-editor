@@ -934,3 +934,32 @@ For a disposable loopback lab only, run the Phase 18 browser test with
 `TEST_DOCUMENT_TRANSFER=1` and the Sigana fixture. This writes private layout
 copies and changes the CMS draft title. Chrome also checks that a concurrent
 stale title save is rejected. Run without that variable for offline checks.
+
+### Phase 20 · Direct editing on the original local design
+
+Open a trusted local folder as in Phase 18. Apply pending panel changes,
+then choose **Edit on page**. Click visible text and type. Enter or blur
+keeps that edit in the session. Escape reverts the current block. Switch
+widths without reloading. **Discard session** returns to the prior preview.
+**Apply to local preview** commits the text changes in memory. Download
+the text draft before closing, or use the separate Phase 19 transfer workflow.
+This does not save the design to the CMS or modify the source folder.
+
+Use the keyboard-accessible text panel for hidden, overlapping or complex
+text, unsupported browsers and empty blocks. The temporary editing span may
+change line breaks. Direct editing accepts nonblank text up to 10,000 UTF-16
+units per changed block and the existing 250,000-unit total limit.
+
+Ordinary preview remains scriptless. Direct mode mounts a separate opaque
+frame with only the scripts sandbox permission. Its CSP requires the panel
+nonce for the fixed Sunrice editing helper. Site scripts, handlers and
+embedded pages remain excluded. Never grant same-origin access, insert
+source markup into the helper, or let a message invoke CMS operations.
+A private MessageChannel connects to the frame. Only a user-initiated apply
+accepts indexed plain text, validated again before escaped preview rendering.
+Keystrokes do not rebuild the document or issue requests. If initialization
+fails, discard the session and use the panel.
+
+The local-document browser test also covers scaled pointer coordinates,
+viewport changes, cancellation, escaped text, inert source content and
+network isolation in direct mode.

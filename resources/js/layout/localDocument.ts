@@ -1,3 +1,4 @@
+import { documentBridge } from './documentBridge';
 // Local-only static preview. Never insert source nodes or CSS in the admin DOM.
 const htmlTags = new Set(
     'form label textarea select option input a abbr address article aside b blockquote br button caption code dd details div dl dt em figcaption figure footer h1 h2 h3 h4 h5 h6 header hr i img li main mark nav ol p s section small span strong sub summary sup table tbody td tfoot th thead time tr u ul'.split(
@@ -34,7 +35,12 @@ function local(path: string, sheet = '') {
 const policy =
     "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'; object-src 'none'; connect-src 'none'";
 export type TextPart = { tag: string; value: string };
-export type LocalPage = { parts: TextPart[]; source: string; notes: string[]; render: (values: string[]) => string };
+export type LocalPage = {
+    parts: TextPart[];
+    source: string;
+    notes: string[];
+    render: (values: string[], edit?: boolean) => string;
+};
 
 function encode(bytes: Uint8Array) {
     let binary = '';
@@ -207,14 +213,34 @@ export async function localPage(files: File[]): Promise<LocalPage> {
         parts,
         source: encode(new Uint8Array(digest)),
         notes: [...notes],
-        render(values) {
+        render(values, edit = false) {
             if (
                 values.length !== parts.length ||
                 values.some((v) => typeof v !== 'string') ||
                 values.join('').length > 250000
             )
                 throw new Error('Invalid text draft.');
-            return chunks.map((chunk, i) => chunk + escape(values[i] ?? '')).join('');
+            if (edit && !/^[a-zA-Z0-9+/_=-]{16,128}$/.test(nonce))
+                throw Error('Direct editing requires a panel nonce.');
+            return chunks
+                .map((chunk, i) => {
+                    if (edit && i === 0)
+                        chunk = chunk
+                            .replace(policy, policy.replace("script-src 'none'", "script-src 'nonce-" + nonce + "'"))
+                            .replace(
+                                '<meta name="viewport"',
+                                () =>
+                                    '<script nonce="' +
+                                    nonce +
+                                    '">' +
+                                    documentBridge +
+                                    '</script><meta name="viewport"',
+                            );
+                    return (
+                        chunk + (edit && i < parts.length ? '<!--sv-text-' + i + '-->' : '') + escape(values[i] ?? '')
+                    );
+                })
+                .join('');
         },
     };
 }

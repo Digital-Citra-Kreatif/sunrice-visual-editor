@@ -1883,3 +1883,5 @@
 .sv-doc-grid details select { height: auto; min-height: 36px; }
 .sv-doc-grid details { margin-block: 8px; }
 .sv-doc-grid summary { cursor: pointer; color: #145e4c; }
+.sv-doc-frame.sv-direct { height: 68vh; margin-top: 12px; display: flex; justify-content: center; }
+.sv-doc-frame.sv-direct iframe { flex-shrink: 0; transform-origin: top center; }
