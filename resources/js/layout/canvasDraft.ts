@@ -16,9 +16,10 @@ export async function canvasRequest(
     url: string,
     doc: LocalPage,
     save?: { values: string[]; design: LocalDesign; base: string | null },
+    previous?: string,
 ) {
     const source = await fingerprint(doc);
-    let body = JSON.stringify({ action: 'load', source });
+    let body = JSON.stringify({ action: previous ? 'previous' : 'load', source, revision: previous });
     if (save) {
         const changes: Record<number, string> = {};
         save.values.forEach((value, i) => {
@@ -44,4 +45,12 @@ export function draftError(e: unknown) {
         if (e.status === 422) return 'Check your edits and make sure all library images are available and unchanged.';
     }
     return 'CMS draft unavailable. Your local preview is unchanged. Download a copy or retry.';
+}
+export type Version = { revision: string; saved_at: string };
+export async function historyList(endpoint: string, doc: LocalPage) {
+    return layoutRequest<{ versions: Version[] }>(
+        endpoint,
+        JSON.stringify({ action: 'history', source: await fingerprint(doc) }),
+        AbortSignal.timeout(15000),
+    );
 }

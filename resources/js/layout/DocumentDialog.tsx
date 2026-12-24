@@ -1,3 +1,6 @@
+import { ProjectManager } from './ProjectManager';
+import { spaceUrl, listProjects, type ProjectCard } from './canvasProject';
+import { historyList, type Version } from './canvasDraft';
 import { openProject, storeProject, removeProject, projectError } from './canvasProject';
 import { canvasRequest, draftError } from './canvasDraft';
 import { photoPaths, mediaIds, loadMedia } from './localMedia';
@@ -10,6 +13,7 @@ import { localPage, type LocalPage } from './localDocument';
 
 function DocumentEditor({
     doc,
+    space,
     stored,
     setProject,
     destination,
@@ -17,13 +21,28 @@ function DocumentEditor({
     locked,
 }: {
     doc: LocalPage;
+    space: number;
     stored?: string;
     setProject(value?: string): void;
     destination: Destination;
     pending(value: boolean): void;
     locked: boolean;
 }) {
-    const endpoint = destination.inline.canvasDraft;
+    const endpoint = destination.inline.canvasDraft ? spaceUrl(destination.inline.canvasDraft, space) : undefined;
+    const [name, setName] = useState('My website');
+    const [versions, showVersions] = useState<Version[]>();
+    async function history() {
+        if (!endpoint) return;
+        pending(true);
+        fail('');
+        try {
+            showVersions((await historyList(endpoint, doc)).versions);
+        } catch (e) {
+            fail(draftError(e));
+        } finally {
+            pending(false);
+        }
+    }
     const project = stored;
     const review = useRef<HTMLDialogElement>(null);
     const total = Array.from(doc.files.values()).reduce((sum, file) => sum + file.size, 0);
@@ -42,7 +61,12 @@ function DocumentEditor({
     const [filter, search] = useState('');
     const [size, resize] = useState(1440);
     const [error, fail] = useState('');
-    const [html, preview] = useState(() => doc.render(values));
+    // A pending srcdoc navigation must not replace a newer restored revision.
+    // Do not paint the unedited source while the private draft is loading.
+    const [frame, setFrame] = useState(() => ({ html: stored ? '' : doc.render(values), id: 0 }));
+    function preview(html: string) {
+        setFrame((current) => (current.html === html ? current : { html, id: current.id + 1 }));
+    }
     const [dirty, change] = useState(false);
     const [writing, setWriting] = useState(false);
     const holder = useRef<HTMLDivElement>(null);
@@ -82,6 +106,7 @@ function DocumentEditor({
         try {
             const result = await canvasRequest(endpoint, doc, { base: revision, values: next, design: appearance });
             remember(result.revision);
+            showVersions(undefined);
             if (direct) {
                 setValues(next);
                 setDesign(appearance);
@@ -112,7 +137,7 @@ function DocumentEditor({
                 report('Stored files removed. The private draft is unchanged.');
             } else if (revision) {
                 report('Storing project files…');
-                const result = await storeProject(endpoint, doc, revision);
+                const result = await storeProject(endpoint, doc, revision, name.trim());
                 setProject(result.revision);
                 report('Project files saved. Reopen with Open CMS project.');
             }
@@ -130,17 +155,22 @@ function DocumentEditor({
             void loadCMS(true);
         }
     }, [stored]);
-    async function loadCMS(resume = false) {
+    async function loadCMS(resume = false, previous?: string) {
         if (
             !endpoint ||
-            (!resume && !confirm('Replace this preview with your private CMS draft and reload any library images?'))
+            (!resume &&
+                !confirm(
+                    previous
+                        ? 'Replace your preview with this revision? Save to CMS to make it current.'
+                        : 'Replace this preview with your private CMS draft and reload any library images?',
+                ))
         )
             return;
         fail('');
         pending(true);
         report('Loading private draft…');
         try {
-            const { revision, draft } = await canvasRequest(endpoint, doc);
+            const { revision, draft } = await canvasRequest(endpoint, doc, undefined, previous);
             if (!draft || draft.version !== 4) throw Error();
             const next = doc.parts.map((p) => p.value);
             for (const [index, value] of Object.entries(draft.changes)) {
@@ -149,10 +179,16 @@ function DocumentEditor({
                 next[+index] = value;
             }
             await restoreDesign(next, { text: draft.text, images: draft.images }, true);
-            remember(revision);
-            report('Private draft loaded.');
+            if (!previous) remember(revision);
+            showVersions(undefined);
+            report(
+                previous
+                    ? 'Previous version loaded in preview. Save to CMS to make it current.'
+                    : 'Private draft loaded.',
+            );
         } catch (e) {
             report('');
+            if (resume && !frame.html) preview(doc.render(values));
             fail(draftError(e));
         } finally {
             pending(false);
@@ -339,7 +375,15 @@ function DocumentEditor({
                                         onClose={(e) => e.stopPropagation()}
                                         onCancel={(e) => e.stopPropagation()}
                                     >
-                                        <h3>Keep a private copy in Sunrice</h3>
+                                        <h3>Keep a private copy in space {space + 1}</h3>
+                                        <label>
+                                            Project name{' '}
+                                            <input
+                                                value={name}
+                                                maxLength={60}
+                                                onChange={(e) => setName(e.target.value)}
+                                            />
+                                        </label>
                                         <p>
                                             Includes original HTML, inline code, CSS, fonts and images, even unused
                                             assets. Check for confidential files. Scripts stay disabled.
@@ -359,7 +403,7 @@ function DocumentEditor({
                                             <button onClick={() => review.current?.close()}>Cancel</button>
                                             <button
                                                 className="sv-primary"
-                                                disabled={total > 4000000}
+                                                disabled={total > 4000000 || !name.trim()}
                                                 onClick={() => {
                                                     review.current?.close();
                                                     void filesAction();
@@ -370,6 +414,11 @@ function DocumentEditor({
                                         </div>
                                     </dialog>
                                 </>
+                            )}
+                            {revision && (
+                                <button disabled={dirty} onClick={() => void history()}>
+                                    History
+                                </button>
                             )}
                             <button disabled={dirty} onClick={() => void loadCMS()}>
                                 Load CMS draft
@@ -384,6 +433,36 @@ function DocumentEditor({
                         </>
                     )}
                 </div>
+                {versions && (
+                    <div className="sv-row">
+                        {versions.length ? (
+                            <>
+                                <label>
+                                    Previous saves{' '}
+                                    <select
+                                        aria-label="Saved version"
+                                        defaultValue=""
+                                        onChange={(e) => {
+                                            const v = e.target.value;
+                                            e.target.value = '';
+                                            if (v) void loadCMS(false, v);
+                                        }}
+                                    >
+                                        <option value="">Choose a version to preview</option>
+                                        {versions.map((v, i) => (
+                                            <option key={v.revision} value={v.revision}>
+                                                {i + 1} · {v.saved_at} · {v.revision.slice(0, 6)}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </label>
+                            </>
+                        ) : (
+                            <p>No previous versions yet.</p>
+                        )}
+                        <button onClick={() => showVersions(undefined)}>Hide history</button>
+                    </div>
+                )}
                 {status && <p role="status">{status}</p>} {error && <p role="alert">{error}</p>}
                 <div className="sv-doc-grid">
                     <div>
@@ -484,7 +563,8 @@ function DocumentEditor({
                             sandbox=""
                             title="Local document"
                             referrerPolicy="no-referrer"
-                            srcDoc={html}
+                            key={frame.id}
+                            srcDoc={frame.html}
                             style={{ width: size, height: 100 / scale + '%', transform: 'scale(' + scale + ')' }}
                         />
                     </div>
@@ -499,12 +579,30 @@ export function DocumentDialog({ disabled, destination }: { disabled: boolean; d
 
     const [stored, setStored] = useState<string>();
     const endpoint = destination.inline.canvasDraft;
-    async function resume() {
+    const [items, setItems] = useState<ProjectCard[]>();
+    const [space, setSpace] = useState(0);
+    async function refresh() {
         if (!endpoint) return;
         wait(true);
         fail('');
         try {
-            const result = await openProject(endpoint);
+            const { projects } = await listProjects(endpoint);
+            setItems(projects);
+            setSpace(Array.from({ length: 8 }, (_, i) => i).find((i) => !projects.some((c) => c.number === i)) ?? 0);
+        } catch (e) {
+            fail(projectError(e));
+        } finally {
+            wait(false);
+        }
+    }
+    async function resume(item: ProjectCard) {
+        if (!endpoint) return;
+        wait(true);
+        fail('');
+        try {
+            const result = await openProject(spaceUrl(endpoint, item.number));
+            if (result.revision !== item.revision) throw Error();
+            setSpace(item.number);
             setStored(result.revision);
             open(result.doc);
         } catch (e) {
@@ -539,7 +637,7 @@ export function DocumentDialog({ disabled, destination }: { disabled: boolean; d
                     aria-haspopup="dialog"
                     onClick={() => {
                         dialog.current?.showModal();
-                        void resume();
+                        void refresh();
                     }}
                 >
                     Open CMS project
@@ -548,7 +646,7 @@ export function DocumentDialog({ disabled, destination }: { disabled: boolean; d
             <dialog
                 ref={dialog}
                 className="sv-library sv-import sv-document"
-                aria-label={stored ? 'Private CMS project' : 'Local website'}
+                aria-label={stored ? 'Private CMS project' : items && !doc ? 'My projects' : 'Local website'}
                 onKeyDown={(e) => e.stopPropagation()}
                 onPaste={(e) => e.stopPropagation()}
                 onCancel={(e) => {
@@ -558,11 +656,13 @@ export function DocumentDialog({ disabled, destination }: { disabled: boolean; d
                     e.stopPropagation();
                     open(undefined);
                     setStored(undefined);
+                    setSpace(0);
+                    setItems(undefined);
                     fail('');
                 }}
             >
                 <div className="sv-row">
-                    <h2>{stored ? 'Private CMS project' : 'Local website'}</h2>
+                    <h2>{stored ? 'Private CMS project' : items && !doc ? 'My projects' : 'Local website'}</h2>
                     <button disabled={busy} onClick={() => dialog.current?.close()}>
                         Close website
                     </button>
@@ -573,7 +673,19 @@ export function DocumentDialog({ disabled, destination }: { disabled: boolean; d
                         ? 'Save to CMS updates your private draft. Your source files stay unchanged.'
                         : 'After Save to CMS, choose Store project files once to reopen without your folder.'}
                 </p>
-                {!doc && (
+                {!doc && items && endpoint && (
+                    <ProjectManager
+                        items={items}
+                        endpoint={endpoint}
+                        pending={wait}
+                        locked={disabled || busy}
+                        resume={(item) => void resume(item)}
+                        refresh={refresh}
+                        space={space}
+                        select={setSpace}
+                    />
+                )}
+                {!doc && !busy && (!items || items.length < 8) && (
                     <label>
                         Select a trusted folder with index.html, CSS, images and WOFF2 fonts (12 MB maximum).
                         <input
@@ -595,6 +707,7 @@ export function DocumentDialog({ disabled, destination }: { disabled: boolean; d
                 {error && <p role="alert">{error}</p>}
                 {doc && (
                     <DocumentEditor
+                        space={space}
                         setProject={setStored}
                         stored={stored}
                         doc={doc}

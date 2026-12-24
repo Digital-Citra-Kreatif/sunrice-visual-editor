@@ -25,10 +25,30 @@ final readonly class SaveCanvasDraft
         $json = json_encode($body->draft, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
         $revision = (string) Str::uuid();
         $record = ['revision' => $revision, 'payload' => Crypt::encryptString($json), 'updated_at' => now()];
-        // A single conditional write works on SQLite as well as the server databases.
-        $written = $body->base === null
-            ? DB::table('sve_canvas_drafts')->insertOrIgnore(['slot' => $slot] + $record)
-            : (clone $query)->where('revision', $body->base)->update($record);
+        if ($body->base === null) {
+            $written = DB::table('sve_canvas_drafts')->insertOrIgnore(['slot' => $slot] + $record);
+        } else {
+            // Archive only a successful compare-and-swap, in the same transaction.
+            $written = DB::transaction(function () use ($slot, $query, $body, $record, $json, &$revision) {
+                $previous = (clone $query)->where('revision', $body->base)->lockForUpdate()->first();
+                if ($previous && Crypt::decryptString($previous->payload) === $json) {
+                    $revision = $previous->revision;
+
+                    return 1;
+                }
+                if (! $previous || ! (clone $query)->where('revision', $body->base)->update($record)) {
+                    return 0;
+                }
+                DB::table('sve_canvas_history')->insert(['slot' => $slot, 'revision' => $previous->revision, 'payload' => $previous->payload, 'saved_at' => $previous->updated_at]);
+                $history = DB::table('sve_canvas_history')->where('slot', $slot);
+                $cut = (clone $history)->orderByDesc('id')->offset(10)->value('id');
+                if ($cut !== null) {
+                    $history->where('id', '<=', $cut)->delete();
+                }
+
+                return 1;
+            }, 3);
+        }
         if ($written !== 1) {
             $row = $query->first();
             abort_unless($row && Crypt::decryptString($row->payload) === $json, 409, 'A newer draft exists. Download your changes before loading it.');

@@ -8,6 +8,7 @@ use Closure;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -15,7 +16,9 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Sunrice\VisualEditor\Actions\ActivateLayoutRelease;
 use Sunrice\VisualEditor\Actions\ApproveLayoutRevision;
+use Sunrice\VisualEditor\Actions\DuplicateCanvasProject;
 use Sunrice\VisualEditor\Actions\RemoveCanvasProject;
+use Sunrice\VisualEditor\Actions\RenameCanvasProject;
 use Sunrice\VisualEditor\Actions\RequestLayoutReview;
 use Sunrice\VisualEditor\Actions\SaveCanvasDraft;
 use Sunrice\VisualEditor\Actions\SaveLayoutDraft;
@@ -137,6 +140,10 @@ final readonly class LayoutController
         $owner = CanvasDraft::owner($scope, $user, $workspace);
         abort_unless($request->query('owner') === $owner, 403);
         abort_unless($request->header('Content-Type') === 'application/octet-stream', 415);
+        $root = $owner;
+        $index = $request->query('space', '0');
+        abort_unless(is_string($index) && preg_match('/^[0-7]$/D', $index), 422);
+        $owner = CanvasProject::key($root, (int) $index);
         $project = $request->query('project') === '1';
         $limit = $project ? CanvasProject::LIMIT : CanvasDraft::LIMIT;
         abort_if((int) $request->header('Content-Length') > $limit, 413);
@@ -146,11 +153,24 @@ final readonly class LayoutController
 
         if ($project) {
             // A flat list of base64 file pairs. Bound JSON allocation before decoding.
-            abort_if(substr_count($input, ',') > 520 || substr_count($input, '[') > 257 || substr_count($input, '{') > 1, 422);
+            abort_if(substr_count($input, ',') > 584 || substr_count($input, '[') > 321 || substr_count($input, '{') > 65, 422);
             $body = json_decode($input, false, 5);
             abort_unless($body instanceof \stdClass, 422);
 
-            return response()->json($this->write($scope, $user, 'project', function () use ($scope, $user, $owner, $body, $store, $remove) {
+            return response()->json($this->write($scope, $user, 'project', function () use ($scope, $user, $owner, $body, $store, $remove, $root) {
+                if (($body->action ?? null) === 'list') {
+                    return ['projects' => CanvasProject::listing($root)];
+                }
+                if (($body->action ?? null) === 'rename') {
+                    (new RenameCanvasProject)->handle($scope, $user, $owner, $body);
+
+                    return ['renamed' => true];
+                }
+                if (($body->action ?? null) === 'duplicate') {
+                    (new DuplicateCanvasProject)->handle($scope, $user, $owner, CanvasProject::key($root, $body->target ?? null), $body);
+
+                    return ['duplicated' => true];
+                }
                 if (($body->action ?? null) === 'open') {
                     return CanvasProject::load($owner);
                 }
@@ -169,6 +189,13 @@ final readonly class LayoutController
             $body = json_decode($input, false, 12);
             abort_unless($body instanceof \stdClass && is_string($body->source ?? null) && preg_match('/^[a-f0-9]{64}$/D', $body->source), 422);
             $slot = hash('sha256', $owner.$body->source);
+
+            if (($body->action ?? null) === 'history') {
+                return ['versions' => DB::table('sve_canvas_history')->where('slot', $slot)->orderByDesc('id')->limit(10)->get(['revision', 'saved_at'])];
+            }
+            if (($body->action ?? null) === 'previous') {
+                return CanvasDraft::previous($slot, $scope, $user, $body->revision ?? null);
+            }
 
             return ($body->action ?? null) === 'load'
                 ? CanvasDraft::load($slot, $scope, $user)
