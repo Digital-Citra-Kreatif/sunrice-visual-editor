@@ -22,7 +22,7 @@ if (full) {
     );
     await writeFile(
         folder + '/main.css',
-        (adapt ? '.topbar{position:absolute;background:#15324a}.hero{height:clamp(600px,56vw,860px)}' : '') +
+        (adapt ? '.steps{overflow-x:auto}.topbar{position:absolute;background:#15324a}.hero{height:clamp(600px,56vw,860px)}' : '') +
             'header,footer{padding:18px;background-color:#163d34;font-family:system-ui;color:#ffffff}a{color:#ffffff}main{display:flex;flex-direction:column;padding:32px;background-color:#eef5ef;color:#163d34;text-align:center;font-family:system-ui}h1{font-size:48px;margin:0}@media (max-width:767px){h1{font-size:28px}}img{width:85%;max-width:640px;align-self:center}',
     );
 }
@@ -30,7 +30,7 @@ const title = full ? 'Coastal seedlings' : 'Coastal seedlings ' + Date.now();
 await writeFile(
     folder + '/index.html',
     adapt
-        ? '<link rel="stylesheet" href="main.css"><header class="topbar"><a href="/about">About</a><nav><a href="#news">News</a></nav></header><main><section class="hero" id="news"><img src="cover.png" alt="Greenhouse"><h1>Coastal <strong>seedlings</strong></h1><p>Fresh herbs</p><p>Sun<strong>rice</strong> $<b>99</b>.99<br>per box</p><svg></svg><button>Drop this</button></section></main><footer><p>Visit the coast</p></footer>'
+        ? '<link rel="stylesheet" href="main.css"><header class="topbar"><a href="/about">About</a><nav><a href="#news">News</a></nav></header><main><section class="hero" id="news"><img src="cover.png" alt="Greenhouse"><h1>Coastal <strong>seedlings</strong></h1><p>Fresh herbs</p><p>Sun<strong>rice</strong> $<b>99</b>.99<br>per box</p><svg></svg><button>Drop this</button></section><section><ul class="steps"><li><article><h3>Plan</h3><p>Budget<strong><small>Rp</small>30<small>juta</small></strong></p></article></li><li><article><h3>Build</h3></article></li><li><article><h3>Check</h3></article></li></ul></section></main><footer><p>Visit the coast</p></footer>'
         : full
           ? '<link rel="stylesheet" href="main.css"><header><a href="/about">About</a></header><main><h1>' +
             title +
@@ -171,6 +171,16 @@ try {
                 const device = await browser.newPage({ viewport: { width, height: 900 } });
                 await device.goto(site + '/');
                 if (adapt && width === 390) {
+                    const rail = device.locator('.sv-flow-steps');
+                    assert.equal(await rail.getAttribute('tabindex'), '0');
+                    assert.match(await rail.innerText(), /Budget Rp 30 juta/);
+                    await rail.focus();
+                    await rail.locator(':scope > div').last().scrollIntoViewIfNeeded();
+                    await rail.evaluate((el) => {
+                        if (el.scrollLeft <= 0 || el.lastElementChild.getBoundingClientRect().right > el.getBoundingClientRect().right + 2)
+                            throw Error('Last card is unreachable');
+                    });
+                    await device.evaluate(() => scrollTo(0, 0));
                     const rotated = await browser.newPage();
                     await rotated.goto(site + '/');
                     for (const [w, h] of [

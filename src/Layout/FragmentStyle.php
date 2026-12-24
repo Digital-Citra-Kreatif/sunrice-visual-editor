@@ -7,6 +7,16 @@ namespace Sunrice\VisualEditor\Layout;
 /** Closed value grammar shared by the isolated worker and revision validator. */
 final class FragmentStyle
 {
+    // Structural presets are compiled locally. The source supplies no positioning rules.
+    public const FLOWS = [
+        'logos' => 'div', 'stories' => 'div', 'products' => 'div', 'slides' => 'div',
+        'steps' => 'div', 'metrics' => 'div', 'records' => 'div', 'facts' => 'div',
+        'feature' => 'div', 'stage' => 'div', 'services' => 'section', 'banner' => 'section',
+        'directory' => 'footer',
+    ];
+
+    public const RAILS = ['logos', 'stories', 'products', 'slides', 'steps'];
+
     private const CHOICES = [
         'display' => 'block inline-block grid flex inline-flex inline-grid',
         'flex-direction' => 'row column row-reverse column-reverse',

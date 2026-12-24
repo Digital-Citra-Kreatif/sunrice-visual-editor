@@ -14,7 +14,7 @@ final class SectionRegistry
     private const MAX_NODES = 500;
 
     private const PROPERTIES = [
-        'masthead' => true, 'anchor' => true, 'cover' => true, 'sources' => true, 'bindings' => true, 'edits' => true, 'cascade' => true, 'element' => true, 'paint' => true, 'version' => true, 'label' => true, 'href' => true, 'id' => true, 'type' => true, 'title' => true, 'caption' => true, 'field' => true,
+        'flow' => true, 'masthead' => true, 'anchor' => true, 'cover' => true, 'sources' => true, 'bindings' => true, 'edits' => true, 'cascade' => true, 'element' => true, 'paint' => true, 'version' => true, 'label' => true, 'href' => true, 'id' => true, 'type' => true, 'title' => true, 'caption' => true, 'field' => true,
         'media' => true, 'spacing' => true, 'children' => true,
         'styles' => true, 'hidden' => true, 'alt' => true, 'decorative' => true,
     ];
@@ -106,6 +106,14 @@ final class SectionRegistry
                     throw ValidationException::withMessages(['tree' => 'Invalid imported anchor.']);
                 }
                 $extra['anchor'] = $data['anchor'];
+            }
+            if (array_key_exists('flow', $data)) {
+                $flow = $data['flow'];
+                if (! is_string($flow) || ! isset($extra['element']) || isset($data['cover'])
+                    || (FragmentStyle::FLOWS[$flow] ?? null) !== $extra['element']) {
+                    throw ValidationException::withMessages(['tree' => 'Invalid imported section layout.']);
+                }
+                $extra['flow'] = $flow;
             }
             if (array_key_exists('masthead', $data)) {
                 if (($extra['element'] ?? null) !== 'header' || $depth !== 2

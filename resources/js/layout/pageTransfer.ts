@@ -54,6 +54,7 @@ export function pageBundle(
         const attributes = new Map<string, string>();
         for (const name of ['id', 'class', 'style'])
             if (el.hasAttribute(name)) attributes.set(name, el.getAttribute(name)!);
+        if (adapted && el.hasAttribute('data-flow')) attributes.set('data-flow', el.getAttribute('data-flow')!);
         if (adapted && el.hasAttribute('data-masthead'))
             attributes.set('data-masthead', el.getAttribute('data-masthead')!);
         if (adapted && el.hasAttribute('data-anchor')) attributes.set('data-anchor', el.getAttribute('data-anchor')!);

@@ -1,3 +1,4 @@
+import { SectionFlow } from './sectionFlow';
 import type { PageSelection } from './pageTransfer';
 
 // Adapt a site to reading order. Never insert its nodes or styles in the panel.
@@ -33,6 +34,7 @@ a{text-decoration:underline}header a,footer a{color:#fff;text-decoration:none}he
 // alignment. Never adopt the sheet, follow imports or copy a raw rule.
 function appearance(styles: string[], hero?: Element, header?: Element | null) {
     if (styles.reduce((n, s) => n + s.length, 0) > 200000) throw Error('Use up to 200 KB of CSS for a static copy.');
+    const flow = new SectionFlow();
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(styles.join('\n'));
     const result: string[] = [];
@@ -57,6 +59,7 @@ function appearance(styles: string[], hero?: Element, header?: Element | null) {
             for (const raw of rule.selectorText.split(',')) {
                 if (--selectors < 0) throw Error('Simplify the selectors before conversion.');
                 const name = raw.trim();
+                if (!media) flow.inspect(name, style);
                 if (
                     !media &&
                     hero &&
@@ -136,7 +139,7 @@ function appearance(styles: string[], hero?: Element, header?: Element | null) {
     }
     read(sheet.cssRules);
     if (result.length > 64) throw Error('Too many responsive rules.');
-    return { center, bar, bands, columns, inks, covers, css: base + result.join('\n') };
+    return { flow, center, bar, bands, columns, inks, covers, css: base + result.join('\n') };
 }
 
 export function staticPage(
@@ -147,7 +150,7 @@ export function staticPage(
 ) {
     const hero = root.querySelector('h1')?.closest('section');
     const header = root.querySelector('header');
-    const { center, css, bar, bands, columns, inks, covers } = appearance(styles, hero ?? undefined, header);
+    const { flow, center, css, bar, bands, columns, inks, covers } = appearance(styles, hero ?? undefined, header);
     const palette = new Map<string, string>();
     const accents: string[] = [];
     const floating =
@@ -258,6 +261,12 @@ export function staticPage(
         const isInline = /^(b|strong|span|small|i|em|time|u|s|mark|a)$/.test(tag);
         if (tag === 'small' && el.closest('header a,footer a') && textOnly) wrapper.prepend(' ');
         if (leaf && isInline && el.parentElement?.closest('p,h1,h2,h3,h4,h5,h6,a,figcaption')) {
+            // Keep the units of a composite amount distinct without splitting ordinary inline words.
+            if ((tag === 'strong' && el.matches('p > strong:has(> small)')) ||
+                (tag === 'small' && el.matches('p > strong > small'))) {
+                wrapper.prepend(' ');
+                wrapper.append(' ');
+            }
             target.appendChild(wrapper);
             return;
         }
@@ -314,6 +323,7 @@ export function staticPage(
         }
         if (
             (name === 'section' && el !== hero) ||
+            name === 'footer' ||
             (floating && el === header.firstElementChild && name === 'a') ||
             (name === 'p' && !el.closest('footer,header') && !next.className)
         )
@@ -327,6 +337,12 @@ export function staticPage(
             next.classList.add('split');
         if (tag === 'dl' && next.childElementCount > 1) next.classList.add('items');
         if (tag === 'ul' && el.children.length > 1 && !next.className) next.className = 'items';
+        const pattern = flow.choose(el, next);
+        if (pattern) {
+            next.dataset.flow = pattern;
+            next.classList.remove('grid', 'items');
+            if (!next.className) next.removeAttribute('class');
+        }
         target.appendChild(next);
     }
     for (const child of root.childNodes) copy(child, frame);
@@ -375,6 +391,8 @@ export function staticPage(
                 link.remove();
         }
     }
+    const patterns = frame.querySelectorAll('[data-flow]');
+    if (patterns.length) notes.set('Reconstructed section layouts · check scrolling and image crops', patterns.length);
     if (mast?.dataset.masthead) note('Rebuilt navigation with a native mobile menu');
     return { root: out, keep, styles: [css + accents.join('')], warnings: [...notes].map(([k, n]) => k + ' × ' + n) };
 }

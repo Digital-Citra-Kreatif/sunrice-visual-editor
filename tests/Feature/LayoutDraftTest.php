@@ -1476,3 +1476,32 @@ it('bounds imported mastheads and derives mobile links only from visible content
         ->and($style::parse('min-height', 'clamp(600px,91vw,860px)'))->toBeNull()
         ->and($style::parse('font-size', 'clamp(10px,58vw,100px)'))->toBeNull();
 });
+
+it('only applies known collection layouts to compatible imported containers', function () {
+    app()->instance('env', 'local');
+    config(['sunrice-visual-editor.layout.inline' => true, 'sunrice-visual-editor.layout.library' => true, 'sunrice-visual-editor.layout.import' => true]);
+    $parser = new FragmentImport;
+    $validate = fn ($nodes) => (new SectionRegistry)->validate($nodes, []);
+    $tree = $parser->convert('<div data-flow="steps"><div><p>One</p></div><div><p>Two</p></div></div><footer data-flow="directory"><p>Contact</p></footer>', [])['tree'];
+    $valid = $validate($tree);
+    $rules = [];
+    foreach ($valid as &$node) {
+        Responsive::decorate($node, $rules);
+    }
+    unset($node);
+    expect($valid[0]['rail'])->toBeTrue()
+        ->and($valid[1]['rail'])->toBeFalse()
+        ->and(substr_count(Responsive::css($rules), '.sv-flow-logos >'))->toBe(1);
+    $html = view('sunrice-visual-editor::layout.fragment', ['node' => $valid[0]])->render();
+    expect($html)->toContain('tabindex=0', 'sv-flow-steps', 'One', 'Two')
+        ->and(substr_count($html, 'tabindex'))->toBe(1);
+    foreach (['banner', 'directory', 'custom', true, null, ['steps']] as $bad) {
+        $tree[0]['flow'] = $bad;
+        expect(fn () => $validate($tree))->toThrow(ValidationException::class);
+    }
+    expect(fn () => $parser->convert('<p data-flow="steps">Invalid</p>', []))->toThrow(ValidationException::class);
+    $plain = $validate($parser->convert('<section><p>Plain</p></section>', [])['tree'])[0];
+    $rules = [];
+    Responsive::decorate($plain, $rules);
+    expect(Responsive::css($rules))->not->toContain('sv-flow-');
+});

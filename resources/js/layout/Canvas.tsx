@@ -117,7 +117,8 @@ export function Element({ node, inline, editor, sampleWidth }: FragmentProps) {
     node = resolved(node, inline);
     const width = editor?.width ?? sampleWidth ?? 390;
     const attrs = {
-        className: node.masthead === 'glass' || node.masthead === 'inset' ? 'sv-element sv-bar-' + node.masthead :
+        className: node.flow && /^[a-z]{1,12}$/.test(node.flow) ? 'sv-element sv-flow-' + node.flow :
+            node.masthead === 'glass' || node.masthead === 'inset' ? 'sv-element sv-bar-' + node.masthead :
             node.cover === 'center' || node.cover === 'bottom' ? 'sv-element sv-cover-' + node.cover : 'sv-element',
         style: paint(node, width, deviceAt(width, inline.widths)),
         'data-node': editor && node.id,
@@ -144,7 +145,7 @@ export function Element({ node, inline, editor, sampleWidth }: FragmentProps) {
     }
     const Container = containers.find(name => name === tag);
     if (!Container) return null;
-    return <Container {...attrs} tabIndex={editor ? -1 : undefined}>
+    return <Container {...attrs} tabIndex={node.flow && ['logos','stories','products','slides','steps'].includes(node.flow) ? 0 : editor ? -1 : undefined}>
         {node.children.map(child => <Element key={child.id} node={child} inline={inline} editor={editor} sampleWidth={sampleWidth}/>)}
         {node.masthead && <MobileMenu nodes={node.children} inline={inline}/>}
     </Container>;
