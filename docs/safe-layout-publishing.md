@@ -1293,3 +1293,27 @@ Check prominent labels, body spacing, contrast and image crops manually.
 System fonts replace custom fonts. Decorative SVG marks, switching languages
 with scripts, animated carousels and client-side behaviours are still
 omitted. Do not use this path to release a page that requires those features.
+
+### Full-page collections in adapted projects
+
+Reimport a project with **Adapt complex website to static layout** to detect
+collection layouts. Existing revisions keep their previous layout. Review the
+whole page at desktop and phone widths before submitting. Select a group and
+choose **Remove imported section layout** to keep its content in normal flow.
+Nested groups have independent layouts.
+
+* Scrollable lists with matching content become product, story, slide or
+  process strips. Use horizontal scrolling or focus the strip and use arrow
+  keys on the published page. All cards remain in document order. No autoplay,
+  carousel library or script from the project is loaded.
+* Definition lists can become statistics or project facts. Recognized image
+  groups, service sections and footer navigation use responsive presets.
+  Mixed or unrecognized structures retain the adapter's default layout.
+  These are approximations. Check contrast, crops, long translations and
+  keyboard access after changing the order or hiding content.
+* Only a fixed layout name travels with each group. The worker and draft
+  validator check the element type. Presentation comes from one package
+  stylesheet per rendered layout with collections. Source selectors are
+  never executed against the editor. Source fonts, vector logos, scripts
+  and actions remain outside this mode. Media approval, project limits,
+  review, publication and rollback requirements are unchanged.

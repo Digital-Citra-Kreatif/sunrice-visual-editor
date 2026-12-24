@@ -1,6 +1,7 @@
 <?php
 
 declare(strict_types=1);
+use Sunrice\VisualEditor\Layout\FragmentStyle;
 
 // Standalone CLI worker. No application bootstrap, cookies, files or URL resolution.
 if (PHP_SAPI !== 'cli') {
@@ -63,7 +64,7 @@ while ($reader->read()) {
         }
         $empty = $reader->isEmptyElement;
         $attributes = $reader->attributeCount;
-        if ($attributes > ($tag === 'img' ? 7 : ($tag === 'a' ? 4 : 3))) {
+        if ($attributes > ($tag === 'img' ? 7 : ($tag === 'a' || $reader->getAttribute('data-flow') !== null ? 4 : 3))) {
             reject('Too many attributes. Remove styles and extra markup.');
         }
         while ($reader->moveToNextAttribute()) {
@@ -71,7 +72,10 @@ while ($reader->read()) {
             if (preg_match('/[{}@<>]|\[\[|\$\(/', $reader->value)) {
                 $blocked[] = "Node $count · template syntax or encoded markup";
             }
-            if ($key === 'data-anchor' && preg_match('/^sv-target-[1-9][0-9]{0,2}$/D', $reader->value)) {
+            if ($key === 'data-flow' && (FragmentStyle::FLOWS[$reader->value] ?? null) === $tag) {
+                $attrs['flow'] = $reader->value;
+                $styled = true;
+            } elseif ($key === 'data-anchor' && preg_match('/^sv-target-[1-9][0-9]{0,2}$/D', $reader->value)) {
                 $attrs['anchor'] = $reader->value;
                 $styled = true;
             } elseif ($tag === 'header' && $key === 'data-masthead' && in_array($reader->value, ['glass', 'inset'], true)) {

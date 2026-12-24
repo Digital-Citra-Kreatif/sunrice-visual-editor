@@ -17,6 +17,7 @@ export type Section = {
     title: string;
     caption: string;
     field: string | null;
+    flow?: 'logos' | 'stories' | 'products' | 'slides' | 'steps' | 'metrics' | 'records' | 'facts' | 'feature' | 'stage' | 'services' | 'banner' | 'directory';
     masthead?: 'glass' | 'inset';
     anchor?: string;
     cover?: 'center' | 'bottom';
@@ -98,7 +99,7 @@ export function changes(before: Section[], after: Section[]): string[] {
     };
     const old = flatten(before);
     const next = flatten(after);
-    const labels = { masthead: 'navigation layout', anchor: 'page target', cover: 'cover layout', sources: 'responsive images', bindings: 'CMS mappings', element: 'element', paint: 'imported styles', edits: 'style overrides', cascade: 'linked styles', type: 'section type', version: 'preset version', label: 'button label', href: 'link', title: 'heading', caption: 'caption', field: 'CMS field', media: 'media', spacing: 'spacing', styles: 'responsive styles', hidden: 'hidden', alt: 'alt text', decorative: 'decorative' } as const;
+    const labels = { flow: 'section layout', masthead: 'navigation layout', anchor: 'page target', cover: 'cover layout', sources: 'responsive images', bindings: 'CMS mappings', element: 'element', paint: 'imported styles', edits: 'style overrides', cascade: 'linked styles', type: 'section type', version: 'preset version', label: 'button label', href: 'link', title: 'heading', caption: 'caption', field: 'CMS field', media: 'media', spacing: 'spacing', styles: 'responsive styles', hidden: 'hidden', alt: 'alt text', decorative: 'decorative' } as const;
     const display = (value: unknown) => {
         if (value === null || value === '') return 'empty';
         const text = typeof value === 'object' ? JSON.stringify(value) : String(value ?? 'default');

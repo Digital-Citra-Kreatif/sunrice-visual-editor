@@ -72,6 +72,10 @@ final class Responsive
     public static function decorate(array &$node, array &$rules): void
     {
         if (isset($node['element'])) {
+            if (isset($node['flow'])) {
+                $rules['base']['flow'] ??= (string) file_get_contents(__DIR__.'/../../resources/css/flow.css');
+                $node['rail'] = in_array($node['flow'], FragmentStyle::RAILS, true);
+            }
             if (isset($node['masthead'])) {
                 $rules['base']['masthead'] ??= (string) file_get_contents(__DIR__.'/../../resources/css/masthead.css');
                 $node['menu'] = self::menu(array_slice($node['children'], ($node['children'][0]['element'] ?? null) === 'a' ? 1 : 0));
