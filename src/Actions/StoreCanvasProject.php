@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace Sunrice\VisualEditor\Actions;
 
 use Illuminate\Contracts\Auth\Authenticatable;
-use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use stdClass;
 use Sunrice\VisualEditor\Layout\CanvasDraft;
+use Sunrice\VisualEditor\Layout\CanvasPayload;
 use Sunrice\VisualEditor\Layout\CanvasProject;
 use Sunrice\VisualEditor\Layout\Scope;
 
@@ -26,11 +26,11 @@ final readonly class StoreCanvasProject
         $payload = json_encode(['owner' => $owner, 'source' => $body->source, 'files' => $body->files], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
         $revision = (string) Str::uuid();
         $inserted = DB::table('sve_canvas_projects')->insertOrIgnore([
-            'card' => CanvasProject::card($body->name ?? 'My website', $body->cover ?? null), 'slot' => $owner, 'revision' => $revision, 'payload' => Crypt::encryptString($payload), 'updated_at' => now(),
+            'card' => CanvasProject::card($body->name ?? 'My website', $body->cover ?? null), 'slot' => $owner, 'revision' => $revision, 'payload' => CanvasPayload::seal($payload), 'updated_at' => now(),
         ]);
         if ($inserted !== 1) {
             $row = DB::table('sve_canvas_projects')->where('slot', $owner)->first();
-            abort_unless($row && Crypt::decryptString($row->payload) === $payload, 409);
+            abort_unless($row && CanvasPayload::read($row->payload) === $payload, 409);
             $revision = $row->revision;
         }
 

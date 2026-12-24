@@ -17,7 +17,7 @@ final class CanvasProject
     {
         $row = DB::table('sve_canvas_projects')->where('slot', $owner)->first();
         abort_if($row === null, 404);
-        $data = json_decode(Crypt::decryptString($row->payload), false, 5, JSON_THROW_ON_ERROR);
+        $data = json_decode(CanvasPayload::read($row->payload), false, 5, JSON_THROW_ON_ERROR);
         abort_unless($data->owner === $owner, 409);
 
         return ['revision' => $row->revision, 'source' => $data->source, 'files' => $data->files];

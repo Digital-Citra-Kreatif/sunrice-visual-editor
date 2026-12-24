@@ -2,8 +2,10 @@
 
 declare(strict_types=1);
 
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -15,6 +17,7 @@ use Sunrice\Cms\Site\EntryVisibility;
 use Sunrice\VisualEditor\Actions\SaveLayoutTitle;
 use Sunrice\VisualEditor\Http\Middleware\PrivateLayout;
 use Sunrice\VisualEditor\Layout\CanvasDraft;
+use Sunrice\VisualEditor\Layout\CanvasPayload;
 use Sunrice\VisualEditor\Layout\FragmentImport;
 use Sunrice\VisualEditor\Layout\ImportRelease;
 use Sunrice\VisualEditor\Layout\LayoutRenderer;
@@ -1049,8 +1052,10 @@ it('requires new local release approval for a static import and restores Git aft
     $this->withHeader('X-CSRF-TOKEN', session()->token());
     $html = '<section style="padding:24px"><h1>Local launch</h1><p>Reviewed text</p></section>';
     $send = fn (?string $ticket = null) => $this->call('POST', $this->url.'/import', [], [], [], array_filter(['CONTENT_TYPE' => 'text/plain', 'HTTP_ACCEPT' => 'application/json', 'HTTP_X_CSRF_TOKEN' => session()->token(), 'HTTP_X_CONFIRM_IMPORT' => $ticket]), $html);
-    $workspace = $send($send()->assertOk()->json('ticket'))->assertOk()->json('workspace');
+    $saved = $send($send()->assertOk()->json('ticket'))->assertOk();
+    $workspace = $saved->json('workspace');
     $id = DB::table('sve_layout_heads')->where('workspace', $workspace)->value('revision');
+    $saved->assertJsonPath('revision', $id);
     $this->postJson($this->url.'/review', ['revision' => $id])->assertOk();
     $url = $this->actingAs($this->reviewer)->getJson($this->url.'/preview-link?revision='.$id)->assertOk()->json('url');
     $receipt = $this->getJson($url)->assertOk()->assertJsonPath('releaseEligible', false)->json('approvalReceipt');
@@ -1062,9 +1067,12 @@ it('requires new local release approval for a static import and restores Git aft
     auth(Access::guard())->forgetUser();
     $this->get('/')->assertSee('Git layout')->assertDontSee('Local launch');
     $this->actingAs($this->reviewer)->postJson($this->url.'/approve', layoutApprovalBody($id, null, $receipt))->assertConflict();
-    $preview = $this->getJson($url)->assertOk()->assertJsonPath('releaseEligible', true);
+    $preview = $this->getJson($url)->assertOk()->assertJsonPath('releaseEligible', true)->assertJsonPath('publishable', false);
     $this->postJson($this->url.'/approve', layoutApprovalBody($id, null, $preview->json('approvalReceipt')))->assertOk();
+    $link = $this->actingAs($publisher)->getJson($this->url.'/preview-link?revision='.$id)->assertOk()->json('url');
+    $this->getJson($link)->assertOk()->assertJsonPath('publishable', true);
     $active = $activate()->assertOk()->json();
+    $this->getJson($link)->assertOk()->assertJsonPath('publishable', false);
     $activate()->assertConflict();
     auth(Access::guard())->forgetUser();
     $this->get('/')->assertOk()->assertSee($preview->json('html'), false)->assertSee($preview->json('css'), false);
@@ -1351,4 +1359,18 @@ it('isolates project copies, metadata and bounded private revision history', fun
     $project($list)->assertForbidden();
     $project($copy)->assertForbidden();
     $send($restore)->assertForbidden();
+});
+
+it('stores large encrypted canvas snapshots compactly and reads existing data', function () {
+    $json = json_encode(['copy' => str_repeat('Private page content. ', 2000)], JSON_THROW_ON_ERROR);
+    $legacy = Crypt::encryptString($json);
+    $encoded = CanvasPayload::seal($json);
+    expect(CanvasPayload::read($legacy))->toBe($json)
+        ->and(CanvasPayload::read($encoded))->toBe($json)
+        ->and($encoded)->not->toContain('Private page content');
+    if (function_exists('gzdeflate') && function_exists('gzinflate')) {
+        expect(strlen($encoded))->toBeLessThan(strlen($legacy) / 2);
+    }
+    expect(fn () => CanvasPayload::read($encoded, 500))->toThrow(RuntimeException::class);
+    expect(fn () => CanvasPayload::read(substr($encoded, 8)))->toThrow(DecryptException::class);
 });

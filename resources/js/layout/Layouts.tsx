@@ -32,7 +32,7 @@ export type Props = {
     endpoints: { save: string; preview: string; review: string; approve: string; activate: string; source: string };
 };
 type FrameData = { revision: string | null; html: string; css: string };
-type PreviewData = FrameData & { releaseEligible: boolean; approvalReceipt: string | null; previous?: FrameData | null };
+type PreviewData = FrameData & { releaseEligible: boolean; publishable: boolean; imported: boolean; approvalReceipt: string | null; previous?: FrameData | null };
 
 function usePreview(endpoint: string, revision: string | null, generation: number, enabled: boolean, needTree = false, compareBaseline = false) {
     const [result, setResult] = useState<{ request: string; data?: PreviewData; error?: string; model?: Revision } | null>(null);
@@ -87,6 +87,7 @@ function Preview({ label, data, width, compact }: { compact?: boolean; label: st
 
 export function Layouts(props: Props) {
     const { recoveryKey, page, locale, workspace, editable, base, head, inbox, fields, media, endpoints, locked, release } = props;
+    const pageLabel = page === '/' ? 'Home' : page;
     const [entry, setEntry] = useState(props.inline?.entry ?? null);
     const [entryNotice, setEntryNotice] = useState('');
     async function saveTitle(title: string) {
@@ -138,12 +139,18 @@ export function Layouts(props: Props) {
 
     async function transition(action: 'approve' | 'activate' | 'rollback') {
         if (transitioning) return;
+        if (action === 'activate') {
+            if (!release.publisher || !release.available || release.readOnly || restore || !selected ||
+                !proposed?.data?.publishable || proposed.data.revision !== selected || draft.dirty || draft.busy || draft.conflict) return;
+            if (!window.confirm('Publish the proposed layout for ' + pageLabel + ' (' + locale + ')?\nRevision ' + selected + '\nThis will replace the current layout for visitors.')) return;
+        }
         setTransitioning(true);
         setNotice('');
         try {
             if (action === 'approve') {
                 await layoutRequest(endpoints.approve, { revision: current, expected: release.epoch, receipt: proposed?.data?.approvalReceipt });
                 setNotice('Approved revision ' + current + '.');
+                if (release.publisher) setGeneration(value => value + 1);
             } else {
                 const result = await layoutRequest<{ release: string | null }>(endpoints.activate, {
                     target: action === 'activate' ? current : restore || null,
@@ -254,7 +261,13 @@ export function Layouts(props: Props) {
                         {release.readOnly && <p>Read-only emergency mode</p>}
                         {!release.available && <p>Deployment through Git</p>}
                         {release.available && !release.readOnly && <div className="sve-layout-fields">
-                            <button type="button" disabled={!selected || !!restore || !proposed?.data?.releaseEligible || proposed.data.revision !== selected || transitioning} onClick={() => void transition('activate')}>Activate selected revision</button>
+                            {!restore && <div>
+                                <p role="status">{!selected ? 'Choose a reviewed revision.' : !proposed?.data ? 'Check the proposed preview.' :
+                                    proposed.data.publishable ? 'Approved for ' + pageLabel + ' · ' + locale :
+                                    'Publication unavailable. Check approval, changes and release settings.'}</p>
+                                {proposed?.data?.publishable && proposed.data.imported && <p>This replaces the managed layout with the proposed import.</p>}
+                                <button type="button" className="sve-publish" disabled={!selected || !proposed?.data?.publishable || proposed.data.revision !== selected || transitioning || draft.dirty || draft.busy || !!draft.conflict} onClick={() => void transition('activate')}>Publish now</button>
+                            </div>}
                             <label>Restore layout<select value={restore} onChange={event => setRestore(event.target.value)}>
                                 <option value="">Git baseline</option>
                                 {release.history.filter(item => item.id !== release.active).map(item => <option key={item.id} value={item.id}>{item.created_at} · {item.id}</option>)}

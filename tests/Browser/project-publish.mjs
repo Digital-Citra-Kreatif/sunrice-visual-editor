@@ -1,0 +1,120 @@
+import assert from 'node:assert/strict';
+import { mkdir, writeFile, mkdtemp, rm } from 'node:fs/promises';
+import { chromium } from 'playwright-core';
+
+const site = process.env.BASE_URL;
+const dir = process.env.EVIDENCE_DIR;
+const password = process.env.SVE_LAB_PASSWORD;
+if (!site || !dir || !password || !/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(site))
+    throw Error('Use a disposable loopback lab and test accounts.');
+const layout = site + '/admin/visual-editor/layout';
+await mkdir(dir, { recursive: true });
+const folder = await mkdtemp(dir + '/trial-');
+const title = 'Coastal seedlings ' + Date.now();
+await writeFile(
+    folder + '/index.html',
+    '<h1>' + title + '</h1><p>Not selected for publication</p><script>window.privateScript=true</script>',
+);
+const browser = await chromium.launch({ channel: 'chrome' });
+const visitor = await browser.newPage();
+const button = (page, name) => page.getByRole('button', { name, exact: true });
+const click = (page, name) => button(page, name).click();
+const shot = (page, name) => page.screenshot({ path: dir + '/' + name + '.png' });
+let current;
+async function login(role) {
+    const page = (current = await browser.newPage({ viewport: { width: 1500, height: 960 } }));
+    page.setDefaultTimeout(50000);
+    await page.route('**/*', (r) =>
+        r
+            .request()
+            .url()
+            .startsWith(site + '/')
+            ? r.continue()
+            : r.abort(),
+    );
+    page.on('response', (r) => {
+        if (r.status() >= 400) console.log(new URL(r.url()).pathname, r.status());
+    });
+    await page.goto(site + '/admin/login');
+    await page.locator('#email').fill(role + '@example.com');
+    await page.locator('#password').fill(password);
+    await Promise.all([
+        page.waitForURL((url) => !url.pathname.endsWith('/login')),
+        page.locator('button[type=submit]').click(),
+    ]);
+    await page.goto(layout);
+    console.log(role);
+    return page;
+}
+async function publicPage() {
+    const response = await visitor.request.get(site + '/');
+    assert.equal(response.status(), 200);
+    return response.text();
+}
+try {
+    const initial = await publicPage();
+    assert.ok(initial.includes('Seeds for coastal gardens.'));
+    const designer = await login('designer');
+    await click(designer, 'Import HTML');
+    await click(designer, 'Open local website');
+    await designer.locator('.sv-document input[webkitdirectory]').setInputFiles(folder);
+    await click(designer, 'Use in Sunrice');
+    await click(designer, 'Prepare for publishing');
+    await click(designer, 'Review selected text (1)');
+    const response = designer.waitForResponse(
+        (r) => r.url() === layout + '/import' && r.request().headers()['x-confirm-import'] !== undefined,
+    );
+    await click(designer, 'Create private copy');
+    const { revision } = await (await response).json();
+    assert.ok(revision);
+    await click(designer, 'Submit text layout for review');
+    await designer.getByText(/Sent to the reviewer/).waitFor();
+    await shot(designer, 'submitted');
+    assert.ok(!(await publicPage()).includes(title));
+    const reviewer = await login('reviewer');
+    const compare = async (p) => {
+        await p.getByLabel('Layout revisions').selectOption(revision);
+        await p.frameLocator('iframe[title=Proposed]').getByText(title).waitFor();
+    };
+    await compare(reviewer);
+    assert.equal(await button(reviewer, 'Publish now').count(), 0);
+    await click(reviewer, 'Approve revision');
+    await reviewer.getByText('Approved revision ' + revision + '.').waitFor();
+    const publisher = await login('publisher');
+    await compare(publisher);
+    await publisher.getByText(/^Approved for /).waitFor();
+    await shot(publisher, 'approved');
+    publisher.once('dialog', (d) => d.dismiss());
+    await click(publisher, 'Publish now');
+    assert.ok(!(await publicPage()).includes(title));
+    publisher.once('dialog', (d) => {
+        assert.ok(d.message().includes(revision));
+        return d.accept();
+    });
+    const published = publisher.waitForResponse((r) => r.url() === layout + '/activate');
+    await click(publisher, 'Publish now');
+    assert.equal((await published).status(), 200);
+    try {
+        const html = await publicPage();
+        assert.ok(
+            html.includes(title) && !html.includes('privateScript') && !html.includes('Not selected for publication'),
+        );
+        await visitor.goto(site + '/');
+        await shot(visitor, 'published');
+    } finally {
+        await publisher.getByText(/^Active release · [0-9a-f-]+$/).waitFor();
+        await click(publisher, 'Restore selected release');
+        await publisher.getByText('Git baseline restored.').waitFor();
+    }
+    assert.ok((await publicPage()).includes('Seeds for coastal gardens.'));
+    console.log('Private transfer, approval, cancellation, direct publish and rollback passed.');
+} catch (e) {
+    if (current) {
+        await shot(current, 'failure');
+        console.log((await current.locator('body').innerText()).slice(-640));
+    }
+    throw e;
+} finally {
+    await browser.close();
+    await rm(folder, { recursive: true, force: true });
+}

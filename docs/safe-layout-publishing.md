@@ -1139,3 +1139,48 @@ same transaction and prune older versions. No publication path changes.
 
 Use the Phase 24 disposable browser flow for the manager, independent
 duplicate, history preview, re-save and file removal checks.
+
+### Phase 26 · Publish from the visual editor
+
+There are two ways to prepare a release.
+
+- **Layout canvas**. Save the layout and choose **Request review**. A
+  reviewer opens the submitted revision, compares it to the current page
+  and selects **Approve revision**.
+- **Private website project**. In the local import pilot, choose **Use
+  in Sunrice → Prepare for publishing**. Select only the text to publish.
+  Check the conversion, choose **Create private copy** and then **Submit
+  text layout for review**. The ticket binds the converted text to that
+  copy. The reviewer must check the actual proposed layout. The approved
+  selection replaces the managed layout slot, so do not select a single
+  heading if the page needs more content. Source HTML, scripts, original
+  styling, images and private files never become public from this flow.
+  For other designs, use the regular typed layout canvas or Git deployment.
+
+A designated publisher can use **Publish** in the canvas toolbar or open
+the release panel directly in the visual editor. Compare the proposed
+revision with the current page. **Publish now** requires a current
+approval for the rendered dependencies and active epoch. Check the page,
+locale and revision in the confirmation. The server checks the release
+again at activation. To undo it, choose a previous release or the Git
+baseline under **Restore layout** and select **Restore selected release**.
+An older approval cannot be recycled after rollback. Refresh previews
+when dependencies change and request approval again as needed.
+
+Existing rollout restrictions still apply. These controls do not enable
+activation or import releases. Test the local text path only in an isolated
+loopback lab with a disposable database and a Git baseline. Set BASE_URL,
+EVIDENCE_DIR and SVE_LAB_PASSWORD and run
+`node tests/Browser/project-publish.mjs`. This writes a private layout,
+changes the lab release and checks the public result and restoration.
+
+**Storage compatibility.** Private snapshots of at least 2048 bytes use
+level-one deflate before authenticated encryption only when it saves over
+5 percent. Small changes stay uncompressed. The reader accepts earlier
+encrypted JSON and checks the expansion limit after authentication.
+All workers reading compressed records need PHP zlib. Update readers
+together. Back up the database and encryption key before rollout. Earlier
+code cannot read newly compressed records, so keep the compatible reader
+when rolling back. No schema changes or bulk rewrites are required.
+Identical saves skip re-encryption and history insertion. SQLite uses a
+single indexed delete to retain ten earlier saves in the same transaction.
