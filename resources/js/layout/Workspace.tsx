@@ -172,6 +172,8 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
                 <span role="status">{status}</span>
             </button>
             <button aria-pressed={compare} onClick={toggle}><Icon name="Compare"/>Compare</button>
+            {props.release.publisher && props.release.available && !props.release.readOnly &&
+                <button disabled={editing || draft.busy || draft.dirty || !!draft.conflict} onClick={showReleases}>Publish</button>}
             {(!imported || localReview) &&
                 <button className="sv-primary" disabled={!draft.head.id || draft.dirty || editing || stage === 'In review'} onClick={review}>Request review</button>}
         </header>
@@ -191,7 +193,7 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
                 <h2>Layers</h2>
                 {all.filter(node => !fallbackCards.has(node)).map(layer)}
                 <details><summary>Locked Blade</summary>{props.locked.path}<p>{props.locked.reason}</p></details>
-                {(props.release.publisher || props.inbox.length > 0) && <button onClick={showReleases}>Review and releases</button>}
+                {(props.release.publisher || props.inbox.length > 0) && <button disabled={editing || draft.busy || draft.dirty || !!draft.conflict} onClick={showReleases}>Review and releases</button>}
                 <a href={props.endpoints.source} target="_blank" rel="noreferrer">HTML / Blade source ↗</a>
                 <p>Visual editor → Code → Template. Editing requires code access and source writes.</p>
             </aside>}

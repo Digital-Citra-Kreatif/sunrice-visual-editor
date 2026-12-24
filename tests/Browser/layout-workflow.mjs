@@ -154,7 +154,7 @@ try {
         await open(reviewer);
         await proposed(reviewer).getByText(updated).waitFor();
         assert.equal(await button(reviewer, 'Save draft').count(), 0);
-        assert.equal(await button(reviewer, 'Activate selected revision').count(), 0);
+        assert.equal(await button(reviewer, 'Publish now').count(), 0);
         await button(reviewer, 'Phone').click();
         assert.ok(await reviewer.locator('iframe[title=Proposed]').evaluate(frame => frame.clientWidth <= 390));
         await shot(reviewer, 'reviewer-phone-comparison');
@@ -190,7 +190,7 @@ try {
         }, { times: 1 });
         await Promise.all([
             publisher.waitForResponse(res => res.url().endsWith(adminPath + '/activate') && res.status() === 200),
-            button(publisher, 'Activate selected revision').click(),
+            button(publisher, 'Publish now').click(),
         ]);
         assert.deepEqual(metrics.concurrentPromotionStatuses, [200, 409]);
         await publisher.getByText(/^Active release · [0-9a-f-]+$/).waitFor();

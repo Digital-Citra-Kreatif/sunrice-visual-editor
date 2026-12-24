@@ -104,6 +104,8 @@ final readonly class LayoutController
                     'path' => $scope->path,
                     'cards' => (object) array_intersect_key(array_filter($fields, 'is_array'), array_flip(array_keys($scope->fields, 'cards'))),
                 ] : null,
+                'submitUrl' => ! $target && ImportRelease::enabled() && Releases::available($scope)
+                    ? route('sunrice.admin.visual-editor.layout.review', absolute: false) : null,
                 'importRelease' => ! $target && ImportRelease::enabled() && Releases::available($scope),
                 'kitUrl' => ! $target && FragmentImport::enabled($request) && config('sunrice-visual-editor.layout.kit_pages', []) !== [] ? route('sunrice.admin.visual-editor.layout.kit-pages', absolute: false) : null,
                 'canvasDraft' => ! $target && FragmentImport::enabled($request) ? route('sunrice.admin.visual-editor.layout.canvas-draft', [
@@ -299,7 +301,7 @@ final readonly class LayoutController
             $revision = $result['revision']['id'];
             $outcome = 'created';
 
-            return response()->json(['workspace' => $workspace]);
+            return response()->json(['workspace' => $workspace, 'revision' => $revision]);
         } finally {
             logger()->info('Visual editor import', ['actor' => $actor, 'scope' => $scope->key(), 'revision' => $revision, 'outcome' => $outcome, 'elapsed_ms' => (int) ((hrtime(true) - $started) / 1e6)]);
         }
@@ -355,6 +357,16 @@ final readonly class LayoutController
             ? PreviewReceipt::issue($scope, Scope::actor($user), $draft, $rendered)
             : null;
 
+        // Readiness is advisory. Activation repeats the checks under the release lock.
+        $publishable = false;
+        if ($draft !== null && Releases::publisher($scope, $user) && Scope::writable()
+            && Releases::available($scope) && ImportRelease::permits($draft->workspace, $tree)) {
+            $publishable = Releases::approvals($scope)->where('revision', $draft->id)
+                ->where('expected_epoch', Releases::state($scope)->value('epoch'))
+                ->where('expires_at', '>', now())->where('fingerprint', Releases::fingerprint($draft, $rendered))->exists()
+                && Revisions::head($scope, $draft->actor, $draft->workspace)->where('revision', $draft->id)->exists();
+        }
+
         // The Git baseline has no revision ACL. Use the same freshly
         // authorized published fields for both halves of this comparison.
         $previous = [];
@@ -371,7 +383,8 @@ final readonly class LayoutController
         return response()->json([
             ...$previous,
             'releaseEligible' => $scope->kitParent === null && $draft !== null && ImportRelease::permits($draft->workspace, $tree),
-            'approvalReceipt' => $receipt,
+            'approvalReceipt' => $receipt, 'publishable' => $publishable,
+            'imported' => $draft !== null && str_starts_with($draft->workspace, 'f5ed1700-'),
             'revision' => $draft?->id,
             'html' => $rendered['html'],
             'css' => $rendered['css'],

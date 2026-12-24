@@ -1618,6 +1618,11 @@
 .sve-layout-admin button { border: 1px solid color-mix(in srgb, currentColor 30%, transparent); border-radius: .4rem; padding: .3rem .6rem; }
 .sve-layout-admin button[aria-pressed="true"] { background: #175b49; color: white; }
 .sve-layout-admin button:disabled { opacity: .55; }
+.sve-layout-admin .sve-publish { display:block; width:100%; margin-top:.65rem; padding:.6rem; font-weight:600; }
+.sve-layout-admin .sve-publish:not(:disabled) { background:#175b49; color:white; border-color:#175b49; }
+.sve-layout-admin .sve-publish:not(:disabled):hover { background:#104536; }
+.sve-layout-admin [aria-label="Publishing"] p { overflow-wrap:anywhere; }
+.sve-layout-admin [aria-label="Publishing"] p + p { margin-top:.35rem; }
 .sve-layout-section { border: 1px solid color-mix(in srgb, currentColor 20%, transparent); border-radius: .4rem; padding: .6rem; margin: .55rem 0; }
 .sve-layout-section summary { cursor: pointer; }
 .sve-layout-fields { display: grid; gap: .6rem; margin-top: .65rem; }
