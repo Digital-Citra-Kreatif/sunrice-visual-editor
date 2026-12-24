@@ -16,13 +16,12 @@ h1,h2,h3{line-height:1.12;margin:16px 0;text-wrap:balance}
 h1{font-size:52px}
 h2{font-size:36px}
 img{display:block;width:100%;height:auto}
-a{color:#124d83;text-decoration:underline}header a,footer a,.cover a{color:#fff;text-decoration:none}header a{font-size:14px}.cover a{border:1px solid #fff;padding:12px 20px}
+a{text-decoration:underline}header a,footer a{color:#fff;text-decoration:none}header a{font-size:14px}.cover a{text-decoration:underline;padding:12px 20px}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
-.cover{display:flex;min-height:680px;gap:32px;max-width:100%;padding:64px;color:#fff;align-items:flex-end;justify-content:space-between}
+.cover{max-width:100%;padding:64px}
 .cover h1{max-width:670px}
 .cover p{max-width:440px;font-size:17px}
-.middle{flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:12px}
-@media (max-width:900px){section{padding:24px}.grid{grid-template-columns:1fr}.cover{padding:24px;flex-direction:column;align-items:flex-start;justify-content:flex-end;gap:8px;min-height:560px}.middle{align-items:center;justify-content:center}h1{font-size:36px}h2{font-size:28px}nav{gap:10px}}
+@media (max-width:900px){section{padding:24px}.grid{grid-template-columns:1fr}.cover{padding:24px}h1{font-size:36px}h2{font-size:28px}nav{gap:10px}}
 `;
 
 // Read only literal heading typography and hero
@@ -102,7 +101,15 @@ export function staticPage(
     function copy(node: Node, target: Node) {
         if (node.nodeType === 3) {
             const i = indices.get(node);
-            if (i === undefined) return;
+            if (i === undefined) {
+                if (
+                    node.textContent &&
+                    !node.textContent.trim() &&
+                    node.parentElement?.closest('p,h1,h2,h3,h4,h5,h6,a,figcaption')
+                )
+                    target.appendChild(document.createTextNode(' '));
+                return;
+            }
             const value = selection.values[i];
             if (!value.trim()) return;
             const t = document.createTextNode(value);
@@ -117,6 +124,10 @@ export function staticPage(
             return;
         }
         const tag = el.localName;
+        if (tag === 'br') {
+            target.appendChild(document.createTextNode(' '));
+            return;
+        }
         if (tag === 'button') {
             // Preserve image cards as content, without recreating controls.
             if (!el.querySelector('img') || !el.querySelector('h2,h3,h4,h5,h6')) {
@@ -171,10 +182,7 @@ export function staticPage(
         else if (link) next.setAttribute('href', href);
         if (el.id && name !== 'a' && !targets.has(el.id)) targets.set(el.id, next);
         if (leaf) {
-            const text = Array.from(wrapper.childNodes, (n) => n.textContent?.trim())
-                .join(' ')
-                .replace(/\s+/g, ' ')
-                .trim();
+            const text = (wrapper.textContent ?? '').replace(/\s+/g, ' ').trim();
             if (!text) return;
             const id = indices.get(wrapper.firstChild!);
             next.textContent = text;
@@ -183,13 +191,14 @@ export function staticPage(
         } else {
             for (const item of Array.from(wrapper.childNodes)) {
                 if (item.nodeType === 3) {
+                    if (!item.textContent?.trim()) continue;
                     const p = document.createElement('p');
                     p.append(item);
                     next.append(p);
                 } else next.append(item);
             }
             if (el === hero && next.firstElementChild?.localName === 'img' && next.childElementCount > 1) {
-                next.className = center ? 'cover middle' : 'cover';
+                next.className = 'cover';
                 next.setAttribute('data-cover', center ? 'center' : 'bottom');
             } else if (['ol', 'ul'].includes(tag) && next.querySelector('img')) next.className = 'grid';
         }

@@ -29,7 +29,7 @@ const title = full ? 'Coastal seedlings' : 'Coastal seedlings ' + Date.now();
 await writeFile(
     folder + '/index.html',
     adapt
-        ? '<link rel="stylesheet" href="main.css"><header><a href="/about">About</a><a href="#news">News</a></header><main><section id="news"><img src="cover.png" alt="Greenhouse"><h1>Coastal <strong>seedlings</strong></h1><p>Fresh herbs</p><svg></svg><button>Drop this</button></section></main><footer><p>Visit the coast</p></footer>'
+        ? '<link rel="stylesheet" href="main.css"><header><a href="/about">About</a><a href="#news">News</a></header><main><section id="news"><img src="cover.png" alt="Greenhouse"><h1>Coastal <strong>seedlings</strong></h1><p>Fresh herbs</p><p>Sun<strong>rice</strong> $<b>99</b>.99<br>per box</p><svg></svg><button>Drop this</button></section></main><footer><p>Visit the coast</p></footer>'
         : full
           ? '<link rel="stylesheet" href="main.css"><header><a href="/about">About</a></header><main><h1>' +
             title +
@@ -157,6 +157,7 @@ try {
             );
             if (adapt) {
                 assert.ok(!html.includes('Drop this'));
+                assert.ok(html.includes('Sunrice $99.99 per box'));
                 assert.equal(await visitor.locator('section#sv-target-1.sv-cover-bottom').count(), 1);
                 assert.equal(await visitor.locator('header a[href="#sv-target-1"]').count(), 1);
             }
@@ -194,6 +195,17 @@ try {
                     return [before, rect()];
                 });
                 assert.deepEqual(responsive, bare);
+                if (adapt) {
+                    const check = await img.evaluate((image) => {
+                        const section = image.closest('section');
+                        image.style.height = 'auto';
+                        const fills = image.offsetHeight === section.offsetHeight;
+                        section.classList.remove('sv-cover-bottom');
+                        const style = getComputedStyle(section);
+                        return [fills, style.display, style.color, getComputedStyle(image).position];
+                    });
+                    assert.deepEqual(check, [true, 'block', 'rgb(32, 41, 51)', 'static']);
+                }
                 await device.close();
             }
         }

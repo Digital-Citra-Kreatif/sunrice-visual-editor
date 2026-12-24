@@ -1,14 +1,29 @@
 /* A bounded backdrop, never user-provided positioning or stacking rules. */
 .sve-layout.sve-inline-page .sve-sheet section:is(.sv-cover-bottom,.sv-cover-center) {
     position: relative; isolation: isolate; overflow: clip; background-color: #17212a;
+    display: flex; gap: 32px; min-height: 680px; color: #fff;
+    align-items: flex-end; justify-content: space-between;
+}
+@container (max-width: 900px) {
+    .sve-layout.sve-inline-page .sve-sheet section:is(.sv-cover-bottom,.sv-cover-center) {
+        flex-direction: column; gap: 8px; min-height: 560px;
+        align-items: flex-start; justify-content: flex-end;
+    }
+}
+.sve-layout.sve-inline-page .sve-sheet section.sv-cover-center {
+    flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; gap: 12px;
 }
 .sve-layout.sve-inline-page .sve-sheet section:is(.sv-cover-bottom,.sv-cover-center) > img:first-child,
 .sve-layout.sve-inline-page .sve-sheet section:is(.sv-cover-bottom,.sv-cover-center) > picture:first-child > img {
-    position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover;
+    position: absolute; inset: 0; z-index: -2; width: 100% !important; height: 100% !important; object-fit: cover;
 }
 .sve-layout.sve-inline-page .sve-sheet section:is(.sv-cover-bottom,.sv-cover-center)::before {
     content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: rgb(0 0 0 / 50%);
 }
 .sve-layout.sve-inline-page .sve-sheet section.sv-cover-bottom::before {
     background: linear-gradient(rgb(10 18 26 / 12%),rgb(10 18 26 / 64%) 60%,rgb(10 18 26 / 88%));
+}
+.sve-layout.sve-inline-page .sve-sheet section:is(.sv-cover-bottom,.sv-cover-center) a.sv-element {
+    color: inherit; border: 1px solid currentColor; text-decoration: none;
 }
