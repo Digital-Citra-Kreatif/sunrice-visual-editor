@@ -61,7 +61,12 @@ function DocumentEditor({
     const [filter, search] = useState('');
     const [size, resize] = useState(1440);
     const [error, fail] = useState('');
-    const [html, preview] = useState(() => doc.render(values));
+    // A pending srcdoc navigation must not replace a newer restored revision.
+    // Do not paint the unedited source while the private draft is loading.
+    const [frame, setFrame] = useState(() => ({ html: stored ? '' : doc.render(values), id: 0 }));
+    function preview(html: string) {
+        setFrame((current) => (current.html === html ? current : { html, id: current.id + 1 }));
+    }
     const [dirty, change] = useState(false);
     const [writing, setWriting] = useState(false);
     const holder = useRef<HTMLDivElement>(null);
@@ -183,6 +188,7 @@ function DocumentEditor({
             );
         } catch (e) {
             report('');
+            if (resume && !frame.html) preview(doc.render(values));
             fail(draftError(e));
         } finally {
             pending(false);
@@ -557,7 +563,8 @@ function DocumentEditor({
                             sandbox=""
                             title="Local document"
                             referrerPolicy="no-referrer"
-                            srcDoc={html}
+                            key={frame.id}
+                            srcDoc={frame.html}
                             style={{ width: size, height: 100 / scale + '%', transform: 'scale(' + scale + ')' }}
                         />
                     </div>
