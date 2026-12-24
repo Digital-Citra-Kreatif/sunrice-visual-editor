@@ -10,10 +10,28 @@ if (!site || !dir || !password || !/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.tes
 const layout = site + '/admin/visual-editor/layout';
 await mkdir(dir, { recursive: true });
 const folder = await mkdtemp(dir + '/trial-');
-const title = 'Coastal seedlings ' + Date.now();
+const full = process.env.FULL_PAGE === '1';
+if (full) {
+    await writeFile(
+        folder + '/cover.png',
+        Buffer.from(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+            'base64',
+        ),
+    );
+    await writeFile(
+        folder + '/main.css',
+        'header,footer{padding:18px;background-color:#163d34;font-family:system-ui;color:#ffffff}a{color:#ffffff}main{padding:32px;background-color:#eef5ef;color:#163d34;text-align:center;font-family:system-ui}h1{font-size:48px;margin:0}@media (max-width:767px){h1{font-size:28px}}img{width:100%;max-width:640px}',
+    );
+}
+const title = full ? 'Coastal seedlings' : 'Coastal seedlings ' + Date.now();
 await writeFile(
     folder + '/index.html',
-    '<h1>' + title + '</h1><p>Not selected for publication</p><script>window.privateScript=true</script>',
+    full
+        ? '<link rel="stylesheet" href="main.css"><header><a href="/about">About</a></header><main><h1>' +
+              title +
+              '</h1><p>Fresh herbs</p><img src="cover.png" alt="Greenhouse"></main><footer><p>Visit the coast</p></footer><script>window.privateScript=true</script>'
+        : '<h1>' + title + '</h1><p>Not selected for publication</p><script>window.privateScript=true</script>',
 );
 const browser = await chromium.launch({ channel: 'chrome' });
 const visitor = await browser.newPage();
@@ -55,19 +73,41 @@ try {
     const initial = await publicPage();
     assert.ok(initial.includes('Seeds for coastal gardens.'));
     const designer = await login('designer');
+    if (full) await designer.goto(layout + '?copy=' + crypto.randomUUID());
     await click(designer, 'Import HTML');
     await click(designer, 'Open local website');
     await designer.locator('.sv-document input[webkitdirectory]').setInputFiles(folder);
+    if (full) {
+        await click(designer, 'Save to CMS');
+        await designer.getByText('Private draft saved in Sunrice.').waitFor();
+        await click(designer, 'Store project files');
+        await click(designer, 'Store private copy');
+        await designer.getByText('Project files saved. Reopen with Open CMS project.').waitFor();
+        await designer.reload();
+        await click(designer, 'Import HTML');
+        await click(designer, 'Open CMS project');
+        await click(designer, 'Open');
+        await designer.getByText('Private draft loaded.').waitFor();
+        console.log('Reopened from CMS');
+    }
     await click(designer, 'Use in Sunrice');
-    await click(designer, 'Prepare for publishing');
-    await click(designer, 'Review selected text (1)');
+    if (full) {
+        await click(designer, 'Prepare full page');
+        await designer.getByLabel('Desktop image 1').selectOption('cover');
+        await designer.getByLabel('Phone image 1').selectOption('garden');
+        await shot(designer, 'mapping');
+        await click(designer, 'Review full page');
+    } else {
+        await designer.getByRole('button', { name: /^Prepare (for publishing|text only)$/ }).click();
+        await click(designer, 'Review selected text (1)');
+    }
     const response = designer.waitForResponse(
         (r) => r.url() === layout + '/import' && r.request().headers()['x-confirm-import'] !== undefined,
     );
     await click(designer, 'Create private copy');
     const { revision } = await (await response).json();
     assert.ok(revision);
-    await click(designer, 'Submit text layout for review');
+    await click(designer, full ? 'Submit page for review' : 'Submit text layout for review');
     await designer.getByText(/Sent to the reviewer/).waitFor();
     await shot(designer, 'submitted');
     assert.ok(!(await publicPage()).includes(title));
@@ -101,6 +141,36 @@ try {
         );
         await visitor.goto(site + '/');
         await shot(visitor, 'published');
+        if (full) {
+            assert.ok(
+                html.includes('Fresh herbs') && html.includes('Visit the coast') && html.includes('href="/about"'),
+            );
+            await writeFile(dir + '/released.html', html);
+            for (const [width, file, size] of [
+                [1280, 'cover.png', '48px'],
+                [768, 'cover.png', '48px'],
+                [390, 'garden.png', '28px'],
+            ]) {
+                const device = await browser.newPage({ viewport: { width, height: 900 } });
+                await device.goto(site + '/');
+                const img = device.locator('main img');
+                await img.evaluate((el) => el.decode());
+                const src = new URL(await img.evaluate((el) => el.currentSrc));
+                assert.equal(src.origin, site);
+                assert.equal(src.pathname, '/storage/' + file);
+                assert.equal(await device.locator('main h1').evaluate((el) => getComputedStyle(el).fontSize), size);
+                const downloaded = await device.evaluate(() =>
+                    performance
+                        .getEntriesByType('resource')
+                        .filter((r) => r.initiatorType === 'img')
+                        .map((r) => new URL(r.name).pathname),
+                );
+                assert.deepEqual(downloaded, ['/storage/' + file]);
+                console.log(width, src.pathname, size, 'one image');
+                await shot(device, 'public-' + width);
+                await device.close();
+            }
+        }
     } finally {
         await publisher.getByText(/^Active release · [0-9a-f-]+$/).waitFor();
         await click(publisher, 'Restore selected release');

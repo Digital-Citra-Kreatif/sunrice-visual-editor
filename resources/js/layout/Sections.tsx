@@ -71,7 +71,9 @@ export function Sections({ tree, fields, media, cards, inline, saveTitle, remain
                                 <button key={field} type="button" aria-pressed={field === source && media[field] === pin}
                                     onClick={() => {
                                         if (field === source && choice.id === pin) return;
-                                        if (inline.bindings && (mapped || inline.images[section.field ?? '']?.id === section.media)) {
+                                        if (section.element && inline.pageRelease && !mapped) {
+                                            patch({ field, media: choice.id });
+                                        } else if (inline.bindings && (mapped || inline.images[section.field ?? '']?.id === section.media)) {
                                             patch({ bindings: { ...section.bindings, image: { field, id: choice.id} } });
                                         } else {
                                             patch({ field, media: media[field], alt: undefined, decorative: undefined });
@@ -83,6 +85,26 @@ export function Sections({ tree, fields, media, cards, inline, saveTitle, remain
                                 </button>
                             ))}
                         </div>
+                        {inline.pageRelease && section.element === 'img' && !mapped && <>
+                            <p>Desktop is the default. Choose an override for each smaller screen.</p>
+                            {(['tablet', 'phone'] as const).map(device => {
+                                const current = section.sources?.[device];
+                                const stale = current && inline.images[current.field]?.id !== current.id;
+                                return <label key={device}>{device === 'tablet' ? 'Tablet' : 'Phone'} image
+                                    <select value={stale ? '!' : current?.field ?? ''} onChange={event => {
+                                        const field = event.target.value;
+                                        const sources = { ...section.sources };
+                                        if (field) sources[device] = { field, id: inline.images[field].id };
+                                        else delete sources[device];
+                                        patch({ sources: Object.keys(sources).length ? sources : undefined });
+                                    }}>
+                                        <option value="">Use desktop</option>
+                                        {stale && <option disabled value="!">Choose a replacement</option>}
+                                        {Object.keys(inline.images).map(field => <option key={field}>{field}</option>)}
+                                    </select>
+                                </label>;
+                            })}
+                        </>}
                         {mapped && <button type="button" onClick={() => {
                             const bindings = { ...section.bindings };
                             delete bindings.image;

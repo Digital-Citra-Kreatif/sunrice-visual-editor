@@ -127,7 +127,17 @@ final class FragmentImport
                 if (! isset($images[$field]) || $item['text'] !== '' || $item['children']) {
                     $this->invalid('Use an available image field name as src. URLs and files cannot be imported.');
                 }
-                $out[] = $this->node('image') + ['field' => $field, 'media' => $images[$field]['id'], 'alt' => $attrs['alt'] ?? $images[$field]['alt']];
+                $extra = [];
+                foreach (['phone', 'tablet'] as $device) {
+                    $source = $attrs['data-'.$device] ?? null;
+                    if ($source !== null) {
+                        if (! isset($images[$source])) {
+                            $this->invalid('Use published image fields for responsive images.');
+                        }
+                        $extra['sources'][$device] = ['field' => $source, 'id' => $images[$source]['id']];
+                    }
+                }
+                $out[] = $extra + $this->node('image') + ['field' => $field, 'media' => $images[$field]['id'], 'alt' => $attrs['alt'] ?? $images[$field]['alt']];
             } elseif ($tag === 'a') {
                 $out[] = $this->node('cta') + ['label' => $this->text($item), 'href' => $attrs['href'] ?? ''];
             } elseif ($tag === 'article' || $tag === 'ol' || $tag === 'ul') {

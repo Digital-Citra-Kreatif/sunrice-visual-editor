@@ -29,7 +29,7 @@ final readonly class LayoutRenderer
         unset($node);
 
         return [
-            'html' => View::make('sunrice-visual-editor::layout.sections', ['nodes' => $nodes, 'types' => SectionRegistry::TYPES])->render(),
+            'html' => View::make('sunrice-visual-editor::layout.sections', ['nodes' => $nodes, 'types' => SectionRegistry::TYPES, 'breakpoints' => Responsive::widths()])->render(),
             'css' => $this->css().(array_column($nodes, 'element') === [] ? '' : file_get_contents(__DIR__.'/../../resources/css/fragment.css')).(array_column($nodes, 'version') === [] ? '' : file_get_contents(__DIR__.'/../../resources/css/library.css')).Responsive::css($rules),
             'dependencies' => $digest,
         ];
@@ -101,6 +101,15 @@ final readonly class LayoutRenderer
                     throw ValidationException::withMessages(['tree' => 'The selected image is unavailable in the published entry.']);
                 }
                 $node['image'] = $value;
+                foreach ($node['sources'] ?? [] as $device => $source) {
+                    $key = $source['field'];
+                    $picture = $key === $field ? $value : ($dependencies[$key] ?? SunriceBridge::layoutImage($fields[$key] ?? null, $fields['@locale']));
+                    if ($picture === null || $picture['id'] !== $source['id'] || str_contains($picture['url'], ',')) {
+                        throw ValidationException::withMessages(['tree' => 'A responsive image is unavailable.']);
+                    }
+                    $dependencies[$key] = $picture;
+                    $node['variants'][$device] = $picture['url'];
+                }
             } else {
                 if (! is_string($value) || (Bindings::enabled() && (trim($value) === '' || mb_strlen($value) > 180))) {
                     throw ValidationException::withMessages(['tree' => 'A text binding is unavailable in the published entry.']);

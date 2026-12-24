@@ -23,6 +23,7 @@ use Sunrice\VisualEditor\Layout\ImportRelease;
 use Sunrice\VisualEditor\Layout\LayoutRenderer;
 use Sunrice\VisualEditor\Layout\Releases;
 use Sunrice\VisualEditor\Layout\Scope;
+use Sunrice\VisualEditor\Layout\SectionRegistry;
 use Sunrice\VisualEditor\Support\Access;
 use Sunrice\VisualEditor\Support\SunriceBridge;
 use Sunrice\VisualEditor\Tests\Support\WithEveryField;
@@ -1373,4 +1374,35 @@ it('stores large encrypted canvas snapshots compactly and reads existing data', 
     }
     expect(fn () => CanvasPayload::read($encoded, 500))->toThrow(RuntimeException::class);
     expect(fn () => CanvasPayload::read(substr($encoded, 8)))->toThrow(DecryptException::class);
+});
+
+it('requires page opt-in and pins responsive public image fields and internal links', function () {
+    app()->instance('env', 'local');
+    config(['sunrice-visual-editor.layout.inline' => true, 'sunrice-visual-editor.layout.library' => true, 'sunrice-visual-editor.layout.import' => true, 'sunrice-visual-editor.layout.import_release' => true]);
+    $workspace = 'f5ed1700'.substr((string) Str::uuid(), 8);
+    $parser = new FragmentImport;
+    $images = ['cover' => ['id' => 2, 'alt' => 'Cover'], 'detail' => ['id' => 3, 'alt' => 'Detail']];
+    $input = $parser->convert('<header><a href="/about">About</a></header><main><img src="cover" data-phone="detail"/></main>', $images)['tree'];
+    $registry = new SectionRegistry;
+    $validate = fn ($nodes) => $registry->validate($nodes, ['cover' => 'image', 'detail' => 'image']);
+    $tree = $validate($input);
+    array_walk_recursive($tree, function (&$value, $key) {
+        if ($key === 'id' && is_string($value)) {
+            $value = 'f5ed1700'.substr($value, 8);
+        }
+    });
+    expect($tree[1]['children'][0]['sources']['phone'])->toBe(['field' => 'detail', 'id' => 3])
+        ->and(ImportRelease::permits($workspace, $tree))->toBeFalse();
+    config(['sunrice-visual-editor.layout.page_release' => true]);
+    expect(ImportRelease::permits($workspace, $tree))->toBeTrue()
+        ->and(ImportRelease::permits('main', $tree))->toBeFalse();
+    foreach (['phone' => ['field' => 'missing', 'id' => 3], 'watch' => ['field' => 'detail', 'id' => 3], 'tablet' => ['field' => 'detail', 'id' => 0]] as $device => $source) {
+        $bad = $input;
+        $bad[1]['children'][0]['sources'] = [$device => $source];
+        expect(fn () => $validate($bad))->toThrow(ValidationException::class);
+    }
+    $input[0]['children'][0]['href'] = '//example.com';
+    expect(fn () => $validate($input))->toThrow(ValidationException::class);
+    app()->instance('env', 'production');
+    expect(ImportRelease::permits($workspace, $tree))->toBeFalse();
 });
