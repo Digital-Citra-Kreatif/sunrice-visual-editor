@@ -539,6 +539,54 @@ try {
                 );
                 assert.equal(requests.length, 2);
                 await page.screenshot({ path: dir + '/' + engine + '-restored.png' });
+                if (process.env.TEST_PROJECT === '1') {
+                    await button('Store project files').click();
+                    await page.screenshot({ path: dir + '/' + engine + '-review.png' });
+                    const t = Date.now();
+                    await button('Store private copy').click();
+                    await panel.getByText('Project files saved. Reopen with Open CMS project.').waitFor();
+                    console.log('store', Date.now() - t, requests[2].length);
+                    const project = JSON.parse(requests[2]);
+                    assert.ok(project.files.some(([name]) => name === 'index.html'));
+                    assert.ok(!project.files.some(([name]) => name.endsWith('.js') || name.endsWith('.md')));
+                    const fresh = await browser.newPage({
+                        viewport,
+                        storageState: { cookies: await page.context().cookies(), origins: [] },
+                    });
+                    fresh.setDefaultTimeout(45000);
+                    await fresh.goto(page.url());
+                    const hit = (name) => fresh.getByRole('button', { name, exact: true }).click();
+                    await hit('Import HTML');
+                    const calls = [];
+                    fresh.on('request', (r) => {
+                        if (r.url().includes('/canvas-draft?')) calls.push(r.postData());
+                    });
+                    const now = Date.now();
+                    await hit('Open CMS project');
+                    await fresh.getByText('Private draft loaded.').waitFor();
+                    const preview = fresh.frameLocator('iframe[title="Local document"]');
+                    await preview.getByText(title, { exact: true }).first().waitFor();
+                    console.log('reopen', Date.now() - now);
+                    assert.equal(await preview.locator('img').first().getAttribute('src'), originalImage);
+                    await fresh.getByLabel('Document width').selectOption('390');
+                    await preview.getByAltText(alt, { exact: true }).waitFor();
+                    assert.equal(await preview.getByAltText(alt, { exact: true }).getAttribute('src'), changedImage);
+                    await fresh.screenshot({ path: dir + '/' + engine + '-project.png' });
+                    await hit('Edit on page');
+                    await fresh.getByLabel('Image on page').selectOption('0');
+                    await fresh.getByLabel('Apply image to').selectOption('device');
+                    await hit('Reset image');
+                    await hit('Save to CMS');
+                    await fresh.getByText('Private draft saved in Sunrice.').waitFor();
+                    assert.equal(calls.length, 3);
+                    assert.ok(calls[2].length < 1024 && !calls[2].includes('files'));
+                    await hit('Apply to local preview');
+                    assert.equal(await preview.locator('img').first().getAttribute('src'), originalImage);
+                    fresh.on('dialog', (d) => d.accept());
+                    await hit('Remove stored files');
+                    await fresh.getByText('Stored files removed. The private draft is unchanged.').waitFor();
+                    await fresh.close();
+                }
             }
             assert.deepEqual(events, []);
         }
