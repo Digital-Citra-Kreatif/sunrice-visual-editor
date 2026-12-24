@@ -1890,3 +1890,9 @@
 .sv-design-tools :is(input,select) { max-width:220px; height:34px; }
 .sv-design-tools input[type=color] { padding:2px; width:50px; cursor:pointer; }
 .sv-design-tools + .sv-direct { height:59vh; }
+.sv-local-images { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr)); gap:10px; margin-block:16px; }
+.sv-work .sv-local-picker .sv-local-images button { display:grid; gap:6px; height:auto; overflow-wrap:anywhere; white-space:normal; text-align:left; }
+.sv-local-images small { opacity:.8; }
+.sv-local-picker::backdrop { background:#102f2b70; }
+.sv-local-images .sv-photo { display:grid; place-items:center; height:128px; width:100%; background:#eff4f2; border-radius:6px; overflow:hidden; }
+.sv-local-images .sv-photo img { height:128px; width:100%; object-fit:contain; }

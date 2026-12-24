@@ -1,3 +1,6 @@
+import { useState } from 'react';
+import { LocalPicker } from './LocalPicker';
+import { device, changeStyle, type StyledText } from './localDesign';
 import type { LocalPage } from './localDocument';
 import { leading, sizes, weights, type LocalDesign, type Typography } from './localDesign';
 export type Selection = { kind: 'text' | 'images'; id: number };
@@ -6,14 +9,23 @@ export function DesignTools({
     design,
     target,
     patch,
+    width,
+    picker,
 }: {
     doc: LocalPage;
+    width: number;
+    picker?: string | null;
     design: LocalDesign;
     target: Selection | null;
-    patch: (target: Selection, value: LocalDesign['images'][number] | Typography | null | undefined) => void;
+    patch: (target: Selection, value: LocalDesign['images'][number] | StyledText | null | undefined) => void;
 }) {
     const image = target?.kind === 'images' ? (design.images[target.id] ?? doc.images[target.id]) : null;
-    const style = target?.kind === 'text' ? (design.text[target.id] ?? {}) : {};
+    const [individual, selectScope] = useState(false);
+    const scope = individual ? device(width) : 'All';
+    const existing = target?.kind === 'text' ? (design.text[target.id] ?? {}) : {};
+    const { devices, ...base } = existing;
+    const style = individual ? (devices?.[device(width)] ?? {}) : base;
+    const update = (value: Typography | null) => patch(target!, changeStyle(existing, scope, value));
     function numeric(key: 'size' | 'line' | 'weight', label: string, choices: number[]) {
         return (
             <label>
@@ -21,11 +33,11 @@ export function DesignTools({
                 <select
                     aria-label={label}
                     value={style[key] ?? ''}
-                    onChange={(e) =>
-                        patch(target!, { ...style, [key]: e.target.value ? Number(e.target.value) : undefined })
-                    }
+                    onChange={(e) => update({ ...style, [key]: e.target.value ? Number(e.target.value) : undefined })}
                 >
-                    <option value="">Original</option>
+                    <option value="">
+                        {individual ? 'Inherit' + (base[key] ? ' · ' + base[key] : '') : 'Original'}
+                    </option>
                     {choices.map((n) => (
                         <option key={n} value={n}>
                             {n}
@@ -65,13 +77,28 @@ export function DesignTools({
                             value={image.path}
                             onChange={(e) => patch(target, { ...image, path: e.target.value })}
                         >
-                            {Array.from(doc.assets.keys(), (path) => (
-                                <option key={path} value={path}>
-                                    {path}
-                                </option>
-                            ))}
+                            {image.path.startsWith('@cms/') && (
+                                <option value={image.path}>CMS #{image.path.split('/')[1]}</option>
+                            )}
+                            {Array.from(doc.assets.keys())
+                                .filter((p) => !p.startsWith('@cms/'))
+                                .map((path) => (
+                                    <option key={path} value={path}>
+                                        {path}
+                                    </option>
+                                ))}
                         </select>
                     </label>
+                    {picker && (
+                        <LocalPicker
+                            key={target.id}
+                            url={picker}
+                            choose={({ path, data, alt }) => {
+                                doc.assets.set(path, data);
+                                patch(target, { path, alt });
+                            }}
+                        />
+                    )}
                     <label>
                         Alt text
                         <input
@@ -85,17 +112,34 @@ export function DesignTools({
             ) : target ? (
                 <>
                     <label>
+                        Apply style to
+                        <select
+                            aria-label="Apply style to"
+                            value={individual ? 'device' : 'all'}
+                            onChange={(e) => selectScope(e.target.value === 'device')}
+                        >
+                            <option value="all">All devices</option>
+                            <option value="device">{device(width)} only</option>
+                        </select>
+                    </label>
+                    <label>
                         Color
                         <input
                             type="color"
-                            value={style.color ?? '#000000'}
-                            onChange={(e) => patch(target, { ...style, color: e.target.value })}
+                            value={style.color ?? base.color ?? '#000000'}
+                            onChange={(e) => update({ ...style, color: e.target.value })}
                         />
                     </label>
+                    {style.color && (
+                        <button onClick={() => update({ ...style, color: undefined })}>
+                            {individual ? 'Inherit color' : 'Original color'}
+                        </button>
+                    )}
                     {numeric('size', 'Size (px)', sizes)}
                     {numeric('weight', 'Weight', weights)}
                     {numeric('line', 'Line height', leading)}
-                    <button onClick={() => patch(target, null)}>Reset style</button>
+                    <button onClick={() => update(null)}>Reset style</button>
+                    {!individual && devices?.[device(width)] && <small>{device(width)} styles take priority.</small>}
                 </>
             ) : (
                 <span>Select text or an image to change its appearance.</span>

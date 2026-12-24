@@ -990,3 +990,38 @@ Only the separate text transfer can send content to Sunrice.
 
 Run the local-document test with TEST_LOCAL_DESIGN=1 on the Sigana
 fixture to exercise replacement, typography, restore and network isolation.
+
+### Phase 22 · Styling by device and CMS photos
+
+In **Edit on page**, select a text block and choose **Apply style to**.
+**All devices** sets defaults. Choose the current device to change only
+its color, size, weight or line height. The scope follows the width selector
+while in device mode (Desktop 1440, Tablet 768, Phone 390). Each device
+inherits directly from the defaults. **Reset style** clears only the
+selected scope. The three presets affect local rendering only.
+
+Select a replaceable image, open **Media Library**, then search by name
+or browse folders. Selecting a photo replaces it across all devices and
+copies its alt text for local editing. **Reset image** returns to the
+original local photo. No upload or CMS edit occurs. The picker is available
+only to local import designers with media viewing permission on a panel
+with a library. Browsing uses the authenticated panel picker. Picking
+an ID checks access again. Only the parent requests public files from
+same-origin /storage/ URLs, without cookies or redirects. No local site
+content is sent. The sandbox still receives only data images.
+
+Library limits are eight distinct photos per draft, 2 MB per PNG, WebP or
+JPEG and 16 megapixels per decoded image. Visible thumbnails have a 200 KB
+transfer limit each. Larger or missing thumbnails leave filenames available.
+External storage and custom URL schemes are unsupported. Keep the source
+folder for **Restore draft**. Version 3 retains device overrides and stores
+CMS IDs with content hashes. Restoring library references asks before
+contacting the CMS and requires access to the unchanged files. If access
+is denied or a photo changed, the previous preview remains intact.
+Versions 1 and 2 remain readable.
+
+Run the Sigana browser flow with TEST_LOCAL_DESIGN=1 and TEST_LOCAL_MEDIA=1
+on a disposable local panel with cover.png and garden.png in the root library.
+The latter uses the alt text “The trial greenhouse by the sea”. The test
+checks device isolation, selection, denied access and content changes on
+restore, and rejects unexpected network requests.

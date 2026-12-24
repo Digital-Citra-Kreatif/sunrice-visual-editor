@@ -39,3 +39,47 @@ test('charges each replacement and refuses out-of-scope indices or files', () =>
     ])
         assert.throws(() => validate({ ...blankDesign(), ...invalid }));
 });
+
+import { changeStyle, effective } from '../../resources/js/layout/localDesign.ts';
+import { allowed, mediaIds } from '../../resources/js/layout/localMedia.ts';
+
+test('device overrides inherit each property independently and reset without changing the others', () => {
+    const base = { size: 48, color: '#ffffff' };
+    const phone = changeStyle(base, 'Phone', { size: 24 });
+    const tablet = changeStyle(phone, 'Tablet', { weight: 700 });
+    validate({ text: { 0: tablet }, images: {} });
+    assert.deepEqual(effective(tablet, 1440), base);
+    assert.deepEqual(effective(tablet, 390), { ...base, size: 24 });
+    assert.deepEqual(effective(tablet, 768), { ...base, weight: 700 });
+    assert.deepEqual(changeStyle(tablet, 'Tablet', null), phone);
+    assert.deepEqual(changeStyle(phone, 'Phone', null), base);
+    for (const devices of [
+        { Phone: { size: 999 } },
+        { Phone: { color: 'url(invalid)' } },
+        { Desktop: [] },
+        { Unknown: {} },
+        null,
+    ])
+        assert.throws(() => validate({ text: { 0: { devices } }, images: {} }));
+});
+test('CMS photos require a bounded same-origin public storage resource and pinned draft identity', () => {
+    const origin = 'https://cms.test';
+    const item = { id: 42, filename: 'a.jpg', size: 5000, url: '/storage/images/a.jpg?v=1', mimeType: 'image/jpeg' };
+    assert.ok(allowed(item, origin));
+    for (const url of [
+        'https://elsewhere.test/storage/a.jpg',
+        '//external.test/storage/a.jpg',
+        '/admin/users',
+        '/storage/a.svg',
+        '/storage/a.jpg?redirect=x',
+        'data:image/png;...',
+    ])
+        assert.equal(allowed({ ...item, url }, origin), false);
+    assert.equal(allowed({ ...item, size: 2000001 }, origin), false);
+    const path = '@cms/42/' + 'a'.repeat(64);
+    assert.deepEqual(mediaIds([{ path }, { path }]), [{ id: 42, path }]);
+    assert.throws(() => mediaIds([{ path: '@cms/42' }]));
+    assert.throws(() =>
+        mediaIds(Array.from({ length: 9 }, (_, i) => ({ path: '@cms/' + (i + 1) + '/' + 'b'.repeat(64) }))),
+    );
+});

@@ -1183,3 +1183,15 @@ it('blocks activation with unknown or nonpersistent rate limiter stores', functi
     config(['cache.stores.pilot' => ['driver' => 'redis']]);
     expect(Releases::available($scope))->toBeTrue();
 });
+
+it('offers the CMS picker only to a local import designer with media access', function () {
+    config(['sunrice-visual-editor.layout.inline' => true, 'sunrice-visual-editor.layout.library' => true, 'sunrice-visual-editor.layout.import' => true]);
+    app()->instance('env', 'local');
+    $this->actingAs($this->designer);
+    $check = fn (?string $picker) => $this->get($this->url)->assertOk()->assertInertia(fn ($page) => $page->where('inline.mediaPicker', $picker));
+    $check(null);
+    $this->designer->givePermissionTo(Permission::findOrCreate('sunrice.media.view', Access::guard()));
+    $check('/admin/media/picker');
+    config(['sunrice-visual-editor.layout.import' => false]);
+    $check(null);
+});
