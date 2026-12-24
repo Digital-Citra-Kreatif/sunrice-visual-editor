@@ -126,13 +126,16 @@ async function readPhoto(item: Item, signal: AbortSignal, limit: number) {
     if (image.naturalWidth * image.naturalHeight > 16000000) throw Error(unavailable);
     return { path: '@cms/' + item.id + '/' + hash, data, alt: item.alt?.slice(0, 500) ?? '' };
 }
-export function mediaIds(images: Record<number, { path: string }>) {
+type Photos = Record<number, { path: string; devices?: Record<string, { path: string }> }>;
+export function photoPaths(images: Photos) {
+    return Object.values(images).flatMap((photo) => [
+        photo.path,
+        ...Object.values(photo.devices ?? {}).map((p) => p.path),
+    ]);
+}
+export function mediaIds(images: Photos) {
     if (!images || typeof images !== 'object' || Object.keys(images).length > 500) throw Error(unavailable);
-    const keys = new Set(
-        Object.values(images)
-            .map((i) => i.path)
-            .filter((p) => p.startsWith('@cms/')),
-    );
+    const keys = new Set(photoPaths(images).filter((p) => p.startsWith('@cms/')));
     if (keys.size > 8) throw Error('Use up to eight different library images.');
     return Array.from(keys, (path) => {
         const match = /^@cms\/([1-9]\d{0,14})\/[a-f0-9]{64}$/.exec(path);

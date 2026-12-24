@@ -128,6 +128,7 @@ export type Inline = {
     library?: boolean;
     projectStyles?: { label:string; version:number; paint:Paint }[];
     importRelease?: boolean;
+    canvasDraft?: string | null;
     mediaPicker?: string | null;
     importUrl?: string | null;
     kitUrl?: string | null;

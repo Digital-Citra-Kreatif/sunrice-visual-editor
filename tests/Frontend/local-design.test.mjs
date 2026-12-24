@@ -83,3 +83,30 @@ test('CMS photos require a bounded same-origin public storage resource and pinne
         mediaIds(Array.from({ length: 9 }, (_, i) => ({ path: '@cms/' + (i + 1) + '/' + 'b'.repeat(64) }))),
     );
 });
+
+import { changePicture, pictureAt } from '../../resources/js/layout/localDesign.ts';
+test('photo and alt follow one device independently of the shared fallback', () => {
+    const original = images[0],
+        phone = { path: 'b', alt: 'Portrait' },
+        wide = { path: 'a', alt: 'Landscape' };
+    const one = changePicture(original, undefined, 'Phone', phone);
+    const both = changePicture(original, one, 'All', wide);
+    assert.deepEqual(pictureAt(both, 390), phone);
+    assert.deepEqual(pictureAt(both, 768), wide);
+    assert.deepEqual(pictureAt(both, 1440), wide);
+    assert.deepEqual(changePicture(original, both, 'All', null), one);
+    assert.deepEqual(changePicture(original, both, 'Phone', null), wide);
+    assert.equal(changePicture(original, one, 'Phone', null), null);
+});
+test('every device has its own expanded asset budget and checked library refs', () => {
+    const big = { path: 'b', alt: '' };
+    const variant = (name) => ({ ...images[0], devices: { [name]: big } });
+    validate({ text: {}, images: { 0: variant('Phone'), 1: variant('Tablet') } });
+    assert.throws(() => validate({ text: {}, images: { 0: variant('Phone'), 1: variant('Phone') } }));
+    for (const invalid of [variant('Watch'), { ...images[0], devices: { Desktop: { path: 'unknown', alt: '' } } }])
+        assert.throws(() => validate({ text: {}, images: { 0: invalid } }));
+    const path = '@cms/2/' + 'c'.repeat(64);
+    assert.deepEqual(mediaIds({ 0: { ...images[0], devices: { Tablet: { path, alt: 'Tablet' } } } }), [
+        { id: 2, path },
+    ]);
+});

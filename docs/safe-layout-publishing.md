@@ -955,7 +955,7 @@ frame with only the scripts sandbox permission. Its CSP requires the panel
 nonce for the fixed Sunrice editing helper. Site scripts, handlers and
 embedded pages remain excluded. Never grant same-origin access, insert
 source markup into the helper, or let a message invoke CMS operations.
-A private MessageChannel connects to the frame. Only a user-initiated apply
+A private MessageChannel connects to the frame. Only a user-initiated apply or save
 accepts indexed plain text, validated again before escaped preview rendering.
 Keystrokes do not rebuild the document or issue requests. If initialization
 fails, discard the session and use the panel.
@@ -986,7 +986,7 @@ The existing 24 MB expanded asset limit includes repeated replacements.
 **Apply to local preview** and **Download local draft** save changes
 locally. Version 2 JSON references images by path, so keep the folder
 alongside it. Older text drafts still load and reset design overrides.
-Only the separate text transfer can send content to Sunrice.
+Use the separate text transfer for an entry or the Phase 23 private draft for canvas work.
 
 Run the local-document test with TEST_LOCAL_DESIGN=1 on the Sigana
 fixture to exercise replacement, typography, restore and network isolation.
@@ -1001,14 +1001,13 @@ inherits directly from the defaults. **Reset style** clears only the
 selected scope. The three presets affect local rendering only.
 
 Select a replaceable image, open **Media Library**, then search by name
-or browse folders. Selecting a photo replaces it across all devices and
+or browse folders. By default a photo replaces it across all devices and
 copies its alt text for local editing. **Reset image** returns to the
 original local photo. No upload or CMS edit occurs. The picker is available
 only to local import designers with media viewing permission on a panel
 with a library. Browsing uses the authenticated panel picker. Picking
 an ID checks access again. Only the parent requests public files from
-same-origin /storage/ URLs, without cookies or redirects. No local site
-content is sent. The sandbox still receives only data images.
+same-origin /storage/ URLs, without cookies or redirects. Browsing does not send local site content. The sandbox still receives only data images.
 
 Library limits are eight distinct photos per draft, 2 MB per PNG, WebP or
 JPEG and 16 megapixels per decoded image. Visible thumbnails have a 200 KB
@@ -1025,3 +1024,46 @@ on a disposable local panel with cover.png and garden.png in the root library.
 The latter uses the alt text “The trial greenhouse by the sea”. The test
 checks device isolation, selection, denied access and content changes on
 restore, and rejects unexpected network requests.
+
+### Phase 23 · Device images and private CMS drafts
+
+In the isolated pilot, run the package migrations before using CMS saves.
+The new table is `sve_canvas_drafts`. No feature flags change. Keep the
+Laravel encryption key available when backing up or restoring this table.
+
+1. In **Edit on page**, select a picture. **Apply image to** defaults to
+   all devices. For a portrait crop choose the phone width, then **Phone
+   only**. Pick a file from the selected folder or **Media Library**.
+   Each override stores a complete image and alt pair. Switching widths
+   follows the selected scope. **Reset image** removes the selected
+   override. Resetting the shared photo keeps device overrides.
+2. **Save to CMS** commits pending inline text and saves a private draft
+   while the editor stays open. After a successful save, discarding the
+   session returns to the last saved state. **Apply to local preview** and
+   **Download local draft** still work offline without writing to the CMS.
+3. To resume, open the same layout copy and the same local folder, then
+   **Load CMS draft**. Confirm replacement of the preview. The source
+   fingerprint covers index.html and the ordered editable targets. Keep
+   local styles and photos alongside the HTML. Changing their bytes at
+   the same path can change the result. Library photos must still match
+   their saved hashes. Local JSON versions 1–3 remain readable.
+
+The CMS keeps one encrypted snapshot per designer, layout scope (including
+locale), workspace and source fingerprint. A save sends only changed text,
+style overrides, image references, alt text and identifying metadata. Local
+references include relative paths. Source files and image bytes stay out
+of the save request. The limit is 256 KiB. This does not publish, change a
+CMS entry, write Blade or register a public use of a library image. Removing
+or replacing a library image can prevent reopening a draft.
+
+A write requires the previous revision. An identical retry returns the
+current revision. On conflict, download a local copy before loading the
+newer CMS draft. A failed request leaves the current edits available.
+CMS reads and writes use the private, throttled layout routes. The server
+rechecks designer scope, local import eligibility and library access, batches
+the media lookup and checks the content of up to eight bounded public files.
+Switching device or typing does not save to the network.
+
+Run the Phase 22 disposable browser flow with TEST_CANVAS_DRAFT=1 to persist
+a test draft. The browser checks the save payload, switches widths and
+reopens the same folder. This test writes to the lab database.

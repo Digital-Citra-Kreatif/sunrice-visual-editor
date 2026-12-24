@@ -110,7 +110,7 @@ export function LocalPicker({
                         Close library
                     </button>
                 </div>
-                <p>Choose a photo for all devices. Local preview only.</p>
+                <p>Choose a photo for the selected scope. The original stays in the library.</p>
                 <div className="sv-row">
                     <input
                         aria-label="Search images"

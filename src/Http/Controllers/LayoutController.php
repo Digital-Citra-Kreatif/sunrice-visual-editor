@@ -16,9 +16,11 @@ use Inertia\Inertia;
 use Sunrice\VisualEditor\Actions\ActivateLayoutRelease;
 use Sunrice\VisualEditor\Actions\ApproveLayoutRevision;
 use Sunrice\VisualEditor\Actions\RequestLayoutReview;
+use Sunrice\VisualEditor\Actions\SaveCanvasDraft;
 use Sunrice\VisualEditor\Actions\SaveLayoutDraft;
 use Sunrice\VisualEditor\Actions\SaveLayoutTitle;
 use Sunrice\VisualEditor\Layout\Bindings;
+use Sunrice\VisualEditor\Layout\CanvasDraft;
 use Sunrice\VisualEditor\Layout\FragmentImport;
 use Sunrice\VisualEditor\Layout\ImportRelease;
 use Sunrice\VisualEditor\Layout\KitTargets;
@@ -98,6 +100,9 @@ final readonly class LayoutController
                 ] : null,
                 'importRelease' => ! $target && ImportRelease::enabled() && Releases::available($scope),
                 'kitUrl' => ! $target && FragmentImport::enabled($request) && config('sunrice-visual-editor.layout.kit_pages', []) !== [] ? route('sunrice.admin.visual-editor.layout.kit-pages', absolute: false) : null,
+                'canvasDraft' => ! $target && FragmentImport::enabled($request) ? route('sunrice.admin.visual-editor.layout.canvas-draft', [
+                    'copy' => $workspace, 'owner' => CanvasDraft::owner($scope, $user, $workspace),
+                ], absolute: false) : null,
                 'mediaPicker' => ! $target && FragmentImport::enabled($request) && SunriceBridge::mayPickMedia($user)
                     && app('router')->has('sunrice.admin.media.picker') ? route('sunrice.admin.media.picker', absolute: false) : null,
                 'importUrl' => ! $target && FragmentImport::enabled($request) ? route('sunrice.admin.visual-editor.layout.import', absolute: false) : null,
@@ -118,6 +123,31 @@ final readonly class LayoutController
         ])->toResponse($request);
 
         return $response;
+    }
+
+    public function canvasDraft(Request $request, SaveCanvasDraft $save): Response
+    {
+        [$scope, $user] = $this->identity($request);
+        abort_unless(FragmentImport::enabled($request) && Scope::writable() && $scope->designer($user), 403);
+        $workspace = $request->query('copy');
+        abort_unless(is_string($workspace) && ($workspace === 'main' || Str::isUuid($workspace)), 404);
+        $owner = CanvasDraft::owner($scope, $user, $workspace);
+        abort_unless($request->query('owner') === $owner, 403);
+        abort_unless($request->header('Content-Type') === 'application/octet-stream', 415);
+        abort_if((int) $request->header('Content-Length') > CanvasDraft::LIMIT, 413);
+        $input = stream_get_contents($request->getContent(true), CanvasDraft::LIMIT + 1);
+        abort_if($input === false || strlen($input) > CanvasDraft::LIMIT, 413);
+        abort_if(SunriceBridge::layoutFields($scope, $user) === null, 404);
+
+        return response()->json($this->write($scope, $user, 'canvas', function () use ($owner, $input, $scope, $user, $save) {
+            $body = json_decode($input, false, 12);
+            abort_unless($body instanceof \stdClass && is_string($body->source ?? null) && preg_match('/^[a-f0-9]{64}$/D', $body->source), 422);
+            $slot = hash('sha256', $owner.$body->source);
+
+            return ($body->action ?? null) === 'load'
+                ? CanvasDraft::load($slot, $scope, $user)
+                : $save->handle($scope, $user, $slot, $body);
+        }));
     }
 
     public function save(Request $request, SaveLayoutDraft $save): Response

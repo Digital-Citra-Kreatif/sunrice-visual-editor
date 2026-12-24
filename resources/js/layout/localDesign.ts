@@ -22,7 +22,27 @@ export function changeStyle(style: StyledText, scope: Device | 'All', patch: Typ
     if (Object.keys(next).length) result.devices = next;
     return Object.keys(result).length ? result : null;
 }
-export type LocalDesign = { text: Record<number, StyledText>; images: Record<number, Picture> };
+export type ResponsivePhoto = Picture & { devices?: Partial<Record<Device, Picture>> };
+export function pictureAt(image: ResponsivePhoto, width: number): Picture {
+    return image.devices?.[device(width)] ?? { path: image.path, alt: image.alt };
+}
+export function changePicture(
+    original: Picture,
+    existing: ResponsivePhoto | undefined,
+    scope: Device | 'All',
+    patch: Picture | null,
+): ResponsivePhoto | null {
+    const { devices: prior, ...base } = existing ?? { ...original, devices: undefined };
+    const next = { ...prior };
+    if (scope !== 'All') {
+        if (patch) next[scope] = patch;
+        else delete next[scope];
+    }
+    const fallback = scope === 'All' ? (patch ?? original) : base;
+    if (Object.keys(next).length) return { ...fallback, devices: next };
+    return fallback.path === original.path && fallback.alt === original.alt ? null : fallback;
+}
+export type LocalDesign = { text: Record<number, StyledText>; images: Record<number, ResponsivePhoto> };
 export const blankDesign = (): LocalDesign => ({ text: {}, images: {} });
 export const sizes = [12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 48, 56, 64, 72, 80, 96, 112, 128];
 export const weights = [300, 400, 500, 600, 700, 800, 900];
@@ -81,18 +101,33 @@ export function validateDesign(
             }
         }
     }
+
+    const totals = devices.map(() => budget);
     for (const i of keys(design.images, images.length)) {
-        const picture = design.images[i];
+        const { devices: overrides, ...base } = design.images[i];
         if (
-            !picture ||
-            typeof picture.path !== 'string' ||
-            !assets.has(picture.path) ||
-            typeof picture.alt !== 'string' ||
-            picture.alt.length > 500 ||
-            Object.keys(picture).some((k) => k !== 'path' && k !== 'alt')
+            overrides !== undefined &&
+            (!overrides ||
+                typeof overrides !== 'object' ||
+                Array.isArray(overrides) ||
+                Object.keys(overrides).some((k) => !devices.includes(k as Device)))
         )
-            throw Error('Check local image paths and alt text.');
-        budget += assets.get(images[i].path)!.length - assets.get(picture.path)!.length;
+            throw Error('Unknown image device.');
+        for (const picture of [base, ...Object.values(overrides ?? {})]) {
+            if (
+                !picture ||
+                typeof picture.path !== 'string' ||
+                !assets.has(picture.path) ||
+                typeof picture.alt !== 'string' ||
+                picture.alt.length > 500 ||
+                Object.keys(picture).some((k) => k !== 'path' && k !== 'alt')
+            )
+                throw Error('Check local image paths and alt text.');
+        }
+        devices.forEach((name, index) => {
+            const picture = overrides?.[name] ?? base;
+            totals[index] += assets.get(images[i].path)!.length - assets.get(picture.path)!.length;
+        });
     }
-    if (budget < 0) throw Error('Expanded assets exceed 24 MB.');
+    if (totals.some((n) => n < 0)) throw Error('Expanded assets exceed 24 MB.');
 }
