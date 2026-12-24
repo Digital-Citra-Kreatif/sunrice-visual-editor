@@ -1987,3 +1987,75 @@
 .sve-layout.sve-inline-page .sve-sheet section:is(.sv-cover-bottom,.sv-cover-center) a.sv-element {
     color: inherit; border: 1px solid currentColor; text-decoration: none;
 }
+/* Only the reconstructed frame can contain an overlay. Never position against the admin shell. */
+.sve-layout.sve-inline-page .sve-sheet > .sv-element:has(> :is(.sv-bar-inset,.sv-bar-glass)) {
+    position: relative; isolation: isolate; overflow: clip;
+}
+.sve-layout.sve-inline-page .sve-sheet > .sv-element > a.sv-element:first-child:has(+ :is(.sv-bar-inset,.sv-bar-glass)):not(:focus) {
+    position: absolute; clip-path: inset(50%); width: 1px; height: 1px;
+}
+.sve-layout.sve-inline-page .sve-sheet :is(.sv-bar-inset,.sv-bar-glass) {
+    --bar-side: max(24px, 50cqw - 656px);
+    position: relative; z-index: 2; padding: 0 12px 0 0 !important;
+    min-height: 60px; gap: 24px !important; border-radius: 6px; font-size: 14px;
+    background-color: rgb(22 31 43 / 92%) !important;
+}
+.sve-layout.sve-inline-page .sve-sheet > .sv-element > :is(.sv-bar-inset,.sv-bar-glass):has(+ main > :is(.sv-cover-bottom,.sv-cover-center):first-child) {
+    position: absolute; inset: 24px var(--bar-side) auto;
+}
+.sve-layout.sve-inline-page .sve-sheet > .sv-element > .sv-bar-glass:has(+ main > .sv-cover-center:first-child) {
+    top: 8px; background-color: transparent !important;
+}
+.sve-layout.sve-inline-page .sve-sheet :is(.sv-bar-inset,.sv-bar-glass) > a:first-child {
+    display: flex; padding: 0 18px; align-items: center; min-height: 60px; font-size: 19px !important;
+    font-weight: 600; border-radius: 6px 0 0 6px;
+}
+
+.sve-layout.sve-inline-page .sve-sheet .sv-bar-glass > a:first-child { text-transform: uppercase; font-weight: 400; }
+.sve-layout.sve-inline-page .sve-sheet :is(.sv-bar-inset,.sv-bar-glass) > div { display:flex; align-items:center; gap:24px; }
+.sve-layout.sve-inline-page .sve-sheet .sv-bar-inset > nav { margin-right: auto !important; }
+.sve-layout.sve-inline-page .sve-sheet .sv-bar-inset > div > a:last-child {
+    padding: 12px 16px; background: white; color: #17212a !important; border-radius: 4px;
+}
+.sve-layout.sve-inline-page .sve-sheet .sv-menu { display: none; }
+.sve-layout.sve-inline-page .sve-sheet :is(.sv-bar-inset,.sv-bar-glass) + main > :is(.sv-cover-bottom,.sv-cover-center):first-child {
+    padding: 112px max(40px, 50cqw - 640px) 64px !important;
+    gap: 60px;
+}
+.sve-layout.sve-inline-page .sve-sheet :is(.sv-bar-inset,.sv-bar-glass) + main > .sv-cover-center:first-child {
+    padding-block: 104px !important; gap: 0;
+}
+.sve-layout.sve-inline-page .sve-sheet :is(.sv-bar-inset,.sv-bar-glass) + main > .sv-cover-bottom:first-child::before {
+    background: linear-gradient(transparent 39%, rgb(28 31 36 / 50%) 66%, rgb(28 31 36 / 90%));
+}
+.sve-layout.sve-inline-page .sve-sheet :is(.sv-bar-inset,.sv-bar-glass) + main > :is(.sv-cover-center,.sv-cover-bottom):first-child > :is(h1,p) { margin: 0 !important; }
+.sve-layout.sve-inline-page .sve-sheet :is(.sv-bar-inset,.sv-bar-glass) + main > .sv-cover-center:first-child > p { max-width: 505px !important; margin-bottom: 26px !important; }
+.sve-layout.sve-inline-page .sve-sheet :is(.sv-bar-inset,.sv-bar-glass) + main > .sv-cover-bottom:first-child > p { flex: 0 1 440px; margin-bottom: 34px !important; }
+@container (max-width: 1060px) {
+    .sve-layout.sve-inline-page .sve-sheet :is(.sv-bar-inset,.sv-bar-glass):has(> .sv-menu) {
+        --bar-side: 16px; flex-wrap: nowrap !important; gap: 0 !important; padding: 0 !important;
+    }
+    .sve-layout.sve-inline-page .sve-sheet :is(.sv-bar-inset,.sv-bar-glass):has(> .sv-menu) > :not(:first-child,.sv-menu) { display:none !important; }
+    .sve-layout.sve-inline-page .sve-sheet :is(.sv-bar-inset,.sv-bar-glass) > a:first-child { min-width: 0; font-size: 16px !important; }
+    .sve-layout.sve-inline-page .sve-sheet .sv-menu { display:block; flex: none; }
+    .sve-layout.sve-inline-page .sve-sheet .sv-menu summary { list-style:none; display:grid; place-content:center; width:60px; height:60px; cursor:pointer; }
+    .sve-layout.sve-inline-page .sve-sheet .sv-menu summary::-webkit-details-marker { display:none; }
+    .sve-layout.sve-inline-page .sve-sheet .sv-menu summary span { width:24px; height:10px; border-block:2px solid white; }
+    .sve-layout.sve-inline-page .sve-sheet .sv-menu nav {
+        position:absolute; inset:100% 0 auto; background:#152030; padding:8px; border-radius:6px;
+        overflow:auto; max-height:min(420px, 60dvh); box-sizing:border-box;
+    }
+    .sve-layout.sve-inline-page .sve-sheet .sv-menu a { display:block; padding:12px; color:white; font:16px/1.4 system-ui; }
+}
+@container (max-width: 900px) {
+    .sve-layout.sve-inline-page .sve-sheet :is(.sv-bar-inset,.sv-bar-glass) + main > :is(.sv-cover-bottom,.sv-cover-center):first-child {
+        padding: 104px 20px 48px !important; gap: 20px;
+    }
+    .sve-layout.sve-inline-page .sve-sheet :is(.sv-bar-inset,.sv-bar-glass) + main > .sv-cover-center:first-child { padding-block:104px !important; gap:12px; }
+    .sve-layout.sve-inline-page .sve-sheet :is(.sv-bar-inset,.sv-bar-glass) + main > .sv-cover-bottom:first-child > p { flex:none; margin-bottom:0 !important; }
+}
+
+/* Only remove browser margins when the imported layout owns the entire document. */
+body:has(> .sve-layout.sve-inline-page > .sve-sheet > .sv-element > :is(.sv-bar-inset,.sv-bar-glass)):not(:has(> :not(style,script,.sve-layout))) {
+    margin: 0;
+}

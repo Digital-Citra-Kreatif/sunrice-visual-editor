@@ -14,7 +14,7 @@ final class SectionRegistry
     private const MAX_NODES = 500;
 
     private const PROPERTIES = [
-        'anchor' => true, 'cover' => true, 'sources' => true, 'bindings' => true, 'edits' => true, 'cascade' => true, 'element' => true, 'paint' => true, 'version' => true, 'label' => true, 'href' => true, 'id' => true, 'type' => true, 'title' => true, 'caption' => true, 'field' => true,
+        'masthead' => true, 'anchor' => true, 'cover' => true, 'sources' => true, 'bindings' => true, 'edits' => true, 'cascade' => true, 'element' => true, 'paint' => true, 'version' => true, 'label' => true, 'href' => true, 'id' => true, 'type' => true, 'title' => true, 'caption' => true, 'field' => true,
         'media' => true, 'spacing' => true, 'children' => true,
         'styles' => true, 'hidden' => true, 'alt' => true, 'decorative' => true,
     ];
@@ -106,6 +106,13 @@ final class SectionRegistry
                     throw ValidationException::withMessages(['tree' => 'Invalid imported anchor.']);
                 }
                 $extra['anchor'] = $data['anchor'];
+            }
+            if (array_key_exists('masthead', $data)) {
+                if (($extra['element'] ?? null) !== 'header' || $depth !== 2
+                    || ! in_array($data['masthead'], ['glass', 'inset'], true)) {
+                    throw ValidationException::withMessages(['tree' => 'Invalid page header.']);
+                }
+                $extra['masthead'] = $data['masthead'];
             }
             if (array_key_exists('cover', $data)) {
                 if (($extra['element'] ?? null) !== 'section' || ! in_array($data['cover'], ['center', 'bottom'], true)

@@ -10,6 +10,11 @@ header,nav{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-
 header p,nav p{margin:0;font-size:14px}
 section{padding:48px;max-width:1240px;margin:0 auto}
 section section{padding:12px}
+.split{display:grid;grid-template-columns:repeat(2,1fr);gap:40px}
+.items{display:grid;grid-template-columns:repeat(3,1fr);gap:24px}
+.items p{margin:4px 0}
+@media (max-width:900px){.split,.items{grid-template-columns:1fr}}
+
 article,figure{padding:16px}
 p{margin:10px 0}
 h1,h2,h3{line-height:1.12;margin:16px 0;text-wrap:balance}
@@ -26,13 +31,21 @@ a{text-decoration:underline}header a,footer a{color:#fff;text-decoration:none}he
 
 // Read only literal heading typography and hero
 // alignment. Never adopt the sheet, follow imports or copy a raw rule.
-function appearance(styles: string[], hero?: Element) {
+function appearance(styles: string[], hero?: Element, header?: Element | null) {
     if (styles.reduce((n, s) => n + s.length, 0) > 200000) throw Error('Use up to 200 KB of CSS for a static copy.');
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(styles.join('\n'));
     const result: string[] = [];
+    const colors = new Map<string, string>();
+    const columns = new Set<string>();
+    const inks = new Map<string, string>();
+    const covers = new Set<string>();
+    const bands = new Map<string, string>();
+    let bar: 'glass' | 'inset' | undefined;
     let center = false,
-        remaining = 1024;
+        remaining = 1024,
+        selectors = 4096,
+        properties = 8192;
     function read(rules: CSSRuleList, media = '') {
         for (const rule of rules) {
             if (--remaining < 0) throw Error('Simplify the stylesheets before conversion.');
@@ -42,6 +55,7 @@ function appearance(styles: string[], hero?: Element) {
             if (!(rule instanceof CSSStyleRule)) continue;
             const style = rule.style;
             for (const raw of rule.selectorText.split(',')) {
+                if (--selectors < 0) throw Error('Simplify the selectors before conversion.');
                 const name = raw.trim();
                 if (
                     !media &&
@@ -51,6 +65,53 @@ function appearance(styles: string[], hero?: Element) {
                     style.textAlign === 'center'
                 )
                     center = true;
+                if (hero && /^\.[\w-]+$/.test(name) && hero.classList.contains(name.slice(1))) {
+                    const v = style.height;
+                    const fluid = /^clamp\(([4-9]\d\d)px, (\d{2}(?:\.\d{1,2})?)vw, ([4-9]\d\d)px\)$/.exec(v);
+                    if ((fluid && +fluid[1] <= +fluid[3] && +fluid[2] <= 90) || /^[4-9]\d\dpx$/.test(v)) {
+                        const rule = '.leadcover{min-height:' + v + '}';
+                        result.push(media ? '@media ' + media + '{' + rule + '}' : rule);
+                    }
+                }
+                // Only flat classes and literal palette entries. Never copy a selector.
+                if (!media && name === ':root') {
+                    if ((properties -= style.length) < 0) throw Error('Simplify the palette before conversion.');
+                    for (const key of style) {
+                        const color = style.getPropertyValue(key).trim();
+                        if (key.startsWith('--') && /^#[a-f0-9]{6}$/i.test(color)) colors.set(key, color);
+                    }
+                }
+                if (!media && /^\.[a-zA-Z][\w-]{0,40}$/.test(name)) {
+                    const key = name.slice(1);
+                    if (header?.classList.contains(key) && ['absolute', 'fixed'].includes(style.position))
+                        bar = style.backgroundColor || style.background ? 'inset' : 'glass';
+                    if (style.display === 'grid' && /^\d+px \d+px$/.test(style.gridTemplateColumns)) columns.add(key);
+                    if (
+                        style.display === 'flex' &&
+                        style.justifyContent === 'space-between' &&
+                        style.gap &&
+                        !style.position
+                    )
+                        columns.add(key);
+                    if (style.position === 'relative' && style.isolation === 'isolate' && style.textAlign === 'center')
+                        covers.add(key);
+                    const ink = /^var\((--[\w-]+)\)$/.exec(style.color);
+                    const literal = ink && colors.get(ink[1]);
+                    if (literal && parseInt(literal.slice(3, 5), 16) < 110) inks.set(key, literal);
+                    const rawColor = style.backgroundColor || style.background;
+                    const token = /^var\((--[\w-]+)\)$/.exec(rawColor.trim());
+                    const rgb = /^rgb\((\d+), (\d+), (\d+)\)$/.exec(rawColor);
+                    const color = token
+                        ? colors.get(token[1])
+                        : rgb
+                          ? '#' +
+                            rgb
+                                .slice(1)
+                                .map((n) => Number(n).toString(16).padStart(2, '0'))
+                                .join('')
+                          : undefined;
+                    if (color) bands.set(key, color);
+                }
                 if (!/^h[1-6]$/.test(name)) continue;
                 const body = [];
                 for (const prop of [
@@ -74,7 +135,8 @@ function appearance(styles: string[], hero?: Element) {
         }
     }
     read(sheet.cssRules);
-    return { center, css: base + result.join('\n') };
+    if (result.length > 64) throw Error('Too many responsive rules.');
+    return { center, bar, bands, columns, inks, covers, css: base + result.join('\n') };
 }
 
 export function staticPage(
@@ -84,7 +146,44 @@ export function staticPage(
     selection: PageSelection,
 ) {
     const hero = root.querySelector('h1')?.closest('section');
-    const { center, css } = appearance(styles, hero ?? undefined);
+    const header = root.querySelector('header');
+    const { center, css, bar, bands, columns, inks, covers } = appearance(styles, hero ?? undefined, header);
+    const palette = new Map<string, string>();
+    const accents: string[] = [];
+    const floating =
+        bar &&
+        header &&
+        !header.parentElement &&
+        header.querySelector(':scope > nav a') &&
+        hero?.parentElement?.localName === 'main' &&
+        header.nextElementSibling === hero.parentElement &&
+        hero.parentElement.firstElementChild === hero &&
+        hero.firstElementChild?.localName === 'img';
+    function band(el: Element, next: HTMLElement) {
+        const ink = next.localName === 'p';
+        const color = Array.from(el.classList, (name) => (ink ? inks : bands).get(name)).find(Boolean);
+        if (!color) return;
+        const channels = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+        if (!ink && channels[0] * 0.3 + channels[1] * 0.6 + channels[2] * 0.1 > 110) return;
+        const ref = (ink ? 'ink' : 'bg') + color;
+        let key = palette.get(ref);
+        if (!key && palette.size < 6) {
+            key = 'tone' + palette.size;
+            palette.set(ref, key);
+            accents.push(
+                ink
+                    ? '.' + key + '{color:' + color + ';font-weight:500}'
+                    : '.' +
+                          key +
+                          '{background-color:' +
+                          color +
+                          ';color:#fff;max-width:100%}.' +
+                          key +
+                          ' a{color:#fff}',
+            );
+        }
+        if (key) next.classList.add(key);
+    }
     const notes = new Map<string, number>();
     function note(reason: string) {
         notes.set(reason, (notes.get(reason) ?? 0) + 1);
@@ -157,6 +256,7 @@ export function staticPage(
                 tag,
             );
         const isInline = /^(b|strong|span|small|i|em|time|u|s|mark|a)$/.test(tag);
+        if (tag === 'small' && el.closest('header a,footer a') && textOnly) wrapper.prepend(' ');
         if (leaf && isInline && el.parentElement?.closest('p,h1,h2,h3,h4,h5,h6,a,figcaption')) {
             target.appendChild(wrapper);
             return;
@@ -197,14 +297,40 @@ export function staticPage(
                     next.append(p);
                 } else next.append(item);
             }
-            if (el === hero && next.firstElementChild?.localName === 'img' && next.childElementCount > 1) {
-                next.className = 'cover';
-                next.setAttribute('data-cover', center ? 'center' : 'bottom');
+            if (
+                (el === hero ||
+                    (name === 'section' &&
+                        Array.from(el.classList).some((key) => covers.has(key)) &&
+                        next.querySelector('h2'))) &&
+                next.firstElementChild?.localName === 'img' &&
+                next.childElementCount > 1
+            ) {
+                next.className = el === hero ? 'cover leadcover' : 'cover';
+                next.setAttribute('data-cover', el !== hero || center ? 'center' : 'bottom');
             } else if (['ol', 'ul'].includes(tag) && next.querySelector('img')) next.className = 'grid';
         }
+        if (el === header && floating && bar) {
+            next.dataset.masthead = bar;
+        }
+        if (
+            (name === 'section' && el !== hero) ||
+            (floating && el === header.firstElementChild && name === 'a') ||
+            (name === 'p' && !el.closest('footer,header') && !next.className)
+        )
+            band(el, next);
+        if (
+            (name === 'section' || name === 'div') &&
+            !next.dataset.cover &&
+            next.childElementCount >= 2 &&
+            Array.from(el.classList).some((key) => columns.has(key))
+        )
+            next.classList.add('split');
+        if (tag === 'dl' && next.childElementCount > 1) next.classList.add('items');
+        if (tag === 'ul' && el.children.length > 1 && !next.className) next.className = 'items';
         target.appendChild(next);
     }
     for (const child of root.childNodes) copy(child, frame);
+    const mast = frame.querySelector<HTMLElement>('header[data-masthead]');
     let serial = 0;
     for (const [link, key] of links) {
         const target = targets.get(key);
@@ -220,5 +346,35 @@ export function staticPage(
     }
     if (frame.childNodes.length === 0 || frame.firstChild?.nodeType === 3)
         throw Error('Use a website with structured visible content.');
-    return { root: out, keep, styles: [css], warnings: [...notes].map(([k, n]) => k + ' × ' + n) };
+    if (mast) {
+        const first = mast.previousElementSibling;
+        const main = mast.nextElementSibling;
+        // Only collapse a leading skip link, never ordinary content before the header.
+        const skipToMain =
+            first?.localName === 'a' &&
+            !first.previousElementSibling &&
+            main?.hasAttribute('data-anchor') &&
+            first.getAttribute('href') === '#' + main.getAttribute('data-anchor');
+        if (
+            (first && !skipToMain) ||
+            !main?.firstElementChild?.hasAttribute('data-cover') ||
+            !mast.querySelector('nav a[href]') ||
+            !mast.firstElementChild?.matches('a[href]')
+        )
+            mast.removeAttribute('data-masthead');
+    }
+    if (mast?.dataset.masthead) {
+        const actions = Array.from(mast.querySelectorAll(':scope > div a[href]'));
+        for (const link of mast.querySelectorAll(':scope > nav a[href]')) {
+            if (
+                link.parentElement!.childElementCount > 1 &&
+                actions.some(
+                    (a) => a.getAttribute('href') === link.getAttribute('href') && a.textContent === link.textContent,
+                )
+            )
+                link.remove();
+        }
+    }
+    if (mast?.dataset.masthead) note('Rebuilt navigation with a native mobile menu');
+    return { root: out, keep, styles: [css + accents.join('')], warnings: [...notes].map(([k, n]) => k + ' × ' + n) };
 }

@@ -87,6 +87,9 @@ final class FragmentImport
         if (isset($item['attrs']['anchor'])) {
             $base['anchor'] = $item['attrs']['anchor'];
         }
+        if (isset($item['attrs']['masthead'])) {
+            $base['masthead'] = $item['attrs']['masthead'];
+        }
         if (isset($item['attrs']['cover'])) {
             $base['cover'] = $item['attrs']['cover'];
         }

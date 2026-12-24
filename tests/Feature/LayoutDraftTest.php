@@ -19,6 +19,7 @@ use Sunrice\VisualEditor\Http\Middleware\PrivateLayout;
 use Sunrice\VisualEditor\Layout\CanvasDraft;
 use Sunrice\VisualEditor\Layout\CanvasPayload;
 use Sunrice\VisualEditor\Layout\FragmentImport;
+use Sunrice\VisualEditor\Layout\FragmentStyle;
 use Sunrice\VisualEditor\Layout\ImportRelease;
 use Sunrice\VisualEditor\Layout\LayoutRenderer;
 use Sunrice\VisualEditor\Layout\Releases;
@@ -1451,4 +1452,27 @@ it('only releases links to visible unique imported anchors', function () {
     $input[1]['anchor'] = 'other';
     expect(fn () => (new SectionRegistry)->validate($input, []))->toThrow(ValidationException::class);
     expect(fn () => $parser->convert('<p>Email sales@sunrice.example @include</p>', []))->toThrow(ValidationException::class);
+});
+
+it('bounds imported mastheads and derives mobile links only from visible content', function () {
+    app()->instance('env', 'local');
+    config(['sunrice-visual-editor.layout.inline' => true, 'sunrice-visual-editor.layout.library' => true, 'sunrice-visual-editor.layout.import' => true]);
+    $tree = (new FragmentImport)->convert('<div><header data-masthead="inset"><a href="/home">Brand</a><nav><a href="/news">News</a><a href="/home">Home</a></nav></header></div>', [])['tree'];
+    $validate = fn ($nodes) => (new SectionRegistry)->validate($nodes, []);
+    $node = $validate($tree)[0];
+    $rules = [];
+    Responsive::decorate($node, $rules);
+    expect($node['children'][0]['menu'])->toBe([['href' => '/news', 'label' => 'News'], ['href' => '/home', 'label' => 'Home']])
+        ->and(Responsive::css($rules))->toContain('.sv-menu');
+    $tree[0]['children'][0]['children'][1]['hidden'] = true;
+    $node = $validate($tree)[0];
+    Responsive::decorate($node, $rules);
+    expect($node['children'][0]['menu'])->toBe([]);
+    expect(fn () => $validate($tree[0]['children']))->toThrow(ValidationException::class);
+    $tree[0]['children'][0]['masthead'] = 'unknown';
+    expect(fn () => $validate($tree))->toThrow(ValidationException::class);
+    $style = FragmentStyle::class;
+    expect($style::parse('min-height', 'clamp(600px,58.3vw,860px)'))->toBe(['fluid', 600, 58.3, 860])
+        ->and($style::parse('min-height', 'clamp(600px,91vw,860px)'))->toBeNull()
+        ->and($style::parse('font-size', 'clamp(10px,58vw,100px)'))->toBeNull();
 });

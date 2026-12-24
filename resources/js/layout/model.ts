@@ -17,6 +17,7 @@ export type Section = {
     title: string;
     caption: string;
     field: string | null;
+    masthead?: 'glass' | 'inset';
     anchor?: string;
     cover?: 'center' | 'bottom';
     sources?: Partial<Record<'phone' | 'tablet', { field: string; id: number }>>;
@@ -97,7 +98,7 @@ export function changes(before: Section[], after: Section[]): string[] {
     };
     const old = flatten(before);
     const next = flatten(after);
-    const labels = { anchor: 'page target', cover: 'cover layout', sources: 'responsive images', bindings: 'CMS mappings', element: 'element', paint: 'imported styles', edits: 'style overrides', cascade: 'linked styles', type: 'section type', version: 'preset version', label: 'button label', href: 'link', title: 'heading', caption: 'caption', field: 'CMS field', media: 'media', spacing: 'spacing', styles: 'responsive styles', hidden: 'hidden', alt: 'alt text', decorative: 'decorative' } as const;
+    const labels = { masthead: 'navigation layout', anchor: 'page target', cover: 'cover layout', sources: 'responsive images', bindings: 'CMS mappings', element: 'element', paint: 'imported styles', edits: 'style overrides', cascade: 'linked styles', type: 'section type', version: 'preset version', label: 'button label', href: 'link', title: 'heading', caption: 'caption', field: 'CMS field', media: 'media', spacing: 'spacing', styles: 'responsive styles', hidden: 'hidden', alt: 'alt text', decorative: 'decorative' } as const;
     const display = (value: unknown) => {
         if (value === null || value === '') return 'empty';
         const text = typeof value === 'object' ? JSON.stringify(value) : String(value ?? 'default');
@@ -248,4 +249,17 @@ export function publishedCards(node: Section, inline: Inline) {
     const key = node.bindings?.cards;
     const rows = key && inline.bindings?.cards[key];
     return Array.isArray(rows) ? rows : undefined;
+}
+
+export function mobileLinks(nodes: Section[], inline: Inline): Section[] {
+    const links: Section[] = [];
+    function visit(items: Section[]) {
+        for (const item of items) {
+            if (item.hidden) continue;
+            if (item.element === 'a' && item.href) links.push(resolved(item, inline));
+            visit(item.children);
+        }
+    }
+    visit(nodes[0]?.element === 'a' ? nodes.slice(1) : nodes);
+    return links;
 }

@@ -219,3 +219,15 @@ test('copied targets stay unique and moving the backdrop restores normal image f
     assert.equal(insertSibling([hero], hero.children, 0, 2)[0].cover, undefined);
     assert.equal(hero.cover, 'bottom');
 });
+
+import { mobileLinks } from '../../resources/js/layout/model.ts';
+
+test('mobile navigation uses visible CMS labels and keeps distinct actions at the same destination', () => {
+    const brand = { element: 'a', href: '/', label: 'Brand', children: [] };
+    const contact = { element: 'a', href: '/contact', label: 'Contact', children: [] };
+    const action = { ...contact, label: 'Quote', bindings: { label: 'cta' } };
+    const nodes = [brand, { children: [contact, action, { hidden: true, children: [contact] }] }];
+    const view = mobileLinks(nodes, { published: { cta: 'Request quote' } });
+    assert.deepEqual(view.map(item => item.label), ['Contact', 'Request quote']);
+    assert.equal(action.label, 'Quote');
+});
