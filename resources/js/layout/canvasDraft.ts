@@ -7,7 +7,7 @@ type Receipt = { revision: string; draft?: Changes };
 
 // Keep source HTML and unedited copy in the browser. Include target order in
 // the fingerprint so a missing local image cannot shift the saved indices.
-async function fingerprint(doc: LocalPage) {
+export async function fingerprint(doc: LocalPage) {
     const input = JSON.stringify([doc.source, doc.images.map((i) => i.path), doc.parts.length]);
     const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input));
     return Array.from(new Uint8Array(hash), (n) => n.toString(16).padStart(2, '0')).join('');

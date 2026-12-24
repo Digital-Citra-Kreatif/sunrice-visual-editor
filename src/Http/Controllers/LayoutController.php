@@ -15,12 +15,15 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Sunrice\VisualEditor\Actions\ActivateLayoutRelease;
 use Sunrice\VisualEditor\Actions\ApproveLayoutRevision;
+use Sunrice\VisualEditor\Actions\RemoveCanvasProject;
 use Sunrice\VisualEditor\Actions\RequestLayoutReview;
 use Sunrice\VisualEditor\Actions\SaveCanvasDraft;
 use Sunrice\VisualEditor\Actions\SaveLayoutDraft;
 use Sunrice\VisualEditor\Actions\SaveLayoutTitle;
+use Sunrice\VisualEditor\Actions\StoreCanvasProject;
 use Sunrice\VisualEditor\Layout\Bindings;
 use Sunrice\VisualEditor\Layout\CanvasDraft;
+use Sunrice\VisualEditor\Layout\CanvasProject;
 use Sunrice\VisualEditor\Layout\FragmentImport;
 use Sunrice\VisualEditor\Layout\ImportRelease;
 use Sunrice\VisualEditor\Layout\KitTargets;
@@ -125,7 +128,7 @@ final readonly class LayoutController
         return $response;
     }
 
-    public function canvasDraft(Request $request, SaveCanvasDraft $save): Response
+    public function canvasDraft(Request $request, SaveCanvasDraft $save, StoreCanvasProject $store, RemoveCanvasProject $remove): Response
     {
         [$scope, $user] = $this->identity($request);
         abort_unless(FragmentImport::enabled($request) && Scope::writable() && $scope->designer($user), 403);
@@ -134,10 +137,33 @@ final readonly class LayoutController
         $owner = CanvasDraft::owner($scope, $user, $workspace);
         abort_unless($request->query('owner') === $owner, 403);
         abort_unless($request->header('Content-Type') === 'application/octet-stream', 415);
-        abort_if((int) $request->header('Content-Length') > CanvasDraft::LIMIT, 413);
-        $input = stream_get_contents($request->getContent(true), CanvasDraft::LIMIT + 1);
-        abort_if($input === false || strlen($input) > CanvasDraft::LIMIT, 413);
+        $project = $request->query('project') === '1';
+        $limit = $project ? CanvasProject::LIMIT : CanvasDraft::LIMIT;
+        abort_if((int) $request->header('Content-Length') > $limit, 413);
+        $input = stream_get_contents($request->getContent(true), $limit + 1);
+        abort_if($input === false || strlen($input) > $limit, 413);
         abort_if(SunriceBridge::layoutFields($scope, $user) === null, 404);
+
+        if ($project) {
+            // A flat list of base64 file pairs. Bound JSON allocation before decoding.
+            abort_if(substr_count($input, ',') > 520 || substr_count($input, '[') > 257 || substr_count($input, '{') > 1, 422);
+            $body = json_decode($input, false, 5);
+            abort_unless($body instanceof \stdClass, 422);
+
+            return response()->json($this->write($scope, $user, 'project', function () use ($scope, $user, $owner, $body, $store, $remove) {
+                if (($body->action ?? null) === 'open') {
+                    return CanvasProject::load($owner);
+                }
+                if (($body->action ?? null) === 'remove') {
+                    $remove->handle($scope, $user, $owner, $body->revision ?? null);
+
+                    return ['removed' => true];
+                }
+                abort_unless(($body->action ?? null) === 'store', 422);
+
+                return $store->handle($scope, $user, $owner, $body);
+            }), 200, ['Cache-Control' => 'private, no-store'], JSON_UNESCAPED_SLASHES);
+        }
 
         return response()->json($this->write($scope, $user, 'canvas', function () use ($owner, $input, $scope, $user, $save) {
             $body = json_decode($input, false, 12);

@@ -1258,3 +1258,41 @@ it('rechecks device-specific canvas media permission and file identity on every 
     $send($read)->assertUnprocessable();
     $send($save)->assertUnprocessable();
 });
+
+it('keeps project sources encrypted, scoped and separate from incremental saves', function () {
+    config(['sunrice-visual-editor.layout.inline' => true, 'sunrice-visual-editor.layout.library' => true, 'sunrice-visual-editor.layout.import' => true]);
+    app()->instance('env', 'local');
+    $this->actingAs($this->designer);
+    $this->get($this->url)->assertOk();
+    $url = $this->url.'/canvas-draft?copy=main&owner='.CanvasDraft::owner(Scope::forRequest(request()), $this->designer, 'main');
+    $send = fn (array $body) => $this->call('POST', $url, [], [], [], ['CONTENT_TYPE' => 'application/octet-stream', 'HTTP_ACCEPT' => 'application/json', 'HTTP_X_CSRF_TOKEN' => session()->token()], json_encode($body));
+    $read = ['action' => 'load', 'source' => str_repeat('a', 64)];
+    $photo = ['path' => 'hero.webp', 'alt' => 'Original'];
+    $draft = ['version' => 4, 'changes' => (object) ['0' => '  Private heading  '], 'text' => (object) ['0' => ['devices' => ['Phone' => ['size' => 28]]]], 'images' => (object) ['0' => $photo + ['devices' => ['Phone' => ['path' => 'phone.jpg', 'alt' => 'Detail']]]]];
+    $save = ['action' => 'save', 'base' => null, 'draft' => $draft] + $read;
+    $send($read)->assertNotFound();
+    $id = $send($save)->assertOk()->json('revision');
+    $url .= '&project=1';
+    $project = fn (array $body) => $this->call('POST', $url, [], [], [], ['CONTENT_TYPE' => 'application/octet-stream', 'HTTP_ACCEPT' => 'application/json', 'HTTP_X_CSRF_TOKEN' => session()->token()], json_encode($body, JSON_UNESCAPED_SLASHES));
+    $open = ['action' => 'open'];
+    $index = ['index.html', base64_encode('<h1>Private project files</h1>')];
+    $store = ['action' => 'store', 'source' => $read['source'], 'base' => $id, 'files' => [$index, ['assets/test.css', base64_encode('h1{color:red}')]]];
+    $project($open)->assertNotFound();
+    $project(['base' => null] + $store)->assertConflict();
+    foreach ([['../index.html', 'YQ=='], ['x.js', 'YQ=='], ['.env', 'YQ=='], ['a.css', '?'], $index, ['x.webp', base64_encode(str_repeat('x', 2000001))]] as $invalid) {
+        $project(['files' => [$index, $invalid]] + $store)->assertUnprocessable();
+    }
+    $send($store)->assertUnprocessable();
+    $rev = $project($store)->assertOk()->json('revision');
+    $project($store)->assertOk()->assertJsonPath('revision', $rev);
+    $project(['files' => [$index]] + $store)->assertConflict();
+    $project($open)->assertOk()->assertJsonPath('files', $store['files'])->assertHeader('Cache-Control', 'max-age=0, no-store, private');
+    expect(DB::table('sve_canvas_projects')->value('payload'))->not->toContain($index[1]);
+    $this->actingAs($this->other);
+    $project($open)->assertForbidden();
+    $this->actingAs($this->designer);
+    $project(['action' => 'remove', 'revision' => $id])->assertConflict();
+    $project(['action' => 'remove', 'revision' => $rev])->assertOk();
+    $project($open)->assertNotFound();
+    $send($read)->assertOk()->assertJsonPath('revision', $id);
+});

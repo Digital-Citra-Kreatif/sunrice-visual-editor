@@ -45,6 +45,7 @@ const policy =
     "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'; object-src 'none'; connect-src 'none'";
 export type TextPart = { tag: string; value: string; standalone?: boolean };
 export type LocalPage = {
+    files: Map<string, File>;
     parts: TextPart[];
     source: string;
     notes: string[];
@@ -265,6 +266,7 @@ export async function localPage(files: File[]): Promise<LocalPage> {
     return {
         images,
         assets: raster,
+        files: selected,
         validate,
         parts,
         source: encode(new Uint8Array(digest)),

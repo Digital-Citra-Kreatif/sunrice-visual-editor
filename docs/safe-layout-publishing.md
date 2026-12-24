@@ -1067,3 +1067,38 @@ Switching device or typing does not save to the network.
 Run the Phase 22 disposable browser flow with TEST_CANVAS_DRAFT=1 to persist
 a test draft. The browser checks the save payload, switches widths and
 reopens the same folder. This test writes to the lab database.
+
+### Phase 24 · Reopen a private project without a folder
+
+Apply the canvas projects migration alongside Phase 23. The same local
+pilot restrictions apply. Under **Import HTML** choose **Open local
+website** and **Save to CMS**. If editing on the canvas, return with
+**Apply to local preview**. Choose **Store project files**, check the
+entire list and select **Store private copy** once. Include only material
+you are allowed to store in this CMS. Original HTML (including inline code),
+CSS, fonts, SVG and photos may contain private information. Unused files
+of supported types are included so replacement options survive. Separate
+JavaScript, dotfiles and unrelated types are excluded.
+
+Return to the same layout copy, language and account. Choose **Import
+HTML** then **Open CMS project**. The browser rebuilds the isolated
+preview from the stored files and loads the latest private edits, including
+device overrides. Media Library access and file hashes are rechecked.
+**Save to CMS** continues to send only edits. Download a local draft before
+switching workspaces. **Remove stored files** removes the private source
+copy after confirmation and leaves edits intact. Keep the original folder
+as a backup. Using another layout copy keeps projects separate.
+
+One immutable source bundle per designer and layout scope per copy.
+The files stay encrypted in the CMS database. There is no extraction,
+public file URL or server-side rendering. Retain the encryption key with
+secure backups. Reopening requires CMS connectivity. Ordinary draft saves
+and public pages do not read the bundle. The supported files must total
+at most 4 MB before encoding. For the isolated pilot allow a 5,500,000 byte
+request on the canvas endpoint, sufficient private request buffering and
+database packets for the encrypted value (allow 16 MiB). Larger folders can
+still use Phase 23. No changes to deployment or publication are required.
+
+Add TEST_PROJECT=1 to the Phase 23 browser flow to test explicit storage,
+a fresh browser context with only login cookies, image reset, incremental
+save and removal of the disposable copy.
