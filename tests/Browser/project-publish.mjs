@@ -21,7 +21,7 @@ if (full) {
     );
     await writeFile(
         folder + '/main.css',
-        'header,footer{padding:18px;background-color:#163d34;font-family:system-ui;color:#ffffff}a{color:#ffffff}main{padding:32px;background-color:#eef5ef;color:#163d34;text-align:center;font-family:system-ui}h1{font-size:48px;margin:0}@media (max-width:767px){h1{font-size:28px}}img{width:100%;max-width:640px}',
+        'header,footer{padding:18px;background-color:#163d34;font-family:system-ui;color:#ffffff}a{color:#ffffff}main{display:flex;flex-direction:column;padding:32px;background-color:#eef5ef;color:#163d34;text-align:center;font-family:system-ui}h1{font-size:48px;margin:0}@media (max-width:767px){h1{font-size:28px}}img{width:85%;max-width:640px;align-self:center}',
     );
 }
 const title = full ? 'Coastal seedlings' : 'Coastal seedlings ' + Date.now();
@@ -168,6 +168,17 @@ try {
                 assert.deepEqual(downloaded, ['/storage/' + file]);
                 console.log(width, src.pathname, size, 'one image');
                 await shot(device, 'public-' + width);
+                const [responsive, bare] = await img.evaluate((el) => {
+                    const rect = () => {
+                        const { x, y, width, height } = el.getBoundingClientRect();
+                        return [x, y, width, height];
+                    };
+                    const before = rect();
+                    el.src = el.currentSrc;
+                    el.parentElement.replaceWith(el);
+                    return [before, rect()];
+                });
+                assert.deepEqual(responsive, bare);
                 await device.close();
             }
         }

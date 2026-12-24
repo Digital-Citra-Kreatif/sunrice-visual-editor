@@ -22,6 +22,7 @@ use Sunrice\VisualEditor\Layout\FragmentImport;
 use Sunrice\VisualEditor\Layout\ImportRelease;
 use Sunrice\VisualEditor\Layout\LayoutRenderer;
 use Sunrice\VisualEditor\Layout\Releases;
+use Sunrice\VisualEditor\Layout\Responsive;
 use Sunrice\VisualEditor\Layout\Scope;
 use Sunrice\VisualEditor\Layout\SectionRegistry;
 use Sunrice\VisualEditor\Support\Access;
@@ -1401,6 +1402,10 @@ it('requires page opt-in and pins responsive public image fields and internal li
         $bad[1]['children'][0]['sources'] = [$device => $source];
         expect(fn () => $validate($bad))->toThrow(ValidationException::class);
     }
+    $rules = [];
+    $main = $tree[1];
+    Responsive::decorate($main, $rules);
+    expect(Responsive::css($rules))->toContain('picture.sv-responsive-picture{display:contents}');
     $input[0]['children'][0]['href'] = '//example.com';
     expect(fn () => $validate($input))->toThrow(ValidationException::class);
     app()->instance('env', 'production');
