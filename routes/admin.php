@@ -69,6 +69,7 @@ Route::prefix('visual-editor/api')->name('visual-editor.api.')->middleware(Edito
 Route::prefix('visual-editor/layout')->name('visual-editor.layout.')->middleware([EditorAccess::class, PrivateLayout::class])->group(function () {
     Route::get('/', [LayoutController::class, 'show'])->name('show');
     Route::get('kit-pages', [LayoutController::class, 'kitPages'])->name('kit-pages');
+    Route::post('canvas-draft', [LayoutController::class, 'canvasDraft'])->name('canvas-draft');
     Route::post('import', [LayoutController::class, 'import'])->name('import');
     Route::post('save', [LayoutController::class, 'save'])->name('save');
     Route::post('title', [LayoutController::class, 'title'])->name('title');

@@ -1,5 +1,6 @@
-import { mediaIds, loadMedia } from './localMedia';
-import { blankDesign } from './localDesign';
+import { canvasRequest, draftError } from './canvasDraft';
+import { photoPaths, mediaIds, loadMedia } from './localMedia';
+import { blankDesign, type LocalDesign } from './localDesign';
 import { DirectDocument } from './DirectDocument';
 import { DocumentTransfer, type Destination } from './DocumentTransfer';
 import { descendants } from './model';
@@ -17,6 +18,9 @@ function DocumentEditor({
     pending(value: boolean): void;
     locked: boolean;
 }) {
+    const endpoint = destination.inline.canvasDraft;
+    const [revision, remember] = useState<string | null>(null);
+    const [status, report] = useState('');
     const [design, setDesign] = useState(blankDesign);
     const [direct, edit] = useState('');
     const [transfer, send] = useState(false);
@@ -32,6 +36,7 @@ function DocumentEditor({
     const [error, fail] = useState('');
     const [html, preview] = useState(() => doc.render(values));
     const [dirty, change] = useState(false);
+    const [writing, setWriting] = useState(false);
     const holder = useRef<HTMLDivElement>(null);
     const matches = values.map((_, i) => i).filter((i) => values[i].toLowerCase().includes(filter.toLowerCase()));
     const [scale, zoom] = useState(1);
@@ -46,8 +51,9 @@ function DocumentEditor({
     function update(next: string[], appearance = design) {
         try {
             preview(doc.render(next, false, appearance, size));
-            const keep = new Set(Object.values(appearance.images).map((p) => p.path));
+            const keep = new Set(photoPaths(appearance.images));
             for (const key of doc.assets.keys()) if (key.startsWith('@cms/') && !keep.has(key)) doc.assets.delete(key);
+            report('');
             setDesign(appearance);
             search('');
             if (active < 0) select(0);
@@ -59,42 +65,92 @@ function DocumentEditor({
             fail('Check the text length before previewing.');
         }
     }
+    async function saveCMS(next: string[], appearance: LocalDesign) {
+        if (!endpoint) return;
+        fail('');
+        pending(true);
+        setWriting(true);
+        report('Saving private draft…');
+        try {
+            const result = await canvasRequest(endpoint, doc, { base: revision, values: next, design: appearance });
+            remember(result.revision);
+            if (direct) {
+                setValues(next);
+                setDesign(appearance);
+            }
+            report('Private draft saved in Sunrice.');
+        } catch (e) {
+            report('');
+            fail(draftError(e));
+        } finally {
+            setWriting(false);
+            if (!direct) pending(false);
+        }
+    }
+    async function loadCMS() {
+        if (!endpoint || !confirm('Replace this preview with your private CMS draft and reload any library images?'))
+            return;
+        fail('');
+        pending(true);
+        report('Loading private draft…');
+        try {
+            const { revision, draft } = await canvasRequest(endpoint, doc);
+            if (!draft || draft.version !== 4) throw Error();
+            const next = doc.parts.map((p) => p.value);
+            for (const [index, value] of Object.entries(draft.changes)) {
+                if (!/^(0|[1-9][0-9]*)$/.test(index) || +index >= next.length || typeof value !== 'string')
+                    throw Error();
+                next[+index] = value;
+            }
+            await restoreDesign(next, { text: draft.text, images: draft.images }, true);
+            remember(revision);
+            report('Private draft loaded.');
+        } catch (e) {
+            report('');
+            fail(draftError(e));
+        } finally {
+            pending(false);
+        }
+    }
     async function restore(file: File) {
         fail('');
         pending(true);
         try {
             if (file.size > 5000000) throw Error();
             const data = JSON.parse(await file.text());
-            if (![1, 2, 3].includes(data.version) || data.source !== doc.source || !Array.isArray(data.values))
+            if (![1, 2, 3, 4].includes(data.version) || data.source !== doc.source || !Array.isArray(data.values))
                 throw Error();
             if (data.version >= 2 && JSON.stringify(data.targets) !== JSON.stringify(doc.images.map((i) => i.path)))
                 throw Error();
             const restored = data.version >= 2 ? data.design : blankDesign();
-            const refs = mediaIds(restored.images);
-            const picker = destination.inline.mediaPicker;
-            const additions = new Map<string, string>();
-            if (refs.length) {
-                if (!picker || !confirm('Reload ' + refs.length + ' image(s) from this CMS Media Library?'))
-                    throw Error();
-                const signal = AbortSignal.timeout(30000);
-                for (const { path, id } of refs) {
-                    const photo = await loadMedia(picker, id, signal);
-                    if (path !== photo.path) throw Error();
-                    additions.set(path, photo.data);
-                }
-            }
-            const added = Array.from(additions.keys()).filter((k) => !doc.assets.has(k));
-            additions.forEach((v, k) => doc.assets.set(k, v));
-            try {
-                if (!update(data.values, restored)) throw Error();
-            } catch (e) {
-                for (const key of added) doc.assets.delete(key);
-                throw e;
-            }
+            await restoreDesign(data.values, restored, false);
         } catch {
             fail('Choose a draft for this index.html with available, unchanged images and valid styles.');
         } finally {
             pending(false);
+        }
+    }
+    async function restoreDesign(next: string[], restored: LocalDesign, fromCMS: boolean) {
+        const refs = mediaIds(restored.images);
+        const picker = destination.inline.mediaPicker;
+        const additions = new Map<string, string>();
+        if (refs.length) {
+            if (!picker || (!fromCMS && !confirm('Reload ' + refs.length + ' image(s) from this CMS Media Library?')))
+                throw Error();
+            const signal = AbortSignal.timeout(30000);
+            for (const { path, id } of refs) {
+                const photo = await loadMedia(picker, id, signal);
+                if (path !== photo.path) throw Error();
+                additions.set(path, photo.data);
+            }
+        }
+        const added = Array.from(additions.keys()).filter((k) => !doc.assets.has(k));
+        additions.forEach((v, k) => doc.assets.set(k, v));
+        try {
+            if (!update(next, restored)) throw Error();
+        } catch (e) {
+            for (const key of added) doc.assets.delete(key);
+            throw e;
         }
     }
     function save() {
@@ -103,7 +159,7 @@ function DocumentEditor({
             new Blob(
                 [
                     JSON.stringify({
-                        version: 3,
+                        version: 4,
                         source: doc.source,
                         targets: doc.images.map((i) => i.path),
                         values,
@@ -125,6 +181,14 @@ function DocumentEditor({
         return (
             <DirectDocument
                 html={direct}
+                canSave={!!endpoint}
+                writing={writing}
+                message={status}
+                saveError={error}
+                clearReceipt={() => {
+                    report('');
+                    fail('');
+                }}
                 picker={destination.inline.mediaPicker}
                 doc={doc}
                 initial={design}
@@ -135,7 +199,11 @@ function DocumentEditor({
                     update(values);
                     end();
                 }}
-                finish={(next, last, appearance) => {
+                finish={(next, last, appearance, save) => {
+                    if (save) {
+                        void saveCMS(next, appearance);
+                        return;
+                    }
                     update(next, appearance);
                     if (last >= 0) select(last);
                     end();
@@ -178,7 +246,10 @@ function DocumentEditor({
                         value={size}
                         onChange={(e) => {
                             const width = +e.target.value;
-                            if (Object.values(design.text).some((t) => t.devices))
+                            if (
+                                Object.values(design.text).some((t) => t.devices) ||
+                                Object.values(design.images).some((i) => i.devices)
+                            )
                                 preview(doc.render(values, false, design, width));
                             resize(width);
                         }}
@@ -202,8 +273,22 @@ function DocumentEditor({
                     <button className="sv-primary" disabled={dirty} onClick={save}>
                         Download local draft
                     </button>
+                    {endpoint && (
+                        <>
+                            <button disabled={dirty} onClick={() => void loadCMS()}>
+                                Load CMS draft
+                            </button>
+                            <button
+                                disabled={dirty}
+                                className="sv-primary"
+                                onClick={() => void saveCMS(values, design)}
+                            >
+                                Save to CMS
+                            </button>
+                        </>
+                    )}
                 </div>
-                {error && <p role="alert">{error}</p>}
+                {status && <p role="status">{status}</p>} {error && <p role="alert">{error}</p>}
                 <div className="sv-doc-grid">
                     <div>
                         <label>
@@ -246,6 +331,7 @@ function DocumentEditor({
                                             search('');
                                             const next = values.slice();
                                             next[active] = e.target.value;
+                                            report('');
                                             setValues(next);
                                             change(true);
                                         }}
@@ -357,8 +443,8 @@ export function DocumentDialog({ disabled, destination }: { disabled: boolean; d
                     </button>
                 </div>
                 <p>
-                    Site scripts and navigation are off. Download local edits before closing. Media Library reads images
-                    from Sunrice on request. Only selected text can be sent back.
+                    Site scripts and navigation are off. Save to CMS stores edited text, styles and image references
+                    privately. Keep the source folder to reopen your draft.
                 </p>
                 {!doc && (
                     <label>

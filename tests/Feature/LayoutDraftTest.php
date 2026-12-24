@@ -14,6 +14,7 @@ use Sunrice\Cms\Models\EntryTranslation;
 use Sunrice\Cms\Site\EntryVisibility;
 use Sunrice\VisualEditor\Actions\SaveLayoutTitle;
 use Sunrice\VisualEditor\Http\Middleware\PrivateLayout;
+use Sunrice\VisualEditor\Layout\CanvasDraft;
 use Sunrice\VisualEditor\Layout\FragmentImport;
 use Sunrice\VisualEditor\Layout\ImportRelease;
 use Sunrice\VisualEditor\Layout\LayoutRenderer;
@@ -1194,4 +1195,66 @@ it('offers the CMS picker only to a local import designer with media access', fu
     $check('/admin/media/picker');
     config(['sunrice-visual-editor.layout.import' => false]);
     $check(null);
+});
+
+it('isolates private canvas drafts and refuses stale, malformed or unauthorized saves', function () {
+    config(['sunrice-visual-editor.layout.inline' => true, 'sunrice-visual-editor.layout.library' => true, 'sunrice-visual-editor.layout.import' => true]);
+    app()->instance('env', 'local');
+    $this->actingAs($this->designer);
+    $this->get($this->url)->assertOk();
+    $url = $this->url.'/canvas-draft?copy=main&owner='.CanvasDraft::owner(Scope::forRequest(request()), $this->designer, 'main');
+    $send = fn (array $body) => $this->call('POST', $url, [], [], [], ['CONTENT_TYPE' => 'application/octet-stream', 'HTTP_ACCEPT' => 'application/json', 'HTTP_X_CSRF_TOKEN' => session()->token()], json_encode($body));
+    $read = ['action' => 'load', 'source' => str_repeat('a', 64)];
+    $photo = ['path' => 'hero.webp', 'alt' => 'Original'];
+    $draft = ['version' => 4, 'changes' => (object) ['0' => '  Private heading  '], 'text' => (object) ['0' => ['devices' => ['Phone' => ['size' => 28]]]], 'images' => (object) ['0' => $photo + ['devices' => ['Phone' => ['path' => 'phone.jpg', 'alt' => 'Detail']]]]];
+    $save = ['action' => 'save', 'base' => null, 'draft' => $draft] + $read;
+    $send($read)->assertNotFound();
+    $id = $send($save)->assertOk()->json('revision');
+    $send($save)->assertOk()->assertJsonPath('revision', $id);
+    $send($read)->assertOk()->assertJsonPath('draft.changes.0', '  Private heading  ')->assertJsonPath('draft.images.0.devices.Phone.path', 'phone.jpg');
+    expect(DB::table('sve_canvas_drafts')->value('payload'))->not->toContain('Private heading');
+    $save['draft']['changes'] = (object) ['0' => 'New'];
+    $send($save)->assertConflict();
+    $save['base'] = $id;
+    $send($save)->assertOk();
+    $save['draft']['changes'] = (object) [];
+    $send($save)->assertConflict();
+    $send(['draft' => ['changes' => (object) ['0' => str_repeat('x', 270000)]] + $draft] + $save)->assertStatus(413);
+    foreach ([['path' => '../x.png'], ['path' => 'https://example.invalid/p.jpg'], ['devices' => ['Watch' => $photo]], ['devices' => ['Phone' => ['path' => 'a.svg', 'alt' => '']]]] as $bad) {
+        $send(['draft' => ['images' => (object) ['0' => $bad + $photo]] + $draft] + $save)->assertUnprocessable();
+    }
+    $send(['draft' => ['images' => (object) ['0' => ['path' => '@cms/1/'.str_repeat('a', 64)] + $photo]] + $draft] + $save)->assertForbidden();
+    $this->actingAs($this->other);
+    $send($read)->assertForbidden();
+    $this->actingAs($this->designer);
+    config(['sunrice-visual-editor.read_only' => true]);
+    $send($save)->assertForbidden();
+    expect(DB::table('sve_layout_revisions')->count())->toBe(0);
+});
+
+it('rechecks device-specific canvas media permission and file identity on every save and load', function () {
+    $this->setUpEveryField();
+    $media = $this->everything->mainTranslation()->values()['cover'];
+    Storage::fake('public');
+    Storage::disk('public')->put($media->path, 'fixture', 'public');
+    config(['sunrice-visual-editor.layout.inline' => true, 'sunrice-visual-editor.layout.library' => true, 'sunrice-visual-editor.layout.import' => true]);
+    app()->instance('env', 'local');
+    $this->actingAs($this->designer);
+    $this->get($this->url)->assertOk();
+    $url = $this->url.'/canvas-draft?copy=main&owner='.CanvasDraft::owner(Scope::forRequest(request()), $this->designer, 'main');
+    $send = fn (array $body) => $this->call('POST', $url, [], [], [], ['CONTENT_TYPE' => 'application/octet-stream', 'HTTP_ACCEPT' => 'application/json', 'HTTP_X_CSRF_TOKEN' => session()->token()], json_encode($body));
+    $read = ['action' => 'load', 'source' => str_repeat('a', 64)];
+    $phone = ['path' => '@cms/'.$media->id.'/'.hash('sha256', 'fixture'), 'alt' => 'Portrait'];
+    $image = ['path' => 'hero.webp', 'alt' => 'Shared', 'devices' => ['Phone' => $phone]];
+    $save = ['action' => 'save', 'base' => null, 'draft' => ['version' => 4, 'changes' => (object) [], 'text' => (object) [], 'images' => (object) [$image]]] + $read;
+    $send($save)->assertForbidden();
+    $this->designer->givePermissionTo(Permission::findOrCreate('sunrice.media.view', Access::guard()));
+    $save['base'] = $send($save)->assertOk()->json('revision');
+    $send($read)->assertOk()->assertJsonPath('draft.images.0.devices.Phone.alt', 'Portrait');
+    $this->designer->revokePermissionTo('sunrice.media.view');
+    $send($read)->assertForbidden();
+    $this->designer->givePermissionTo('sunrice.media.view');
+    Storage::disk('public')->put($media->path, 'different', 'public');
+    $send($read)->assertUnprocessable();
+    $send($save)->assertUnprocessable();
 });

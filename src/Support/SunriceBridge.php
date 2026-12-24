@@ -72,6 +72,27 @@ final class SunriceBridge
             ], false)];
     }
 
+    /** @param array<int,string> $pins */
+    public static function checkCanvasImages(Authenticatable $user, string $locale, array $pins): void
+    {
+        abort_unless(self::mayPickMedia($user) && Route::has('sunrice.admin.media.picker'), 403);
+        $photos = Media::query()->whereKey(array_keys($pins))->get();
+        abort_unless($photos->count() === count($pins), 422);
+        foreach ($photos as $photo) {
+            abort_unless(in_array($photo->mime_type, ['image/png', 'image/jpeg', 'image/webp'], true)
+                && $photo->size <= 2000000 && self::layoutImage($photo, $locale) !== null, 422);
+            $stream = Storage::disk('public')->readStream($photo->path);
+            abort_unless(is_resource($stream), 422);
+            try {
+                $bytes = stream_get_contents($stream, 2000001);
+                abort_unless(is_string($bytes) && strlen($bytes) <= 2000000
+                    && hash('sha256', $bytes) === $pins[$photo->id], 422, 'A library image changed.');
+            } finally {
+                fclose($stream);
+            }
+        }
+    }
+
     public static function mayPickMedia(Authenticatable $user): bool
     {
         return $user instanceof Authorizable && $user->can('sunrice.media.view');

@@ -398,6 +398,8 @@ try {
         }
         if (design && process.env.TEST_LOCAL_MEDIA === '1') {
             await page.unroute('**/*');
+            const cms = process.env.TEST_CANVAS_DRAFT === '1';
+            const requests = [];
             let deny = false;
             await page.route('**/*', (route) => {
                 const req = route.request(),
@@ -410,6 +412,15 @@ try {
                     ['/storage/garden.png', '/storage/cover.png'].includes(url.pathname)
                 )
                     return route.continue();
+                if (
+                    cms &&
+                    url.origin === base &&
+                    req.method() === 'POST' &&
+                    url.pathname === '/admin/visual-editor/layout/canvas-draft'
+                ) {
+                    requests.push(req.postData());
+                    return route.continue();
+                }
                 events.push(url.pathname);
                 return route.abort();
             });
@@ -459,6 +470,76 @@ try {
             await frame.getByAltText('Original').waitFor();
             await restore.setInputFiles(file);
             await frame.getByAltText(alt).waitFor();
+            if (cms) {
+                await button('Close website').click();
+                await button('Open local website').click();
+                await choose(folder);
+                await frame.locator('h1').first().waitFor();
+                await button('Edit on page').click();
+                await panel.getByText(/Click text to edit/).waitFor();
+                await clickText();
+                const title = 'Private device draft';
+                await editor.fill(title);
+                await editor.press('Enter');
+                await page.getByLabel('Size (px)', { exact: true }).selectOption('32');
+                const width = page.getByLabel('Edit width');
+                const originalImage = await direct.locator('img[data-sv-picture="0"]').getAttribute('src');
+                await page.getByLabel('Image on page').selectOption('0');
+                await width.selectOption('390');
+                await page.getByLabel('Apply image to').selectOption('device');
+                await page.getByLabel('Replace with').selectOption('assets/images/p2.webp');
+                await button('Reset image').click();
+                await button('Media Library').click();
+                await garden.click();
+                const photo = direct.getByAltText(alt, { exact: true });
+                await photo.evaluate((img) => img.decode());
+                const changedImage = await photo.getAttribute('src');
+                assert.notEqual(originalImage, changedImage);
+                await headingInPage.scrollIntoViewIfNeeded();
+                await page.screenshot({ path: dir + '/' + engine + '-cms-phone.png' });
+                for (const w of ['768', '1440']) {
+                    await width.selectOption(w);
+                    await photo.waitFor({ state: 'detached' });
+                    assert.equal(await direct.locator('img[data-sv-picture="0"]').getAttribute('src'), originalImage);
+                }
+                await headingInPage.scrollIntoViewIfNeeded();
+                await page.screenshot({ path: dir + '/' + engine + '-cms-desktop.png' });
+                await width.selectOption('390');
+                await photo.waitFor();
+                assert.equal(requests.length, 0);
+                const start = Date.now();
+                await button('Save to CMS').click();
+                await panel.getByText('Private draft saved in Sunrice.').waitFor();
+                console.log('CMS save ms', Date.now() - start, 'bytes', Buffer.byteLength(requests[0]));
+                await photo.waitFor();
+                await page.screenshot({ path: dir + '/' + engine + '-saved.png' });
+                await apply.click();
+                await frame.getByAltText(alt, { exact: true }).waitFor();
+                assert.equal(requests.length, 1);
+                const payload = JSON.parse(requests[0]);
+                assert.deepEqual(Object.values(payload.draft.changes), [title]);
+                assert.ok(!requests[0].includes('data:image') && !requests[0].includes('<html'));
+                await button('Close website').click();
+                await button('Open local website').click();
+                await choose(folder);
+                await frame.locator('h1').first().waitFor();
+                await button('Load CMS draft').click();
+                await panel.getByText('Private draft loaded.').waitFor();
+                await frame.locator('h1 span').first().waitFor({ state: 'attached' });
+                await frame.getByText(title, { exact: true }).first().waitFor();
+                assert.equal(await frame.locator('img').first().getAttribute('src'), originalImage);
+                await page.getByLabel('Document width').selectOption('390');
+                assert.equal(await frame.getByAltText(alt, { exact: true }).getAttribute('src'), changedImage);
+                assert.equal(
+                    await frame
+                        .locator('h1 span')
+                        .first()
+                        .evaluate((el) => getComputedStyle(el).fontSize),
+                    '32px',
+                );
+                assert.equal(requests.length, 2);
+                await page.screenshot({ path: dir + '/' + engine + '-restored.png' });
+            }
             assert.deepEqual(events, []);
         }
         console.log('Local document passed', engine);

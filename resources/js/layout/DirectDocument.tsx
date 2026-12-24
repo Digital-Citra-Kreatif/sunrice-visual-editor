@@ -1,6 +1,13 @@
-import { mediaIds } from './localMedia';
+import { mediaIds, photoPaths } from './localMedia';
 import { DesignTools, type Selection } from './DesignTools';
-import { effective, typography, type LocalDesign, type Picture, type StyledText } from './localDesign';
+import {
+    pictureAt,
+    effective,
+    typography,
+    type LocalDesign,
+    type ResponsivePhoto,
+    type StyledText,
+} from './localDesign';
 import type { LocalPage } from './localDocument';
 import { useEffect, useRef, useState } from 'react';
 
@@ -8,6 +15,11 @@ export function DirectDocument({
     html,
     doc,
     picker,
+    canSave,
+    writing,
+    message,
+    saveError,
+    clearReceipt,
     initial,
     values,
     width,
@@ -17,12 +29,17 @@ export function DirectDocument({
 }: {
     html: string;
     doc: LocalPage;
+    canSave: boolean;
+    writing: boolean;
+    message: string;
+    saveError: string;
+    clearReceipt(): void;
     picker?: string | null;
     initial: LocalDesign;
     values: string[];
     width: number;
     resize(n: number): void;
-    finish(next: string[], last: number, design: LocalDesign): void;
+    finish(next: string[], last: number, design: LocalDesign, save: boolean): void;
     cancel(): void;
 }) {
     // The MessagePort survives width changes. Apply with the current preview width.
@@ -39,7 +56,7 @@ export function DirectDocument({
                 css: typography(effective(current.current.text[id] ?? {}, width), doc.parts[id]?.standalone),
             });
         else {
-            const pic = current.current.images[id] ?? doc.images[id];
+            const pic = pictureAt(current.current.images[id] ?? doc.images[id], width);
             port.current?.postMessage({
                 kind,
                 id,
@@ -48,13 +65,14 @@ export function DirectDocument({
             });
         }
     }
-    function patch(selection: Selection, value: Picture | StyledText | null | undefined) {
+    function patch(selection: Selection, value: ResponsivePhoto | StyledText | null | undefined) {
         const { kind, id } = selection;
         if (value === undefined) {
             select(selection);
             port.current?.postMessage({ ...selection, focus: true });
             return;
         }
+        clearReceipt();
         const previous = current.current.images[id] ?? doc.images[id];
         const changed = { ...current.current[kind] };
         if (value) changed[id] = value;
@@ -68,13 +86,11 @@ export function DirectDocument({
             return;
         } finally {
             if (kind === 'images') {
-                const used = new Set(
-                    [
-                        ...Object.values(initial.images),
-                        ...Object.values(current.current.images),
-                        ...Object.values(next.images),
-                    ].map((i) => i.path),
-                );
+                const used = new Set([
+                    ...photoPaths(initial.images),
+                    ...photoPaths(current.current.images),
+                    ...photoPaths(next.images),
+                ]);
                 for (const key of doc.assets.keys())
                     if (key.startsWith('@cms/') && !used.has(key)) doc.assets.delete(key);
             }
@@ -82,7 +98,11 @@ export function DirectDocument({
         fail('');
         current.current = next;
         setDesign(next);
-        send(selection, kind === 'images' && previous.path !== (next.images[id] ?? doc.images[id]).path);
+        send(
+            selection,
+            kind === 'images' &&
+                pictureAt(previous, width).path !== pictureAt(next.images[id] ?? doc.images[id], width).path,
+        );
     }
     const holder = useRef<HTMLDivElement>(null);
     const port = useRef<MessagePort | null>(null);
@@ -108,6 +128,7 @@ export function DirectDocument({
     useEffect(() => {
         if (ready && !busy) return;
         const timer = setTimeout(() => {
+            applying.current = false;
             fail('Editor unavailable. Discard this session and use the text panel.');
             wait(false);
         }, 10000);
@@ -116,8 +137,17 @@ export function DirectDocument({
     useEffect(() => {
         for (const [id, style] of Object.entries(current.current.text))
             if (style.devices) send({ kind: 'text', id: +id });
+        for (const [id, image] of Object.entries(current.current.images))
+            if (image.devices) send({ kind: 'images', id: +id });
     }, [width]);
     const applying = useRef(false);
+    const saving = useRef(false);
+    function apply(save: boolean) {
+        saving.current = save;
+        applying.current = true;
+        wait(true);
+        port.current?.postMessage('apply');
+    }
     function connect(frame: HTMLIFrameElement) {
         port.current?.close();
         const channel = new MessageChannel();
@@ -146,6 +176,7 @@ export function DirectDocument({
                 return;
             }
             if (Number.isInteger(data.count)) {
+                clearReceipt();
                 note(data.count);
                 fail('');
                 return;
@@ -178,6 +209,7 @@ export function DirectDocument({
                     next,
                     Number.isInteger(last) && last >= 0 && last < next.length ? last : -1,
                     current.current,
+                    saving.current,
                 );
             } catch {
                 fail('Unable to apply edits. Check text lengths.');
@@ -189,7 +221,7 @@ export function DirectDocument({
     }
     return (
         <>
-            <div className="sv-row">
+            <div className="sv-row" inert={writing}>
                 <select aria-label="Edit width" value={width} onChange={(e) => resize(+e.target.value)}>
                     <option value="1440">Desktop · 1440</option>
                     <option value="768">Tablet · 768</option>
@@ -204,22 +236,27 @@ export function DirectDocument({
                           ' overrides'
                         : 'Preparing editor…'}
                 </span>
-                <button onClick={cancel}>Discard session</button>
-                <button
-                    className="sv-primary"
-                    disabled={!ready || busy}
-                    onClick={() => {
-                        applying.current = true;
-                        wait(true);
-                        port.current?.postMessage('apply');
-                    }}
-                >
+                <button disabled={busy} onClick={cancel}>
+                    Discard session
+                </button>
+                <button className="sv-primary" disabled={!ready || busy} onClick={() => apply(false)}>
                     Apply to local preview
                 </button>
+                {canSave && (
+                    <button className="sv-primary" disabled={!ready || busy} onClick={() => apply(true)}>
+                        Save to CMS
+                    </button>
+                )}
             </div>
-            {ready && <DesignTools {...{ doc, target, design, patch, width, picker }} />}
+            {message && <span role="status">{message}</span>}
+            {saveError && <p role="alert">{saveError}</p>}
+            {ready && (
+                <div style={{ display: 'contents' }} inert={writing}>
+                    <DesignTools {...{ doc, target, design, patch, width, picker }} />
+                </div>
+            )}
             {error && <p role="alert">{error}</p>}
-            <div className="sv-doc-frame sv-direct" ref={holder}>
+            <div className="sv-doc-frame sv-direct" inert={writing} ref={holder}>
                 <iframe
                     title="Edit website"
                     sandbox="allow-scripts"

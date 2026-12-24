@@ -1,4 +1,12 @@
-import { blankDesign, effective, typography, validateDesign, type LocalDesign, type Picture } from './localDesign';
+import {
+    blankDesign,
+    effective,
+    pictureAt,
+    typography,
+    validateDesign,
+    type LocalDesign,
+    type Picture,
+} from './localDesign';
 import { documentBridge } from './documentBridge';
 // Local-only static preview. Never insert source nodes or CSS in the admin DOM.
 const htmlTags = new Set(
@@ -278,7 +286,7 @@ export async function localPage(files: File[]): Promise<LocalPage> {
                         let from = 0;
                         const out: string[] = [];
                         for (const { start, id, slot } of list) {
-                            const picture = design.images[id] ?? images[id];
+                            const picture = pictureAt(design.images[id] ?? images[id], width);
                             out.push(chunk.slice(from, start));
                             if (slot === 'src')
                                 out.push(

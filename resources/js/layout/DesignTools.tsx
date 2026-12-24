@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { LocalPicker } from './LocalPicker';
-import { device, changeStyle, type StyledText } from './localDesign';
+import { changePicture, pictureAt, type Picture, device, changeStyle, type StyledText } from './localDesign';
 import type { LocalPage } from './localDocument';
 import { leading, sizes, weights, type LocalDesign, type Typography } from './localDesign';
 export type Selection = { kind: 'text' | 'images'; id: number };
@@ -19,7 +19,14 @@ export function DesignTools({
     target: Selection | null;
     patch: (target: Selection, value: LocalDesign['images'][number] | StyledText | null | undefined) => void;
 }) {
-    const image = target?.kind === 'images' ? (design.images[target.id] ?? doc.images[target.id]) : null;
+    const [specific, setSpecific] = useState(false);
+    const photo = target?.kind === 'images' ? (design.images[target.id] ?? doc.images[target.id]) : null;
+    const image = photo ? (specific ? pictureAt(photo, width) : { path: photo.path, alt: photo.alt }) : null;
+    const replace = (picture: Picture | null) =>
+        patch(
+            target!,
+            changePicture(doc.images[target!.id], design.images[target!.id], specific ? device(width) : 'All', picture),
+        );
     const [individual, selectScope] = useState(false);
     const scope = individual ? device(width) : 'All';
     const existing = target?.kind === 'text' ? (design.text[target.id] ?? {}) : {};
@@ -71,11 +78,22 @@ export function DesignTools({
             {target && image ? (
                 <>
                     <label>
+                        Apply image to
+                        <select
+                            aria-label="Apply image to"
+                            value={specific ? 'device' : 'all'}
+                            onChange={(e) => setSpecific(e.target.value === 'device')}
+                        >
+                            <option value="all">All devices</option>
+                            <option value="device">{device(width)} only</option>
+                        </select>
+                    </label>
+                    <label>
                         Replace with
                         <select
                             aria-label="Replace with"
                             value={image.path}
-                            onChange={(e) => patch(target, { ...image, path: e.target.value })}
+                            onChange={(e) => replace({ ...image, path: e.target.value })}
                         >
                             {image.path.startsWith('@cms/') && (
                                 <option value={image.path}>CMS #{image.path.split('/')[1]}</option>
@@ -95,7 +113,7 @@ export function DesignTools({
                             url={picker}
                             choose={({ path, data, alt }) => {
                                 doc.assets.set(path, data);
-                                patch(target, { path, alt });
+                                replace({ path, alt });
                             }}
                         />
                     )}
@@ -104,10 +122,15 @@ export function DesignTools({
                         <input
                             maxLength={500}
                             value={image.alt}
-                            onChange={(e) => patch(target, { ...image, alt: e.target.value })}
+                            onChange={(e) => replace({ ...image, alt: e.target.value })}
                         />
                     </label>
-                    <button onClick={() => patch(target, null)}>Reset image</button>
+                    <button onClick={() => replace(null)}>Reset image</button>
+                    {design.images[target.id]?.devices?.[device(width)] ? (
+                        <small>{device(width)} image takes priority.</small>
+                    ) : specific ? (
+                        <small>Inherits the shared image.</small>
+                    ) : null}
                 </>
             ) : target ? (
                 <>
