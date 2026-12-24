@@ -1296,3 +1296,59 @@ it('keeps project sources encrypted, scoped and separate from incremental saves'
     $project($open)->assertNotFound();
     $send($read)->assertOk()->assertJsonPath('revision', $id);
 });
+
+it('isolates project copies, metadata and bounded private revision history', function () {
+    config(['sunrice-visual-editor.layout.inline' => true, 'sunrice-visual-editor.layout.library' => true, 'sunrice-visual-editor.layout.import' => true]);
+    app()->instance('env', 'local');
+    $this->actingAs($this->designer);
+    $this->get($this->url)->assertOk();
+    $url = $this->url.'/canvas-draft?copy=main&owner='.CanvasDraft::owner(Scope::forRequest(request()), $this->designer, 'main');
+    $send = fn (array $body) => $this->call('POST', $url, [], [], [], ['CONTENT_TYPE' => 'application/octet-stream', 'HTTP_ACCEPT' => 'application/json', 'HTTP_X_CSRF_TOKEN' => session()->token()], json_encode($body));
+    $read = ['action' => 'load', 'source' => str_repeat('a', 64)];
+    $photo = ['path' => 'hero.webp', 'alt' => 'Original'];
+    $draft = ['version' => 4, 'changes' => (object) ['0' => '  Private heading  '], 'text' => (object) ['0' => ['devices' => ['Phone' => ['size' => 28]]]], 'images' => (object) ['0' => $photo + ['devices' => ['Phone' => ['path' => 'phone.jpg', 'alt' => 'Detail']]]]];
+    $save = ['action' => 'save', 'base' => null, 'draft' => $draft] + $read;
+    $send($read)->assertNotFound();
+    $id = $send($save)->assertOk()->json('revision');
+    $url .= '&project=1';
+    $project = fn (array $body) => $this->call('POST', $url, [], [], [], ['CONTENT_TYPE' => 'application/octet-stream', 'HTTP_ACCEPT' => 'application/json', 'HTTP_X_CSRF_TOKEN' => session()->token()], json_encode($body, JSON_UNESCAPED_SLASHES));
+    $open = ['action' => 'open'];
+    $index = ['index.html', base64_encode('<h1>Private project files</h1>')];
+    $store = ['action' => 'store', 'source' => $read['source'], 'base' => $id, 'files' => [$index, ['assets/test.css', base64_encode('h1{color:red}')]]];
+    $project($open)->assertNotFound();
+    $project(['base' => null] + $store)->assertConflict();
+    foreach ([['../index.html', 'YQ=='], ['x.js', 'YQ=='], ['.env', 'YQ=='], ['a.css', '?'], $index, ['x.webp', base64_encode(str_repeat('x', 2000001))]] as $invalid) {
+        $project(['files' => [$index, $invalid]] + $store)->assertUnprocessable();
+    }
+    $send($store)->assertUnprocessable();
+    $rev = $project($store)->assertOk()->json('revision');
+    $list = ['action' => 'list'];
+    $project($list)->assertJsonCount(1, 'projects')->assertJsonMissingPath('projects.0.files');
+    $rename = ['action' => 'rename', 'name' => 'Website', 'revision' => $rev];
+    $project($rename)->assertOk();
+    $project($rename)->assertConflict();
+    $rev = $project($list)->assertJsonPath('projects.0.name', 'Website')->json('projects.0.revision');
+    $copy = ['action' => 'duplicate', 'target' => 1, 'revision' => $rev, 'name' => 'Second'];
+    $project(['target' => 8] + $copy)->assertUnprocessable();
+    $project($copy)->assertOk();
+    $project($copy)->assertConflict();
+    $project($list)->assertJsonCount(2, 'projects')->assertJsonPath('projects.1.name', 'Second');
+    $history = ['action' => 'history'] + $read;
+    $save['base'] = $id;
+    for ($i = 1; $i <= 12; $i++) {
+        $save['draft']['changes'] = (object) ['0' => 'Edit '.$i];
+        $save['base'] = $send($save)->assertOk()->json('revision');
+    }
+    $recent = $send($history)->assertJsonCount(10, 'versions')->json('versions.0.revision');
+    $restore = ['action' => 'previous', 'revision' => $recent] + $read;
+    $send($restore)->assertOk()->assertJsonPath('draft.changes.0', 'Edit 11');
+    $send(['revision' => $id] + $restore)->assertNotFound();
+    $send($read)->assertJsonPath('draft.changes.0', 'Edit 12');
+    $second = fn (array $data) => $this->call('POST', str_replace('&project=1', '&space=1', $url), [], [], [], ['CONTENT_TYPE' => 'application/octet-stream', 'HTTP_ACCEPT' => 'application/json', 'HTTP_X_CSRF_TOKEN' => session()->token()], json_encode($data));
+    $second($read)->assertOk()->assertJsonPath('draft.changes.0', '  Private heading  ');
+    $second($restore)->assertNotFound();
+    $this->actingAs($this->other);
+    $project($list)->assertForbidden();
+    $project($copy)->assertForbidden();
+    $send($restore)->assertForbidden();
+});

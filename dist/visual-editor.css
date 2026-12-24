@@ -1896,6 +1896,15 @@
 .sv-local-picker::backdrop { background:#102f2b70; }
 .sv-local-images .sv-photo { display:grid; place-items:center; height:128px; width:100%; background:#eff4f2; border-radius:6px; overflow:hidden; }
 .sv-local-images .sv-photo img { height:128px; width:100%; object-fit:contain; }
+
+.sv-projects { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,310px),1fr)); gap:20px; margin:18px 0 28px; }
+.sv-projects article { overflow:hidden; border:1px solid #d1dfdb; border-radius:12px; }
+.sv-projects article > :is(img,div) { display:grid; place-items:center; width:100%; aspect-ratio:16/9; object-fit:cover; background:#174e43; color:white; font-size:54px; }
+.sv-projects article section { padding:16px; }
+.sv-projects article h3 { font-size:18px; font-weight:600; overflow-wrap:anywhere; }
+.sv-projects article small { color:#516d65; }
+.sv-projects article input { display:block; width:100%; }
+.sv-projects article .sv-row { margin-bottom:0; }
 .sve-layout.sve-inline-page {
     container-type: inline-size;
     max-width: 1152px;

@@ -17,7 +17,7 @@ export function projectError(e: unknown) {
     }
     return 'Project files unavailable. Check the source files and your connection.';
 }
-export async function storeProject(endpoint: string, doc: LocalPage, base: string) {
+export async function storeProject(endpoint: string, doc: LocalPage, base: string, name: string) {
     const files: [string, string][] = [];
     for (const [name, file] of doc.files) {
         const bytes = new Uint8Array(await file.arrayBuffer());
@@ -25,7 +25,14 @@ export async function storeProject(endpoint: string, doc: LocalPage, base: strin
         for (let i = 0; i < bytes.length; i += 16384) data += String.fromCharCode(...bytes.subarray(i, i + 16384));
         files.push([name, btoa(data)]);
     }
-    return request<{ revision: string }>(endpoint, { action: 'store', source: await fingerprint(doc), base, files });
+    return request<{ revision: string }>(endpoint, {
+        action: 'store',
+        name,
+        cover: await thumbnail(doc),
+        source: await fingerprint(doc),
+        base,
+        files,
+    });
 }
 export async function openProject(endpoint: string) {
     const data = await request<{ revision: string; source: string; files: [string, string][] }>(endpoint, {
@@ -44,4 +51,48 @@ export async function openProject(endpoint: string) {
 }
 export function removeProject(endpoint: string, revision: string) {
     return request(endpoint, { action: 'remove', revision });
+}
+
+export type ProjectCard = { number: number; name: string; cover: string | null; revision: string };
+export function spaceUrl(endpoint: string, space: number) {
+    const url = new URL(endpoint, location.href);
+    url.searchParams.set('space', String(space));
+    return url.pathname + url.search;
+}
+export function listProjects(endpoint: string) {
+    return request<{ projects: ProjectCard[] }>(endpoint, { action: 'list' });
+}
+export function manageProject(endpoint: string, item: ProjectCard, name: string, target?: number) {
+    return request(spaceUrl(endpoint, item.number), {
+        action: target === undefined ? 'rename' : 'duplicate',
+        revision: item.revision,
+        name,
+        target,
+    });
+}
+// Only the original local raster can become a cover. Never persist CMS library pixels.
+async function thumbnail(doc: LocalPage) {
+    const path = doc.images.find((i) => doc.assets.has(i.path))?.path;
+    const url = path && doc.assets.get(path);
+    if (!url || !/^data:image\/(jpeg|webp|png);base64,/.test(url)) return null;
+    try {
+        const img = new Image();
+        img.src = url;
+        await img.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = 240;
+        canvas.height = 135;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return null;
+        const scale = Math.max(240 / img.naturalWidth, 135 / img.naturalHeight);
+        const w = img.naturalWidth * scale,
+            h = img.naturalHeight * scale;
+        ctx.fillStyle = '#f0f4f2';
+        ctx.fillRect(0, 0, 240, 135);
+        ctx.drawImage(img, (240 - w) / 2, (135 - h) / 2, w, h);
+        const jpeg = canvas.toDataURL('image/jpeg', 0.62);
+        return jpeg.startsWith('data:image/jpeg;') && jpeg.length <= 16000 ? jpeg.split(',')[1] : null;
+    } catch {
+        return null;
+    }
 }

@@ -7,6 +7,7 @@ namespace Sunrice\VisualEditor\Layout;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use stdClass;
 use Sunrice\VisualEditor\Support\SunriceBridge;
 
@@ -25,6 +26,18 @@ final class CanvasDraft
     {
         $row = DB::table('sve_canvas_drafts')->where('slot', $slot)->first();
         abort_if($row === null, 404, 'No private draft for this site.');
+        $draft = json_decode(Crypt::decryptString($row->payload), false, 12);
+        self::validate($draft, $scope, $user);
+
+        return ['revision' => $row->revision, 'draft' => $draft];
+    }
+
+    /** @return array{revision:string, draft:stdClass} */
+    public static function previous(string $slot, Scope $scope, Authenticatable $user, mixed $revision): array
+    {
+        abort_unless(is_string($revision) && Str::isUuid($revision), 422);
+        $row = DB::table('sve_canvas_history')->where('slot', $slot)->where('revision', $revision)->first();
+        abort_unless($row !== null, 404);
         $draft = json_decode(Crypt::decryptString($row->payload), false, 12);
         self::validate($draft, $scope, $user);
 

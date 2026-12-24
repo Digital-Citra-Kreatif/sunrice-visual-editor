@@ -26,7 +26,7 @@ final readonly class StoreCanvasProject
         $payload = json_encode(['owner' => $owner, 'source' => $body->source, 'files' => $body->files], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
         $revision = (string) Str::uuid();
         $inserted = DB::table('sve_canvas_projects')->insertOrIgnore([
-            'slot' => $owner, 'revision' => $revision, 'payload' => Crypt::encryptString($payload), 'updated_at' => now(),
+            'card' => CanvasProject::card($body->name ?? 'My website', $body->cover ?? null), 'slot' => $owner, 'revision' => $revision, 'payload' => Crypt::encryptString($payload), 'updated_at' => now(),
         ]);
         if ($inserted !== 1) {
             $row = DB::table('sve_canvas_projects')->where('slot', $owner)->first();

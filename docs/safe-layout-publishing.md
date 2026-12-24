@@ -1102,3 +1102,40 @@ still use Phase 23. No changes to deployment or publication are required.
 Add TEST_PROJECT=1 to the Phase 23 browser flow to test explicit storage,
 a fresh browser context with only login cookies, image reset, incremental
 save and removal of the disposable copy.
+
+### Phase 25 · Manage projects and preview older edits
+
+Apply the canvas history migration before updating the editor. In the
+local pilot, choose **Import HTML** then **Open CMS project**. There are
+eight numbered spaces per designer, language and layout copy. Existing
+Phase 24 projects appear in space 1. Opening a local folder directly
+continues to use space 1. For additional projects select a free destination
+in the manager before choosing the folder. Save the private draft, then
+use **Store project files** and enter the project name.
+
+**Rename** changes the card. **Duplicate** copies the stored source and
+latest saved edits into a free space, with independent history. Save any
+pending changes first. A duplicate never overwrites earlier edits. If
+a removed project still has edits for this source in the destination,
+choose a different space. To recover those edits, choose the original
+folder in its original space and use **Load CMS draft**.
+
+**History** lists up to ten earlier saves, newest first. Choose an entry
+to replace the preview after confirmation. Download unsaved edits first.
+Use **Load CMS draft** to return to the latest saved version, or **Save
+to CMS** to commit the preview as a new revision. The revision check still
+uses the last current draft you opened. Reopen after a conflict. Access
+and media checks apply to previous versions too. Earlier versions of
+edits are kept separately from immutable source files. Removing stored
+files retains the private draft and its history.
+
+Project listing reads only encrypted card metadata and identifiers.
+The optional 240 × 135 JPEG comes from an original local raster at the
+time of upload. It can show a private image even after the canvas is
+edited. It is not a live page screenshot. The dashboard never embeds
+stored site markup or fetches library images. Missing covers use an
+initial. Draft updates archive the previous encrypted payload in the
+same transaction and prune older versions. No publication path changes.
+
+Use the Phase 24 disposable browser flow for the manager, independent
+duplicate, history preview, re-save and file removal checks.

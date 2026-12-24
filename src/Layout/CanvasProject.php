@@ -23,6 +23,42 @@ final class CanvasProject
         return ['revision' => $row->revision, 'source' => $data->source, 'files' => $data->files];
     }
 
+    public static function key(string $owner, mixed $number): string
+    {
+        abort_unless(is_int($number) && $number >= 0 && $number < 8, 422);
+
+        return $number === 0 ? $owner : hash('sha256', $owner.':project:'.$number);
+    }
+
+    public static function card(mixed $name, mixed $cover): string
+    {
+        abort_unless(is_string($name) && trim($name) !== '' && mb_strlen($name) <= 60 && ! preg_match('/[[:cntrl:]]/u', $name), 422);
+        if ($cover !== null) {
+            abort_unless(is_string($cover) && strlen($cover) <= 16000, 422);
+            $raw = base64_decode($cover, true);
+            $size = $raw ? @getimagesizefromstring($raw) : false;
+            abort_unless($size && $size[2] === IMAGETYPE_JPEG && $size[0] === 240 && $size[1] === 135, 422);
+        }
+
+        return Crypt::encryptString(json_encode(['name' => trim($name), 'cover' => $cover], JSON_THROW_ON_ERROR));
+    }
+
+    /** @return list<array<string,mixed>> */
+    public static function listing(string $owner): array
+    {
+        $slots = array_map(fn ($i) => self::key($owner, $i), range(0, 7));
+        $rows = DB::table('sve_canvas_projects')->whereIn('slot', $slots)->get(['slot', 'revision', 'card'])->keyBy('slot');
+        $result = [];
+        foreach ($slots as $i => $slot) {
+            if ($row = $rows->get($slot)) {
+                $card = $row->card ? json_decode(Crypt::decryptString($row->card)) : null;
+                $result[] = ['number' => $i, 'name' => $card->name ?? 'My website', 'cover' => $card->cover ?? null, 'revision' => $row->revision];
+            }
+        }
+
+        return $result;
+    }
+
     public static function validate(stdClass $body): void
     {
         abort_unless(is_array($body->files ?? null) && count($body->files) <= 256, 422);

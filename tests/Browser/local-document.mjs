@@ -561,8 +561,24 @@ try {
                     fresh.on('request', (r) => {
                         if (r.url().includes('/canvas-draft?')) calls.push(r.postData());
                     });
-                    const now = Date.now();
                     await hit('Open CMS project');
+                    await hit('Rename');
+                    await fresh.getByLabel('Project name', { exact: true }).fill('Sigana');
+                    await hit('Save name');
+                    const original = fresh.getByRole('article', { name: 'Sigana', exact: true });
+                    await original.getByRole('button', { name: 'Duplicate' }).click();
+                    await hit('Create copy');
+                    const copy = fresh.getByRole('article', { name: 'Sigana copy' });
+                    await copy.waitFor();
+                    await copy.locator('img').evaluate((img) => img.decode());
+                    assert.deepEqual(
+                        calls.map((c) => JSON.parse(c).action),
+                        ['list', 'rename', 'list', 'duplicate', 'list'],
+                    );
+                    await fresh.screenshot({ path: dir + '/' + engine + '-manager.png' });
+                    calls.length = 0;
+                    const now = Date.now();
+                    await copy.getByRole('button', { name: 'Open', exact: true }).click();
                     await fresh.getByText('Private draft loaded.').waitFor();
                     const preview = fresh.frameLocator('iframe[title="Local document"]');
                     await preview.getByText(title, { exact: true }).first().waitFor();
@@ -583,6 +599,16 @@ try {
                     await hit('Apply to local preview');
                     assert.equal(await preview.locator('img').first().getAttribute('src'), originalImage);
                     fresh.on('dialog', (d) => d.accept());
+                    await hit('History');
+                    await fresh.getByLabel('Saved version').selectOption({ index: 1 });
+                    await fresh.getByText(/Previous version loaded in preview/).waitFor();
+                    await preview.getByAltText(alt, { exact: true }).waitFor();
+                    await fresh.screenshot({ path: dir + '/' + engine + '-version.png' });
+                    await hit('Save to CMS');
+                    await fresh.getByText('Private draft saved in Sunrice.').waitFor();
+                    await hit('History');
+                    await fresh.getByLabel('Saved version').locator('option').nth(2).waitFor({ state: 'attached' });
+                    await hit('Hide history');
                     await hit('Remove stored files');
                     await fresh.getByText('Stored files removed. The private draft is unchanged.').waitFor();
                     await fresh.close();
