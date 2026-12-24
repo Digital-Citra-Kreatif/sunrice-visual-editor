@@ -43,7 +43,7 @@
     & .sv-flow-slides > div {
         display:grid; width:100%; isolation:isolate; grid-template-rows:minmax(clamp(520px,48cqw,660px),auto);
         & > :is(img,picture,div) { grid-area:1/1; }
-        & > img, & > picture > img { height:100%; min-height:0; contain:size; object-fit:cover; }
+        & > img, & > picture > img { height:100% !important; width:100% !important; min-height:0; contain:size; object-fit:cover; }
         & > div {
             z-index:1; display:grid; align-content:center; justify-items:center; text-align:center;
             padding:36px; color:#fff; background:linear-gradient(rgb(127 22 25 / 74%),rgb(20 15 15 / 76%));
