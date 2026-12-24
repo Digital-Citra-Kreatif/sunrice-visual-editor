@@ -72,6 +72,16 @@ final class Responsive
     public static function decorate(array &$node, array &$rules): void
     {
         if (isset($node['element'])) {
+            if (isset($node['emblem'])) {
+                $node['mark'] = BrandAssets::emblem($node['emblem']);
+            }
+            if (isset($node['fonts'])) {
+                $families = explode(',', $node['fonts']);
+                foreach ($families as $family) {
+                    $rules['base']['font-'.$family] ??= BrandAssets::css($family);
+                }
+                $node['fontClass'] = ' sv-body-'.$families[0].(isset($families[1]) ? ' sv-title-'.$families[1] : '');
+            }
             if (isset($node['flow'])) {
                 $rules['base']['flow'] ??= (string) file_get_contents(__DIR__.'/../../resources/css/flow.css');
                 $node['rail'] = in_array($node['flow'], FragmentStyle::RAILS, true);

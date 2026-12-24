@@ -17,6 +17,8 @@ export type Section = {
     title: string;
     caption: string;
     field: string | null;
+    fonts?: string;
+    emblem?: string;
     flow?: 'logos' | 'stories' | 'products' | 'slides' | 'steps' | 'metrics' | 'records' | 'facts' | 'feature' | 'stage' | 'services' | 'banner' | 'directory';
     masthead?: 'glass' | 'inset';
     anchor?: string;
@@ -99,7 +101,7 @@ export function changes(before: Section[], after: Section[]): string[] {
     };
     const old = flatten(before);
     const next = flatten(after);
-    const labels = { flow: 'section layout', masthead: 'navigation layout', anchor: 'page target', cover: 'cover layout', sources: 'responsive images', bindings: 'CMS mappings', element: 'element', paint: 'imported styles', edits: 'style overrides', cascade: 'linked styles', type: 'section type', version: 'preset version', label: 'button label', href: 'link', title: 'heading', caption: 'caption', field: 'CMS field', media: 'media', spacing: 'spacing', styles: 'responsive styles', hidden: 'hidden', alt: 'alt text', decorative: 'decorative' } as const;
+    const labels = { fonts: 'site fonts', emblem: 'vector logo', flow: 'section layout', masthead: 'navigation layout', anchor: 'page target', cover: 'cover layout', sources: 'responsive images', bindings: 'CMS mappings', element: 'element', paint: 'imported styles', edits: 'style overrides', cascade: 'linked styles', type: 'section type', version: 'preset version', label: 'button label', href: 'link', title: 'heading', caption: 'caption', field: 'CMS field', media: 'media', spacing: 'spacing', styles: 'responsive styles', hidden: 'hidden', alt: 'alt text', decorative: 'decorative' } as const;
     const display = (value: unknown) => {
         if (value === null || value === '') return 'empty';
         const text = typeof value === 'object' ? JSON.stringify(value) : String(value ?? 'default');
@@ -130,6 +132,7 @@ export type Size = 'base' | 'tablet' | 'phone';
 export type Tokens = Partial<Record<Size, Record<string, string>>>;
 export type EntryDraft = { title: string; version: number; review: string };
 export type Inline = {
+    fontCss?: string;
     library?: boolean;
     projectStyles?: { label:string; version:number; paint:Paint }[];
     pageRelease?: boolean;

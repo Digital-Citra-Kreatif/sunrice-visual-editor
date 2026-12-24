@@ -21,9 +21,10 @@ export function pageBundle(
     styles: string[],
     images: Picture[],
     selection: PageSelection,
+    logos?: WeakMap<Element, string>,
 ) {
     const { values, design, fields, widths } = selection;
-    const adapted = selection.adapt ? staticPage(root, indices, styles, selection) : undefined;
+    const adapted = selection.adapt ? staticPage(root, indices, styles, selection, logos) : undefined;
     if (adapted) {
         root = adapted.root;
         styles = adapted.styles;
@@ -54,6 +55,8 @@ export function pageBundle(
         const attributes = new Map<string, string>();
         for (const name of ['id', 'class', 'style'])
             if (el.hasAttribute(name)) attributes.set(name, el.getAttribute(name)!);
+        if (adapted && el.hasAttribute('data-fonts')) attributes.set('data-fonts', el.getAttribute('data-fonts')!);
+        if (adapted && el.hasAttribute('data-emblem')) attributes.set('data-emblem', el.getAttribute('data-emblem')!);
         if (adapted && el.hasAttribute('data-flow')) attributes.set('data-flow', el.getAttribute('data-flow')!);
         if (adapted && el.hasAttribute('data-masthead'))
             attributes.set('data-masthead', el.getAttribute('data-masthead')!);

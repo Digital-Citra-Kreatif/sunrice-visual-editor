@@ -87,6 +87,11 @@ final class FragmentImport
         if (isset($item['attrs']['anchor'])) {
             $base['anchor'] = $item['attrs']['anchor'];
         }
+        foreach (['emblem', 'fonts'] as $property) {
+            if (isset($item['attrs'][$property])) {
+                $base[$property] = $item['attrs'][$property];
+            }
+        }
         if (isset($item['attrs']['flow'])) {
             $base['flow'] = $item['attrs']['flow'];
         }

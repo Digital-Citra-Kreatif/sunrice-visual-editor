@@ -1,3 +1,4 @@
+import { emblem, family } from './brand';
 import { SectionFlow } from './sectionFlow';
 import type { PageSelection } from './pageTransfer';
 
@@ -34,6 +35,7 @@ a{text-decoration:underline}header a,footer a{color:#fff;text-decoration:none}he
 // alignment. Never adopt the sheet, follow imports or copy a raw rule.
 function appearance(styles: string[], hero?: Element, header?: Element | null) {
     if (styles.reduce((n, s) => n + s.length, 0) > 200000) throw Error('Use up to 200 KB of CSS for a static copy.');
+    let bodyFont: string | undefined, titleFont: string | undefined;
     const flow = new SectionFlow();
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(styles.join('\n'));
@@ -59,6 +61,10 @@ function appearance(styles: string[], hero?: Element, header?: Element | null) {
             for (const raw of rule.selectorText.split(',')) {
                 if (--selectors < 0) throw Error('Simplify the selectors before conversion.');
                 const name = raw.trim();
+                if (!media && style.fontFamily) {
+                    if (name === 'body') bodyFont = family(style.fontFamily);
+                    if (name === 'h1') titleFont = family(style.fontFamily);
+                }
                 if (!media) flow.inspect(name, style);
                 if (
                     !media &&
@@ -139,7 +145,7 @@ function appearance(styles: string[], hero?: Element, header?: Element | null) {
     }
     read(sheet.cssRules);
     if (result.length > 64) throw Error('Too many responsive rules.');
-    return { flow, center, bar, bands, columns, inks, covers, css: base + result.join('\n') };
+    return { bodyFont, titleFont, flow, center, bar, bands, columns, inks, covers, css: base + result.join('\n') };
 }
 
 export function staticPage(
@@ -147,10 +153,11 @@ export function staticPage(
     indices: WeakMap<Node, number>,
     styles: string[],
     selection: PageSelection,
+    logos?: WeakMap<Element, string>,
 ) {
     const hero = root.querySelector('h1')?.closest('section');
     const header = root.querySelector('header');
-    const { flow, center, css, bar, bands, columns, inks, covers } = appearance(styles, hero ?? undefined, header);
+    const { bodyFont, titleFont, flow, center, css, bar, bands, columns, inks, covers } = appearance(styles, hero ?? undefined, header);
     const palette = new Map<string, string>();
     const accents: string[] = [];
     const floating =
@@ -196,6 +203,11 @@ export function staticPage(
     const frame = document.createElement('div');
     frame.className = 'frame';
     out.append(frame);
+    if (bodyFont || titleFont) {
+        frame.dataset.fonts = [bodyFont ?? 'system-ui', titleFont].filter(Boolean).join(',');
+        note('Uses site-approved fonts if available · ' + frame.dataset.fonts);
+    }
+    let marks = 0;
     const skip =
         'script,template,meta,title,link,style,svg,iframe,object,embed,dialog,form,input,textarea,select,video,audio,canvas,noscript,[hidden],[inert],[aria-hidden="true"]';
     const targets = new Map<string, HTMLElement>();
@@ -251,6 +263,14 @@ export function staticPage(
         }
         const wrapper = document.createDocumentFragment();
         for (const child of el.childNodes) copy(child, wrapper);
+        const first = el.firstElementChild;
+        const mark = tag === 'a' && first && marks < 4 && el.closest('header,footer') && !first.matches('[hidden],[inert]')
+            ? first.localName === 'svg' ? emblem(first) : logos?.get(first)
+            : undefined;
+        if (mark && !wrapper.textContent?.trim() && !wrapper.childElementCount) {
+            const alt = first?.getAttribute('alt') || el.getAttribute('aria-label');
+            if (alt?.trim() && alt.length <= 60) wrapper.textContent = alt;
+        }
         if (!wrapper.hasChildNodes()) return;
         const textOnly = !wrapper.childElementCount;
         const leaf =
@@ -290,6 +310,11 @@ export function staticPage(
               ? tag
               : 'div';
         const next = document.createElement(name);
+        if (link && mark) {
+            next.dataset.emblem = mark;
+            marks++;
+            note('Reconstructed logo from static paths');
+        }
         if (tag === 'a' && !link) note('Converted link to plain content');
         if (link && href.startsWith('#')) links.set(next, href.slice(1));
         else if (link) next.setAttribute('href', href);

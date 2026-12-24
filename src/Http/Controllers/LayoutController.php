@@ -25,6 +25,7 @@ use Sunrice\VisualEditor\Actions\SaveLayoutDraft;
 use Sunrice\VisualEditor\Actions\SaveLayoutTitle;
 use Sunrice\VisualEditor\Actions\StoreCanvasProject;
 use Sunrice\VisualEditor\Layout\Bindings;
+use Sunrice\VisualEditor\Layout\BrandAssets;
 use Sunrice\VisualEditor\Layout\CanvasDraft;
 use Sunrice\VisualEditor\Layout\CanvasProject;
 use Sunrice\VisualEditor\Layout\FragmentImport;
@@ -118,6 +119,7 @@ final readonly class LayoutController
                 'scope' => $scope->key(), 'locale' => $scope->locale, 'widths' => Responsive::widths(),
                 'entry' => $target ? null : SunriceBridge::layoutTitle($scope, $user),
                 'saveTitle' => route('sunrice.admin.visual-editor.layout.title', absolute: false),
+                'fontCss' => BrandAssets::css(),
                 'images' => (object) $images,
                 'published' => (object) array_intersect_key(array_filter($fields, 'is_string'), array_flip(array_keys($scope->fields, 'text'))),
             ] : null,

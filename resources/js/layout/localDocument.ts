@@ -1,3 +1,4 @@
+import { emblem } from './brand';
 import {pageBundle,type PageSelection} from './pageTransfer';
 import {
     blankDesign,
@@ -89,6 +90,8 @@ export async function localPage(files: File[]): Promise<LocalPage> {
     if (root.querySelectorAll('*').length > 2000) throw new Error('Use at most 2,000 elements.');
     if (!root.querySelector('main,section,header,h1,article,div,p'))
         throw new Error('Choose a page with visible content.');
+    const logos = new WeakMap<Element, string>();
+    const marks = new Map<string, string>();
     const assets = new Map<string, string>();
     const notes = new Set<string>();
     let remaining = 24000000;
@@ -166,6 +169,8 @@ export async function localPage(files: File[]): Promise<LocalPage> {
             return;
         }
         const path = tag === 'img' ? local(el.getAttribute('src') ?? '') : '';
+        const mark = marks.get(path);
+        if (mark) logos.set(el, mark);
         const replaceable = raster.has(path);
         const id = images.length;
         if (replaceable) indices.set(node,id);
@@ -209,13 +214,17 @@ export async function localPage(files: File[]): Promise<LocalPage> {
     // Only serialize supported drawing primitives. Never reuse an SVG data
     // URI verbatim, or expose its scripts, links or foreign HTML to the frame.
     let drawings = 0;
-    function vector(markup: string) {
+    function vector(markup: string, name?: string) {
         if (++drawings > 128) throw new Error('Use up to 128 different vector images.');
         const t = document.createElement('template');
         t.innerHTML = markup;
         const svg = t.content.querySelector('svg');
         if (!svg || t.content.querySelectorAll('*').length > 2000) return '';
         chunks.push('');
+        if (name) {
+            const mark = emblem(svg);
+            if (mark) marks.set(name, mark);
+        }
         visit(svg, 0, true);
         return 'data:image/svg+xml;base64,' + encode(new TextEncoder().encode(chunks.pop()!));
     }
@@ -223,7 +232,7 @@ export async function localPage(files: File[]): Promise<LocalPage> {
         if (/\.(html|css)$/i.test(name)) continue;
         const ext = name.split('.').pop()!.toLowerCase();
         if (ext === 'svg') {
-            const data = vector(await read(name));
+            const data = vector(await read(name), name);
             if (data) assets.set(name, data);
             continue;
         }
@@ -276,7 +285,7 @@ export async function localPage(files: File[]): Promise<LocalPage> {
         files: selected,
         page(selection){
             validate(selection.design);
-            return pageBundle(root,indices,styles,images,selection);
+            return pageBundle(root,indices,styles,images,selection,logos);
         },
         validate,
         parts,
