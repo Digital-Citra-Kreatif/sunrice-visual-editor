@@ -74,6 +74,9 @@ while ($reader->read()) {
             if ($key === 'data-anchor' && preg_match('/^sv-target-[1-9][0-9]{0,2}$/D', $reader->value)) {
                 $attrs['anchor'] = $reader->value;
                 $styled = true;
+            } elseif ($tag === 'header' && $key === 'data-masthead' && in_array($reader->value, ['glass', 'inset'], true)) {
+                $attrs['masthead'] = $reader->value;
+                $styled = true;
             } elseif ($tag === 'section' && $key === 'data-cover' && in_array($reader->value, ['center', 'bottom'], true)) {
                 $attrs['cover'] = $reader->value;
                 $styled = true;

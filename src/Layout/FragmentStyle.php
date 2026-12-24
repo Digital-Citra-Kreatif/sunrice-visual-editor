@@ -130,7 +130,7 @@ final class FragmentStyle
         }
         $max = $dimension ? 1920 : ($font ? 160 : 320);
         $min = $font ? 8 : 0;
-        if (preg_match('/^clamp\((\d{1,4})px, *(\d{1,2}(?:\.\d{1,2})?)vw, *(\d{1,4})px\)$/D', $v, $m) && $m[1] >= $min && $m[1] <= $m[3] && $m[3] <= $max && $m[2] <= 30) {
+        if (preg_match('/^clamp\((\d{1,4})px, *(\d{1,2}(?:\.\d{1,2})?)vw, *(\d{1,4})px\)$/D', $v, $m) && $m[1] >= $min && $m[1] <= $m[3] && $m[3] <= $max && $m[2] <= ($name === 'min-height' ? 90 : 30)) {
             return ['fluid', (int) $m[1], (float) $m[2] == (int) $m[2] ? (int) $m[2] : (float) $m[2], (int) $m[3]];
         }
         $parts = explode(' ', $v);

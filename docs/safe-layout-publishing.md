@@ -1265,3 +1265,31 @@ duplicate section does not take ownership of the original target.
 Run the Phase 27 project-publish.mjs rehearsal with both ADAPT_PAGE=1 and
 FULL_PAGE=1 for the mixed-markup, cover and navigation fixture. Keep strict
 mode in the regression set. Avoid using private client material in fixtures.
+
+## Phase 29 · Preserving the first screen
+
+In **Adapt complex website**, the converter recognises an absolute or fixed
+top-level header before a main element whose first section opens with an
+image and contains the main heading. The header needs a leading brand link
+and a navigation group. A preceding skip link must point to the main
+element. Other arrangements keep navigation in normal flow.
+
+The converter picks a built-in inset or transparent header. It uses
+container-relative cover heights, selected dark bands, solid palette
+colours, split layouts and static card grids. The parser accepts bounded
+fluid minimum heights up to 90vw with pixel limits, rendered relative to
+the layout container. Complex selectors and arbitrary CSS never become
+panel styles. Conversion limits include 4,096 selectors, 8,192 inspected
+root declarations, six palette variants and 64 heading or height rules.
+
+Below or at 1,060 CSS pixels of layout width the header uses a native
+details menu. Its links come from the visible validated header subtree.
+The brand remains separate. Check the opened menu in portrait and landscape,
+scroll to the last link and test its destination on the public rehearsal.
+The editing canvas keeps links inert. Changing an imported source needs a
+new conversion. Saved Phase 28 projects keep their existing representation.
+
+Check prominent labels, body spacing, contrast and image crops manually.
+System fonts replace custom fonts. Decorative SVG marks, switching languages
+with scripts, animated carousels and client-side behaviours are still
+omitted. Do not use this path to release a page that requires those features.

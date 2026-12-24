@@ -22,14 +22,15 @@ if (full) {
     );
     await writeFile(
         folder + '/main.css',
-        'header,footer{padding:18px;background-color:#163d34;font-family:system-ui;color:#ffffff}a{color:#ffffff}main{display:flex;flex-direction:column;padding:32px;background-color:#eef5ef;color:#163d34;text-align:center;font-family:system-ui}h1{font-size:48px;margin:0}@media (max-width:767px){h1{font-size:28px}}img{width:85%;max-width:640px;align-self:center}',
+        (adapt ? '.topbar{position:absolute;background:#15324a}.hero{height:clamp(600px,56vw,860px)}' : '') +
+            'header,footer{padding:18px;background-color:#163d34;font-family:system-ui;color:#ffffff}a{color:#ffffff}main{display:flex;flex-direction:column;padding:32px;background-color:#eef5ef;color:#163d34;text-align:center;font-family:system-ui}h1{font-size:48px;margin:0}@media (max-width:767px){h1{font-size:28px}}img{width:85%;max-width:640px;align-self:center}',
     );
 }
 const title = full ? 'Coastal seedlings' : 'Coastal seedlings ' + Date.now();
 await writeFile(
     folder + '/index.html',
     adapt
-        ? '<link rel="stylesheet" href="main.css"><header><a href="/about">About</a><a href="#news">News</a></header><main><section id="news"><img src="cover.png" alt="Greenhouse"><h1>Coastal <strong>seedlings</strong></h1><p>Fresh herbs</p><p>Sun<strong>rice</strong> $<b>99</b>.99<br>per box</p><svg></svg><button>Drop this</button></section></main><footer><p>Visit the coast</p></footer>'
+        ? '<link rel="stylesheet" href="main.css"><header class="topbar"><a href="/about">About</a><nav><a href="#news">News</a></nav></header><main><section class="hero" id="news"><img src="cover.png" alt="Greenhouse"><h1>Coastal <strong>seedlings</strong></h1><p>Fresh herbs</p><p>Sun<strong>rice</strong> $<b>99</b>.99<br>per box</p><svg></svg><button>Drop this</button></section></main><footer><p>Visit the coast</p></footer>'
         : full
           ? '<link rel="stylesheet" href="main.css"><header><a href="/about">About</a></header><main><h1>' +
             title +
@@ -159,7 +160,7 @@ try {
                 assert.ok(!html.includes('Drop this'));
                 assert.ok(html.includes('Sunrice $99.99 per box'));
                 assert.equal(await visitor.locator('section#sv-target-1.sv-cover-bottom').count(), 1);
-                assert.equal(await visitor.locator('header a[href="#sv-target-1"]').count(), 1);
+                assert.equal(await visitor.locator('header > nav a[href="#sv-target-1"]').count(), 1);
             }
             await writeFile(dir + '/released.html', html);
             for (const [width, file, size] of [
@@ -169,6 +170,31 @@ try {
             ]) {
                 const device = await browser.newPage({ viewport: { width, height: 900 } });
                 await device.goto(site + '/');
+                if (adapt && width === 390) {
+                    const rotated = await browser.newPage();
+                    await rotated.goto(site + '/');
+                    for (const [w, h] of [
+                        [844, 390],
+                        [390, 900],
+                    ]) {
+                        await rotated.setViewportSize({ width: w, height: h });
+                        const toggle = rotated.locator('.sv-menu summary');
+                        await toggle.click();
+                        const nav = rotated.locator('.sv-menu nav');
+                        const bounds = await nav.boundingBox();
+                        assert.ok(
+                            bounds &&
+                                bounds.y >= 0 &&
+                                bounds.y + bounds.height <= h &&
+                                bounds.x >= 0 &&
+                                bounds.x + bounds.width <= w,
+                        );
+                        assert.equal(await nav.locator('a').getAttribute('href'), '#sv-target-1');
+                        await toggle.press('Enter');
+                        await nav.waitFor({ state: 'hidden' });
+                    }
+                    await rotated.close();
+                }
                 const img = device.locator('main img');
                 await img.evaluate((el) => el.decode());
                 const src = new URL(await img.evaluate((el) => el.currentSrc));

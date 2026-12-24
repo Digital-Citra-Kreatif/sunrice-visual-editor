@@ -14,6 +14,12 @@
 </picture>
 @endisset
 @else
-<{{ $node['element'] }}@isset($node['anchor']) id="{{ $node['anchor'] }}"@endisset class="sv-element{{ isset($node['cover']) ? ' sv-cover-'.$node['cover'] : '' }} sv-e-{{ $node['id'] }}"@if ($node['element'] === 'a') href="{{ $node['href'] }}"@endif>{{ $node['label'] ?? ($node['title'] !== '' ? $node['title'] : $node['caption']) }}@foreach ($node['children'] as $child)@include('sunrice-visual-editor::layout.fragment', ['node' => $child, 'backdrop' => isset($node['cover']) && $loop->first])@endforeach</{{ $node['element'] }}>
+<{{ $node['element'] }}@isset($node['anchor']) id="{{ $node['anchor'] }}"@endisset class="sv-element{{ isset($node['masthead']) ? ' sv-bar-'.$node['masthead'] : '' }}{{ isset($node['cover']) ? ' sv-cover-'.$node['cover'] : '' }} sv-e-{{ $node['id'] }}"@if ($node['element'] === 'a') href="{{ $node['href'] }}"@endif>{{ $node['label'] ?? ($node['title'] !== '' ? $node['title'] : $node['caption']) }}@foreach ($node['children'] as $child)@include('sunrice-visual-editor::layout.fragment', ['node' => $child, 'backdrop' => isset($node['cover']) && $loop->first])@endforeach
+@if (!empty($node['menu']))
+<details class="sv-menu"><summary aria-label="Menu"><span aria-hidden="true"></span></summary>
+<nav aria-label="Menu">@foreach ($node['menu'] as $link)<a href="{{ $link['href'] }}">{{ $link['label'] }}</a>@endforeach</nav>
+</details>
+@endif
+</{{ $node['element'] }}>
 @endif
 @endif

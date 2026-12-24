@@ -72,6 +72,10 @@ final class Responsive
     public static function decorate(array &$node, array &$rules): void
     {
         if (isset($node['element'])) {
+            if (isset($node['masthead'])) {
+                $rules['base']['masthead'] ??= (string) file_get_contents(__DIR__.'/../../resources/css/masthead.css');
+                $node['menu'] = self::menu(array_slice($node['children'], ($node['children'][0]['element'] ?? null) === 'a' ? 1 : 0));
+            }
             if (isset($node['cover'])) {
                 $rules['base']['cover'] ??= (string) file_get_contents(__DIR__.'/../../resources/css/cover.css');
             }
@@ -136,5 +140,27 @@ final class Responsive
         }
 
         return $css;
+    }
+
+    /**
+     * Mobile links reuse the validated destinations, never the source DOM or its IDs.
+     *
+     * @param  list<array<string,mixed>>  $nodes
+     * @return list<array{href:string,label:string}>
+     */
+    private static function menu(array $nodes): array
+    {
+        $links = [];
+        foreach ($nodes as $node) {
+            if ($node['hidden'] ?? false) {
+                continue;
+            }
+            if (($node['element'] ?? null) === 'a') {
+                $links[] = ['href' => $node['href'], 'label' => $node['label']];
+            }
+            array_push($links, ...self::menu($node['children']));
+        }
+
+        return $links;
     }
 }

@@ -105,11 +105,28 @@ type FragmentProps = { node: Section; inline: Inline; editor?: Props; sampleWidt
 const textTags = ['p', 'figcaption', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li'] as const;
 const containers = ['div', 'header', 'footer', 'aside', 'nav', 'main', 'section', 'article', 'figure', 'ul', 'ol', 'li'] as const;
 
+function MobileMenu({ nodes }: { nodes: Section[] }) {
+    const links: Section[] = [];
+    function visit(items: Section[]) {
+        for (const item of items) {
+            if (item.hidden) continue;
+            if (item.element === 'a' && item.href && item.label) links.push(item);
+            visit(item.children);
+        }
+    }
+    visit(nodes[0]?.element === 'a' ? nodes.slice(1) : nodes);
+    return links.length ? <details className="sv-menu" onClick={event => event.stopPropagation()}>
+        <summary aria-label="Menu"><span aria-hidden="true"/></summary>
+        <nav aria-label="Menu">{links.map(item => <a key={item.id}>{item.label}</a>)}</nav>
+    </details> : null;
+}
+
 export function Element({ node, inline, editor, sampleWidth }: FragmentProps) {
     node = resolved(node, inline);
     const width = editor?.width ?? sampleWidth ?? 390;
     const attrs = {
-        className: node.cover === 'center' || node.cover === 'bottom' ? 'sv-element sv-cover-' + node.cover : 'sv-element',
+        className: node.masthead === 'glass' || node.masthead === 'inset' ? 'sv-element sv-bar-' + node.masthead :
+            node.cover === 'center' || node.cover === 'bottom' ? 'sv-element sv-cover-' + node.cover : 'sv-element',
         style: paint(node, width, deviceAt(width, inline.widths)),
         'data-node': editor && node.id,
         'data-kind': node.element,
@@ -137,6 +154,7 @@ export function Element({ node, inline, editor, sampleWidth }: FragmentProps) {
     if (!Container) return null;
     return <Container {...attrs} tabIndex={editor ? -1 : undefined}>
         {node.children.map(child => <Element key={child.id} node={child} inline={inline} editor={editor} sampleWidth={sampleWidth}/>)}
+        {node.masthead && <MobileMenu nodes={node.children}/>}
     </Container>;
 }
 
