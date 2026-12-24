@@ -7,7 +7,6 @@ namespace Sunrice\VisualEditor\Layout;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use stdClass;
 use Sunrice\VisualEditor\Support\SunriceBridge;
 
@@ -21,42 +20,18 @@ final class CanvasDraft
         return hash('sha256', serialize([$scope->key(), Scope::actor($user), $workspace]));
     }
 
-    /** @return array{revision:string, draft?:stdClass} */
-    public static function handle(string $owner, string $input, Scope $scope, Authenticatable $user): array
+    /** @return array{revision:string, draft:stdClass} */
+    public static function load(string $slot, Scope $scope, Authenticatable $user): array
     {
-        $body = json_decode($input, false, 12);
-        abort_unless($body instanceof stdClass && is_string($body->source ?? null) && preg_match('/^[a-f0-9]{64}$/D', $body->source), 422);
-        $slot = hash('sha256', $owner.$body->source);
-        $rows = DB::table('sve_canvas_drafts');
-        $query = $rows->where('slot', $slot);
-        if (($body->action ?? null) === 'load') {
-            $row = $query->first();
-            abort_if($row === null, 404, 'No private draft for this site.');
-            $draft = json_decode(Crypt::decryptString($row->payload), false, 12);
-            self::validate($draft, $scope, $user);
+        $row = DB::table('sve_canvas_drafts')->where('slot', $slot)->first();
+        abort_if($row === null, 404, 'No private draft for this site.');
+        $draft = json_decode(Crypt::decryptString($row->payload), false, 12);
+        self::validate($draft, $scope, $user);
 
-            return ['revision' => $row->revision, 'draft' => $draft];
-        }
-        abort_unless(($body->action ?? null) === 'save' && property_exists($body, 'base')
-            && ($body->base === null || (is_string($body->base) && Str::isUuid($body->base))), 422);
-        self::validate($body->draft ?? null, $scope, $user);
-        $json = json_encode($body->draft, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
-        $revision = (string) Str::uuid();
-        $record = ['revision' => $revision, 'payload' => Crypt::encryptString($json), 'updated_at' => now()];
-        // A single conditional write works on SQLite as well as the server databases.
-        $written = $body->base === null
-            ? $rows->insertOrIgnore(['slot' => $slot] + $record)
-            : (clone $query)->where('revision', $body->base)->update($record);
-        if ($written !== 1) {
-            $row = $query->first();
-            abort_unless($row && Crypt::decryptString($row->payload) === $json, 409, 'A newer draft exists. Download your changes before loading it.');
-            $revision = $row->revision;
-        }
-
-        return ['revision' => $revision];
+        return ['revision' => $row->revision, 'draft' => $draft];
     }
 
-    private static function validate(mixed $draft, Scope $scope, Authenticatable $user): void
+    public static function validate(mixed $draft, Scope $scope, Authenticatable $user): void
     {
         abort_unless($draft instanceof stdClass && ($draft->version ?? null) === 4
             && ! array_diff(array_keys((array) $draft), ['version', 'changes', 'text', 'images']), 422);

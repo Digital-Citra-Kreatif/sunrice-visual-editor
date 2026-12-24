@@ -16,6 +16,7 @@ use Inertia\Inertia;
 use Sunrice\VisualEditor\Actions\ActivateLayoutRelease;
 use Sunrice\VisualEditor\Actions\ApproveLayoutRevision;
 use Sunrice\VisualEditor\Actions\RequestLayoutReview;
+use Sunrice\VisualEditor\Actions\SaveCanvasDraft;
 use Sunrice\VisualEditor\Actions\SaveLayoutDraft;
 use Sunrice\VisualEditor\Actions\SaveLayoutTitle;
 use Sunrice\VisualEditor\Layout\Bindings;
@@ -124,7 +125,7 @@ final readonly class LayoutController
         return $response;
     }
 
-    public function canvasDraft(Request $request): Response
+    public function canvasDraft(Request $request, SaveCanvasDraft $save): Response
     {
         [$scope, $user] = $this->identity($request);
         abort_unless(FragmentImport::enabled($request) && Scope::writable() && $scope->designer($user), 403);
@@ -138,7 +139,15 @@ final readonly class LayoutController
         abort_if($input === false || strlen($input) > CanvasDraft::LIMIT, 413);
         abort_if(SunriceBridge::layoutFields($scope, $user) === null, 404);
 
-        return response()->json($this->write($scope, $user, 'canvas', fn () => CanvasDraft::handle($owner, $input, $scope, $user)));
+        return response()->json($this->write($scope, $user, 'canvas', function () use ($owner, $input, $scope, $user, $save) {
+            $body = json_decode($input, false, 12);
+            abort_unless($body instanceof \stdClass && is_string($body->source ?? null) && preg_match('/^[a-f0-9]{64}$/D', $body->source), 422);
+            $slot = hash('sha256', $owner.$body->source);
+
+            return ($body->action ?? null) === 'load'
+                ? CanvasDraft::load($slot, $scope, $user)
+                : $save->handle($scope, $user, $slot, $body);
+        }));
     }
 
     public function save(Request $request, SaveLayoutDraft $save): Response
