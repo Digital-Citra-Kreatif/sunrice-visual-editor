@@ -261,11 +261,15 @@ export function staticPage(
         const isInline = /^(b|strong|span|small|i|em|time|u|s|mark|a)$/.test(tag);
         if (tag === 'small' && el.closest('header a,footer a') && textOnly) wrapper.prepend(' ');
         if (leaf && isInline && el.parentElement?.closest('p,h1,h2,h3,h4,h5,h6,a,figcaption')) {
-            // Keep the units of a composite amount distinct without splitting ordinary inline words.
-            if ((tag === 'strong' && el.matches('p > strong:has(> small)')) ||
-                (tag === 'small' && el.matches('p > strong > small'))) {
-                wrapper.prepend(' ');
-                wrapper.append(' ');
+            // Separate a currency prefix and unit around a number, never decimal fragments.
+            if (tag === 'strong' && el.parentElement?.localName === 'p' && el.childNodes.length === 3) {
+                const [prefix, amount, unit] = Array.from(el.childNodes);
+                const word = (n: ChildNode) => n.nodeName === 'SMALL' && /^[a-z]{1,16}$/i.test(n.textContent ?? '');
+                if (word(prefix) && word(unit) && amount.nodeType === Node.TEXT_NODE &&
+                    /^\d[\d.,]{0,31}$/.test(amount.textContent ?? '') &&
+                    wrapper.textContent === el.textContent) {
+                    wrapper.textContent = ['', prefix.textContent, amount.textContent, unit.textContent, ''].join(' ');
+                }
             }
             target.appendChild(wrapper);
             return;

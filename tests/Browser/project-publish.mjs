@@ -30,7 +30,7 @@ const title = full ? 'Coastal seedlings' : 'Coastal seedlings ' + Date.now();
 await writeFile(
     folder + '/index.html',
     adapt
-        ? '<link rel="stylesheet" href="main.css"><header class="topbar"><a href="/about">About</a><nav><a href="#news">News</a></nav></header><main><section class="hero" id="news"><img src="cover.png" alt="Greenhouse"><h1>Coastal <strong>seedlings</strong></h1><p>Fresh herbs</p><p>Sun<strong>rice</strong> $<b>99</b>.99<br>per box</p><svg></svg><button>Drop this</button></section><section><ul class="steps"><li><article><h3>Plan</h3><p>Budget<strong><small>Rp</small>30<small>juta</small></strong></p></article></li><li><article><h3>Build</h3></article></li><li><article><h3>Check</h3></article></li></ul></section></main><footer><p>Visit the coast</p></footer>'
+        ? '<link rel="stylesheet" href="main.css"><header class="topbar"><a href="/about">About</a><nav><a href="#news">News</a></nav></header><main><section class="hero" id="news"><img src="cover.png" alt="Greenhouse"><h1>Coastal <strong>seedlings</strong></h1><p>Fresh herbs</p><p>Sun<strong>rice</strong> $<b>99</b>.99<br>per box</p><svg></svg><button>Drop this</button></section><section><ul class="steps"><li><article><h3>Plan</h3><p>Budget<strong><small>Rp</small>30<small>juta</small></strong></p></article></li><li><article><h3>Build</h3><p><strong>$99<small>.99</small></strong></p></article></li><li><article><h3>Check</h3></article></li></ul></section></main><footer><p>Visit the coast</p></footer>'
         : full
           ? '<link rel="stylesheet" href="main.css"><header><a href="/about">About</a></header><main><h1>' +
             title +
@@ -174,6 +174,7 @@ try {
                     const rail = device.locator('.sv-flow-steps');
                     assert.equal(await rail.getAttribute('tabindex'), '0');
                     assert.match(await rail.innerText(), /Budget Rp 30 juta/);
+                    assert.ok((await rail.innerText()).includes('$99.99'));
                     await rail.focus();
                     await rail.locator(':scope > div').last().scrollIntoViewIfNeeded();
                     await rail.evaluate((el) => {
