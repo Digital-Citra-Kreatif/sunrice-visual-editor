@@ -1505,3 +1505,41 @@ it('only applies known collection layouts to compatible imported containers', fu
     Responsive::decorate($plain, $rules);
     expect(Responsive::css($rules))->not->toContain('sv-flow-');
 });
+
+it('keeps only typed decorative paths and site controlled font faces through transfer', function () {
+    app()->instance('env', 'local');
+    $hash = str_repeat('a', 64);
+    config(['sunrice-visual-editor.layout.inline' => true, 'sunrice-visual-editor.layout.library' => true, 'sunrice-visual-editor.layout.import' => true,
+        'sunrice-visual-editor.layout.fonts' => [
+            ['family' => 'studio', 'weight' => '200 900', 'sha256' => $hash],
+            ['family' => 'other', 'weight' => '400', 'sha256' => '../unapproved'],
+        ]]);
+    $parser = new FragmentImport;
+    $validate = fn ($nodes) => (new SectionRegistry)->validate($nodes, []);
+    $shape = ['0 0 32 34', 28, 30, ['M16 2l12 5v10z', 'currentColor', '#fff', 26]];
+    $html = '<div data-fonts="studio,display"><a href="/" data-emblem="'.htmlspecialchars(json_encode($shape, JSON_THROW_ON_ERROR)).'">Studio</a></div>';
+    $tree = $parser->convert($html, [])['tree'];
+    $node = $validate($tree)[0];
+    $rules = [];
+    Responsive::decorate($node, $rules);
+    $rendered = view('sunrice-visual-editor::layout.fragment', ['node' => $node])->render();
+    expect($rendered)->toContain('sv-body-studio', 'sv-title-display', '<svg', 'stroke-width="2.6"', 'Studio')
+        ->and(Responsive::css($rules))->toContain('/sve-fonts/'.$hash.'.woff2', 'font-display:swap')->not->toContain('unapproved');
+    $renderer = app(LayoutRenderer::class);
+    $reviewed = $renderer->dependencies($validate($tree), []);
+    config(['sunrice-visual-editor.layout.fonts' => []]);
+    expect($renderer->dependencies($validate($tree), []))->not->toBe($reviewed);
+    foreach (['url(other)', 'red;display:none', '#00000000'] as $color) {
+        $bad = $tree;
+        $bad[0]['children'][0]['emblem'] = str_replace('currentColor', $color, $bad[0]['children'][0]['emblem']);
+        expect(fn () => $validate($bad))->toThrow(ValidationException::class);
+        expect(fn () => $parser->convert(str_replace('currentColor', $color, $html), []))->toThrow(ValidationException::class);
+    }
+    foreach (['studio,display,more', '../bad', ['bad'], null] as $font) {
+        $bad = $tree;
+        $bad[0]['fonts'] = $font;
+        expect(fn () => $validate($bad))->toThrow(ValidationException::class);
+    }
+    $tree[0]['children'][0]['emblem'] = str_repeat('x', 4097);
+    expect(fn () => $validate($tree))->toThrow(ValidationException::class);
+});

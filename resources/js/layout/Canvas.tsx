@@ -113,11 +113,26 @@ function MobileMenu({ nodes, inline }: { nodes: Section[]; inline: Inline }) {
     </details> : null;
 }
 
+function Mark({ raw }: { raw: string }) {
+    try {
+        const [box, width, height, ...paths] = JSON.parse(raw);
+        if (!Array.isArray(paths) || paths.length > 8 || !Number.isInteger(width) || !Number.isInteger(height)
+            || width < 8 || height < 8 || width > 128 || height > 128) return null;
+        return <svg aria-hidden="true" focusable="false" style={{ flex: 'none', verticalAlign: 'middle', marginInlineEnd: 8 }}
+            viewBox={box} width={width} height={height}>
+            {paths.map(([d, fill, stroke, weight], i) =>
+                [fill, stroke].every(c => typeof c === 'string' && /^(none|currentColor|#[a-fA-F0-9]{3,6})$/.test(c))
+                ? <path key={i} d={d} fill={fill} stroke={stroke} strokeWidth={weight / 10} strokeLinejoin="round"/> : null)}
+        </svg>;
+    } catch { return null; }
+}
+
 export function Element({ node, inline, editor, sampleWidth }: FragmentProps) {
     node = resolved(node, inline);
     const width = editor?.width ?? sampleWidth ?? 390;
+    const [body, title] = node.fonts?.split(',') ?? [];
     const attrs = {
-        className: node.flow && /^[a-z]{1,12}$/.test(node.flow) ? 'sv-element sv-flow-' + node.flow :
+        className: body ? 'sv-element sv-body-' + body + (title ? ' sv-title-' + title : '') : node.flow && /^[a-z]{1,12}$/.test(node.flow) ? 'sv-element sv-flow-' + node.flow :
             node.masthead === 'glass' || node.masthead === 'inset' ? 'sv-element sv-bar-' + node.masthead :
             node.cover === 'center' || node.cover === 'bottom' ? 'sv-element sv-cover-' + node.cover : 'sv-element',
         style: paint(node, width, deviceAt(width, inline.widths)),
@@ -136,7 +151,7 @@ export function Element({ node, inline, editor, sampleWidth }: FragmentProps) {
         return image && image.id === (source?.id ?? node.media) ? <img {...attrs} tabIndex={editor ? 0 : undefined}
             src={image.url} alt={node.decorative ? '' : node.alt ?? image.alt}/> : <span {...attrs}>Choose a published image</span>;
     }
-    if (tag === 'a') return <a {...attrs} tabIndex={editor ? 0 : undefined}>{node.label}</a>;
+    if (tag === 'a') return <a {...attrs} tabIndex={editor ? 0 : undefined}>{node.emblem && <Mark raw={node.emblem}/>}{node.label}</a>;
     const Tag = textTags.find(name => name === tag);
     if (Tag && !node.children.length) {
         const field = tag.startsWith('h') ? 'title' : 'caption';

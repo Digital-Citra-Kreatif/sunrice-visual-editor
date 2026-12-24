@@ -1317,3 +1317,51 @@ Nested groups have independent layouts.
   never executed against the editor. Source fonts, vector logos, scripts
   and actions remain outside this mode. Media approval, project limits,
   review, publication and rollback requirements are unchanged.
+
+### Site fonts and SVG logos
+
+**Adapt complex website to static layout** reads the first family on top-level
+`body` and `h1` CSS rules. The heading family applies to h1–h3. A name such
+as "Mona Sans" becomes `mona-sans`. The converted page carries names only.
+The isolated local preview can still display project files that are unavailable
+on the site. Check the proposed revision before approval. Select the frame to
+remove the font mapping, or the link to remove a vector mark.
+
+Register licensed, reviewed WOFF2 files through the host deployment. For each
+face, compute the lowercase SHA-256 digest from the final file, verify the
+deployed bytes, and serve the file at `/sve-fonts/<digest>.woff2`. Keep this
+directory static, immutable and outside all user upload paths. Serve only the
+approved public files with MIME type `font/woff2`. The sandboxed review frame
+has an opaque origin and needs anonymous CORS on these public files. Apply
+`Access-Control-Allow-Origin: *` only to these public fonts, without credentials.
+Do not redirect missing files or relax the panel CSP. Cache immutable files
+and retain previous versions for rollback. The digest is a deployment naming
+contract. The renderer does not read or verify the binary on each request.
+
+For example, add this list inside the existing site layout configuration
+(`sunrice-visual-editor.layout.fonts`). Replace the environment setting with
+the verified digest when building the host configuration.
+
+```php
+'fonts' => [
+    ['family' => 'mona-sans', 'weight' => '200 900', 'sha256' => env('MONA_SANS_SHA256')],
+    ['family' => 'krub', 'weight' => '400', 'sha256' => env('KRUB_REGULAR_SHA256')],
+],
+```
+
+Up to 16 normal faces, with a single weight or a variable range in hundreds
+from 100 to 900. Unknown families fall back to system fonts. Public CSS only
+declares selected families. Browsers choose the needed faces with swap display.
+Changes to a selected mapping change the review dependency digest. Repeat
+review when the mapping changes. Never provision project-supplied fonts
+automatically or load a stylesheet from an importer-provided URL.
+
+The adapter recognizes a leading inline SVG or local SVG image in header and
+footer links with a visible name or usable alternative text. Up to four marks,
+each with an integer viewBox, 8–128 px dimensions and up to eight simple paths
+within a 4 KiB record. Use solid hex, currentColor or none. A simple CSS color
+variable can supply a literal hex fallback. Only supported geometry, strokes
+and fills survive. The result is decorative and the name remains the link
+label. Gradients, transforms, external references, scripts, embedded HTML,
+animation and SVG text are not reproduced. Check the result against the
+original and use a text link if the mark needs unsupported features.

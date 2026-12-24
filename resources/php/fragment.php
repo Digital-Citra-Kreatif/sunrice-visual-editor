@@ -1,6 +1,7 @@
 <?php
 
 declare(strict_types=1);
+use Sunrice\VisualEditor\Layout\BrandAssets;
 use Sunrice\VisualEditor\Layout\FragmentStyle;
 
 // Standalone CLI worker. No application bootstrap, cookies, files or URL resolution.
@@ -14,6 +15,7 @@ function reject(string $reason): never
     exit;
 }
 
+require __DIR__.'/../../src/Layout/BrandAssets.php';
 require __DIR__.'/../../src/Layout/FragmentStyle.php';
 require __DIR__.'/sheets.php';
 $links = [];
@@ -72,7 +74,13 @@ while ($reader->read()) {
             if (preg_match('/[{}@<>]|\[\[|\$\(/', $reader->value)) {
                 $blocked[] = "Node $count · template syntax or encoded markup";
             }
-            if ($key === 'data-flow' && (FragmentStyle::FLOWS[$reader->value] ?? null) === $tag) {
+            if ($key === 'data-emblem' && $tag === 'a' && BrandAssets::emblem($reader->value) !== null) {
+                $attrs['emblem'] = $reader->value;
+                $styled = true;
+            } elseif ($key === 'data-fonts' && $tag === 'div' && BrandAssets::validFonts($reader->value)) {
+                $attrs['fonts'] = $reader->value;
+                $styled = true;
+            } elseif ($key === 'data-flow' && (FragmentStyle::FLOWS[$reader->value] ?? null) === $tag) {
                 $attrs['flow'] = $reader->value;
                 $styled = true;
             } elseif ($key === 'data-anchor' && preg_match('/^sv-target-[1-9][0-9]{0,2}$/D', $reader->value)) {

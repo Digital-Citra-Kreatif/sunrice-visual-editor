@@ -73,7 +73,7 @@ function Preview({ label, data, width, compact }: { compact?: boolean; label: st
     const nonce = /^[a-zA-Z0-9+/_=-]+$/.test(panelNonce) ? panelNonce : '';
     const styleSource = nonce ? "'nonce-" + nonce + "'" : "'unsafe-inline'";
     const document = data ? '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-        + '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src ' + styleSource + '; img-src ' + location.origin + '; base-uri \'none\'; form-action \'none\'">'
+        + '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src ' + styleSource + '; font-src ' + location.origin + '/sve-fonts/; img-src ' + location.origin + '; base-uri \'none\'; form-action \'none\'">'
         + '<style' + (nonce ? ' nonce="' + nonce + '"' : '') + '>body{margin:0;font:16px/1.5 system-ui,sans-serif}' + data.css + '</style>' + data.html : null;
     return (
         <figure className="sve-layout-preview">
@@ -190,6 +190,7 @@ export function Layouts(props: Props) {
     </section>;
     if (studio && inline) return <>
         <Head title="Layout drafts" />
+        {inline.fontCss && <style nonce={document.querySelector<HTMLMetaElement>('meta[property="csp-nonce"]')?.nonce}>{inline.fontCss}</style>}
         <Workspace {...{ props, draft, width, setWidth, compare, saveTitle }} inline={inline}
             showReleases={() => { setSelected(inbox[0] ?? null); setReleases(true); }}
             notice={[notice, entryNotice].filter(Boolean).join(' ')} toggle={() => { setCompare(!compare); setGeneration(value => value + 1); }}

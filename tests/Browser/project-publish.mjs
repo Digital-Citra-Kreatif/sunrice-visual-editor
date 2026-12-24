@@ -12,6 +12,9 @@ await mkdir(dir, { recursive: true });
 const folder = await mkdtemp(dir + '/trial-');
 const full = process.env.FULL_PAGE === '1';
 const adapt = full && process.env.ADAPT_PAGE === '1';
+if (adapt) {
+    await writeFile(folder + '/brand.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path d="M0 0L18 5L3 9Z" fill="#fff"/></svg>');
+}
 if (full) {
     await writeFile(
         folder + '/cover.png',
@@ -22,7 +25,7 @@ if (full) {
     );
     await writeFile(
         folder + '/main.css',
-        (adapt ? '.steps{overflow-x:auto}.topbar{position:absolute;background:#15324a}.hero{height:clamp(600px,56vw,860px)}' : '') +
+        (adapt ? 'body{font-family:Coastal,sans-serif}.steps{overflow-x:auto}.topbar{position:absolute;background:#15324a}.hero{height:clamp(600px,56vw,860px)}' : '') +
             'header,footer{padding:18px;background-color:#163d34;font-family:system-ui;color:#ffffff}a{color:#ffffff}main{display:flex;flex-direction:column;padding:32px;background-color:#eef5ef;color:#163d34;text-align:center;font-family:system-ui}h1{font-size:48px;margin:0}@media (max-width:767px){h1{font-size:28px}}img{width:85%;max-width:640px;align-self:center}',
     );
 }
@@ -30,7 +33,7 @@ const title = full ? 'Coastal seedlings' : 'Coastal seedlings ' + Date.now();
 await writeFile(
     folder + '/index.html',
     adapt
-        ? '<link rel="stylesheet" href="main.css"><header class="topbar"><a href="/about">About</a><nav><a href="#news">News</a></nav></header><main><section class="hero" id="news"><img src="cover.png" alt="Greenhouse"><h1>Coastal <strong>seedlings</strong></h1><p>Fresh herbs</p><p>Sun<strong>rice</strong> $<b>99</b>.99<br>per box</p><svg></svg><button>Drop this</button></section><section><ul class="steps"><li><article><h3>Plan</h3><p>Budget<strong><small>Rp</small>30<small>juta</small></strong></p></article></li><li><article><h3>Build</h3><p><strong>$99<small>.99</small></strong></p></article></li><li><article><h3>Check</h3></article></li></ul></section></main><footer><p>Visit the coast</p></footer>'
+        ? '<link rel="stylesheet" href="main.css"><header class="topbar"><a href="/about"><img src="brand.svg" alt="About"></a><nav><a href="#news">News</a></nav></header><main><section class="hero" id="news"><img src="cover.png" alt="Greenhouse"><h1>Coastal <strong>seedlings</strong></h1><p>Fresh herbs</p><p>Sun<strong>rice</strong> $<b>99</b>.99<br>per box</p><svg></svg><button>Drop this</button></section><section><ul class="steps"><li><article><h3>Plan</h3><p>Budget<strong><small>Rp</small>30<small>juta</small></strong></p></article></li><li><article><h3>Build</h3><p><strong>$99<small>.99</small></strong></p></article></li><li><article><h3>Check</h3></article></li></ul></section></main><footer><a href="/"><svg viewBox="0 0 24 24"><path d="M1 1L6 6Z" fill="currentColor"/></svg>Studio</a><p>Visit the coast</p></footer>'
         : full
           ? '<link rel="stylesheet" href="main.css"><header><a href="/about">About</a></header><main><h1>' +
             title +
@@ -157,7 +160,10 @@ try {
                 html.includes('Fresh herbs') && html.includes('Visit the coast') && html.includes('href="/about"'),
             );
             if (adapt) {
-                assert.ok(!html.includes('Drop this'));
+                assert.ok(!html.includes('Drop this') && !html.includes('brand.svg'));
+                assert.ok(html.includes('sv-body-coastal') && !html.includes('svf-coastal'));
+                assert.equal(await visitor.locator('header a svg path, footer a svg path').count(), 2);
+                assert.equal(await visitor.locator('header a[href="/about"]').first().textContent(), 'About');
                 assert.ok(html.includes('Sunrice $99.99 per box'));
                 assert.equal(await visitor.locator('section#sv-target-1.sv-cover-bottom').count(), 1);
                 assert.equal(await visitor.locator('header > nav a[href="#sv-target-1"]').count(), 1);

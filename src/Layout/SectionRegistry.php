@@ -11,10 +11,12 @@ final class SectionRegistry
 {
     public const VERSION = 1;
 
+    private int $emblems = 0;
+
     private const MAX_NODES = 500;
 
     private const PROPERTIES = [
-        'flow' => true, 'masthead' => true, 'anchor' => true, 'cover' => true, 'sources' => true, 'bindings' => true, 'edits' => true, 'cascade' => true, 'element' => true, 'paint' => true, 'version' => true, 'label' => true, 'href' => true, 'id' => true, 'type' => true, 'title' => true, 'caption' => true, 'field' => true,
+        'emblem' => true, 'fonts' => true, 'flow' => true, 'masthead' => true, 'anchor' => true, 'cover' => true, 'sources' => true, 'bindings' => true, 'edits' => true, 'cascade' => true, 'element' => true, 'paint' => true, 'version' => true, 'label' => true, 'href' => true, 'id' => true, 'type' => true, 'title' => true, 'caption' => true, 'field' => true,
         'media' => true, 'spacing' => true, 'children' => true,
         'styles' => true, 'hidden' => true, 'alt' => true, 'decorative' => true,
     ];
@@ -36,6 +38,7 @@ final class SectionRegistry
      */
     public function validate(mixed $input, array $fields): array
     {
+        $this->emblems = 0;
         $ids = [];
         if (! is_array($input) || ! array_is_list($input) || count($input) > self::MAX_NODES) {
             throw ValidationException::withMessages(['tree' => 'A layout must contain an ordered list of up to 500 sections.']);
@@ -106,6 +109,18 @@ final class SectionRegistry
                     throw ValidationException::withMessages(['tree' => 'Invalid imported anchor.']);
                 }
                 $extra['anchor'] = $data['anchor'];
+            }
+            if (array_key_exists('fonts', $data)) {
+                if ($depth !== 1 || ($extra['element'] ?? null) !== 'div' || ! BrandAssets::validFonts($data['fonts'])) {
+                    throw ValidationException::withMessages(['tree' => 'Invalid font selection.']);
+                }
+                $extra['fonts'] = $data['fonts'];
+            }
+            if (array_key_exists('emblem', $data)) {
+                if (($extra['element'] ?? null) !== 'a' || ++$this->emblems > 4 || BrandAssets::emblem($data['emblem']) === null) {
+                    throw ValidationException::withMessages(['tree' => 'Invalid vector logo or more than four logos.']);
+                }
+                $extra['emblem'] = $data['emblem'];
             }
             if (array_key_exists('flow', $data)) {
                 $flow = $data['flow'];

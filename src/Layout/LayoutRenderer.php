@@ -86,6 +86,11 @@ final readonly class LayoutRenderer
         if (--$remaining < 0) {
             throw ValidationException::withMessages(['tree' => 'Use at most 500 layers including dynamic cards.']);
         }
+        if (isset($node['fonts'])) {
+            foreach (explode(',', $node['fonts']) as $family) {
+                $dependencies['@font:'.$family] ??= hash('sha256', BrandAssets::css($family));
+            }
+        }
         if (isset($node['bindings']['image'])) {
             $node['field'] = $node['bindings']['image']['field'];
             $node['media'] = $node['bindings']['image']['id'];
