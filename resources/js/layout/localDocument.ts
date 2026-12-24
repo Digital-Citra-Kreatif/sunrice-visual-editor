@@ -1,4 +1,4 @@
-import { blankDesign, typography, validateDesign, type LocalDesign, type Picture } from './localDesign';
+import { blankDesign, effective, typography, validateDesign, type LocalDesign, type Picture } from './localDesign';
 import { documentBridge } from './documentBridge';
 // Local-only static preview. Never insert source nodes or CSS in the admin DOM.
 const htmlTags = new Set(
@@ -43,7 +43,7 @@ export type LocalPage = {
     images: Picture[];
     assets: Map<string, string>;
     validate: (design: LocalDesign) => void;
-    render: (values: string[], edit?: boolean, design?: LocalDesign) => string;
+    render: (values: string[], edit?: boolean, design?: LocalDesign, width?: number) => string;
 };
 
 function encode(bytes: Uint8Array) {
@@ -261,7 +261,7 @@ export async function localPage(files: File[]): Promise<LocalPage> {
         parts,
         source: encode(new Uint8Array(digest)),
         notes: [...notes],
-        render(values, edit = false, design = blankDesign()) {
+        render(values, edit = false, design = blankDesign(), width = 1440) {
             validate(design);
             if (
                 values.length !== parts.length ||
@@ -305,7 +305,7 @@ export async function localPage(files: File[]): Promise<LocalPage> {
                                     documentBridge +
                                     '</script><meta name="viewport"',
                             );
-                    const css = typography(design.text[i] ?? {}, parts[i]?.standalone);
+                    const css = typography(effective(design.text[i] ?? {}, width), parts[i]?.standalone);
                     const content =
                         (edit && i < parts.length ? '<!--sv-text-' + i + '-->' : '') + escape(values[i] ?? '');
                     return chunk + (css ? '<span style="' + css + '">' + content + '</span>' : content);

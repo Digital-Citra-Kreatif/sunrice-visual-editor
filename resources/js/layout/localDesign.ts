@@ -1,6 +1,28 @@
 export type Typography = { color?: string; size?: number; weight?: number; line?: number };
 export type Picture = { path: string; alt: string };
-export type LocalDesign = { text: Record<number, Typography>; images: Record<number, Picture> };
+export const devices = ['Desktop', 'Tablet', 'Phone'] as const;
+export type Device = (typeof devices)[number];
+export type StyledText = Typography & { devices?: Partial<Record<Device, Typography>> };
+export function device(width: number): Device {
+    return width === 390 ? 'Phone' : width === 768 ? 'Tablet' : 'Desktop';
+}
+export function effective(style: StyledText, width: number): Typography {
+    const { devices: overrides, ...base } = style;
+    return { ...base, ...overrides?.[device(width)] };
+}
+export function changeStyle(style: StyledText, scope: Device | 'All', patch: Typography | null): StyledText | null {
+    const { devices: old, ...base } = style;
+    const next = { ...old };
+    const clean = Object.fromEntries(Object.entries(patch ?? {}).filter(([, v]) => v !== undefined));
+    if (scope !== 'All') {
+        if (Object.keys(clean).length) next[scope] = clean;
+        else delete next[scope];
+    }
+    const result: StyledText = scope === 'All' ? clean : base;
+    if (Object.keys(next).length) result.devices = next;
+    return Object.keys(result).length ? result : null;
+}
+export type LocalDesign = { text: Record<number, StyledText>; images: Record<number, Picture> };
 export const blankDesign = (): LocalDesign => ({ text: {}, images: {} });
 export const sizes = [12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 48, 56, 64, 72, 80, 96, 112, 128];
 export const weights = [300, 400, 500, 600, 700, 800, 900];
@@ -46,7 +68,19 @@ export function validateDesign(
             throw Error('Unknown or excessive design edits.');
         return ids.map(Number);
     }
-    for (const i of keys(design.text, count)) typography(design.text[i]);
+    for (const i of keys(design.text, count)) {
+        const style = design.text[i];
+        if (!style || typeof style !== 'object' || Array.isArray(style)) throw Error('Invalid text style.');
+        const { devices: overrides, ...base } = style;
+        typography(base);
+        if (overrides !== undefined) {
+            if (!overrides || typeof overrides !== 'object' || Array.isArray(overrides)) throw Error('Invalid device.');
+            for (const [name, entry] of Object.entries(overrides)) {
+                if (!devices.includes(name as Device)) throw Error('Invalid device.');
+                typography(entry);
+            }
+        }
+    }
     for (const i of keys(design.images, images.length)) {
         const picture = design.images[i];
         if (

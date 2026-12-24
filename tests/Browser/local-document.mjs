@@ -115,6 +115,27 @@ try {
         await page.getByLabel('Line height', { exact: true }).selectOption('1.2');
         await direct.locator('h1 span').first().waitFor();
         await page.screenshot({ path: dir + '/' + engine + '-type.png' });
+        const width = page.getByLabel('Edit width');
+        await width.selectOption('390');
+        await page.getByLabel('Apply style to').selectOption('device');
+        const size = page.getByLabel('Size (px)', { exact: true });
+        await size.selectOption('32');
+        const checkSize = async (value) =>
+            direct
+                .locator('h1 span[style*="font-size: ' + value + 'px"]')
+                .first()
+                .waitFor();
+        await checkSize(32);
+        await button('Reset style').click();
+        await checkSize(48);
+        await size.selectOption('28');
+        await checkSize(28);
+        await headingInPage.scrollIntoViewIfNeeded();
+        await page.screenshot({ path: dir + '/' + engine + '-phone.png' });
+        await width.selectOption('768');
+        await checkSize(48);
+        await width.selectOption('1440');
+        await checkSize(48);
         await page.getByLabel('Image on page').selectOption('0');
         await page.getByLabel('Replace with').selectOption('assets/images/p2.webp');
         await page.getByLabel('Alt text', { exact: true }).fill(alt);
@@ -137,7 +158,7 @@ try {
                 .locator('h1 span')
                 .first()
                 .evaluate((n) => getComputedStyle(n).fontSize),
-            '48px',
+            '28px',
         );
     }
     await button('Reset block').click();
@@ -259,6 +280,7 @@ try {
             const draft = JSON.parse(await (await import('node:fs/promises')).readFile(await download.path(), 'utf8'));
             assert.equal(draft.design.images[0].path, 'assets/images/p2.webp');
             assert.equal(draft.design.text[index].weight, 700);
+            assert.equal(draft.design.text[index].devices.Phone.size, 28);
             for (const bad of [
                 { ...draft.design, images: { 0: { path: 'https://example.invalid/image.png', alt: '' } } },
                 { ...draft.design, text: { 0: { color: 'red;background:none' } } },
@@ -372,6 +394,71 @@ try {
             await direct.getByAltText('Original').waitFor();
             await apply.click();
             await frame.getByAltText('Original').waitFor();
+            assert.deepEqual(events, []);
+        }
+        if (design && process.env.TEST_LOCAL_MEDIA === '1') {
+            await page.unroute('**/*');
+            let deny = false;
+            await page.route('**/*', (route) => {
+                const req = route.request(),
+                    url = new URL(req.url());
+                if (url.origin === base && req.method() === 'GET' && url.pathname === '/admin/media/picker')
+                    return deny ? route.fulfill({ status: 403, body: 'Denied' }) : route.continue();
+                if (
+                    url.origin === base &&
+                    req.method() === 'GET' &&
+                    ['/storage/garden.png', '/storage/cover.png'].includes(url.pathname)
+                )
+                    return route.continue();
+                events.push(url.pathname);
+                return route.abort();
+            });
+            await button('Edit on page').click();
+            await page.getByLabel('Image on page').selectOption('0');
+            await button('Media Library').click();
+            await page
+                .getByRole('button', { name: /cover.png/ })
+                .locator('img')
+                .waitFor();
+            await page.screenshot({ path: dir + '/' + engine + '-gallery.png' });
+            await page.getByLabel('Search images').fill('garden');
+            await button('Search').click();
+            const garden = page.getByRole('button', { name: /garden.png/ });
+            await garden.locator('img').waitFor();
+            await page.screenshot({ path: dir + '/' + engine + '-library.png' });
+            await garden.click();
+            const alt = 'The trial greenhouse by the sea';
+            await direct.getByAltText(alt).waitFor();
+            await apply.click();
+            await frame.getByAltText(alt).waitFor();
+            const [download] = await Promise.all([
+                page.waitForEvent('download'),
+                button('Download local draft').click(),
+            ]);
+            const buffer = await readFile(await download.path());
+            assert.ok(!buffer.includes('data:image') && !buffer.includes('/storage/'));
+            const restore = panel.locator('input[accept=".json"]');
+            page.on('dialog', (d) => d.accept());
+            await button('Close website').click();
+            await button('Open local website').click();
+            const site = await mkdtemp(dir + '/restore-');
+            await writeFile(site + '/index.html', '<main><img src="one.webp" width="240" alt="Original"></main>');
+            await writeFile(site + '/one.webp', await readFile(folder + '/assets/images/p1.webp'));
+            await choose(site);
+            await frame.getByAltText('Original').waitFor();
+            const file = { name: 'media.json', mimeType: 'application/json', buffer };
+            deny = true;
+            await restore.setInputFiles(file);
+            await panel.getByRole('alert').waitFor();
+            await frame.getByAltText('Original').waitFor();
+            deny = false;
+            const changed = JSON.parse(buffer.toString());
+            changed.design.images[0].path = '@cms/2/' + '0'.repeat(64);
+            await restore.setInputFiles({ ...file, buffer: Buffer.from(JSON.stringify(changed)) });
+            await panel.getByRole('alert').waitFor();
+            await frame.getByAltText('Original').waitFor();
+            await restore.setInputFiles(file);
+            await frame.getByAltText(alt).waitFor();
             assert.deepEqual(events, []);
         }
         console.log('Local document passed', engine);

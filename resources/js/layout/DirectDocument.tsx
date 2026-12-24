@@ -1,11 +1,13 @@
+import { mediaIds } from './localMedia';
 import { DesignTools, type Selection } from './DesignTools';
-import { typography, type LocalDesign, type Picture, type Typography } from './localDesign';
+import { effective, typography, type LocalDesign, type Picture, type StyledText } from './localDesign';
 import type { LocalPage } from './localDocument';
 import { useEffect, useRef, useState } from 'react';
 
 export function DirectDocument({
     html,
     doc,
+    picker,
     initial,
     values,
     width,
@@ -15,6 +17,7 @@ export function DirectDocument({
 }: {
     html: string;
     doc: LocalPage;
+    picker?: string | null;
     initial: LocalDesign;
     values: string[];
     width: number;
@@ -22,6 +25,9 @@ export function DirectDocument({
     finish(next: string[], last: number, design: LocalDesign): void;
     cancel(): void;
 }) {
+    // The MessagePort survives width changes. Apply with the current preview width.
+    const latestFinish = useRef(finish);
+    latestFinish.current = finish;
     const current = useRef(initial);
     const [target, select] = useState<Selection | null>(null);
     const [design, setDesign] = useState(initial);
@@ -30,7 +36,7 @@ export function DirectDocument({
             port.current?.postMessage({
                 kind,
                 id,
-                css: typography(current.current.text[id] ?? {}, doc.parts[id]?.standalone),
+                css: typography(effective(current.current.text[id] ?? {}, width), doc.parts[id]?.standalone),
             });
         else {
             const pic = current.current.images[id] ?? doc.images[id];
@@ -42,7 +48,7 @@ export function DirectDocument({
             });
         }
     }
-    function patch(selection: Selection, value: Picture | Typography | null | undefined) {
+    function patch(selection: Selection, value: Picture | StyledText | null | undefined) {
         const { kind, id } = selection;
         if (value === undefined) {
             select(selection);
@@ -55,10 +61,23 @@ export function DirectDocument({
         else delete changed[id];
         const next = { ...current.current, [kind]: changed };
         try {
+            mediaIds(next.images);
             doc.validate(next);
         } catch (e) {
             fail(e instanceof Error ? e.message : 'Invalid design.');
             return;
+        } finally {
+            if (kind === 'images') {
+                const used = new Set(
+                    [
+                        ...Object.values(initial.images),
+                        ...Object.values(current.current.images),
+                        ...Object.values(next.images),
+                    ].map((i) => i.path),
+                );
+                for (const key of doc.assets.keys())
+                    if (key.startsWith('@cms/') && !used.has(key)) doc.assets.delete(key);
+            }
         }
         fail('');
         current.current = next;
@@ -94,6 +113,10 @@ export function DirectDocument({
         }, 10000);
         return () => clearTimeout(timer);
     }, [ready, busy]);
+    useEffect(() => {
+        for (const [id, style] of Object.entries(current.current.text))
+            if (style.devices) send({ kind: 'text', id: +id });
+    }, [width]);
     const applying = useRef(false);
     function connect(frame: HTMLIFrameElement) {
         port.current?.close();
@@ -151,7 +174,11 @@ export function DirectDocument({
                     next[i] = text;
                 }
                 if (next.join('').length > 250000) throw Error();
-                finish(next, Number.isInteger(last) && last >= 0 && last < next.length ? last : -1, current.current);
+                latestFinish.current(
+                    next,
+                    Number.isInteger(last) && last >= 0 && last < next.length ? last : -1,
+                    current.current,
+                );
             } catch {
                 fail('Unable to apply edits. Check text lengths.');
             }
@@ -190,7 +217,7 @@ export function DirectDocument({
                     Apply to local preview
                 </button>
             </div>
-            {ready && <DesignTools {...{ doc, target, design, patch }} />}
+            {ready && <DesignTools {...{ doc, target, design, patch, width, picker }} />}
             {error && <p role="alert">{error}</p>}
             <div className="sv-doc-frame sv-direct" ref={holder}>
                 <iframe

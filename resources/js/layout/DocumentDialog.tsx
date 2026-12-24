@@ -1,3 +1,4 @@
+import { mediaIds, loadMedia } from './localMedia';
 import { blankDesign } from './localDesign';
 import { DirectDocument } from './DirectDocument';
 import { DocumentTransfer, type Destination } from './DocumentTransfer';
@@ -44,13 +45,16 @@ function DocumentEditor({
     }, [size, direct]);
     function update(next: string[], appearance = design) {
         try {
-            preview(doc.render(next, false, appearance));
+            preview(doc.render(next, false, appearance, size));
+            const keep = new Set(Object.values(appearance.images).map((p) => p.path));
+            for (const key of doc.assets.keys()) if (key.startsWith('@cms/') && !keep.has(key)) doc.assets.delete(key);
             setDesign(appearance);
             search('');
             if (active < 0) select(0);
             setValues(next);
             fail('');
             change(false);
+            return true;
         } catch {
             fail('Check the text length before previewing.');
         }
@@ -61,15 +65,34 @@ function DocumentEditor({
         try {
             if (file.size > 5000000) throw Error();
             const data = JSON.parse(await file.text());
-            if (![1, 2].includes(data.version) || data.source !== doc.source || !Array.isArray(data.values))
+            if (![1, 2, 3].includes(data.version) || data.source !== doc.source || !Array.isArray(data.values))
                 throw Error();
-            if (data.version === 2 && JSON.stringify(data.targets) !== JSON.stringify(doc.images.map((i) => i.path)))
+            if (data.version >= 2 && JSON.stringify(data.targets) !== JSON.stringify(doc.images.map((i) => i.path)))
                 throw Error();
-            const restored = data.version === 2 ? data.design : blankDesign();
-            doc.validate(restored);
-            update(data.values, restored);
+            const restored = data.version >= 2 ? data.design : blankDesign();
+            const refs = mediaIds(restored.images);
+            const picker = destination.inline.mediaPicker;
+            const additions = new Map<string, string>();
+            if (refs.length) {
+                if (!picker || !confirm('Reload ' + refs.length + ' image(s) from this CMS Media Library?'))
+                    throw Error();
+                const signal = AbortSignal.timeout(30000);
+                for (const { path, id } of refs) {
+                    const photo = await loadMedia(picker, id, signal);
+                    if (path !== photo.path) throw Error();
+                    additions.set(path, photo.data);
+                }
+            }
+            const added = Array.from(additions.keys()).filter((k) => !doc.assets.has(k));
+            additions.forEach((v, k) => doc.assets.set(k, v));
+            try {
+                if (!update(data.values, restored)) throw Error();
+            } catch (e) {
+                for (const key of added) doc.assets.delete(key);
+                throw e;
+            }
         } catch {
-            fail('Choose a draft for this index.html with matching local images and valid styles.');
+            fail('Choose a draft for this index.html with available, unchanged images and valid styles.');
         } finally {
             pending(false);
         }
@@ -80,7 +103,7 @@ function DocumentEditor({
             new Blob(
                 [
                     JSON.stringify({
-                        version: 2,
+                        version: 3,
                         source: doc.source,
                         targets: doc.images.map((i) => i.path),
                         values,
@@ -102,12 +125,16 @@ function DocumentEditor({
         return (
             <DirectDocument
                 html={direct}
+                picker={destination.inline.mediaPicker}
                 doc={doc}
                 initial={design}
                 values={values}
                 width={size}
                 resize={resize}
-                cancel={end}
+                cancel={() => {
+                    update(values);
+                    end();
+                }}
                 finish={(next, last, appearance) => {
                     update(next, appearance);
                     if (last >= 0) select(last);
@@ -146,7 +173,16 @@ function DocumentEditor({
                     >
                         Use in Sunrice
                     </button>
-                    <select aria-label="Document width" value={size} onChange={(e) => resize(+e.target.value)}>
+                    <select
+                        aria-label="Document width"
+                        value={size}
+                        onChange={(e) => {
+                            const width = +e.target.value;
+                            if (Object.values(design.text).some((t) => t.devices))
+                                preview(doc.render(values, false, design, width));
+                            resize(width);
+                        }}
+                    >
                         <option value="1440">Desktop · 1440</option>
                         <option value="768">Tablet · 768</option>
                         <option value="390">Phone · 390</option>
@@ -321,8 +357,8 @@ export function DocumentDialog({ disabled, destination }: { disabled: boolean; d
                     </button>
                 </div>
                 <p>
-                    Site scripts and navigation are off. Download local edits before closing. Only text you explicitly
-                    send leaves the preview.
+                    Site scripts and navigation are off. Download local edits before closing. Media Library reads images
+                    from Sunrice on request. Only selected text can be sent back.
                 </p>
                 {!doc && (
                     <label>

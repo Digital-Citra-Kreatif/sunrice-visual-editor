@@ -98,6 +98,8 @@ final readonly class LayoutController
                 ] : null,
                 'importRelease' => ! $target && ImportRelease::enabled() && Releases::available($scope),
                 'kitUrl' => ! $target && FragmentImport::enabled($request) && config('sunrice-visual-editor.layout.kit_pages', []) !== [] ? route('sunrice.admin.visual-editor.layout.kit-pages', absolute: false) : null,
+                'mediaPicker' => ! $target && FragmentImport::enabled($request) && SunriceBridge::mayPickMedia($user)
+                    && app('router')->has('sunrice.admin.media.picker') ? route('sunrice.admin.media.picker', absolute: false) : null,
                 'importUrl' => ! $target && FragmentImport::enabled($request) ? route('sunrice.admin.visual-editor.layout.import', absolute: false) : null,
                 'scope' => $scope->key(), 'locale' => $scope->locale, 'widths' => Responsive::widths(),
                 'entry' => $target ? null : SunriceBridge::layoutTitle($scope, $user),
