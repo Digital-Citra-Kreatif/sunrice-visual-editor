@@ -13,7 +13,7 @@ const folder = await mkdtemp(dir + '/trial-');
 const full = process.env.FULL_PAGE === '1';
 const adapt = full && process.env.ADAPT_PAGE === '1';
 if (adapt) {
-    await writeFile(folder + '/brand.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path d="M0 0L18 5L3 9Z" fill="#fff"/></svg>');
+    await writeFile(folder + '/brand.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M0 0L18 5L3 9Z"/></svg>');
 }
 if (full) {
     await writeFile(
@@ -33,7 +33,7 @@ const title = full ? 'Coastal seedlings' : 'Coastal seedlings ' + Date.now();
 await writeFile(
     folder + '/index.html',
     adapt
-        ? '<link rel="stylesheet" href="main.css"><header class="topbar"><a href="/about"><img src="brand.svg" alt="About"></a><nav><a href="#news">News</a></nav></header><main><section class="hero" id="news"><img src="cover.png" alt="Greenhouse"><h1>Coastal <strong>seedlings</strong></h1><p>Fresh herbs</p><p>Sun<strong>rice</strong> $<b>99</b>.99<br>per box</p><svg></svg><button>Drop this</button></section><section><ul class="steps"><li><article><h3>Plan</h3><p>Budget<strong><small>Rp</small>30<small>juta</small></strong></p></article></li><li><article><h3>Build</h3><p><strong>$99<small>.99</small></strong></p></article></li><li><article><h3>Check</h3></article></li></ul></section></main><footer><a href="/"><svg viewBox="0 0 24 24"><path d="M1 1L6 6Z" fill="currentColor"/></svg>Studio</a><p>Visit the coast</p></footer>'
+        ? '<link rel="stylesheet" href="main.css"><header class="topbar"><a href="/about"><img src="brand.svg" alt="About"></a><nav><a href="#news">News</a></nav></header><main><section class="hero" id="news"><img src="cover.png" alt="Greenhouse"><h1>Coastal <strong>seedlings</strong></h1><p>Fresh herbs</p><p>Sun<strong>rice</strong> $<b>99</b>.99<br>per box</p><svg></svg><button>Drop this</button></section><section><ul class="steps"><li><article><h3>Plan</h3><p>Budget<strong><small>Rp</small>30<small>juta</small></strong></p></article></li><li><article><h3>Build</h3><p><strong>$99<small>.99</small></strong></p></article></li><li><article><h3>Check</h3></article></li></ul></section></main><footer><a href="/"><svg viewBox="0 0 24 24" fill="#abc" stroke="#fff" stroke-width="2"><path d="M1 1L6 6Z" stroke="none"/></svg>Studio</a><p>Visit the coast</p></footer>'
         : full
           ? '<link rel="stylesheet" href="main.css"><header><a href="/about">About</a></header><main><h1>' +
             title +
@@ -163,6 +163,8 @@ try {
                 assert.ok(!html.includes('Drop this') && !html.includes('brand.svg'));
                 assert.ok(html.includes('sv-body-coastal') && !html.includes('svf-coastal'));
                 assert.equal(await visitor.locator('header a svg path, footer a svg path').count(), 2);
+                assert.equal(await visitor.locator('header svg path[stroke="currentColor"][fill="none"][stroke-width="2.5"]').count(), 1);
+                assert.equal(await visitor.locator('footer svg path[fill="#abc"][stroke="none"]').count(), 1);
                 assert.equal(await visitor.locator('header a[href="/about"]').first().textContent(), 'About');
                 assert.ok(html.includes('Sunrice $99.99 per box'));
                 assert.equal(await visitor.locator('section#sv-target-1.sv-cover-bottom').count(), 1);

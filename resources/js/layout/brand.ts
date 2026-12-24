@@ -13,12 +13,13 @@ export function emblem(svg: Element): string | undefined {
     const paths = [];
     for (const child of svg.children) {
         const d = child.getAttribute('d')?.trim().replace(/\s+/g, ' ') ?? '';
-        const fill = color(child.getAttribute('fill'), '#000');
-        const stroke = color(child.getAttribute('stroke'), 'none');
-        const weight = Math.round(Number(child.getAttribute('stroke-width') ?? 1) * 10);
+        const inherited = (key: string) => child.getAttribute(key) ?? svg.getAttribute(key);
+        const fill = color(inherited('fill'), '#000');
+        const stroke = color(inherited('stroke'), 'none');
+        const weight = Math.round(Number(inherited('stroke-width') ?? 1) * 10);
         if (child.localName !== 'path' || child.childElementCount || child.hasAttribute('transform') ||
             !/^[Mm][MmLlHhVvCcSsQqTtAaZz0-9., +\-]{1,2047}$/.test(d) || /\d{6}/.test(d) ||
-            !fill || !stroke || !Number.isInteger(weight) || weight < 0 || weight > 160) return;
+            !fill || !stroke || (fill === 'none' && (stroke === 'none' || !weight)) || !Number.isInteger(weight) || weight < 0 || weight > 160) return;
         paths.push([d, fill, stroke, weight]);
     }
     const result = JSON.stringify([box, ...size, ...paths]);
