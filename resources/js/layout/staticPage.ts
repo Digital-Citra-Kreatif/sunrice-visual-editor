@@ -69,7 +69,7 @@ function appearance(styles: string[], hero?: Element, header?: Element | null) {
                     const v = style.height;
                     const fluid = /^clamp\(([4-9]\d\d)px, (\d{2}(?:\.\d{1,2})?)vw, ([4-9]\d\d)px\)$/.exec(v);
                     if ((fluid && +fluid[1] <= +fluid[3] && +fluid[2] <= 90) || /^[4-9]\d\dpx$/.test(v)) {
-                        const rule = '.cover{min-height:' + v + '}';
+                        const rule = '.leadcover{min-height:' + v + '}';
                         result.push(media ? '@media ' + media + '{' + rule + '}' : rule);
                     }
                 }
@@ -305,7 +305,7 @@ export function staticPage(
                 next.firstElementChild?.localName === 'img' &&
                 next.childElementCount > 1
             ) {
-                next.className = 'cover';
+                next.className = el === hero ? 'cover leadcover' : 'cover';
                 next.setAttribute('data-cover', el !== hero || center ? 'center' : 'bottom');
             } else if (['ol', 'ul'].includes(tag) && next.querySelector('img')) next.className = 'grid';
         }

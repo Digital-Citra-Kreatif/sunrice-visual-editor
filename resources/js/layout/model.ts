@@ -250,3 +250,16 @@ export function publishedCards(node: Section, inline: Inline) {
     const rows = key && inline.bindings?.cards[key];
     return Array.isArray(rows) ? rows : undefined;
 }
+
+export function mobileLinks(nodes: Section[], inline: Inline): Section[] {
+    const links: Section[] = [];
+    function visit(items: Section[]) {
+        for (const item of items) {
+            if (item.hidden) continue;
+            if (item.element === 'a' && item.href) links.push(resolved(item, inline));
+            visit(item.children);
+        }
+    }
+    visit(nodes[0]?.element === 'a' ? nodes.slice(1) : nodes);
+    return links;
+}
