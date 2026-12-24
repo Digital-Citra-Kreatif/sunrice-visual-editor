@@ -84,6 +84,12 @@ final class FragmentImport
             $this->invalid('Empty list item.');
         }
         $base = ['element' => $tag, 'paint' => $item['paint']] + array_intersect_key($item, ['cascade' => true]);
+        if (isset($item['attrs']['anchor'])) {
+            $base['anchor'] = $item['attrs']['anchor'];
+        }
+        if (isset($item['attrs']['cover'])) {
+            $base['cover'] = $item['attrs']['cover'];
+        }
         if (in_array($tag, ['img', 'a'], true)) {
             return $base + $this->sections(['text' => '', 'children' => [$item]], $images)[0];
         }

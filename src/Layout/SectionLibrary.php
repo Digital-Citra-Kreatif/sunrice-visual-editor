@@ -34,7 +34,8 @@ final class SectionLibrary
         if ($type === 'cta') {
             $href = $extra['href'] ?? null;
             $label = $extra['label'] ?? null;
-            if (! is_string($href) || strlen($href) > 240 || ! preg_match('~^/(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]*$~D', $href)
+            $anchor = ($data['element'] ?? null) === 'a' && is_string($href) && preg_match('/^#sv-target-[1-9][0-9]{0,2}$/D', $href);
+            if (! is_string($href) || strlen($href) > 240 || (! $anchor && ! preg_match('~^/(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]*$~D', $href))
                 || ! is_string($label) || trim($label) === '' || mb_strlen($label) > 60) {
                 throw ValidationException::withMessages(['tree' => 'Use a button label and a local path such as /visit.']);
             }

@@ -109,7 +109,7 @@ export function Element({ node, inline, editor, sampleWidth }: FragmentProps) {
     node = resolved(node, inline);
     const width = editor?.width ?? sampleWidth ?? 390;
     const attrs = {
-        className: 'sv-element',
+        className: node.cover === 'center' || node.cover === 'bottom' ? 'sv-element sv-cover-' + node.cover : 'sv-element',
         style: paint(node, width, deviceAt(width, inline.widths)),
         'data-node': editor && node.id,
         'data-kind': node.element,

@@ -14,7 +14,7 @@ final class SectionRegistry
     private const MAX_NODES = 500;
 
     private const PROPERTIES = [
-        'sources' => true, 'bindings' => true, 'edits' => true, 'cascade' => true, 'element' => true, 'paint' => true, 'version' => true, 'label' => true, 'href' => true, 'id' => true, 'type' => true, 'title' => true, 'caption' => true, 'field' => true,
+        'anchor' => true, 'cover' => true, 'sources' => true, 'bindings' => true, 'edits' => true, 'cascade' => true, 'element' => true, 'paint' => true, 'version' => true, 'label' => true, 'href' => true, 'id' => true, 'type' => true, 'title' => true, 'caption' => true, 'field' => true,
         'media' => true, 'spacing' => true, 'children' => true,
         'styles' => true, 'hidden' => true, 'alt' => true, 'decorative' => true,
     ];
@@ -99,6 +99,20 @@ final class SectionRegistry
                 }
                 $lastCascade = $data['cascade'] ?? null;
                 $extra = ['element' => $element, 'paint' => $data['paint']] + array_intersect_key($data, ['cascade' => true, 'edits' => true]);
+            }
+            if (array_key_exists('anchor', $data)) {
+                if (! isset($extra['element']) || $type !== 'fragment' || ! is_string($data['anchor'])
+                    || ! preg_match('/^sv-target-[1-9][0-9]{0,2}$/D', $data['anchor'])) {
+                    throw ValidationException::withMessages(['tree' => 'Invalid imported anchor.']);
+                }
+                $extra['anchor'] = $data['anchor'];
+            }
+            if (array_key_exists('cover', $data)) {
+                if (($extra['element'] ?? null) !== 'section' || ! in_array($data['cover'], ['center', 'bottom'], true)
+                    || ($children[0]['element'] ?? null) !== 'img' || count($children) < 2) {
+                    throw ValidationException::withMessages(['tree' => 'A cover section starts with an image followed by content.']);
+                }
+                $extra['cover'] = $data['cover'];
             }
             if (array_key_exists('sources', $data)) {
                 $sources = $data['sources'];

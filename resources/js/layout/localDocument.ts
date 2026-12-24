@@ -46,7 +46,7 @@ const policy =
     "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'; object-src 'none'; connect-src 'none'";
 export type TextPart = { tag: string; value: string; standalone?: boolean };
 export type LocalPage = {
-    page(selection:PageSelection):string;
+    page(selection:PageSelection):ReturnType<typeof pageBundle>;
     files: Map<string, File>;
     parts: TextPart[];
     source: string;

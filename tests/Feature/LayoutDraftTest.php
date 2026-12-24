@@ -1411,3 +1411,44 @@ it('requires page opt-in and pins responsive public image fields and internal li
     app()->instance('env', 'production');
     expect(ImportRelease::permits($workspace, $tree))->toBeFalse();
 });
+
+it('restricts imported covers to known layouts with a leading published image', function () {
+    app()->instance('env', 'local');
+    config(['sunrice-visual-editor.layout.inline' => true, 'sunrice-visual-editor.layout.library' => true, 'sunrice-visual-editor.layout.import' => true]);
+    $tree = (new FragmentImport)->convert('<section data-cover="bottom"><img src="cover"/><h1>Coast</h1></section>', ['cover' => ['id' => 1, 'alt' => 'Coast']])['tree'];
+    $validate = fn ($nodes) => (new SectionRegistry)->validate($nodes, ['cover' => 'image']);
+    $node = $validate($tree)[0];
+    expect($node['cover'])->toBe('bottom');
+    $rules = [];
+    Responsive::decorate($node, $rules);
+    expect(Responsive::css($rules))->toContain('.sv-cover-bottom');
+    foreach (['free', null, true, ['bottom']] as $bad) {
+        expect(fn () => $validate([['cover' => $bad] + $tree[0]]))->toThrow(ValidationException::class);
+    }
+    $tree[0]['children'] = array_reverse($tree[0]['children']);
+    expect(fn () => $validate($tree))->toThrow(ValidationException::class);
+});
+
+it('only releases links to visible unique imported anchors', function () {
+    app()->instance('env', 'local');
+    config(['sunrice-visual-editor.layout.inline' => true, 'sunrice-visual-editor.layout.library' => true, 'sunrice-visual-editor.layout.import' => true, 'sunrice-visual-editor.layout.import_release' => true, 'sunrice-visual-editor.layout.page_release' => true]);
+    $parser = new FragmentImport;
+    $input = $parser->convert('<header><a href="#sv-target-1">Home</a></header><main data-anchor="sv-target-1"><p>Email sales@sunrice.example</p></main>', [])['tree'];
+    $tree = (new SectionRegistry)->validate($input, []);
+    array_walk_recursive($tree, function (&$value, $key) {
+        if ($key === 'id' && is_string($value)) {
+            $value = 'f5ed1700'.substr($value, 8);
+        }
+    });
+    $workspace = 'f5ed1700'.substr((string) Str::uuid(), 8);
+    expect(ImportRelease::permits($workspace, $tree))->toBeTrue()
+        ->and(ImportRelease::permits($workspace, [$tree[0]]))->toBeFalse();
+    $tree[1]['hidden'] = true;
+    expect(ImportRelease::permits($workspace, $tree))->toBeFalse();
+    $tree[1]['hidden'] = false;
+    $tree[0]['anchor'] = 'sv-target-1';
+    expect(ImportRelease::permits($workspace, $tree))->toBeFalse();
+    $input[1]['anchor'] = 'other';
+    expect(fn () => (new SectionRegistry)->validate($input, []))->toThrow(ValidationException::class);
+    expect(fn () => $parser->convert('<p>Email sales@sunrice.example @include</p>', []))->toThrow(ValidationException::class);
+});

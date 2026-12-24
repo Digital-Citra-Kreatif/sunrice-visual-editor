@@ -17,6 +17,8 @@ export type Section = {
     title: string;
     caption: string;
     field: string | null;
+    anchor?: string;
+    cover?: 'center' | 'bottom';
     sources?: Partial<Record<'phone' | 'tablet', { field: string; id: number }>>;
     media: number | null;
     spacing: 'compact' | 'normal' | 'roomy';
@@ -95,7 +97,7 @@ export function changes(before: Section[], after: Section[]): string[] {
     };
     const old = flatten(before);
     const next = flatten(after);
-    const labels = { sources: 'responsive images', bindings: 'CMS mappings', element: 'element', paint: 'imported styles', edits: 'style overrides', cascade: 'linked styles', type: 'section type', version: 'preset version', label: 'button label', href: 'link', title: 'heading', caption: 'caption', field: 'CMS field', media: 'media', spacing: 'spacing', styles: 'responsive styles', hidden: 'hidden', alt: 'alt text', decorative: 'decorative' } as const;
+    const labels = { anchor: 'page target', cover: 'cover layout', sources: 'responsive images', bindings: 'CMS mappings', element: 'element', paint: 'imported styles', edits: 'style overrides', cascade: 'linked styles', type: 'section type', version: 'preset version', label: 'button label', href: 'link', title: 'heading', caption: 'caption', field: 'CMS field', media: 'media', spacing: 'spacing', styles: 'responsive styles', hidden: 'hidden', alt: 'alt text', decorative: 'decorative' } as const;
     const display = (value: unknown) => {
         if (value === null || value === '') return 'empty';
         const text = typeof value === 'object' ? JSON.stringify(value) : String(value ?? 'default');
@@ -155,7 +157,8 @@ export function copyIdentity(source: string, fresh: string): string {
 }
 
 export function duplicate(node: Section): Section {
-    return { ...node, id: copyIdentity(node.id, crypto.randomUUID()), children: node.children.map(duplicate) };
+    const { anchor, ...copy } = node;
+    return { ...copy, id: copyIdentity(node.id, crypto.randomUUID()), children: node.children.map(duplicate) };
 }
 
 export function inherited(node: Section, size: Size, key: string): string {
@@ -197,6 +200,12 @@ export function upgrade(node: Section, keepLocal = true): Section {
     return { ...node, version: 2, spacing: keepLocal && node.spacing === 'compact' ? 'compact' : 'roomy' };
 }
 
+export function withChildren(node: Section, children: Section[]): Section {
+    const next = { ...node, children };
+    if (node.cover && (children.length < 2 || children[0].element !== 'img')) delete next.cover;
+    return next;
+}
+
 // A slot is the gap before an index in the original sibling list.
 export function insertSibling(tree: Section[], siblings: Section[], source: number, slot: number): Section[] {
     if (!siblings[source] || !Number.isInteger(slot) || slot < 0 || slot > siblings.length
@@ -213,7 +222,7 @@ export function insertSibling(tree: Section[], siblings: Section[], source: numb
         const children = insertSibling(node.children, siblings, source, slot);
         if (children === node.children) return node;
         changed = true;
-        return { ...node, children };
+        return withChildren(node, children);
     });
     return changed ? next : tree;
 }

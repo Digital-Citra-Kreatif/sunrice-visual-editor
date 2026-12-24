@@ -62,6 +62,8 @@ export function DocumentTransfer({
     const [error, fail] = useState('');
     const [result, finish] = useState('');
     const oversized = doc.images.length > 24;
+    const [adapt, setAdapt] = useState(false);
+    const [checked, acknowledge] = useState(false);
     const [whole, setWhole] = useState(false);
     const [fields, map] = useState<Record<string, string>>({});
     const title = values[active]?.trim() ?? '';
@@ -94,8 +96,9 @@ export function DocumentTransfer({
                 return;
             }
             const text = whole ? '' : fragment(parts, values, chosen);
-            const body = whole
-                ? doc.page({ values, design, fields, widths: inline.widths })
+            const pageData = whole ? doc.page({ values, design, fields, widths: inline.widths, adapt }) : undefined;
+            const body = pageData
+                ? pageData.body
                 : publishing
                   ? '<section style="padding:24px">' + text + '</section>'
                   : text;
@@ -103,7 +106,8 @@ export function DocumentTransfer({
             if (!proof) {
                 const data = await layoutRequest<Proof>(inline.importUrl, body, undefined, '');
                 if (!data.ticket || !data.tree?.length) throw Error('No text was converted.');
-                review(data);
+                acknowledge(false);
+                review({ ...data, warnings: [...(pageData?.warnings ?? []), ...data.warnings] });
             } else {
                 const { workspace, revision } = await layoutRequest<{ workspace: string; revision: string }>(
                     inline.importUrl,
@@ -255,6 +259,17 @@ export function DocumentTransfer({
                             {[...new Set(proof.warnings)].map((w) => (
                                 <p key={w}>{w}</p>
                             ))}
+                            {whole && adapt && (
+                                <label>
+                                    <input
+                                        type="checkbox"
+                                        disabled={locked}
+                                        checked={checked}
+                                        onChange={(e) => acknowledge(e.target.checked)}
+                                    />{' '}
+                                    I reviewed the static conversion and omissions
+                                </label>
+                            )}
                             <button
                                 disabled={locked}
                                 onClick={() => {
@@ -267,6 +282,25 @@ export function DocumentTransfer({
                         </>
                     ) : whole ? (
                         <>
+                            <label>
+                                <input
+                                    type="checkbox"
+                                    checked={adapt}
+                                    disabled={locked}
+                                    onChange={(e) => {
+                                        setAdapt(e.target.checked);
+                                        fail('');
+                                    }}
+                                />{' '}
+                                Adapt complex website to static layout
+                            </label>
+                            {adapt && (
+                                <p>
+                                    Rebuild in reading order with responsive defaults and supported heading styles.
+                                    Menus, forms, icons, scripts and custom fonts may be lost. Check all content,
+                                    including text previously hidden by CSS.
+                                </p>
+                            )}
                             {doc.notes.map((note) => (
                                 <p key={note}>{note}</p>
                             ))}
@@ -362,7 +396,7 @@ export function DocumentTransfer({
                             (titleMode
                                 ? !entry || !title || title === entry.title
                                 : whole
-                                  ? doc.images.some((_, i) => !fields[i])
+                                  ? (adapt && !!proof && !checked) || doc.images.some((_, i) => !fields[i])
                                   : !chosen.length)
                         }
                         onClick={() => void submit()}

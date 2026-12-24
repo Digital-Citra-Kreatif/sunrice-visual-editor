@@ -1,9 +1,11 @@
+import { staticPage } from './staticPage';
 import { effective, pictureAt, typography, type LocalDesign, type Picture } from './localDesign';
 import type { Inline } from './model';
 
 // Only serialize the static dialect. The isolated importer validates this again,
 // resolves CMS fields and signs the resulting tree before any draft is written.
 export type PageSelection = {
+    adapt: boolean;
     values: string[];
     design: LocalDesign;
     fields: Record<string, string>;
@@ -18,8 +20,14 @@ export function pageBundle(
     indices: WeakMap<Node, number>,
     styles: string[],
     images: Picture[],
-    { values, design, fields, widths }: PageSelection,
+    selection: PageSelection,
 ) {
+    const { values, design, fields, widths } = selection;
+    const adapted = selection.adapt ? staticPage(root, indices, styles, selection) : undefined;
+    if (adapted) {
+        root = adapted.root;
+        styles = adapted.styles;
+    }
     const rules: string[] = [];
     const phone = widths.phone!;
     const tablet = widths.tablet!;
@@ -30,7 +38,12 @@ export function pageBundle(
     ];
     function write(node: Node): string {
         const i = indices.get(node);
-        if (node.nodeType === 3) return i === undefined ? '' : escape(values[i]);
+        if (node.nodeType === 3)
+            return i === undefined
+                ? adapted?.keep.has(node)
+                    ? escape(node.textContent ?? '')
+                    : ''
+                : escape(values[i]);
         if (node.nodeType !== 1) return '';
         const el = node as Element;
         const tag = el.localName;
@@ -41,6 +54,8 @@ export function pageBundle(
         const attributes = new Map<string, string>();
         for (const name of ['id', 'class', 'style'])
             if (el.hasAttribute(name)) attributes.set(name, el.getAttribute(name)!);
+        if (adapted && el.hasAttribute('data-anchor')) attributes.set('data-anchor', el.getAttribute('data-anchor')!);
+        if (adapted && el.hasAttribute('data-cover')) attributes.set('data-cover', el.getAttribute('data-cover')!);
         if (tag === 'a') attributes.set('href', el.getAttribute('href') ?? '');
         if (tag === 'img') {
             if (i === undefined || !fields[i]) throw Error('Map every image to a published CMS field.');
@@ -76,5 +91,8 @@ export function pageBundle(
     if (css.length > 100000 || /url\s*\(|@import|@font-face|image-set\s*\(/i.test(css + body))
         throw Error('Use compact CSS without external assets. Map images through CMS fields.');
     const html = '<link rel="stylesheet" href="page.css"/>' + body;
-    return JSON.stringify({ html, files: [{ name: 'page.css', css: css.trim() || 'main{display:block}' }] });
+    return {
+        warnings: adapted?.warnings ?? [],
+        body: JSON.stringify({ html, files: [{ name: 'page.css', css: css.trim() || 'main{display:block}' }] }),
+    };
 }

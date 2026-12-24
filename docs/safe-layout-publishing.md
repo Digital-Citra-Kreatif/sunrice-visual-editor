@@ -1235,3 +1235,33 @@ of the project-publish.mjs test. It saves and reopens the private project,
 checks the public page before and after approval and cancellation, publishes,
 checks selected image paths and heading sizes, then restores Git. Run again
 without FULL_PAGE to exercise the original text path.
+
+## Phase 28 · Adapting a complex site
+
+Start with **Prepare full page** in the private project. Keep strict mode
+for supported HTML. If the source relies on unsupported components, select
+**Adapt complex website to static layout**. Map each image to published CMS
+media and select **Review full page**. Check omissions before creating a
+private copy. Compare that copy against the original on phone and desktop
+before submitting for separate approval. The same local release switches,
+permissions, validation limits and rollback procedure from Phase 27 apply.
+
+The adapter reconstructs reading order with responsive defaults. It keeps
+supported heading typography, joins inline text, and can place a leading
+section image behind its headline. Use the section inspector to move that
+image into normal flow. Pages with a cover request lazy loading for other
+images. The adapter parses CSS in a detached sheet, with limits of 200,000
+input characters, 1,024 visited rules and 64 heading rules. Only generated
+markup and scoped style input pass through the existing server parser.
+
+Check text normally hidden by CSS, contrast, duplicate navigation, link
+destinations and image crops. Scripts, forms, icon artwork, video, custom
+fonts and interactive menus do not transfer. Navigation uses ordinary
+links to local paths or generated targets within this page. Missing targets
+become text during conversion. Deleting or hiding a referenced target after
+conversion blocks publication until the link or target is repaired. A
+duplicate section does not take ownership of the original target.
+
+Run the Phase 27 project-publish.mjs rehearsal with both ADAPT_PAGE=1 and
+FULL_PAGE=1 for the mixed-markup, cover and navigation fixture. Keep strict
+mode in the regression set. Avoid using private client material in fixtures.

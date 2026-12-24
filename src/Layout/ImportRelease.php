@@ -26,11 +26,18 @@ final class ImportRelease
             return false;
         }
 
-        return self::compatible($tree, $import, $import && self::pages());
+        $targets = $links = [];
+
+        return self::compatible($tree, $import, $import && self::pages(), $targets, $links)
+            && ! array_diff_key($links, $targets);
     }
 
-    /** @param list<array<string,mixed>> $nodes */
-    private static function compatible(array $nodes, bool $import, bool $pages): bool
+    /**
+     * @param  list<array<string,mixed>>  $nodes
+     * @param  array<string,true>  $targets
+     * @param  array<string,true>  $links
+     */
+    private static function compatible(array $nodes, bool $import, bool $pages, array &$targets, array &$links, bool $hidden = false): bool
     {
         foreach ($nodes as $node) {
             if (isset($node['version']) && ! ($pages && $node['type'] === 'cta' && $node['version'] === 2)) {
@@ -47,7 +54,17 @@ final class ImportRelease
             } elseif ($marked || isset($node['element'])) {
                 return false;
             }
-            if (! self::compatible($node['children'], $import, $pages)) {
+            $invisible = $hidden || ($node['hidden'] ?? false);
+            if (! $invisible && isset($node['anchor'])) {
+                if (! $pages || ! is_string($node['anchor']) || isset($targets[$node['anchor']])) {
+                    return false;
+                }
+                $targets[$node['anchor']] = true;
+            }
+            if (! $invisible && str_starts_with($node['href'] ?? '', '#')) {
+                $links[substr($node['href'], 1)] = true;
+            }
+            if (! self::compatible($node['children'], $import, $pages, $targets, $links, $invisible)) {
                 return false;
             }
         }

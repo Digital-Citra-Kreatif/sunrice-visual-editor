@@ -29,7 +29,7 @@ final readonly class LayoutRenderer
         unset($node);
 
         return [
-            'html' => View::make('sunrice-visual-editor::layout.sections', ['nodes' => $nodes, 'types' => SectionRegistry::TYPES, 'breakpoints' => Responsive::widths()])->render(),
+            'html' => View::make('sunrice-visual-editor::layout.sections', ['nodes' => $nodes, 'types' => SectionRegistry::TYPES, 'breakpoints' => Responsive::widths(), 'deferImages' => isset($rules['base']['cover'])])->render(),
             'css' => $this->css().(array_column($nodes, 'element') === [] ? '' : file_get_contents(__DIR__.'/../../resources/css/fragment.css')).(array_column($nodes, 'version') === [] ? '' : file_get_contents(__DIR__.'/../../resources/css/library.css')).Responsive::css($rules),
             'dependencies' => $digest,
         ];
