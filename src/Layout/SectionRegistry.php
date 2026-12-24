@@ -14,7 +14,7 @@ final class SectionRegistry
     private const MAX_NODES = 500;
 
     private const PROPERTIES = [
-        'bindings' => true, 'edits' => true, 'cascade' => true, 'element' => true, 'paint' => true, 'version' => true, 'label' => true, 'href' => true, 'id' => true, 'type' => true, 'title' => true, 'caption' => true, 'field' => true,
+        'sources' => true, 'bindings' => true, 'edits' => true, 'cascade' => true, 'element' => true, 'paint' => true, 'version' => true, 'label' => true, 'href' => true, 'id' => true, 'type' => true, 'title' => true, 'caption' => true, 'field' => true,
         'media' => true, 'spacing' => true, 'children' => true,
         'styles' => true, 'hidden' => true, 'alt' => true, 'decorative' => true,
     ];
@@ -99,6 +99,20 @@ final class SectionRegistry
                 }
                 $lastCascade = $data['cascade'] ?? null;
                 $extra = ['element' => $element, 'paint' => $data['paint']] + array_intersect_key($data, ['cascade' => true, 'edits' => true]);
+            }
+            if (array_key_exists('sources', $data)) {
+                $sources = $data['sources'];
+                if ($type !== 'image' || ($extra['element'] ?? null) !== 'img' || ! is_array($sources) || ! $sources
+                    || array_diff_key($sources, ['phone' => true, 'tablet' => true])) {
+                    throw ValidationException::withMessages(['tree' => 'Use phone or tablet sources on imported images only.']);
+                }
+                foreach ($sources as $source) {
+                    if (! is_array($source) || count($source) !== 2 || ! is_string($source['field'] ?? null)
+                        || ($fields[$source['field']] ?? null) !== 'image' || ! is_int($source['id'] ?? null) || $source['id'] < 1) {
+                        throw ValidationException::withMessages(['tree' => 'Choose a published image field for each device.']);
+                    }
+                }
+                $extra['sources'] = $sources;
             }
             $id = strtolower($id);
             if (isset($ids[$id]) || count($ids) >= self::MAX_NODES || ($required !== null && $required !== 'fragment' ? $type !== $required : $type === 'card')

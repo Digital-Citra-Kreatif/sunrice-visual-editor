@@ -296,7 +296,7 @@ function DocumentEditor({
         <>
             {transfer && (
                 <DocumentTransfer
-                    {...{ destination, parts: doc.parts, values, active, locked, pending }}
+                    {...{ destination, doc, design, parts: doc.parts, values, active, locked, pending }}
                     back={() => send(false)}
                 />
             )}

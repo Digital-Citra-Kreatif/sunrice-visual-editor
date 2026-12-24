@@ -1184,3 +1184,54 @@ code cannot read newly compressed records, so keep the compatible reader
 when rolling back. No schema changes or bulk rewrites are required.
 Identical saves skip re-encryption and history insertion. SQLite uses a
 single indexed delete to retain ten earlier saves in the same transaction.
+
+## Phase 27 · Full static page rehearsal
+
+Use this only in the isolated local import lab described above. Leave
+`layout.page_release` absent or false elsewhere. Enabling this boolean
+also requires the existing import, import release and activation checks.
+Changing page mode invalidates outstanding import approval fingerprints.
+The site developer controls the page shell, SEO and the placement of the
+managed layout. Use a dedicated slot with no duplicate header or footer.
+
+1. Open a CMS project or local website. In **Use in Sunrice**, choose
+   **Prepare full page**. This transfers the supported content of the entire
+   document to a separate layout revision. Saving the private project alone
+   never updates visitors.
+2. Map each raster image to a published image field from this page and
+   locale. Choose tablet and phone overrides where needed. A blank override
+   uses desktop, even when a private device image was edited. Use a single
+   meaningful alt description across crops. The inspector can change or
+   clear these overrides later. All three roles need media view permission
+   for pages with images.
+3. Review the conversion warnings and open the editable copy to check
+   all breakpoints. Submit the exact revision for separate review. Compare
+   the header, content, footer and links, then approve and publish as above.
+   Use **Restore selected release** to return to the previous release or Git.
+   Disabling page mode blocks images and links in imports. Disable import
+   releases to fall back to Git for every imported revision.
+
+Only the existing static dialect is supported. Use semantic containers,
+standalone headings, paragraphs, lists, figures, raster images and standalone
+links to local paths such as `/about`. Use simple selectors, supported CSS
+properties and pixel width media queries. Style rules can be omitted with
+warnings. Check computed styles, especially inline styles that can override
+edited typography. Inline and linked styles are compiled to scoped rules.
+Treat all content as public, including text normally concealed by CSS.
+Reviewers must check the destination and every device before approval.
+
+No original HTML document, JavaScript, tracking code, arbitrary stylesheet,
+private file, remote resource, form or embedded application is released.
+Simplify unsupported markup or use the selected-text transfer. The project
+transfer offers up to 24 image mappings. The existing 100 KB conversion
+budget, 500 parser nodes including text, 20 levels and 256 KiB revision
+limit still apply. The browser selects the public image via picture sources.
+The server resolves each referenced field once per rendering pass. Missing
+media or a changed ID invalidates rendering instead of selecting a new file.
+
+To exercise this flow on a disposable lab with published cover and garden
+fields and the Phase 26 test accounts, set FULL_PAGE=1 in the environment
+of the project-publish.mjs test. It saves and reopens the private project,
+checks the public page before and after approval and cancellation, publishes,
+checks selected image paths and heading sizes, then restores Git. Run again
+without FULL_PAGE to exercise the original text path.

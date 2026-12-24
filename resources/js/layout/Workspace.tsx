@@ -79,7 +79,7 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
         : draft.head.id ? 'Draft saved' : 'Baseline';
     const imported = props.workspace.startsWith('f5ed1700-');
     const localReview = imported && inline.importRelease && all.length > 0 && all.every(node =>
-        node.type === 'fragment' && node.element && node.id.startsWith('f5ed1700-') && !node.bindings && !node.version);
+        node.element && node.id.startsWith('f5ed1700-') && !node.bindings && ((node.type === 'fragment' && !node.version) || (inline.pageRelease && (node.type === 'image' || (node.type === 'cta' && node.version === 2)))));
     const availableStyle = current?.element ? appearance(current, width, inline.widths) : {};
     const nextStyle = copied && current?.element ? withAppearance(current, width, inline.widths, copied) : undefined;
     const targetDevice = deviceAt(width, inline.widths);
@@ -177,7 +177,7 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
             {(!imported || localReview) &&
                 <button className="sv-primary" disabled={!draft.head.id || draft.dirty || editing || stage === 'In review'} onClick={review}>Request review</button>}
         </header>
-        {imported && inline.importRelease && !localReview && <div className="sv-message" role="status">Only static imported text and containers can enter local review. Links, images, bindings and presets stay private.</div>}
+        {imported && inline.importRelease && !localReview && <div className="sv-message" role="status">{inline.pageRelease ? 'Only static page elements, local links and published image fields can enter review.' : 'Only static imported text and containers can enter local review. Links, images, bindings and presets stay private.'}</div>}
         {(invalid || notice || draft.error || draft.recoveryUnavailable || draft.conflict) && <div className="sv-message" role="alert">
             {invalid && <button onClick={() => reveal(invalid.id)}>Shorten this section to 180 heading characters and 1,000 caption characters.</button>}
             {draft.error && <div><strong>Layout draft not saved. </strong>{draft.error}</div>}

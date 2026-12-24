@@ -120,8 +120,10 @@ export function Element({ node, inline, editor, sampleWidth }: FragmentProps) {
     const tag = node.element;
     if (node.hidden || !tag) return null;
     if (tag === 'img') {
-        const image = inline.images[node.field ?? ''];
-        return image && image.id === node.media ? <img {...attrs} tabIndex={editor ? 0 : undefined}
+        const device = deviceAt(width, inline.widths);
+        const source = device === 'phone' || device === 'tablet' ? node.sources?.[device] : undefined;
+        const image = inline.images[source?.field ?? node.field ?? ''];
+        return image && image.id === (source?.id ?? node.media) ? <img {...attrs} tabIndex={editor ? 0 : undefined}
             src={image.url} alt={node.decorative ? '' : node.alt ?? image.alt}/> : <span {...attrs}>Choose a published image</span>;
     }
     if (tag === 'a') return <a {...attrs} tabIndex={editor ? 0 : undefined}>{node.label}</a>;

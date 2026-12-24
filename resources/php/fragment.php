@@ -63,7 +63,7 @@ while ($reader->read()) {
         }
         $empty = $reader->isEmptyElement;
         $attributes = $reader->attributeCount;
-        if ($attributes > 3) {
+        if ($attributes > ($tag === 'img' ? 7 : ($tag === 'a' ? 4 : 3))) {
             reject('Too many attributes. Remove styles and extra markup.');
         }
         while ($reader->moveToNextAttribute()) {
@@ -87,7 +87,10 @@ while ($reader->read()) {
                         $keys['.'.$class] = true;
                     }
                 }
-            } elseif (($tag === 'img' && in_array($key, ['src', 'alt'], true)) || ($tag === 'a' && $key === 'href')) {
+            } elseif (($tag === 'img' && in_array($key, ['src', 'alt', 'data-phone', 'data-tablet'], true)) || ($tag === 'a' && $key === 'href')) {
+                if (in_array($key, ['data-phone', 'data-tablet'], true)) {
+                    $styled = true;
+                }
                 $attrs[$key] = $reader->value;
             } else {
                 $reason = match (true) {

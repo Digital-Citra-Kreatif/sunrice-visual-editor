@@ -17,6 +17,7 @@ export type Section = {
     title: string;
     caption: string;
     field: string | null;
+    sources?: Partial<Record<'phone' | 'tablet', { field: string; id: number }>>;
     media: number | null;
     spacing: 'compact' | 'normal' | 'roomy';
     children: Section[];
@@ -94,7 +95,7 @@ export function changes(before: Section[], after: Section[]): string[] {
     };
     const old = flatten(before);
     const next = flatten(after);
-    const labels = { bindings: 'CMS mappings', element: 'element', paint: 'imported styles', edits: 'style overrides', cascade: 'linked styles', type: 'section type', version: 'preset version', label: 'button label', href: 'link', title: 'heading', caption: 'caption', field: 'CMS field', media: 'media', spacing: 'spacing', styles: 'responsive styles', hidden: 'hidden', alt: 'alt text', decorative: 'decorative' } as const;
+    const labels = { sources: 'responsive images', bindings: 'CMS mappings', element: 'element', paint: 'imported styles', edits: 'style overrides', cascade: 'linked styles', type: 'section type', version: 'preset version', label: 'button label', href: 'link', title: 'heading', caption: 'caption', field: 'CMS field', media: 'media', spacing: 'spacing', styles: 'responsive styles', hidden: 'hidden', alt: 'alt text', decorative: 'decorative' } as const;
     const display = (value: unknown) => {
         if (value === null || value === '') return 'empty';
         const text = typeof value === 'object' ? JSON.stringify(value) : String(value ?? 'default');
@@ -127,6 +128,7 @@ export type EntryDraft = { title: string; version: number; review: string };
 export type Inline = {
     library?: boolean;
     projectStyles?: { label:string; version:number; paint:Paint }[];
+    pageRelease?: boolean;
     importRelease?: boolean;
     submitUrl?: string | null;
     canvasDraft?: string | null;

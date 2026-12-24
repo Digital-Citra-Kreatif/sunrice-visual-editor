@@ -106,6 +106,7 @@ final readonly class LayoutController
                 ] : null,
                 'submitUrl' => ! $target && ImportRelease::enabled() && Releases::available($scope)
                     ? route('sunrice.admin.visual-editor.layout.review', absolute: false) : null,
+                'pageRelease' => ! $target && ImportRelease::pages() && Releases::available($scope),
                 'importRelease' => ! $target && ImportRelease::enabled() && Releases::available($scope),
                 'kitUrl' => ! $target && FragmentImport::enabled($request) && config('sunrice-visual-editor.layout.kit_pages', []) !== [] ? route('sunrice.admin.visual-editor.layout.kit-pages', absolute: false) : null,
                 'canvasDraft' => ! $target && FragmentImport::enabled($request) ? route('sunrice.admin.visual-editor.layout.canvas-draft', [
@@ -292,7 +293,7 @@ final readonly class LayoutController
             abort_unless(hash_equals($signature, $ticket[2] ?? ''), 409, 'The review changed. Preview again.');
             // Stable across a lost acknowledgement and unique to this copy.
             array_walk_recursive($tree, static function (&$value, $key) use ($workspace) {
-                if ($key === 'id') {
+                if ($key === 'id' && is_string($value)) {
                     $value = substr($workspace, 0, -3).substr($value, -3);
                 }
             });

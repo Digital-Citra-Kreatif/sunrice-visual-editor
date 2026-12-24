@@ -72,6 +72,10 @@ final class Responsive
     public static function decorate(array &$node, array &$rules): void
     {
         if (isset($node['element'])) {
+            if (isset($node['sources'])) {
+                // Keep the image itself as the flex/grid item, as on the editing canvas.
+                $rules['base']['picture'] = '.sve-layout.sve-inline-page .sve-sheet picture.sv-responsive-picture{display:contents}';
+            }
             $selector = '.sve-layout.sve-inline-page .sve-sheet .sv-element.sv-e-'.$node['id'];
             $css = '';
             $layers = [...($node['cascade'] ?? []), [0, null, $node['paint']]];

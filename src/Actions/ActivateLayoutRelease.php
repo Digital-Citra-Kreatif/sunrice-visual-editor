@@ -43,7 +43,7 @@ final readonly class ActivateLayoutRelease
         abort_if($fields === null, 409, 'The published entry is unavailable.');
         $rendered = $this->renderer->render($scope, $tree, $fields);
         abort_unless(SunriceBridge::mayUseLayoutMedia($user, $tree), 403);
-        abort_unless(ImportRelease::permits($draft->workspace ?? 'main', $tree), 409, 'This layout is draft-only. Local import releases require static text and containers only.');
+        abort_unless(ImportRelease::permits($draft->workspace ?? 'main', $tree), 409, 'This layout is draft-only. Check local import settings and remove unsupported bindings or presets.');
         abort_if($draft !== null && $draft->schema_version !== SectionRegistry::VERSION, 409, 'This layout requires a schema migration.');
         abort_if($prior !== null && ($prior->schema_version !== SectionRegistry::VERSION
                 || $prior->renderer_version !== Releases::rendererVersion()

@@ -1,3 +1,4 @@
+import {pageBundle,type PageSelection} from './pageTransfer';
 import {
     blankDesign,
     effective,
@@ -45,6 +46,7 @@ const policy =
     "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'; object-src 'none'; connect-src 'none'";
 export type TextPart = { tag: string; value: string; standalone?: boolean };
 export type LocalPage = {
+    page(selection:PageSelection):string;
     files: Map<string, File>;
     parts: TextPart[];
     source: string;
@@ -123,6 +125,8 @@ export async function localPage(files: File[]): Promise<LocalPage> {
             return 'url("' + asset(path, sheet) + '")';
         });
     }
+    const indices = new WeakMap<Node,number>();
+    const styles:string[]=[];
     const images: Picture[] = [];
     const presentAlt = new Set<number>();
     const positions = new Map<number, { start: number; id: number; slot: 'src' | 'alt' }[]>();
@@ -138,6 +142,7 @@ export async function localPage(files: File[]): Promise<LocalPage> {
             const value = node.textContent ?? '';
             if (!vectorOnly && value.trim() && !node.parentElement?.closest('svg,form,textarea,select')) {
                 const tag = node.parentElement?.localName ?? 'text';
+                indices.set(node,parts.length);
                 parts.push({
                     tag,
                     value,
@@ -163,6 +168,7 @@ export async function localPage(files: File[]): Promise<LocalPage> {
         const path = tag === 'img' ? local(el.getAttribute('src') ?? '') : '';
         const replaceable = raster.has(path);
         const id = images.length;
+        if (replaceable) indices.set(node,id);
         if (replaceable) images.push({ path, alt: el.getAttribute('alt') ?? '' });
         function reserve(slot: 'src' | 'alt') {
             const chunk = chunks.length - 1;
@@ -256,6 +262,7 @@ export async function localPage(files: File[]): Promise<LocalPage> {
         if (sheet.localName === 'link' && !/\.css$/i.test(href)) throw new Error('Select a local CSS file.');
         const text = sheet.localName === 'style' ? (sheet.textContent ?? '') : await read(href);
         const media = sheet.getAttribute('media');
+        styles.push(media ? '@media '+media+'{'+text+'}' : text);
         const condition = media ? ' media="' + escape(media) + '"' : '';
         append(styleTag + condition + '>' + css(text, sheet.localName === 'link' ? href : '') + '</style>');
     }
@@ -267,6 +274,10 @@ export async function localPage(files: File[]): Promise<LocalPage> {
         images,
         assets: raster,
         files: selected,
+        page(selection){
+            validate(selection.design);
+            return pageBundle(root,indices,styles,images,selection);
+        },
         validate,
         parts,
         source: encode(new Uint8Array(digest)),
