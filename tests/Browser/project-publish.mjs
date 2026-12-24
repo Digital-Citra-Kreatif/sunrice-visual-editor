@@ -11,6 +11,7 @@ const layout = site + '/admin/visual-editor/layout';
 await mkdir(dir, { recursive: true });
 const folder = await mkdtemp(dir + '/trial-');
 const full = process.env.FULL_PAGE === '1';
+const adapt = full && process.env.ADAPT_PAGE === '1';
 if (full) {
     await writeFile(
         folder + '/cover.png',
@@ -27,11 +28,13 @@ if (full) {
 const title = full ? 'Coastal seedlings' : 'Coastal seedlings ' + Date.now();
 await writeFile(
     folder + '/index.html',
-    full
-        ? '<link rel="stylesheet" href="main.css"><header><a href="/about">About</a></header><main><h1>' +
-              title +
-              '</h1><p>Fresh herbs</p><img src="cover.png" alt="Greenhouse"></main><footer><p>Visit the coast</p></footer><script>window.privateScript=true</script>'
-        : '<h1>' + title + '</h1><p>Not selected for publication</p><script>window.privateScript=true</script>',
+    adapt
+        ? '<link rel="stylesheet" href="main.css"><header><a href="/about">About</a><a href="#news">News</a></header><main><section id="news"><img src="cover.png" alt="Greenhouse"><h1>Coastal <strong>seedlings</strong></h1><p>Fresh herbs</p><svg></svg><button>Drop this</button></section></main><footer><p>Visit the coast</p></footer>'
+        : full
+          ? '<link rel="stylesheet" href="main.css"><header><a href="/about">About</a></header><main><h1>' +
+            title +
+            '</h1><p>Fresh herbs</p><img src="cover.png" alt="Greenhouse"></main><footer><p>Visit the coast</p></footer><script>window.privateScript=true</script>'
+          : '<h1>' + title + '</h1><p>Not selected for publication</p><script>window.privateScript=true</script>',
 );
 const browser = await chromium.launch({ channel: 'chrome' });
 const visitor = await browser.newPage();
@@ -96,7 +99,14 @@ try {
         await designer.getByLabel('Desktop image 1').selectOption('cover');
         await designer.getByLabel('Phone image 1').selectOption('garden');
         await shot(designer, 'mapping');
+        if (adapt) await designer.getByLabel('Adapt complex website').check();
         await click(designer, 'Review full page');
+        if (adapt) {
+            const ack = designer.getByLabel('I reviewed the static');
+            await ack.waitFor();
+            assert.ok(await button(designer, 'Create private copy').isDisabled());
+            await ack.check();
+        }
     } else {
         await designer.getByRole('button', { name: /^Prepare (for publishing|text only)$/ }).click();
         await click(designer, 'Review selected text (1)');
@@ -145,6 +155,11 @@ try {
             assert.ok(
                 html.includes('Fresh herbs') && html.includes('Visit the coast') && html.includes('href="/about"'),
             );
+            if (adapt) {
+                assert.ok(!html.includes('Drop this'));
+                assert.equal(await visitor.locator('section#sv-target-1.sv-cover-bottom').count(), 1);
+                assert.equal(await visitor.locator('header a[href="#sv-target-1"]').count(), 1);
+            }
             await writeFile(dir + '/released.html', html);
             for (const [width, file, size] of [
                 [1280, 'cover.png', '48px'],

@@ -207,3 +207,15 @@ test('unequal imported columns keep their ratio without accepting arbitrary trac
     assert.equal(grid(125, 200, 75), 'minmax(0,1.25fr) minmax(0,2fr) minmax(0,0.75fr)');
     for (const bad of [[1,10],[10,1201],['auto',20],[100],[100,200,100,200,100]]) assert.equal(grid(...bad), undefined);
 });
+
+test('copied targets stay unique and moving the backdrop restores normal image flow', () => {
+    const image = { id: 'image', element: 'img', children: [] };
+    const heading = { id: 'title', element: 'h1', children: [], anchor: 'sv-target-2' };
+    const hero = { id: 'hero', anchor: 'sv-target-1', cover: 'bottom', children: [image, heading] };
+    const copy = duplicate(hero);
+    assert.equal(copy.anchor, undefined);
+    assert.equal(copy.children[1].anchor, undefined);
+    assert.equal(copy.cover, 'bottom');
+    assert.equal(insertSibling([hero], hero.children, 0, 2)[0].cover, undefined);
+    assert.equal(hero.cover, 'bottom');
+});

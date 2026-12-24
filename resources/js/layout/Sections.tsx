@@ -2,7 +2,7 @@ import { Bindings } from './Bindings';
 import { useState } from 'react';
 import { ImportedStyles } from './ImportedStyles';
 import { Text, Styles } from './Inline';
-import { descendants, duplicate, type Inline, type Size, moveSection, type Section, type SectionType } from './model';
+import { descendants, duplicate, withChildren, type Inline, type Size, moveSection, type Section, type SectionType } from './model';
 
 const names: Record<SectionType, string> = { fragment:'Imported block', cta: 'Call to action', 'article-header': 'Article header', hero: 'Hero', image: 'Image', 'card-group': 'Card group', card: 'Card' };
 
@@ -36,7 +36,7 @@ export function Sections({ tree, fields, media, cards, inline, saveTitle, remain
                 ))}
             </div>}
             {tree.map((section, index) => {
-                const patch = (data: Partial<Section>) => onChange(tree.map((node, at) => at === index ? { ...node, ...data } : node));
+                const patch = (data: Partial<Section>) => onChange(tree.map((node, at) => at === index ? (data.children ? withChildren(node, data.children) : { ...node, ...data }) : node));
                 if (inspect && inspect.id !== section.id) {
                     return descendants(section.children).some(child => child.id === inspect.id)
                         ? <Sections key={section.id} cards={section.type==='card-group'} inspect={inspect} inline={inline} saveTitle={saveTitle} remaining={room} tree={section.children} fields={fields} media={media} onChange={children => patch({ children })} />
@@ -52,6 +52,7 @@ export function Sections({ tree, fields, media, cards, inline, saveTitle, remain
                     ? patch({ bindings: { ...section.bindings, image: { ...mapped, ...values } } }) : patch(values);
                 const image = inline?.images[source ?? ''];
                 const controls = <div className="sve-layout-fields">
+                    {section.cover && <button type="button" onClick={() => patch({ cover: undefined })}>Move cover image into page flow</button>}
                     {inline?.bindings && <Bindings node={section} inline={inline} patch={patch}/>}
                     {section.type === 'cta' && <>
                         <label>{section.bindings?.label ? 'Local button label' : 'Button label'}<input maxLength={60} required value={section.label} onChange={e => patch({ label: e.target.value })}/></label>

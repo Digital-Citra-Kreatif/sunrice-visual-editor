@@ -71,7 +71,13 @@ while ($reader->read()) {
             if (preg_match('/[{}@<>]|\[\[|\$\(/', $reader->value)) {
                 $blocked[] = "Node $count · template syntax or encoded markup";
             }
-            if ($key === 'style') {
+            if ($key === 'data-anchor' && preg_match('/^sv-target-[1-9][0-9]{0,2}$/D', $reader->value)) {
+                $attrs['anchor'] = $reader->value;
+                $styled = true;
+            } elseif ($tag === 'section' && $key === 'data-cover' && in_array($reader->value, ['center', 'bottom'], true)) {
+                $attrs['cover'] = $reader->value;
+                $styled = true;
+            } elseif ($key === 'style') {
                 $styled = true;
                 $inline = [$reader->value, "Node $count"];
             } elseif ($tag === 'link' && in_array($key, ['href', 'rel'], true)) {
@@ -136,7 +142,11 @@ while ($reader->read()) {
     }
     $node = array_pop($stack);
     $node['text'] = trim(preg_replace('/\s+/u', ' ', $node['text']));
-    if (preg_match('/[{}@<>]|\[\[|\$\(/', $node['text'])) {
+    // Allow literal email words in text, never directives or attribute values.
+    $literal = str_contains($node['text'], '@')
+        ? preg_replace('/(?<!\S)[a-z0-9_.+-]{1,64}@[a-z0-9.-]{1,190}\.[a-z]{2,24}(?!\S)/i', '', $node['text'])
+        : $node['text'];
+    if ($literal === null || preg_match('/[{}@<>]|\[\[|\$\(/', $literal)) {
         $blocked[] = 'Template syntax or encoded markup';
     }
     if (! $depth) {
