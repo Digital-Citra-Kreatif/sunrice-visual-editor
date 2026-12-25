@@ -1677,7 +1677,7 @@
 .sv-work button, .sv-work select { min-height: 32px; padding: 6px 9px; border: 1px solid var(--line); border-radius: 7px; background: white; gap: 6px; font-weight: 520; cursor: pointer; }
 .sv-work header button, .sv-work .sv-layers button { border-color: transparent; }
 .sv-work button:disabled { cursor: default; opacity: .55; }
-.sv-work button:enabled:hover, .sv-work summary:hover { background: #f1f5f3; }
+.sv-work button:enabled:hover, .sv-work summary:where(:not(.sv-menu > *)):hover { background: #f1f5f3; }
 .sv-work button[aria-pressed=true] { background: #e0f2eb; color: var(--accent); }
 .sv-work .sv-primary, .sv-work .sv-primary:enabled:hover { background: var(--accent); color: white; padding-inline: 15px; }
 .sv-work .sv-devices { margin: auto; gap: 3px; }
@@ -1687,8 +1687,8 @@
 .sv-work aside { flex: 0 0 290px; padding: 18px 16px; overflow: auto; overflow-wrap: anywhere; border-left: 1px solid var(--line); }
 .sv-work aside.sv-layers { flex-basis: 222px; border: 0; border-right: 1px solid var(--line); padding-inline: 12px; }
 .sv-work aside h2 { gap: 8px; margin: 0 0 14px; font-size: 15px; font-weight: 660; }
-.sv-work aside h2:not(:first-child), .sv-work details, .sv-work fieldset { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 16px; }
-.sv-work aside p, .sv-work aside a, .sv-work summary { color: var(--muted); font-size: 12px; margin: 8px 0; }
+.sv-work aside h2:not(:first-child), .sv-work details:where(:not(.sv-menu)), .sv-work fieldset { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 16px; }
+.sv-work aside p, .sv-work aside a, .sv-work summary:where(:not(.sv-menu > *)) { color: var(--muted); font-size: 12px; margin: 8px 0; }
 .sv-work summary { cursor: pointer; }
 .sv-work .sv-layers button { width: 100%; gap: 10px; min-height: 37px; }
 /* Keep the row in the scroll range while skipping offscreen icon and text layout. */
@@ -1887,6 +1887,12 @@
 .sv-work .sv-style button:is([aria-expanded=true], [aria-pressed=true]) { background: #def0e7; color: #154a3c; }
 /* A link's icon stands before its text, as on the page: the panel's reset would put it above. */
 .sv-stage .sv-element > svg { display: inline; }
+/* What the page inherits from the panel here, and from nobody on the site: it changes where lines break. */
+:is(.sv-stage, .sv-sample) .sve-layout { text-rendering: auto; -webkit-font-smoothing: auto; font-feature-settings: normal; font-variation-settings: normal; }
+:is(.sv-stage, .sv-sample) .sv-menu, :is(.sv-stage, .sv-sample) .sv-menu * { box-sizing: content-box; }
+/* The browser's own look of a link that leads somewhere, under every style of the page itself. */
+.sve-layout .sve-sheet a.sv-element[data-link=true] { color: LinkText; text-decoration: underline; }
+:is(.sv-stage, .sv-sample) .sv-menu a { text-decoration: underline; }
 .sv-work aside > .sv-from-library { margin-top: 14px; }
 .sv-reach { padding-inline: 4px 8px; margin-right: 2px; border-right: 1px solid var(--line); font-weight: 600; color: #087359; white-space: nowrap; }
 .sv-control, .sv-control > span { display: inline-flex; align-items: center; gap: 1px; }
