@@ -5,6 +5,11 @@ minor version may change behaviour; what changes is said here.
 
 ## Unreleased
 
+- **Layout canvas: styles and images beside the layer.** Selecting a layer shows a toolbar
+  next to it, for the device on the canvas: text size, weight, color, fill, alignment,
+  spacing with drag handles, and corners; for images Replace, Alt text and Crop with a
+  focus point. What is set for the device is outlined and can be reset. It works by
+  keyboard (Alt+F10) and never covers the layer. Built-in sections offer their fixed choices.
 - Requires Sunrice 0.8 (`^0.8 || dev-main`): `^0.5` only allowed 0.5.x, so the editor couldn't be installed beside Sunrice 0.6 or later.
 - **Fixed:** the **Undo** offered when a saved change breaks the page (or leaves something
   unpaired, or the page doesn't come back) could do nothing. It appears as the page comes

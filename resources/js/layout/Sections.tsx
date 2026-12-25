@@ -2,6 +2,7 @@ import { Bindings } from './Bindings';
 import { useState } from 'react';
 import { ImportedStyles } from './ImportedStyles';
 import { Text, Styles } from './Inline';
+import { describeImage, perDevice, setImage, setSource } from './styleEdit';
 import { descendants, duplicate, withChildren, type Inline, type Size, moveSection, type Section, type SectionType } from './model';
 
 const names: Record<SectionType, string> = { fragment:'Imported block', cta: 'Call to action', 'article-header': 'Article header', hero: 'Hero', image: 'Image', 'card-group': 'Card group', card: 'Card' };
@@ -48,8 +49,7 @@ export function Sections({ tree, fields, media, cards, inline, saveTitle, remain
                 const source = mapped?.field ?? section.field;
                 const pin = mapped?.id ?? section.media;
                 const description = mapped ?? section;
-                const describe = (values: Pick<Section, 'alt' | 'decorative'>) => mapped
-                    ? patch({ bindings: { ...section.bindings, image: { ...mapped, ...values } } }) : patch(values);
+                const describe = (values: Pick<Section, 'alt' | 'decorative'>) => patch(describeImage(section, values));
                 const image = inline?.images[source ?? ''];
                 const controls = <div className="sve-layout-fields">
                     {section.fonts && <button type="button" onClick={() => patch({ fonts: undefined })}>Remove site fonts ({section.fonts.split(',').join(', ')})</button>}
@@ -74,14 +74,8 @@ export function Sections({ tree, fields, media, cards, inline, saveTitle, remain
                             {Object.entries(inline.images).map(([field, choice]) => (
                                 <button key={field} type="button" aria-pressed={field === source && media[field] === pin}
                                     onClick={() => {
-                                        if (field === source && choice.id === pin) return;
-                                        if (section.element && inline.pageRelease && !mapped) {
-                                            patch({ field, media: choice.id });
-                                        } else if (inline.bindings && (mapped || inline.images[section.field ?? '']?.id === section.media)) {
-                                            patch({ bindings: { ...section.bindings, image: { field, id: choice.id} } });
-                                        } else {
-                                            patch({ field, media: media[field], alt: undefined, decorative: undefined });
-                                        }
+                                        const change = setImage(section, inline, field);
+                                        if (change) patch(change);
                                     }}>
                                     <img loading="lazy" src={choice.url} alt={choice.alt} />
                                     <strong>{field}</strong>
@@ -89,19 +83,13 @@ export function Sections({ tree, fields, media, cards, inline, saveTitle, remain
                                 </button>
                             ))}
                         </div>
-                        {inline.pageRelease && section.element === 'img' && !mapped && <>
+                        {perDevice(section, inline) && <>
                             <p>Desktop is the default. Choose an override for each smaller screen.</p>
                             {(['tablet', 'phone'] as const).map(device => {
                                 const current = section.sources?.[device];
                                 const stale = current && inline.images[current.field]?.id !== current.id;
                                 return <label key={device}>{device === 'tablet' ? 'Tablet' : 'Phone'} image
-                                    <select value={stale ? '!' : current?.field ?? ''} onChange={event => {
-                                        const field = event.target.value;
-                                        const sources = { ...section.sources };
-                                        if (field) sources[device] = { field, id: inline.images[field].id };
-                                        else delete sources[device];
-                                        patch({ sources: Object.keys(sources).length ? sources : undefined });
-                                    }}>
+                                    <select value={stale ? '!' : current?.field ?? ''} onChange={event => patch(setSource(section, inline, device, event.target.value))}>
                                         <option value="">Use desktop</option>
                                         {stale && <option disabled value="!">Choose a replacement</option>}
                                         {Object.keys(inline.images).map(field => <option key={field}>{field}</option>)}

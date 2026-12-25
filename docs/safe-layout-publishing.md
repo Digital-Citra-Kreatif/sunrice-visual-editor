@@ -544,6 +544,42 @@ Run `BASE_URL=http://127.0.0.1:PORT node tests/Browser/layout-import.mjs` on
 a disposable Tideline lab with the designer account, garden and cover images.
 Set `EVIDENCE_DIR` and optionally `RECORD_IMPORT=1` for screenshots and video.
 
+### Styling and images on the canvas
+
+The toolbar beside the selected layer has what people change most. It makes
+the inspector's edits, for the device on the canvas, and both show the same
+values. It sits above or below the layer. A layer taller than the canvas, or
+a narrow window, gets it in a row under the canvas. It never covers the layer.
+
+- **Imported text and containers**: text size, weight, text color, fill,
+  alignment, spacing, corners and, when the project has them, **Style…** for
+  a project style. Colors offered first are those of the project's styles,
+  then those already on the page.
+- **Imported images**: **Replace**, **Alt text**, **Crop** (image fit, height
+  and one of nine places to keep in view), spacing and corners. Replace offers
+  the images published on the page. Where pages can be released, picking one
+  on Tablet or Phone changes that device only. Double-click an image, or press
+  Enter on it, to open them.
+  The alt text and the decoration mark are for every screen.
+- **Built-in sections** keep their fixed choices: text size, alignment,
+  spacing and, where they apply, columns, gap and image fit. **Why fewer
+  options?** says so in the toolbar.
+- The first word is the reach of a change, such as **Phone only**. A value set
+  for that device is outlined, with ↶ to reset it to what it follows.
+- **Spacing** shows handles on the layer. Drag one, or focus it and use the
+  arrow keys, Shift for ten. In a built-in section they move between Compact,
+  Normal and Roomy.
+- A change to one value keeps the other imported ones: grid tracks, gaps,
+  shadows, gradients and image focus. A reset gives back the imported value.
+- Some recognised page layouts (covers, page headers, slide rows) set their own
+  space or size. The toolbar says so when a value set here does not show.
+- Several quick changes to the same value are one Undo step.
+- Alt+F10 goes from the layer to the toolbar. Escape closes what is open in
+  it, then returns to the layer.
+
+`BASE_URL=http://127.0.0.1:PORT node tests/Browser/canvas-style.mjs` checks all
+of this on a disposable lab with import and two published images.
+
 ### Moving and sizing on the canvas
 
 Select a layer on the page or in Layers. The action bar shows the layer
