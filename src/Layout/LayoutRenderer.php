@@ -241,6 +241,7 @@ final readonly class LayoutRenderer
                 }
                 $notes[$field] = ['gone' => true, 'message' => 'The text field “'.$field.'” is empty in the CMS, so the page is shown without it.'];
                 $node['title'] = '';
+                $node['untitled'] = true;
             } else {
                 $node['title'] = $value;
             }

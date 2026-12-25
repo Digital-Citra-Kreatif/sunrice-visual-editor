@@ -1,7 +1,6 @@
 <section class="{{ $node['classes'] }}">
-    @if ($node['title'] !== '')
-        <h1>{{ $node['title'] }}</h1>
-    @endif
+    @unless ($node['untitled'] ?? false)<h1>{{ $node['title'] }}</h1>
+@endunless
     @if ($node['caption'] !== '')
         <p>{{ $node['caption'] }}</p>
     @endif

@@ -123,6 +123,11 @@ it('leaves out only the photo the CMS edit form removed', function () {
     expect(($this->live)()['state'])->toBe('partial');
 });
 
+it('changes nothing about a heading left empty on purpose', function () {
+    ($this->publish)(liveSection(['caption' => 'No heading']));
+    ($this->page)()->assertSee('<h1></h1>', false);
+});
+
 it('leaves out only a text that became empty', function (mixed $empty) {
     ($this->publish)(liveSection(['field' => 'summary', 'caption' => 'Stays here']), liveSection(['title' => 'Second section']));
     $data = ['summary' => $empty] + $this->translation->fresh()->data;
