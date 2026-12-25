@@ -13,7 +13,7 @@ import { documentBridge } from './documentBridge';
 import { measure } from './measure';
 // Local-only static preview. Never insert source nodes or CSS in the admin DOM.
 const htmlTags = new Set(
-    'form label textarea select option input a abbr address article aside b blockquote br button caption code dd details div dl dt em figcaption figure footer h1 h2 h3 h4 h5 h6 header hr i img li main mark nav ol p s section small span strong sub summary sup table tbody td tfoot th thead time tr u ul'.split(
+    'form label textarea select option input a abbr address bdi bdo cite data del dfn hgroup ins kbd menu picture q samp search var fieldset legend output article aside b blockquote br button caption code dd details div dl dt em figcaption figure footer h1 h2 h3 h4 h5 h6 header hr i img li main mark nav ol p s section small span strong sub summary sup table tbody td tfoot th thead time tr u ul'.split(
         ' ',
     ),
 );
@@ -48,8 +48,8 @@ const policy =
     "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'; object-src 'none'; connect-src 'none'";
 export type TextPart = { tag: string; value: string; standalone?: boolean };
 export type LocalPage = {
-    /** Without `look`, what was measured is left aside. */
-    page(selection:PageSelection, look?: boolean):ReturnType<typeof pageBundle>;
+    /** Without `look`, what was measured is left aside. `paint` is the room for small drawings, in characters. */
+    page(selection:PageSelection, look?: boolean, paint?: number):ReturnType<typeof pageBundle>;
     /** Looks at how the file is drawn, so that the page can have its colours, sizes and columns. */
     measure(widths: PageSelection['widths']): Promise<void>;
     files: Map<string, File>;
@@ -178,7 +178,7 @@ export async function localPage(files: File[]): Promise<LocalPage> {
                 ? vectors.has(tag)
                 : !vectorOnly && el.namespaceURI === 'http://www.w3.org/1999/xhtml' && htmlTags.has(tag))
         ) {
-            if (!['meta', 'title', 'link', 'script', 'template'].includes(tag)) notes.add('Skipped ' + tag);
+            if (!['meta', 'title', 'link', 'script', 'template', 'source'].includes(tag)) notes.add('Skipped ' + tag);
             return;
         }
         const path = tag === 'img' ? local(el.getAttribute('src') ?? '') : '';
@@ -195,7 +195,7 @@ export async function localPage(files: File[]): Promise<LocalPage> {
             positions.set(chunk, list);
         }
         append('<' + tag);
-        if (!svg) append(' data-sv-n="' + (order.push(el) - 1) + '"');
+        if (!svg || (tag === 'svg' && !vectorOnly)) append(' data-sv-n="' + (order.push(el) - 1) + '"');
         if (['form', 'input', 'textarea', 'select'].includes(tag)) append(' inert autocomplete="off"');
         if (tag === 'svg') append(' xmlns="http://www.w3.org/2000/svg"');
         for (const { name, value } of Array.from(el.attributes)) {
@@ -302,9 +302,9 @@ export async function localPage(files: File[]): Promise<LocalPage> {
         images,
         assets: raster,
         files: selected,
-        page(selection, look = true){
+        page(selection, look = true, paint){
             validate(selection.design);
-            return pageBundle(root,indices,styles,images,selection,logos,look ? measured : undefined);
+            return pageBundle(root,indices,styles,images,selection,logos,look ? measured : undefined,measured,paint);
         },
         async measure(widths) {
             measured ??= await measure(opened.render(parts.map(part => part.value)), order, widths);

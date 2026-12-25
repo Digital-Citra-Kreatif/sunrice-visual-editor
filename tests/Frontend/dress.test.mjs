@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { arrange, contrast, hex, over, readable } from '../../resources/js/layout/dress.ts';
+import { ringed } from '../../resources/js/layout/measure.ts';
 
 const box = (x, y, width, height = 100) => ({ x, y, width, height });
 const page = box(0, 0, 1000, 800);
@@ -38,4 +39,26 @@ test('keeps words readable on their ground', () => {
     assert.equal(readable('#0b5d37', '#0a5c36', 3), '#ffffff');
     assert.equal(readable('#eeeeee', '#ffffff', 3), '#202933');
     assert.equal(readable('#c52827', '#ffffff', 3), '#c52827');
+});
+
+test('a row keeps its widest gap where the file has it', () => {
+    // A logo and two links on the left, a button at the end.
+    const bar = arrange([box(0, 0, 100, 40), box(120, 0, 80, 40), box(220, 0, 80, 40), box(880, 0, 120, 40)], page);
+    assert.equal(bar.kind, 'row');
+    assert.equal(bar.pushed.before[3], 'auto', JSON.stringify([...bar.rules]) + JSON.stringify(bar.pushed));
+});
+
+test('a line drawn as a shadow is a border, and other shadows stay', () => {
+    const style = { 'box-shadow': 'rgb(11, 11, 11) 0px 0px 0px 1px inset', ...Object.fromEntries(['top', 'right', 'bottom', 'left'].flatMap(side => [['border-' + side + '-width', '0px'], ['padding-' + side, '9px']])) };
+    const own = ringed(style);
+    assert.equal(own['border-left-width'], '1px');
+    assert.equal(own['border-left-color'], 'rgb(11, 11, 11)');
+    assert.equal(own['padding-left'], '8px');
+    assert.equal(own['box-shadow'], 'none');
+    for (const shadow of ['none', 'rgb(0, 0, 0) 0px 4px 12px 0px', 'rgb(0, 0, 0) 0px 0px 0px 1px, rgb(1, 1, 1) 0px 0px 2px 0px']) {
+        const same = { ...style, 'box-shadow': shadow };
+        assert.equal(ringed(same), same);
+    }
+    const lined = { ...style, 'border-top-width': '2px' };
+    assert.equal(ringed(lined), lined);
 });

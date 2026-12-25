@@ -39,6 +39,21 @@ export function visible(root: ParentNode): (el: Element) => boolean {
     };
 }
 
+const inner = (el: Element): ParentNode & Node => el.localName === 'template' ? (el as HTMLTemplateElement).content : el;
+const said = (el: Element) => tidy(Array.from(inner(el).childNodes, node => node.textContent).join(' '));
+/** Popups that hold something. An empty shell a script fills says nothing by itself. */
+export function popupsOf(root: DocumentFragment): Element[] {
+    return Array.from(root.querySelectorAll('dialog,[role=dialog],[role=alertdialog],template')).filter(el => !el.parentElement?.closest('dialog,[role=dialog]')
+        && (/[\p{L}\p{N}]{2}/u.test(said(el)) || inner(el).querySelector('img')));
+}
+/** How many words a popup has. */
+export const popupWords = (el: Element) => {
+    const texts = document.createTreeWalker(inner(el), NodeFilter.SHOW_TEXT);
+    let count = 0;
+    while (texts.nextNode()) if (!texts.currentNode.parentElement?.closest('style,script')) count += texts.currentNode.textContent!.match(/[\p{L}\p{N}][^\s]*/gu)?.length ?? 0;
+    return count;
+};
+
 function where(el: Element): string {
     for (let at: Element | null = el; at; at = at.parentElement) {
         if (at.localName === 'header' && !at.parentElement?.closest('main,section,article')) return 'Header';
@@ -56,8 +71,11 @@ function file(path: string | null): string {
     try { return decodeURIComponent(name).slice(0, 80); } catch { return name.slice(0, 80); }
 }
 
+/** What a button without words is called: what it says to people who can't see it. */
+const named = (el: Element) => short(tidy(el.getAttribute('aria-label') || el.getAttribute('title') || el.querySelector('svg title')?.textContent || el.querySelector('img')?.getAttribute('alt')) || (el.querySelector('img') ? 'Photo without a name' : 'Icon without a name'), 80);
+
 export function lossReport(root: DocumentFragment, indices: WeakMap<Node, number>, values: string[], styles: string[],
-    used: { text: Set<number>; images: Set<number> }, fates: Map<Element, Fate>, unmatched: (id: number) => boolean): Loss[] {
+    used: { text: Set<number>; images: Set<number> }, fates: Map<Element, Fate>, unmatched: (id: number) => boolean, sketched = new Set<Element>()): Loss[] {
     const found = new Map<string, Loss & { parts: string[] }>();
     // One line for each thing that is gone, not one for each of its words.
     function add(status: Loss['status'], kind: Loss['kind'], what: string, at: Element, todo: string, group?: Element) {
@@ -92,6 +110,7 @@ export function lossReport(root: DocumentFragment, indices: WeakMap<Node, number
         const name = tidy(img.getAttribute('alt')) || file(img.getAttribute('src'));
         if (i !== undefined && used.images.has(i)) continue;
         if (img.closest('dialog,template,[role=dialog]')) continue;
+        if (sketched.has(img)) continue;
         if (i !== undefined && unmatched(i)) add('missing', 'photo', name, img, 'No photo was chosen for it. Go back to Photos and pick one, or add an image on the canvas.');
         else if (i !== undefined && shown.has(img.getAttribute('src'))) add('repeat', 'photo', name, img, 'The same photo is on the page once already.');
         else if (i !== undefined) add('missing', 'photo', name, img, 'The file hides this photo. If visitors should see it, add it on the canvas.');
@@ -115,7 +134,8 @@ export function lossReport(root: DocumentFragment, indices: WeakMap<Node, number
     for (const name of backgrounds) add('missing', 'background', name, document.body, 'The stylesheet draws this photo behind a section. Add it as an image on the canvas.');
 
     for (const [el, fate] of fates) {
-        if (!fate.label || el.closest('dialog,[role=dialog]')) continue;
+        if (el.closest('dialog,[role=dialog]')) continue;
+        fate.label ||= named(el);
         if (fate.reason === 'popup') add('todo', 'button', fate.label, el, 'This opened a popup. The card is on the page without it; give it a link if visitors need more.', el.closest('ul,ol,section') ?? el);
         else if (fate.reason === 'filter') add('todo', 'button', fate.label, el, 'This switched what the page showed. Everything is shown now, so remove it if it says nothing more.', el.parentElement ?? el);
         else if (fate.reason === 'photo') add('todo', 'link', short(fate.label, 80) + ' → ' + short(fate.lost, 60), el, (fate.label === 'Icon' || !el.querySelector('img') ? 'An icon' : 'The photo') + ' led there. Add a line of text beside it on the canvas and choose Link.');
@@ -125,9 +145,9 @@ export function lossReport(root: DocumentFragment, indices: WeakMap<Node, number
             : 'It has no address. Select it on the canvas, choose Link and say where it leads.');
     }
     for (const el of root.querySelectorAll('button,[role=button]')) {
-        if (fates.has(el) || el.closest('form,dialog,[role=dialog]') || plain(el.textContent)) continue;
-        const name = tidy(el.getAttribute('aria-label') || el.getAttribute('title'));
-        if (name) add('missing', 'control', name, el, 'Buttons that run a script stay behind. The page works without it.');
+        if (fates.has(el) || sketched.has(el) || el.closest('form,dialog,[role=dialog]') || plain(el.textContent)) continue;
+        const name = named(el);
+        add('missing', 'control', name, el, 'Buttons that run a script stay behind. The page works without it.');
     }
     for (const el of root.querySelectorAll('form')) {
         const fields = Array.from(el.querySelectorAll('label,[placeholder],[aria-label]'), item => tidy(item.textContent) || item.getAttribute('placeholder') || item.getAttribute('aria-label') || '').filter(Boolean);
@@ -139,19 +159,16 @@ export function lossReport(root: DocumentFragment, indices: WeakMap<Node, number
             || el.getAttribute('aria-label') || el.getAttribute('placeholder') || 'Field';
         add('missing', 'form', short(name), el, 'Fields can’t be imported. Link to a page with a form, to WhatsApp or to an email address instead.', el.closest('section,header,footer') ?? root.firstElementChild ?? el);
     }
-    for (const el of root.querySelectorAll('dialog,[role=dialog],[role=alertdialog],template')) {
-        const inner = el.localName === 'template' ? (el as HTMLTemplateElement).content : el;
-        const text = tidy(Array.from(inner.childNodes, node => node.textContent).join(' '));
-        if (!text && !inner.querySelector('img')) continue;
-        if (el.parentElement?.closest('dialog,[role=dialog]')) continue;
-        const name = tidy(inner.querySelector('h1,h2,h3,h4,h5,h6')?.textContent) || el.getAttribute('aria-label') || short(text, 60) || 'Popup';
-        const photos = inner.querySelectorAll('img').length;
-        add('missing', 'popup', name + (photos ? ' (' + photos + (photos === 1 ? ' photo)' : ' photos)') : ''), el, 'Popups can’t be imported. Put this content on a page of its own and link to it.');
+    for (const el of popupsOf(root)) {
+        const name = tidy(inner(el).querySelector('h1,h2,h3,h4,h5,h6')?.textContent) || el.getAttribute('aria-label') || short(said(el), 60) || 'Popup';
+        const photos = inner(el).querySelectorAll('img').length, words = popupWords(el);
+        const size = [words && words + (words === 1 ? ' word' : ' words'), photos && photos + (photos === 1 ? ' photo' : ' photos')].filter(Boolean).join(', ');
+        add('missing', 'popup', name + (size ? ' (' + size + ')' : ''), el, 'Popups can’t be imported. Put this content on a page of its own and link to it.');
     }
     let nameless = 0;
     for (const el of root.querySelectorAll('svg')) {
         // An icon in a button is named by its button; words drawn in it are not.
-        if (el.parentElement?.closest('svg,dialog') || (el.closest('a,button') && !el.querySelector('text'))) continue;
+        if (sketched.has(el) || el.parentElement?.closest('svg,dialog') || (el.closest('a,button') && !el.querySelector('text'))) continue;
         const text = tidy(el.getAttribute('aria-label') || el.querySelector('title')?.textContent || Array.from(el.querySelectorAll('text'), item => item.textContent).join(' '));
         if (!text) nameless++;
         else if (!arrived.has(plain(text))) add('missing', 'drawing', short(text), el, 'Drawings can’t be imported. Upload it as PNG or WebP and add it on the canvas.');

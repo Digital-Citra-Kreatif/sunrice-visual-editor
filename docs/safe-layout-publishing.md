@@ -579,10 +579,18 @@ preview and publication.
 The look comes from the file as the browser draws it. `measure.ts` renders the inert preview (no
 scripts, no requests) in a hidden sandboxed frame at 1440, 820 and 390 px and reads colours, letters,
 borders and boxes. `dress.ts` writes them as rules of the closed style dialect, and the server checks
-these as any other. Positions are never copied: boxes become a stack, a row or columns, with gaps as
-margins. A section whose parts lie over each other, or slide by script, keeps the general layout and
-takes only colours and letters. Words that would be hard to read on their new ground (contrast under 3)
-become dark or white. Curved edges, icons, photos behind words and what a script draws don't come along.
+these as any other. Boxes become a stack, a row or columns, with gaps as margins. Parts that lie over each
+other are put on the lines of a grid (`structure.ts` and `arrange()` in `dress.ts`), each screen its own:
+they can overlap inside their own section, never outside it. Words that would be hard to read on their new
+ground (contrast under 4.5, or 3 for large ones) become darker or lighter. A page that
+could not be measured gets the general layout of edition 2 and says so in the review.
+
+What the file shows one at a time (tabs, slides) becomes a strip that scrolls sideways, what folds open
+becomes a `details`, and the menu button of a header opens a menu: a `popover` that closes with its button, with
+Escape and with a press beside it, and is out of sight once a link in it is chosen. To the browser it is still open
+then, until the next press anywhere; if that press is on the menu button itself, it takes a second one to open the
+menu again. All of it works without a script. Parts that only
+a script of the file could show stand folded at the end of their section, behind a line with their number.
 
 A button becomes a link without an address, with its photo and text kept; tabs become
 links to their panels, and hidden panels are shown. `lossReport.ts` works out the list from

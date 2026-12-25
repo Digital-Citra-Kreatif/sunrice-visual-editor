@@ -121,6 +121,52 @@ export function emblem(svg: Element): string | undefined {
     if (paths.length && result.length <= 4096) return result;
 }
 
+export const strokes = 'path,rect,circle,ellipse,polygon,polyline,line';
+/** What the browser paints each stroke of a drawing with, in their order. */
+export type Painted = { fill: string; stroke: string; weight: number; opacity: number };
+
+/** A small drawing of the page itself, in the colours it is seen in. Nothing of its markup is kept. */
+export function drawing(svg: Element, painted: Painted[], width: number, height: number): string | undefined {
+    const box = (svg.getAttribute('viewBox')?.trim() || '0 0 ' + (svg.getAttribute('width') ?? '') + ' ' + (svg.getAttribute('height') ?? '')).split(/[\s,]+/).map(n => Math.round(Number(n) * 100) / 100).join(' ');
+    if (!/^-?\d{1,4}(?:\.\d{1,2})? -?\d{1,4}(?:\.\d{1,2})? [1-9]\d{0,3}(?:\.\d{1,2})? [1-9]\d{0,3}(?:\.\d{1,2})?$/.test(box) || svg.querySelector('use,text,image,foreignObject,[filter],[mask],[clip-path]')) return;
+    const all = Array.from(svg.querySelectorAll(strokes));
+    if (!all.length || all.length > 160 || all.length !== painted.length) return;
+    const hex = (raw: string) => {
+        const parts = /^rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)$/.exec(raw);
+        return !parts || Number(parts[4] ?? 1) < 0.1 ? 'none' : '#' + parts.slice(1, 4).map(n => Number(n).toString(16).padStart(2, '0')).join('');
+    };
+    const paths: [string, string, string, number, string, string][] = [];
+    try {
+        for (const [i, el] of all.entries()) {
+            const { fill: inside, stroke: line, weight, opacity } = painted[i];
+            if (opacity < 0.08 || el.closest('defs,symbol,pattern,clipPath,mask')) continue;
+            if (/url\(/.test(inside + line)) return;
+            const [fill, stroke] = [el.localName === 'line' ? 'none' : hex(inside), hex(line)];
+            const size = Math.min(160, Math.max(0, Math.round(weight * 10)));
+            if (fill === 'none' && (stroke === 'none' || !size)) continue;
+            const n = (key: string) => Number(el.getAttribute(key) ?? 0);
+            let d = shape(el);
+            if (el.localName === 'line') d = `M${n('x1')} ${n('y1')}L${n('x2')} ${n('y2')}`;
+            else if (el.localName === 'rect' && !d) {
+                const [w, h] = [n('width'), n('height')], r = Math.min(n('rx') || n('ry'), w / 2, h / 2);
+                if (w > 0 && h > 0) d = `M${n('x') + r} ${n('y')}h${w - 2 * r}a${r} ${r} 0 0 1 ${r} ${r}v${h - 2 * r}a${r} ${r} 0 0 1 ${-r} ${r}h${2 * r - w}a${r} ${r} 0 0 1 ${-r} ${-r}v${2 * r - h}a${r} ${r} 0 0 1 ${r} ${-r}Z`;
+            }
+            d = d?.replace(/(\.\d{2})\d+/g, '$1');
+            if (!d || !/^[Mm][MmLlHhVvCcSsQqTtAaZz0-9., +\-]{1,2047}$/.test(d) || /\d{6}/.test(d)) return;
+            let matrix = '';
+            for (let at: Element | null = el; at && at !== svg.parentElement; at = at.parentElement) matrix = transform(at.getAttribute('transform') ?? '') + matrix;
+            const rule = (el.closest('[fill-rule]')?.getAttribute('fill-rule') === 'evenodd') ? 'evenodd' : 'nonzero';
+            const last = paths.at(-1);
+            if (last && last[1] === fill && last[2] === stroke && last[3] === size && last[4] === matrix && last[5] === rule && /^M/.test(d) && fill === 'none' && last[0].length + d.length < 2000) last[0] += d;
+            else paths.push([d, fill, stroke, size, matrix, rule]);
+        }
+    } catch { return; }
+    if (!paths.length || paths.length > 24 || paths.some(path => path[4].length > 192)) return;
+    const [w, h] = [width, height].map(n => Math.min(128, Math.max(8, Math.round(n))));
+    const result = JSON.stringify([box, w, h, ...paths.map(path => path[4] || path[5] === 'evenodd' ? path : path.slice(0, 4))]);
+    return result.length <= 4096 ? result : undefined;
+}
+
 export function family(input: string) {
     const key = input.split(',')[0].trim().replace(/^["']|["']$/g, '').toLowerCase().replace(/ +/g, '-');
     if (/^[a-z][a-z0-9-]{0,47}$/.test(key) && !['system-ui', 'sans-serif', 'serif', 'monospace', 'inherit'].includes(key)) return key;

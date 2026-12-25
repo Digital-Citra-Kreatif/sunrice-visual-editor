@@ -3,7 +3,7 @@ import type { PageSelection } from './pageTransfer';
 
 type Data = ReturnType<LocalPage['page']>;
 /** Room for the changes people make to the page afterwards: a draft may be 262,144 bytes. */
-const roomy = 210000;
+const roomy = 230000;
 const bytes = (value: string) => new TextEncoder().encode(value).length;
 
 /**
@@ -21,12 +21,22 @@ export async function convertPage<T extends { tree?: unknown[] }>(doc: Pick<Loca
     let note = 'The look of the file could not be read, so general colours and columns were used. Check them on the canvas.';
     try {
         await doc.measure(selection.widths);
-        const data = doc.page(selection, true);
-        if (bytes(data.body) <= 100000) {
+        // A page that is too large keeps its columns and colours, and gives up most of its small drawings first.
+        for (const paint of [undefined, 9000]) {
+            const data = doc.page(selection, true, paint);
+            if (bytes(data.body) > 100000) continue;
             sent = true;
-            const answer = await send(data);
+            // A busy site can take too long once. The page would lose all of its look for that.
+            const answer = await send(data).catch(async reason => {
+                if ((reason as { status?: number }).status !== 503) throw reason;
+                await new Promise(done => setTimeout(done, 1500));
+                return send(data);
+            });
             sent = false;
-            if (bytes(JSON.stringify(answer.tree ?? [])) <= roomy) return { data, answer, notes: data.left ? ['This page has more different looks than fit, so some parts have general colours and columns. Check them on the canvas, or split the file into two pages.'] : [] };
+            if (bytes(JSON.stringify(answer.tree ?? [])) > roomy) continue;
+            const notes = data.left ? ['This page has more different looks than fit, so some parts have general colours and columns. Check them on the canvas, or split the file into two pages.'] : [];
+            if (paint) notes.push('This page is large, so only its first small drawings and icons were taken along.');
+            return { data, answer, notes };
         }
         note = 'This page is too large to keep all its own colours and columns, so general ones were used. Check them on the canvas, or split the file into two pages.';
     } catch (reason) {
