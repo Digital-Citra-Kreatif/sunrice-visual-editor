@@ -61,7 +61,7 @@ final readonly class LayoutController
         abort_unless(is_string($workspace) && ($workspace === 'main' || Str::isUuid($workspace)), 404);
         $head = $scope->designer($user) ? Revisions::head($scope, $actor, $workspace)->value('revision') : null;
         abort_if($target && $head === null, 404);
-        $inbox = $scope->reviewer($user) ? Revisions::reviews($scope)->where('reviewer', $actor)->latest('requested_at')->limit(50)->pluck('revision')->all() : [];
+        $inbox = $scope->reviewer($user) ? Revisions::requested($scope, $actor) : [];
 
         $publish = ! $target && Releases::publisher($scope, $user);
         $state = Releases::state($scope)->first();
@@ -432,7 +432,7 @@ final readonly class LayoutController
         $rendered = $renderer->render($scope, $tree, $fields);
 
         $receipt = $draft !== null && $scope->reviewer($user) && $draft->actor !== Scope::actor($user)
-            && Revisions::reviews($scope)->where(['revision' => $draft->id, 'reviewer' => Scope::actor($user)])->exists()
+            && Revisions::reviews($scope)->where('revision', $draft->id)->exists()
             ? PreviewReceipt::issue($scope, Scope::actor($user), $draft, $rendered)
             : null;
 
@@ -566,7 +566,7 @@ final readonly class LayoutController
             : Revisions::get($scope, $id);
         abort_unless($revision !== null, 404);
         $owner = $scope->designer($user) && $revision->actor === Scope::actor($user);
-        $reviewer = $scope->reviewer($user) && Revisions::reviews($scope)->where(['revision' => $id, 'reviewer' => Scope::actor($user)])->exists();
+        $reviewer = $scope->reviewer($user) && Revisions::reviews($scope)->where('revision', $id)->exists();
         $publisher = Releases::publisher($scope, $user) && Releases::approvals($scope)->where('revision', $id)->exists();
         abort_unless($owner || $reviewer || $publisher || Releases::selected($scope)?->revision === $id, 404);
 

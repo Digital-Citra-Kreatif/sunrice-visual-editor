@@ -25,7 +25,7 @@ final readonly class ApproveLayoutRevision
         abort_unless(Scope::writable() && $scope->reviewer($user), 403);
         $actor = Scope::actor($user);
         $draft = Revisions::get($scope, $revision);
-        abort_unless($draft !== null && Revisions::reviews($scope)->where(['revision' => $revision, 'reviewer' => $actor])->exists(), 404);
+        abort_unless($draft !== null && Revisions::reviews($scope)->where('revision', $revision)->exists(), 404);
         abort_if($draft->actor === $actor, 403);
         abort_unless($draft->schema_version === SectionRegistry::VERSION, 409, 'This draft requires a schema migration.');
         $fields = SunriceBridge::layoutFields($scope, $user);
@@ -37,15 +37,17 @@ final readonly class ApproveLayoutRevision
 
         PreviewReceipt::verify($receipt, $scope, $actor, $revision, $expected, $fingerprint);
 
-        DB::transaction(function () use ($scope, $actor, $draft, $expected, $fingerprint, $started): void {
+        DB::transaction(function () use ($scope, $actor, $draft, $tree, $expected, $fingerprint, $started): void {
             // Serialize renewals with activation, including the first approval on SQLite.
             DB::table('sve_layout_active')->insertOrIgnore(['scope' => $scope->key()]);
             abort_unless(Releases::state($scope)->lockForUpdate()->value('epoch') === $expected, 409, 'The active release changed. Review the comparison again.');
             abort_unless(Revisions::head($scope, $draft->actor, $draft->workspace)->where('revision', $draft->id)->exists(), 409, 'The designer has saved a newer revision.');
 
             $approval = Releases::approvals($scope)->where('revision', $draft->id)->first();
-            if ($approval !== null && $approval->reviewer === $actor && $approval->expected_epoch === $expected
-                && $approval->fingerprint === $fingerprint && CarbonImmutable::parse($approval->expires_at)->isFuture()) {
+            // The first to approve decides, for as long as that approval can be published.
+            if ($approval !== null && $approval->expected_epoch === $expected
+                && $approval->fingerprint === $fingerprint && CarbonImmutable::parse($approval->expires_at)->isFuture()
+                && ($approval->reviewer === $actor || Releases::mayApprove($scope, $approval->reviewer, $tree))) {
                 return;
             }
 

@@ -5,6 +5,8 @@ minor version may change behaviour; what changes is said here.
 
 ## Unreleased
 
+- **Several people can review a page.** `layout.reviewers` takes a list beside `reviewer`. Any of them
+  can approve, except for their own work, and a reviewer added later sees the open requests.
 - **Autosaves no longer pile up.** Every pause in typing stored the whole page again, for good. A draft
   now keeps its 30 latest autosaves, and always what is live, published before, approved or sent for
   review. `php artisan visual-editor:clean-up` clears what older versions left behind, and with

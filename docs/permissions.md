@@ -165,7 +165,7 @@ public issue.
 | Permission | Panel label |
 | --- | --- |
 | `visual-editor.layout-draft` | Save private layout drafts |
-| `visual-editor.layout-review` | Review assigned layout revisions |
+| `visual-editor.layout-review` | Review requested layout revisions |
 | `visual-editor.layout-publish` | Activate and restore approved layout releases |
 
 Layout permissions grant access to the layout workspace only when the account

@@ -60,7 +60,7 @@ final class Access
     /** What the panel's role editor lists: each permission and what it says there. */
     public const LABELS = [
         self::DRAFT => 'Save private layout drafts',
-        self::REVIEW => 'Review assigned layout revisions',
+        self::REVIEW => 'Review requested layout revisions',
         self::PUBLISH => 'Activate and restore approved layout releases',
         self::OPEN => 'Open the visual editor',
         self::EDIT => 'Change templates and styles in the visual editor',

@@ -6,7 +6,6 @@ namespace Sunrice\VisualEditor\Actions;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Auth\Authenticatable;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Sunrice\VisualEditor\Layout\ImportRelease;
@@ -17,7 +16,6 @@ use Sunrice\VisualEditor\Layout\Releases;
 use Sunrice\VisualEditor\Layout\Revisions;
 use Sunrice\VisualEditor\Layout\Scope;
 use Sunrice\VisualEditor\Layout\SectionRegistry;
-use Sunrice\VisualEditor\Support\Access;
 use Sunrice\VisualEditor\Support\SunriceBridge;
 
 final readonly class ActivateLayoutRelease
@@ -81,9 +79,7 @@ final readonly class ActivateLayoutRelease
                     && $approval->fingerprint === Releases::fingerprint($draft, $rendered)
                     && CarbonImmutable::parse($approval->expires_at)->isFuture()
                     && Revisions::head($scope, $draft->actor, $draft->workspace)->where('revision', $draft->id)->exists(), 409, 'An unexpired approval for this exact current revision and its dependencies is required.');
-                $reviewer = Auth::createUserProvider(config('auth.guards.'.Access::guard().'.provider'))?->retrieveById($approval->reviewer);
-                abort_unless($scope->reviewer($reviewer) && $reviewer !== null && SunriceBridge::mayUseLayoutMedia($reviewer, $tree)
-                    && SunriceBridge::layoutFields($scope, $reviewer) !== null, 409, 'The reviewer no longer has access.');
+                abort_unless(Releases::mayApprove($scope, $approval->reviewer, $tree), 409, 'The reviewer no longer has access.');
                 DB::table('sve_layout_releases')->insert([
                     'id' => $selection, 'scope' => $scope->key(), 'revision' => $draft->id,
                     'schema_version' => SectionRegistry::VERSION, 'renderer_version' => Releases::rendererVersion(),
