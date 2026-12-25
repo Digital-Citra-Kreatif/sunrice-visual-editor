@@ -102,12 +102,14 @@ it('names the Sunrice version composer.json requires', function () {
     $require = json_decode((string) file_get_contents($root.'/composer.json'), true, flags: JSON_THROW_ON_ERROR)['require'];
 
     // One minor of the panel and the CMS, the one the docs name, and their main branch for CI.
-    expect($require['sunrice/admin'])->toMatch('/^\^0\.\d+ \|\| dev-main$/')
-        ->and($require['sunrice/cms'])->toBe($require['sunrice/admin']);
+    expect($require['sunrice/admin'])->toMatch('/^\^0\.\d+ \|\| dev-main$/');
     $minor = substr(explode(' ', $require['sunrice/admin'])[0], 1);
+    // Of the CMS, the first release of that minor with all the editor uses.
+    expect($require['sunrice/cms'])->toMatch('/^\^'.preg_quote($minor).'\.\d+ \|\| dev-main$/');
+    $first = substr(explode(' ', $require['sunrice/cms'])[0], 1);
 
-    expect(file_get_contents($root.'/README.md'))->toContain("already runs Sunrice {$minor}:")
-        ->and(file_get_contents($root.'/docs/installation.md'))->toContain("already runs Sunrice {$minor}:")
+    expect(file_get_contents($root.'/README.md'))->toContain("already runs Sunrice {$minor} ({$first} or newer):")
+        ->and(file_get_contents($root.'/docs/installation.md'))->toContain("already runs Sunrice {$minor} ({$first} or newer):")
         ->and(file_get_contents($root.'/docs/limits.md'))->toContain("For Sunrice\n{$minor} (")
         ->and(file_get_contents($root.'/docs/limits.md'))->toContain("Built against Sunrice {$minor} (");
 });

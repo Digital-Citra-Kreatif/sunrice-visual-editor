@@ -7,13 +7,15 @@ import { moment, published, undoes, versionName, type Version } from './names';
 import { AskForChanges, RequestReview, ReturnedNotice } from './ReviewNotes';
 import { LiveNotice, NewerNotice, type Live, type Newer } from './LiveNotice';
 import { PagePicker } from './PagePicker';
-import { largePhotos, type PageLink } from './pages';
+import { largePhotos, missingPictures, pageTitle, type PageLink } from './pages';
 import { Sections } from './Sections';
 import { Workspace } from './Workspace';
 
 export type Props = {
     recoveryKey: string;
     page: string;
+    /** What the CMS calls the page now. */
+    title: string | null;
     locale: string;
     workspace: string;
     editable: boolean;
@@ -55,7 +57,7 @@ const actions: Record<string, string> = { approve: 'Approved', activate: 'Publis
 /** Going back to the page as the developer made it, which has no release. */
 const ORIGINAL = 'original';
 type FrameData = { revision: string | null; html: string; css: string };
-type PreviewData = FrameData & { releaseEligible: boolean; publishable: boolean; imported: boolean; approvalReceipt: string | null; overtakes?: { release: string; at: string } | null; uncopied?: number; previous?: FrameData | null };
+type PreviewData = FrameData & { releaseEligible: boolean; publishable: boolean; imported: boolean; approvalReceipt: string | null; overtakes?: { release: string; at: string } | null; uncopied?: number; notes?: string[]; previous?: FrameData | null };
 
 function usePreview(endpoint: string, revision: string | null, generation: number, enabled: boolean, needTree = false, compareBaseline = false, release: string | null = null) {
     const [result, setResult] = useState<{ request: string; data?: PreviewData; error?: string; model?: Revision } | null>(null);
@@ -117,7 +119,8 @@ const waiting = ({ inbox, versions, base }: Props) => inbox.find(id => id !== ba
 
 export function Layouts(props: Props) {
     const { recoveryKey, page, locale, workspace, editable, base, head, inbox, fields, media, endpoints, locked, release } = props;
-    const pageLabel = page === '/' ? 'Home' : page;
+    const pageLabel = pageTitle(props);
+    const where = '“' + pageLabel + '” (' + page + ', ' + locale + ')';
     const [entry, setEntry] = useState(props.inline?.entry ?? null);
     const [entryNotice, setEntryNotice] = useState('');
     async function saveTitle(title: string) {
@@ -166,6 +169,14 @@ export function Layouts(props: Props) {
     // Whose version it would undo it with: the one that is looked at, or a received one of their own.
     const undone = overtakes ? undoes(overtakes.at, props.versions[selected], props.versions[base.id ?? ''])
         : !selected && props.received && props.newer ? undoes(props.newer.at, props.versions[head.id ?? ''], props.versions[base.id ?? '']) : null;
+    // What is missing on an earlier version is known once it is drawn. One that can't be drawn, or not within ten seconds, doesn't hold up an emergency.
+    const [waited, setWaited] = useState('');
+    useEffect(() => {
+        if (!restore) return;
+        const timer = setTimeout(() => setWaited(restore), 10000);
+        return () => { clearTimeout(timer); setWaited(''); };
+    }, [restore]);
+    const restoring = !!restore && restore !== ORIGINAL && !proposed && waited !== restore;
     const large = selected && !restore && proposed?.data?.uncopied ? largePhotos(proposed.data.uncopied) : null;
     const after = selected || restore ? proposed?.model?.tree : draft.tree;
     const diff = (!studio || compare) && after ? changes(base.tree, after) : [];
@@ -208,11 +219,13 @@ export function Layouts(props: Props) {
         if (action === 'activate') {
             if (!release.publisher || !release.available || release.readOnly || restore || !selected ||
                 !proposed?.data?.publishable || proposed.data.revision !== selected || draft.dirty || draft.busy || draft.conflict) return;
-            if (!window.confirm('Publish the version from ' + named(selected) + ' on ' + pageLabel + ' (' + locale + ')?\nVisitors see it at once, in place of the page that is live now.'
+            if (!window.confirm('Publish the version from ' + named(selected) + ' on ' + where + '?\nVisitors see it at once, in place of the page that is live now.'
                 + (undone ? '\n\n' + undone.title + ' ' + undone.text : '') + (large ? '\n\n' + large : ''))) return;
         }
+        if (action === 'rollback' && restoring) return;
         if (action === 'rollback' && !window.confirm('Put ' + (restoreRevision ? 'the version from ' + named(restoreRevision) : 'the original page')
-            + ' back on ' + pageLabel + ' (' + locale + ')?\nVisitors see it at once, in place of the page that is live now.')) return;
+            + ' back on ' + where + '?\nVisitors see it at once, in place of the page that is live now.'
+            + (restore === ORIGINAL ? '' : missingPictures(proposed)))) return;
         setTransitioning(true);
         setNotice('');
         try {
@@ -351,7 +364,7 @@ export function Layouts(props: Props) {
                                 {release.history.filter(item => item.id !== release.active).map(item => <option key={item.id} value={item.id}>{named(item.revision)} · published {moment(item.created_at)}{item.by ? ' by ' + item.by : ''}</option>)}
                                 {release.active && <option value={ORIGINAL}>Original page</option>}
                             </select></label>
-                            <button type="button" disabled={transitioning || !restore} onClick={() => void transition('rollback')}>Restore this version</button>
+                            <button type="button" disabled={transitioning || !restore || restoring} onClick={() => void transition('rollback')}>Restore this version</button>
                         </div>}
                         <details><summary>Publishing history</summary>
                             <ul>{release.audit.map((event, index) => <li key={index}>{moment(event.occurred_at)} · {actions[event.action] ?? event.action} · {event.by}{event.revision ? ' · ' + named(event.revision) : event.action === 'rollback' ? ' · Original page' : ''}</li>)}</ul>

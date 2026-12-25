@@ -56,7 +56,12 @@ Publishing takes a lock by changing the page's row only if its `epoch` is still 
 publisher saw, and does the rest in the same transaction. That holds on all four databases.
 What was missing is proof: the `databases` job runs the whole path on MySQL 8.4, MariaDB 10.11
 and PostgreSQL 17, with two processes that publish at the same moment. One wins and the other
-is told to reload. SQLite stays supported for staging and small sites.
+is told to reload.
+
+**Use MySQL, MariaDB or PostgreSQL for a client's site.** SQLite is for a local copy, staging or a
+site one person works on: it lets one write at a time, so saving in the CMS can fail with "database is
+locked" while someone publishes. Nothing is half-written then, and saving again works. If a site has
+to run on SQLite, set `'transaction_mode' => 'IMMEDIATE'` on its connection in `config/database.php`.
 
 ## The CMS's page cache
 
@@ -133,7 +138,8 @@ only there: a save from the browser that holds imported elements is refused, wha
 
 `php artisan visual-editor:status` lists each page with what visitors get (`shown`, `partial`,
 `outdated`, `original`), why, and when it was published. It ends with an error code when a published layout
-is not shown as published. `--json` is for a monitor. The log has the same reasons already.
+is not shown as published. `--json` is for a monitor. Run it every five minutes: a publish that was
+interrupted at the last moment shows once it runs. The log has the same reasons already.
 
 ## Upgrades
 
@@ -148,7 +154,7 @@ under the earlier look have to be given again. Run the preflight after each depl
 3. Set the pages and people in the config, with both switches off. Run the preflight.
 4. Take a backup and try restoring it. Turn on both switches and run the preflight again.
 5. Publish one page, look at it signed out, restore the original page, and publish again.
-6. Let the scheduler or a monitor run `visual-editor:status`.
+6. Run `visual-editor:status` every five minutes, from the scheduler or a monitor.
 
 ## Steps
 

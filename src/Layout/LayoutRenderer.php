@@ -162,23 +162,6 @@ final readonly class LayoutRenderer
     }
 
     /**
-     * For putting an earlier version back: its library pictures have to be there.
-     *
-     * @param  list<array<string, mixed>>  $tree
-     * @param  array<string, mixed>  $fields
-     */
-    public function requireLibrary(array $tree, array $fields): void
-    {
-        $ids = LibraryImage::ids($tree);
-        $found = $ids === [] ? [] : SunriceBridge::libraryMedia($ids);
-        foreach ($ids as $id) {
-            if (SunriceBridge::layoutImage($found['@media/'.$id] ?? null, $fields['@locale']) === null) {
-                throw ValidationException::withMessages(['tree' => 'An image from the media library is no longer available. Choose another, or restore it from the library’s trash.']);
-            }
-        }
-    }
-
-    /**
      * The space each photo takes before it has loaded, and its smaller copies.
      *
      * @param  array<string, mixed>  $node
@@ -352,9 +335,14 @@ final readonly class LayoutRenderer
             return $picture;
         }
         if ($mode === self::LIVE) {
-            $notes[$field] = ['gone' => true, 'message' => $library
-                ? 'A picture is no longer in the media library, so the page is shown without it. Restore it from the library’s trash to bring it back.'
-                : 'The picture in “'.$field.'” was removed in the CMS, so the page is shown without it.'];
+            // A field may hold another picture by now than the one that was published, so that one goes by its field.
+            $name = $library ? (isset($fields['@pictures'][$field]) ? 'The picture '.$fields['@pictures'][$field] : 'A picture') : 'The picture in “'.$field.'”';
+            $notes[$field] = ['gone' => true, 'message' => match (true) {
+                // The record is there, so the trash of the library is no help.
+                isset($fields[$field]) => $name.' is in the media library, but its file is missing or can’t be shown to visitors, so the page is shown without it. Ask your developer to put the file back.',
+                $library => $name.' is no longer in the media library, so the page is shown without it. If it is still in the library’s trash, restore it there to bring it back.',
+                default => $name.' was removed in the CMS, so the page is shown without it.',
+            }];
 
             return null;
         }

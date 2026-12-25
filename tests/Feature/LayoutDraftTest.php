@@ -1876,15 +1876,17 @@ it('checks library images again at approval, publication and rollback, and keeps
     app(TrashMedia::class)->restore($media->refresh());
     $this->get('/')->assertOk()->assertSee('<img', false);
 
-    // Another layout goes live; going back to one whose image is gone is refused, and allowed once restored.
+    // Another layout goes live; going back to one whose image is gone shows it without, and with it once restored.
     [$next, $approval] = $review(layoutPayload('Without a picture', $id));
     $this->postJson($this->url.'/approve', $approval)->assertOk();
     $epoch = $this->actingAs($publisher)->postJson($this->url.'/activate', releaseLayoutBody($next, $epoch))->assertOk()->json('epoch');
     expect(app(MediaUsages::class)->of($media))->toBe([]);
     app(TrashMedia::class)->handle($media->refresh());
-    $this->postJson($this->url.'/activate', releaseLayoutBody($release['release'], $epoch, true))->assertUnprocessable();
-    $this->get('/')->assertSee('Without a picture');
+    $epoch = $this->postJson($this->url.'/activate', releaseLayoutBody($release['release'], $epoch, true))->assertOk()->json('epoch');
+    $this->get('/')->assertSee('Private caption')->assertDontSee('<img', false)->assertDontSee($media->path);
     app(TrashMedia::class)->restore($media->refresh());
+    $this->get('/')->assertSee('Private caption')->assertSee('<img', false);
+    $epoch = $this->postJson($this->url.'/activate', releaseLayoutBody(DB::table('sve_layout_releases')->where('revision', $next)->value('id'), $epoch, true))->assertOk()->json('epoch');
     $publisher->revokePermissionTo('sunrice.media.view');
     $this->postJson($this->url.'/activate', releaseLayoutBody($release['release'], $epoch, true))->assertStatus(422);
     allowLibrary($publisher);

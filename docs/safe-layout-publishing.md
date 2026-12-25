@@ -256,6 +256,8 @@ default: `SUNRICE_VISUAL_EDITOR_LAYOUT_PRODUCTION=true`. Turn a site on in this 
    and application settings, and asks for each page as a visitor to see that its template prints the
    layout. It says what to do about each problem, and ends with an error code when there is one, so a
    deployment can stop on it. Run it after `php artisan up`: in maintenance mode no page can be asked for.
+   Use MySQL, MariaDB or PostgreSQL for a client's site, see
+   [Publishing in production](publishing-in-production.md).
 4. Take a backup of the database, the media library and `APP_KEY`, and try restoring it.
 5. Set `SUNRICE_VISUAL_EDITOR_LAYOUT_ACTIVATION=true` and
    `SUNRICE_VISUAL_EDITOR_LAYOUT_PRODUCTION=true`, rebuild the config cache, and run the preflight again.
@@ -265,7 +267,18 @@ default: `SUNRICE_VISUAL_EDITOR_LAYOUT_PRODUCTION=true`. Turn a site on in this 
 The settings that can be checked at no cost are checked again at every publish. When one is wrong,
 publishing is refused with the reason, and what is live stays.
 
-**Monitoring.** Let the scheduler or a monitor run this, for example every five minutes:
+**Monitoring.** Run the status command every five minutes. It also finishes a publish that was
+interrupted at the last moment, which visitors otherwise see only when a publisher opens the editor.
+From the scheduler, in `routes/console.php`:
+
+```php
+use Illuminate\Support\Facades\Schedule;
+
+Schedule::command('visual-editor:status')->everyFiveMinutes()
+    ->onFailure(fn () => report(new RuntimeException('A published page layout is not shown as published.')));
+```
+
+Or from a monitor, which reads the answer:
 
 ```bash
 php artisan visual-editor:status --json
@@ -275,7 +288,9 @@ It says for each page what visitors get: `shown`, `partial`, `outdated`, `origin
 `not published`, and why. It ends with an error code when a published layout is not shown as it was
 published, when a page's settings are not complete, or when a page's template no longer prints its
 layout: it asks for each page as a visitor does. `lost` counts published layouts that belong to no page
-in the settings any more, which is an error only while a page there has none, or when the settings have a mistake. To take a page
+in the settings any more, which is an error only while a page there has none, or when the settings have a mistake. It also names pages that have no
+valid stored copy, published before copies were kept or under another `APP_KEY`: they look right now, but
+an update of the package can change them, so it says what to do. That is no error. To take a page
 out for good, restore its original page first. It also catches up the
 page cache after an interrupted publish. Without `--json` it prints a table.
 
@@ -334,7 +349,9 @@ another page on the live site instead, a publisher first goes back to the origin
 
 1. In **Visual editor**, the publisher selects a previous compatible release or
    **Original page** (the Git baseline) under **Go back to**, then selects **Restore this
-   version**. Recheck the anonymous route and its styles through the reverse proxy.
+   version**. A picture that was deleted since is left out, and the question before restoring names it.
+   A version the installed package can't draw any more keeps the picture's empty place, and the question says that.
+   Recheck the anonymous route and its styles through the reverse proxy.
 2. If publishing must stop, set `SUNRICE_VISUAL_EDITOR_READ_ONLY=true`, rebuild
    config and restart workers. The emergency switch freezes writes while the
    existing active release remains read-only. The audit and draft history stay

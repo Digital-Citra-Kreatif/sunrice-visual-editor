@@ -137,6 +137,7 @@ final readonly class LayoutController
         $response = Inertia::render('VisualEditor/Layouts', [
             'recoveryKey' => $scope->key().':'.$actor.':'.$workspace,
             'page' => $scope->path,
+            'title' => $fields['@title'],
             // Those this person has a part in, when there is more than this one.
             'pages' => $target ? [] : $this->pages($request, $scope, $user),
             'locale' => $scope->locale,
@@ -465,7 +466,7 @@ final readonly class LayoutController
             return response()->json([
                 'releaseEligible' => true, 'approvalReceipt' => null, 'publishable' => false,
                 'imported' => str_starts_with((string) $release->workspace, 'f5ed1700-'),
-                'revision' => $release->revision, 'html' => $shown['html'], 'css' => $shown['css'],
+                'revision' => $release->revision, 'html' => $shown['html'], 'css' => $shown['css'], 'notes' => $shown['notes'],
             ]);
         }
         $draft = $this->previewRevision($scope, $user, $revision);

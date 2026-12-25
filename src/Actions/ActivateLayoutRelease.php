@@ -51,10 +51,10 @@ final readonly class ActivateLayoutRelease
             abort_unless(ImportRelease::permits($draft->workspace, $tree), 409, 'This layout is draft-only. Check local import settings and remove unsupported bindings or presets.');
             abort_if($draft->schema_version !== SectionRegistry::VERSION, 409, 'This layout requires a schema migration.');
         } elseif ($prior !== null) {
-            // An earlier version comes back as it was published, whatever package drew it. Visitors have to get to see it, though.
+            // An earlier version comes back as it was published, whatever package drew it, and without the pictures
+            // that are gone, like a page that is live. Visitors have to get to see it, though.
             $live = $this->live->of($scope, $prior, SunriceBridge::visitorLayoutFields($scope));
             abort_if($live['state'] === LiveLayout::ORIGINAL, 409, implode(' ', $live['notes']));
-            $this->renderer->requireLibrary($tree, $fields);
         }
         $selection = $rollback ? $target : (string) Str::uuid();
         $epoch = (string) Str::uuid();
