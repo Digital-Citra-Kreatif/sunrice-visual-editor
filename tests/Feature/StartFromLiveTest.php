@@ -44,7 +44,7 @@ it('refuses to undo a newer live page until the publisher says so', function () 
     $live = ($this->publish)($this->liveSection(['title' => 'Published since']))['release'];
 
     $props = ($this->props)($this->second);
-    expect($props['newer']['url'])->toBeNull()->and($props['newer']['at'])->toBeString()
+    expect($props['newer'])->toMatchArray(['url' => null, 'here' => true])->and($props['newer']['at'])->toBeString()
         ->and($props['head']['release'])->toBeNull()->and($props['base']['tree'][0]['title'])->toBe('Published since');
 
     // The reviewer and the publisher are both told.

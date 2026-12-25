@@ -235,6 +235,7 @@ php artisan visual-editor:clean-up --copies=90      # and private copies untouch
 sent for review or published, and never the draft a person worked on last. Nothing runs it
 by itself: back up the database first, and schedule it if you want it regularly. One
 person can keep 100 drafts of a page; past that a new copy is refused with a message saying so.
+Versions received from another copy of the site are not counted.
 
 ## Publish on a live site
 
@@ -280,6 +281,49 @@ page cache after an interrupted publish. Without `--json` it prints a table.
 
 **Upgrades.** Run the migrations before the new code serves requests. They only add, so the earlier code
 keeps working with them. An update changes nothing about what is live. Run the preflight afterwards.
+
+## Take published work to another site
+
+A page that was made, reviewed and published on a local or staging copy can go to the live site in a
+file. It arrives there as a draft that waits for review: a reviewer and a publisher of the live site
+decide again, because the content around it can differ.
+
+1. Give both sites the same key, kept like a password:
+
+   ```bash
+   openssl rand -hex 32
+   # SUNRICE_VISUAL_EDITOR_LAYOUT_TRANSFER_KEY=…
+   ```
+
+2. For imported HTML pages, also set `SUNRICE_VISUAL_EDITOR_LAYOUT_RECEIVE=true` on the live site, and
+   copy the fonts the page uses (`public/sve-fonts/` and `layout.fonts`). Importing itself stays off
+   there. Keep this setting on for as long as such a page is live: without it visitors get the
+   original page.
+3. On the copy where it is published:
+
+   ```bash
+   php artisan visual-editor:export-layout /about about.layout
+   ```
+
+4. Copy the file to the live site and receive it for one of that page's designers, by their user ID:
+
+   ```bash
+   php artisan visual-editor:receive-layout about.layout --designer=5
+   ```
+
+The file holds the sections and the pictures chosen from the media library. Pictures the live library
+already has are used again, and new ones pass every check of an upload. Pictures and texts of the page's own fields are
+the live site's: the command says when a picture differs. Where the live library describes a picture
+differently, the layout keeps the description it was published with. A changed or damaged file, another key,
+a missing field, font or person is refused with the reason, and nothing is stored. Receiving the
+same file again changes nothing.
+
+When the live page was changed on the live site itself, the command says so, and the reviewer and the
+publisher are asked before those changes are replaced. PHP on the command line often takes smaller files
+than the site does; for larger pictures run `php -d upload_max_filesize=20M -d post_max_size=20M artisan …`.
+
+An imported page is read only on the live site. Change it on the copy it was made on, publish it
+there, and send the new version. A page of sections can be worked on in both places.
 
 ## Recover a release
 

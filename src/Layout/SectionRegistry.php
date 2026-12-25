@@ -86,7 +86,7 @@ final class SectionRegistry
             if ($type === 'fragment' || array_key_exists('edits', $data) || array_key_exists('element', $data) || array_key_exists('cascade', $data) || array_key_exists('paint', $data) || $required === 'fragment') {
                 $element = $data['element'] ?? null;
                 $container = in_array($element, ['main', 'header', 'footer', 'aside', 'nav', 'section', 'article', 'div', 'ul', 'ol', 'li', 'figure'], true);
-                $importEnabled ??= FragmentImport::enabled(request());
+                $importEnabled ??= LayoutFile::receives() || FragmentImport::enabled(request());
                 if (! $importEnabled || $depth > 20 || ! FragmentStyle::valid($data['paint'] ?? null)
                     || (array_key_exists('edits', $data) && ! FragmentStyle::validEdits($data['edits']))
                     || (array_key_exists('cascade', $data) && ($lastCascade === null || $lastCascade !== $data['cascade'])

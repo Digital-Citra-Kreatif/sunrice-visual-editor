@@ -8,6 +8,9 @@ use Illuminate\Validation\ValidationException;
 
 final class Responsive
 {
+    /** The longest description a picture in a layout may have. */
+    public const ALT = 300;
+
     private const RULES = [
         'spacing' => ['', 'padding', ['compact' => '.75rem', 'normal' => '1.5rem', 'roomy' => '3rem 1.5rem']],
         'align' => ['', 'text-align', ['start' => 'start', 'center' => 'center', 'end' => 'end']],
@@ -43,7 +46,7 @@ final class Responsive
             || ! is_bool($extra['hidden'] ?? false)
             || ($type !== 'image' && (isset($extra['decorative']) || isset($extra['alt'])))
             || ! is_bool($extra['decorative'] ?? false)
-            || ! is_string($extra['alt'] ?? '') || mb_strlen($extra['alt'] ?? '') > 300
+            || ! is_string($extra['alt'] ?? '') || mb_strlen($extra['alt'] ?? '') > self::ALT
             || ! is_array($extra['styles'] ?? []) || in_array(null, $extra, true)) {
             throw $invalid();
         }

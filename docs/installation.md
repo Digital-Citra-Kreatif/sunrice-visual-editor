@@ -137,7 +137,9 @@ set, and none of the three above includes it.
 The `source_writes` environment policy and emergency `read_only` switch
 apply to the legacy editor. The `layout` definition of the pages, the
 `layout_activation` switch and the `layout_production` switch, which a live site needs as well,
-are documented in [Safe layout publishing](safe-layout-publishing.md).
+are documented in [Safe layout publishing](safe-layout-publishing.md). So are
+`layout_receive` and `layout_transfer_key`, for
+[taking published work to another site](safe-layout-publishing.md#take-published-work-to-another-site).
 
 
 Publish the config file to change any of these:

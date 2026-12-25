@@ -61,6 +61,9 @@ final readonly class LayoutController
         $actor = Scope::actor($user);
         $workspace = $request->query('copy', 'main');
         abort_unless(is_string($workspace) && ($workspace === 'main' || Str::isUuid($workspace)), 404);
+        // An imported page is worked on where imports are on. One that was received from there is only looked at.
+        $importing = ImportRelease::enabled() && FragmentImport::enabled($request);
+        $editable = Scope::writable() && $scope->designer($user) && (FragmentImport::enabled($request) || ! str_starts_with($workspace, 'f5ed1700-'));
         $head = $scope->designer($user) ? Revisions::head($scope, $actor, $workspace)->value('revision') : null;
         abort_if($target && $head === null, 404);
         $inbox = $scope->reviewer($user) ? Revisions::requested($scope, $actor) : [];
@@ -74,7 +77,7 @@ final readonly class LayoutController
         $state = Releases::state($scope)->first();
         $active = Releases::selected($scope);
         if (! $target && $head === null && $active !== null && $scope->designer($user) && ! $request->query->has('copy')
-            && str_starts_with((string) $active->workspace, 'f5ed1700-') && ImportRelease::enabled()) {
+            && str_starts_with((string) $active->workspace, 'f5ed1700-') && $importing) {
             // The live page is an imported one, which the main draft can't hold: on with their own latest, or start one from it.
             $copy = DB::table('sve_layout_heads as head')->join('sve_layout_revisions as revision', 'revision.id', '=', 'head.revision')
                 ->where(['head.scope' => $scope->key(), 'head.actor' => $actor])->where('head.workspace', 'like', 'f5ed1700-%')
@@ -92,7 +95,7 @@ final readonly class LayoutController
             default => 'Draft',
         };
 
-        $inline = config('sunrice-visual-editor.layout.inline') === true && $scope->designer($user) && Scope::writable();
+        $inline = config('sunrice-visual-editor.layout.inline') === true && $editable;
         $images = config('sunrice-visual-editor.layout.inline') !== true || ($inline && SunriceBridge::mayPickMedia($user))
             ? $renderer->images($scope, $fields) : [];
         $shown = $target || $active === null ? null : $live->now($scope, $active);
@@ -110,9 +113,9 @@ final readonly class LayoutController
         $newer = null;
         // Imported pages and layouts of sections don't mix in one draft.
         $imported = $active !== null && str_starts_with((string) $active->workspace, 'f5ed1700-');
-        $mixes = $imported === str_starts_with($workspace, 'f5ed1700-') && (! $imported || ImportRelease::enabled());
+        $mixes = $imported === str_starts_with($workspace, 'f5ed1700-') && (! $imported || $importing);
         if ($draft !== null && ! $target && Releases::overtaken($draft, $active)) {
-            $newer = ['at' => $time($active->created_at), 'url' => $mixes ? null : route('sunrice.admin.visual-editor.layout.show', $query + [
+            $newer = ['at' => $time($active->created_at), 'here' => ! $imported || $importing, 'url' => $mixes || ($imported && ! $importing) ? null : route('sunrice.admin.visual-editor.layout.show', $query + [
                 'copy' => $imported || Revisions::head($scope, $actor, 'main')->exists()
                     ? Revisions::workspace($scope, $actor, $active) : 'main',
             ], absolute: false)];
@@ -125,7 +128,8 @@ final readonly class LayoutController
             'pages' => $target ? [] : $this->pages($request, $scope, $user),
             'locale' => $scope->locale,
             'workspace' => $workspace,
-            'editable' => Scope::writable() && $scope->designer($user),
+            'editable' => $editable,
+            'received' => $head !== null && Scope::writable() && ! $editable,
             'locked' => $legacy->locked($scope),
             'base' => $base,
             'release' => [

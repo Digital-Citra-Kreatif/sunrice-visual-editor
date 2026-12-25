@@ -9,13 +9,16 @@ use Illuminate\Contracts\Auth\Access\Authorizable;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\View;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\FileViewFinder;
 use RuntimeException;
 use Spatie\ResponseCache\Middlewares\CacheResponse;
+use Sunrice\Admin\Actions\Media\UploadMedia;
 use Sunrice\Admin\Media\Media;
 use Sunrice\Admin\Media\MediaUsages;
 use Sunrice\Cms\Actions\Entries\SaveDraft;
@@ -43,6 +46,7 @@ use Sunrice\Cms\Support\Access as CmsAccess;
 use Sunrice\Cms\Support\SiteCache;
 use Sunrice\Cms\Support\Templates;
 use Sunrice\VisualEditor\Layout\Bindings;
+use Sunrice\VisualEditor\Layout\LayoutFile;
 use Sunrice\VisualEditor\Layout\LayoutRenderer;
 use Sunrice\VisualEditor\Layout\LibraryImage;
 use Sunrice\VisualEditor\Layout\Preflight;
@@ -358,6 +362,56 @@ final class SunriceBridge
         }
 
         return ['id' => (int) $value->getKey(), 'url' => $url, 'width' => $value->width, 'height' => $value->height, 'alt' => $value->altIn($locale) ?? ''];
+    }
+
+    /** The file of a picture a layout may show. */
+    public static function layoutImageBytes(mixed $value): string
+    {
+        if (! $value instanceof Media) {
+            throw new RuntimeException('A picture of this layout is missing.');
+        }
+        if ($value->size > LayoutFile::PICTURE) {
+            throw new RuntimeException('The picture '.$value->filename.' is too large to send. Replace it with a smaller one.');
+        }
+
+        return Storage::disk($value->disk)->get($value->path) ?? throw new RuntimeException('The file of the picture '.$value->filename.' can’t be read.');
+    }
+
+    /**
+     * A picture from another copy of the site: the one the library has with the
+     * same bytes, or else added to it with every check of an upload.
+     *
+     * @param  array<string, mixed>  $about  filename, title and alt
+     * @return array{int, bool} its ID, and whether it was added
+     */
+    public static function receiveLayoutImage(string $bytes, array $about, string $by): array
+    {
+        $locale = (string) config('app.locale');
+        foreach (Media::query()->where('size', strlen($bytes))->orderBy('id')->lazy() as $media) {
+            if (self::layoutImage($media, $locale) !== null && self::layoutImageBytes($media) === $bytes) {
+                return [(int) $media->id, false];
+            }
+        }
+        $path = tempnam(sys_get_temp_dir(), 'sve-picture-');
+        if ($path === false) {
+            throw new RuntimeException('The picture '.$about['filename'].' can’t be stored for checking.');
+        }
+        try {
+            file_put_contents($path, $bytes);
+            $media = app(UploadMedia::class)->handle(new UploadedFile($path, basename(str_replace('\\', '/', (string) $about['filename'])), null, null, true),
+                ['title' => $about['title'], 'alt' => $about['alt'], 'uploaded_by' => $by]);
+        } catch (ValidationException $refused) {
+            // PHP on the command line has limits of its own, often lower than the site's.
+            throw new RuntimeException('The picture '.$about['filename'].' was refused: '.implode(' ', $refused->validator->errors()->all())
+                .(strlen($bytes) > UploadedFile::getMaxFilesize() ? ' PHP on the command line takes files up to '.ini_get('upload_max_filesize').'. Run the command as `php -d upload_max_filesize=20M -d post_max_size=20M artisan …`.' : ''), previous: $refused);
+        } finally {
+            @unlink($path);
+        }
+        if (self::layoutImage($media, $locale) === null) {
+            throw new RuntimeException('The picture '.$about['filename'].' can’t be shown by a layout on this site. The media library has to keep its files on the disk “public”, and APP_URL has to be the site’s address.');
+        }
+
+        return [(int) $media->id, true];
     }
 
     /** @return array<string, mixed>|null */

@@ -5,6 +5,10 @@ minor version may change behaviour; what changes is said here.
 
 ## Unreleased
 
+- **Approved pages from staging.** `visual-editor:export-layout` writes a published page to a signed file and
+  `visual-editor:receive-layout` stores it on another site as a draft that waits for review there. It works
+  for imported pages too, with importing itself off. See
+  [Take published work to another site](docs/safe-layout-publishing.md#take-published-work-to-another-site).
 - **Publishing layouts on a live site**, as an explicit choice for each site:
   `SUNRICE_VISUAL_EDITOR_LAYOUT_PRODUCTION=true`, off by default. `php artisan visual-editor:preflight`
   checks the setup and says what to do about each problem. `php artisan visual-editor:status` tells a

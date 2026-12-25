@@ -12,6 +12,17 @@ final class BrandAssets
         return is_string($value) && preg_match('/^[a-z][a-z0-9-]{0,47}(?:,[a-z][a-z0-9-]{0,47})?$/D', $value) === 1;
     }
 
+    /**
+     * The font families a layout names.
+     *
+     * @param  list<array<string,mixed>>  $tree
+     * @return list<string>
+     */
+    public static function families(array $tree): array
+    {
+        return array_values(array_unique(array_merge(...array_map(static fn (string $fonts): array => explode(',', $fonts), array_column($tree, 'fonts')))));
+    }
+
     /** @return list<array<string,mixed>> */
     public static function faces(): array
     {
@@ -30,6 +41,17 @@ final class BrandAssets
         }
 
         return $valid;
+    }
+
+    /**
+     * Whether visitors get the file of a face. One that was fetched for the site has to
+     * be in its own directory; one a developer put there may be a link, as deploys make.
+     *
+     * @param  array<string,mixed>  $face
+     */
+    public static function served(array $face): bool
+    {
+        return ($face['auto'] ?? false) === true ? FontImport::available($face['sha256']) : is_file(public_path('sve-fonts/'.$face['sha256'].'.woff2'));
     }
 
     public static function css(?string $only = null): string

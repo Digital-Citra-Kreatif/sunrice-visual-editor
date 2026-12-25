@@ -8,6 +8,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Sunrice\VisualEditor\Layout\Bindings;
+use Sunrice\VisualEditor\Layout\FragmentImport;
 use Sunrice\VisualEditor\Layout\LayoutRenderer;
 use Sunrice\VisualEditor\Layout\Releases;
 use Sunrice\VisualEditor\Layout\Revisions;
@@ -29,10 +30,11 @@ final readonly class SaveLayoutDraft
     public function __construct(private SectionRegistry $registry, private LayoutRenderer $renderer, private PruneLayoutDrafts $prune) {}
 
     /**
+     * @param  bool  $received  from a signed file of another site, not from a browser
      * @param  string|false|null  $release  the release this work was started from, null for the original page; false when the sender doesn't say
      * @return array<string, mixed>
      */
-    public function handle(Scope $scope, Authenticatable $user, string $workspace, ?string $base, string $operation, mixed $input, ?string $expectedScope = null, string|false|null $release = false): array
+    public function handle(Scope $scope, Authenticatable $user, string $workspace, ?string $base, string $operation, mixed $input, ?string $expectedScope = null, string|false|null $release = false, bool $received = false): array
     {
         abort_unless(Scope::writable() && $scope->designer($user), 403);
         $published = SunriceBridge::layoutFields($scope, $user);
@@ -44,6 +46,7 @@ final readonly class SaveLayoutDraft
         }
         if (array_column($tree, 'element') !== []) {
             abort_unless(str_starts_with($workspace, 'f5ed1700-'), 403);
+            abort_unless($received || FragmentImport::enabled(request()), 403, 'Imported pages are changed on the copy of the site they were made on, and sent here again.');
         }
         abort_unless(SunriceBridge::mayUseLayoutMedia($user, $tree), 403);
         $encoded = json_encode($tree, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
@@ -66,8 +69,8 @@ final readonly class SaveLayoutDraft
             };
         }
 
-        abort_if($base === null && Revisions::head($scope, $actor, $workspace)->doesntExist()
-            && DB::table('sve_layout_heads')->where(['scope' => $scope->key(), 'actor' => $actor])->count() >= self::COPIES,
+        abort_if($base === null && ! $received && Revisions::head($scope, $actor, $workspace)->doesntExist()
+            && Revisions::copies($scope, $actor)->count() >= self::COPIES,
             409, 'You have '.self::COPIES.' drafts and copies of this page, the most one person can keep. Ask your developer to remove old copies, then try again.');
 
         $saved = DB::transaction(function () use ($scope, $actor, $workspace, $base, $operation, $tree, $encoded, $digest, $release): array {

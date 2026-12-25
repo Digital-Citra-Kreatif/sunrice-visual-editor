@@ -17,16 +17,19 @@ export function LiveNotice({ live }: { live: Live | null }) {
     </div>;
 }
 
+/** `here`: whether the live page can be worked on here. If not, it came from another copy of the site. */
+export type Newer = { at: string; here: boolean; url: string | null };
+
 /** Someone else published after this draft was started: the way to get their work, before it is overwritten. */
-export function NewerNotice({ newer, draft, base, release }: { newer: { at: string; url: string | null } | null; draft: ReturnType<typeof useDraft>; base: Revision; release: string | null }) {
+export function NewerNotice({ newer, draft, base, release }: { newer: Newer | null; draft: ReturnType<typeof useDraft>; base: Revision; release: string | null }) {
     const [kept, keep] = useState(false);
     if (!newer || kept || draft.from === release) return null;
     return <div className="sve-live-notice" role="status">
         <strong>The live page is newer than your draft.</strong>
-        <p>It was published {moment(newer.at)}, after this draft was started. Publishing this draft would undo what was changed there.</p>
+        <p>It was published {moment(newer.at)}, after this draft was started. Publishing this draft would undo what was changed there.{!newer.here && ' The live page was made on another copy of the site, so it can’t be opened as a draft here: change it there and ask your developer to send the new version.'}</p>
         <div className="sve-layout-actions">
-            {newer.url ? <a href={newer.url}>Open the live page as a new draft</a>
-                : <button type="button" disabled={draft.busy || !!draft.conflict} onClick={() => draft.startFrom(base.tree, release)}>Start again from the live page</button>}
+            {newer.here && (newer.url ? <a href={newer.url}>Open the live page as a new draft</a>
+                : <button type="button" disabled={draft.busy || !!draft.conflict} onClick={() => draft.startFrom(base.tree, release)}>Start again from the live page</button>)}
             <button type="button" onClick={() => keep(true)}>Keep my draft</button>
         </div>
     </div>;
