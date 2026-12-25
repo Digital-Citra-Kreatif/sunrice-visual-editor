@@ -68,6 +68,17 @@ export class LayoutRequestError extends Error {
     }
 }
 
+/** What went wrong and what to do, where the server gives no words of its own. */
+export function refusal(status: number): string {
+    if (status === 401 || status === 419) return 'You are signed out. Your work is still here: sign in in another tab, then try again.';
+    if (status === 403) return 'You may not do this. Ask an administrator for access.';
+    if (status === 404) return 'This is no longer there, or you may not open it. Reload the page to see what is.';
+    if (status === 413) return 'This is larger than the server takes. Remove something, then try again.';
+    if (status === 429) return 'Too many requests in a short time. Wait a minute, then try again.';
+    if (status >= 500) return 'The site had a problem. Your work is still here: try again in a minute, and tell an administrator if it stays.';
+    return 'The server refused the request. Your work is still here: reload the page if trying again does not help.';
+}
+
 export async function layoutRequest<T>(url: string, body?: unknown, signal?: AbortSignal, importTicket?: string): Promise<T> {
     const token = document.cookie.split('; ').find(value => value.startsWith('XSRF-TOKEN='))?.slice(11) ?? '';
     const contentType = importTicket !== undefined ? 'text/plain' : typeof body === 'string' || body instanceof Blob ? 'application/octet-stream' : 'application/json';
@@ -82,9 +93,15 @@ export async function layoutRequest<T>(url: string, body?: unknown, signal?: Abo
         },
         body: typeof body === 'string' || body instanceof Blob ? body : JSON.stringify(body),
     });
-    const data = await response.json();
+    const data = await response.json().catch(reason => {
+        // Cut off on the way: like any other lost connection.
+        if (!(reason instanceof SyntaxError)) throw reason;
+        // A page of a proxy, say. Whatever was asked for may not have happened.
+        if (response.ok) throw new LayoutRequestError('The answer of the site could not be read, so this may not have been done. Your work is still here: reload the page to see, then try again.', response.status);
+        return {};
+    });
     if (!response.ok && !(response.status === 409 && data.conflict)) {
-        throw new LayoutRequestError(Object.values(data.errors ?? {}).flat().join(' ') || data.message || 'The server refused the request.', response.status);
+        throw new LayoutRequestError(Object.values(data.errors ?? {}).flat().join(' ') || data.message || refusal(response.status), response.status);
     }
     return data as T;
 }

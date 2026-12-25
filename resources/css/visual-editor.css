@@ -1743,7 +1743,8 @@
 }
 @media (max-width: 760px) {
     .sv-work .sv-body { display: grid; grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,1fr) auto; position: relative; }
-    .sv-work aside { max-height: 30vh; }
+    .sv-work aside:not(.sv-layers) { position: absolute; inset: 0 0 0 auto; z-index: 3; width: min(320px,88vw); max-height: 100%; background: white; box-shadow: -4px 0 16px #153d3326; }
+    .sv-work aside:not(.sv-layers)[data-open=false] { display: none; }
     .sv-work aside.sv-layers { position: absolute; z-index: 2; background: white; max-height: 100%; width: 200px; }
 }
 
@@ -1786,6 +1787,19 @@
     .sv-work aside { padding: 12px; overscroll-behavior: contain; border-top: 1px solid var(--line); }
     .sv-work aside.sv-layers { width: min(270px,90vw); box-shadow: 4px 0 16px #153d3326; }
     .sv-work .sv-stage { padding: 24px 12px; }
+}
+
+.sv-work header .sv-settings { display: none; }
+@media (max-width: 760px) { .sv-work header .sv-settings { display: flex; } }
+/* Little height, as in a page enlarged to 200%: one row that scrolls, and the rest is canvas. */
+@media (max-height: 560px) {
+    .sv-work header { flex-wrap: nowrap; overflow-x: auto; padding-block: 4px; }
+    .sv-work header > * { flex: none; }
+    .sv-work header > h1 { flex: none; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sv-work .sv-devices { order: 0; width: auto; margin: 0; }
+    .sv-work .sv-stage { padding-block: 12px; }
+    /* Whether the work is saved stays in sight. */
+    .sv-work header .sv-save { position: sticky; right: 0; background: white; }
 }
 
 .sv-work .sv-library-open { background: #def0e7; color: #154a3c; }
@@ -1895,6 +1909,7 @@
 .sve-layout .sve-sheet a.sv-element:is([data-link=true], [data-link=jump]) { color: LinkText; text-decoration: underline; }
 :is(.sv-stage, .sv-sample) .sv-menu a { text-decoration: underline; }
 .sv-work aside > .sv-from-library { margin-top: 14px; }
+.sv-style select.sv-reach { border-block: 0; border-left: 0; border-radius: 0; background-color: transparent; }
 .sv-reach { padding-inline: 4px 8px; margin-right: 2px; border-right: 1px solid var(--line); font-weight: 600; color: #087359; white-space: nowrap; }
 .sv-control, .sv-control > span { display: inline-flex; align-items: center; gap: 1px; }
 .sv-control[data-own=true] > label { padding-left: 6px; }

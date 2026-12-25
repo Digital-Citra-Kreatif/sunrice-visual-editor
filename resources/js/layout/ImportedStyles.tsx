@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
-import { cssValue, deviceAt, sides } from './paint';
-import { full as sixDigits, limit, paintAt, projectStyle, setPaint, settable } from './styleEdit';
+import { cssValue, deviceAt, expandSpacing, sides } from './paint';
+import { full as sixDigits, limit, paintAt, projectStyle, setFontSize, setPaint, settable } from './styleEdit';
+import { setEverywhere, useEverywhere } from './reach';
 import { useMeasured } from './measured';
 import type { Inline, Paint, PaintScope, Section } from './model';
 
@@ -31,7 +32,7 @@ export function ImportedStyles({ node, patch, width = 1024, widths, styles = [] 
     const [choiceIndex, choose] = useState('');
     const chosen = choiceIndex ? styles[Number(choiceIndex)] : undefined;
     const device = deviceAt(width, widths);
-    const [all, setAll] = useState(false);
+    const all = useEverywhere();
     const scope: PaintScope = all ? 'all' : device;
     const ranges = { phone: '≤ '+widths.phone, tablet: (widths.phone!+1)+'–'+widths.tablet, desktop: '≥ '+(widths.tablet!+1), all: '' };
     const paint = paintAt(node, width, scope);
@@ -39,11 +40,12 @@ export function ImportedStyles({ node, patch, width = 1024, widths, styles = [] 
     const local = node.edits?.[scope] ?? {};
     const global = node.edits?.all ?? {};
     const full = Object.keys(local).length >= limit;
-    const set = (key?: string, value?: Paint[string]) => patch(setPaint(node, scope, key, value));
+    const set = (key?: string, value?: Paint[string]) => patch(key === 'font-size' ? setFontSize(node, scope, width, device, measured[key], value && Number(value[1]))
+        : setPaint(node, scope, key, value, device));
     const row = (key: string, name: string, control: ReactNode, detail?: string) => {
         const source = local[key] ? 'Changed here' : global[key] ? 'Changed for all screens' : paint[key] ? 'From the import'
             : /^(color|font-|text-|line-height|letter-spacing)/.test(key) ? 'Follows the page' : 'Not set';
-        const masked = all && node.edits?.[device]?.[key];
+        const masked = all && expandSpacing(node.edits?.[device] ?? {})[key];
         return <div className="sv-property" key={key} data-edited={!!local[key]}>
             <div>{name}<small>{masked ? labels[device]+' wins' : source}</small>{detail && <small>{detail}</small>}</div>
             {control}
@@ -77,15 +79,15 @@ export function ImportedStyles({ node, patch, width = 1024, widths, styles = [] 
             {options.map(value => <option key={value}>{value}</option>)}
         </select>);
     }
-    const styled = chosen && projectStyle(node, scope, chosen.paint);
+    const styled = chosen && projectStyle(node, scope, chosen.paint, device);
     const text = !['img','figure'].includes(node.element ?? '');
     return <fieldset className="sv-import-styles">
         <legend>Styles · {labels[scope]}</legend>
-        <label>Change it on<select value={scope} onChange={e => setAll(e.target.value === 'all')}>
+        <label>Change it on<select value={scope} onChange={e => setEverywhere(e.target.value === 'all')}>
             <option value={device}>{labels[device]} only · {ranges[device]} px</option>
             <option value="all">All screens</option>
         </select></label>
-        <p>{all ? 'A value set for one device still wins there.' : 'Pick another device in the top bar to change it there.'}</p>
+        <p>{all ? 'A value another device has of its own still wins there.' : 'Pick another device in the top bar to change it there.'}</p>
         {styles.length > 0 && <>
             <label>Project style<select value={choiceIndex} onChange={e => choose(e.target.value)}>
                 <option value="">Choose a style…</option>

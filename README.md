@@ -20,7 +20,6 @@ php artisan sunrice:sync-permissions
 ```
 
 Public Git access needs no GitHub API token. See [Installation](docs/installation.md)
-- [Safe layout publishing](docs/safe-layout-publishing.md)
 for the supported path repository setup for monorepos and CI.
 
 ## Documentation
@@ -33,6 +32,7 @@ for the supported path repository setup for monorepos and CI.
 | [Styles](docs/styles.md) | the custom CSS, devices, sites that build their CSS |
 | [Permissions](docs/permissions.md) | open, edit, code, build; where the line is and how it is held |
 | [AI agents](docs/agents.md) | `visual_editor_get_template_tree` and `visual_editor_edit_template` |
+| [Safe layout publishing](docs/safe-layout-publishing.md) | the page canvas: importing, designing, review and publishing |
 | [Limits](docs/limits.md) | what it does not do |
 | [Publishing in production](docs/publishing-in-production.md) | the design: what a live site needs, and why |
 

@@ -60,14 +60,17 @@ final class VisualEditorPlugin extends BasePlugin
             ))
             // Writing code in a template runs it on the server, as the build command does: worth an alert.
             ->privilegedPermissions(Access::CODE, Access::BUILD, Access::PUBLISH)
+            // One way in: the canvas for those who work on a page's layout, the template editor for everyone
+            // else. Those of the first who may open the template editor find it under a name of its own.
+            ->navigation(NavigationItem::make('visual-editor-layout')->label('Visual editor')->url('visual-editor/layout')
+                ->icon('layout-template')->group('Structure')->sort(95)
+                ->visible(self::onLayout(...)))
             ->navigation(NavigationItem::make('visual-editor')->label('Visual editor')->url('visual-editor')
                 ->icon('layout-template')->group('Structure')->sort(95)
-                ->visible(fn (Authorizable $user): bool => $user instanceof Authenticatable && Access::allowed($user)))
-            ->navigation(NavigationItem::make('visual-editor-layout')->label('Layout drafts')->url('visual-editor/layout')
-                ->icon('layout-template')->group('Structure')->sort(96)
-                ->visible(function (Authorizable $user): bool {
-                    return $user instanceof Authenticatable && Scope::of(request(), $user) !== [];
-                }))
+                ->visible(fn (Authorizable $user): bool => $user instanceof Authenticatable && Access::allowed($user) && ! self::onLayout($user)))
+            ->navigation(NavigationItem::make('visual-editor-templates')->label('Template code')->url('visual-editor')
+                ->icon('code')->group('Structure')->sort(96)
+                ->visible(fn (Authorizable $user): bool => $user instanceof Authenticatable && Access::allowed($user) && self::onLayout($user)))
             // Under the panel's path, named sunrice.admin.…, for signed-in users who may open the panel.
             ->routes(fn () => require dirname(__DIR__).'/routes/admin.php')
             // Loaded only when the editor's page opens.
@@ -86,6 +89,12 @@ final class VisualEditorPlugin extends BasePlugin
                 Visual editor: visual_editor_get_template_tree reads a template of resources/views/cms as a tree of nodes, each with its id; visual_editor_edit_template changes it by operations on those ids (set an attribute or a text, insert, move, wrap, delete), onto the version that was read. Prefer these to rewriting a whole file: they keep every byte they don't touch.
                 MD)
             ->docs('Visual editor', dirname(__DIR__).'/docs');
+    }
+
+    /** Whether this person designs, reviews or publishes the layout of a page of this site. */
+    private static function onLayout(Authorizable $user): bool
+    {
+        return $user instanceof Authenticatable && Scope::of(request(), $user) !== [];
     }
 
     public function boot(Panel $panel): void

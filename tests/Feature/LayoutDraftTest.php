@@ -1948,6 +1948,35 @@ it('draws a page in the edition it was imported with, and one without an edition
         ->and($sized(true))->toEndWith('sizes="auto, 100vw"');
 });
 
+it('has one way in: the canvas for the page\'s designers, the template code for those who write it', function () {
+    $links = function (User $user) {
+        app()->instance('request', Request::create(config('sunrice-visual-editor.layout.path', '/'), 'GET'));
+
+        return collect(app(Panel::class)->navigationFor($user))->flatMap(fn (array $group) => $group['items'])->whereIn('key', ['visual-editor', 'visual-editor-layout', 'visual-editor-templates'])
+            ->map(fn (array $item) => $item['label'].' '.$item['key'])->values()->all();
+    };
+    $code = layoutUser('code@example.com', Access::OPEN, Access::EDIT, Access::CODE);
+    expect($links($this->designer))->toBe(['Visual editor visual-editor-layout'])
+        ->and($links($code))->toBe(['Visual editor visual-editor']);
+    $this->designer->givePermissionTo(Access::CODE);
+    expect($links($this->designer->fresh()))->toBe(['Visual editor visual-editor-layout', 'Template code visual-editor-templates']);
+    // Also for someone whose page isn't the first.
+    $second = layoutUser('second@example.com', Access::OPEN, Access::DRAFT);
+    expect($links($second))->toBe(['Visual editor visual-editor']);
+    config(['sunrice-visual-editor.layout.pages' => [['path' => '/second', 'designers' => [(string) $second->id]]]]);
+    // Who may open the template editor always finds it, also when the canvas has nothing to show.
+    expect($links($second))->toBe(['Visual editor visual-editor-layout', 'Template code visual-editor-templates']);
+});
+
+it('shows a page, not JSON, to someone who opens the canvas without access', function () {
+    $nobody = layoutUser('nobody@example.com');
+    $this->actingAs($nobody);
+    foreach ([['text/html,application/xhtml+xml', false], ['application/json', true]] as [$accept, $json]) {
+        $answer = $this->get($this->url, ['Accept' => $accept]);
+        expect($answer->status())->toBe(403)->and(str_contains((string) $answer->headers->get('Content-Type'), 'json'))->toBe($json);
+    }
+});
+
 it('refuses an edition it does not know instead of drawing the page another way', function () {
     app()->instance('env', 'local');
     config(['sunrice-visual-editor.layout.inline' => true, 'sunrice-visual-editor.layout.library' => true, 'sunrice-visual-editor.layout.import' => true]);

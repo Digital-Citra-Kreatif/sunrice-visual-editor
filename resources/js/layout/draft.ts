@@ -30,6 +30,7 @@ export function useDraft(key: string, editable: boolean, url: string, workspace:
     const [redo, setRedo] = useState<Step[]>([]);
     const [edits, setEdits] = useState(0);
     const saving = useRef(false);
+    const unreachable = useRef(false);
     const leaving = useRef(false);
     const dirty = useMemo(() => editable && (base !== head.id || pending !== null || (from !== undefined && from !== (head.release ?? null))
         || (tree !== head.tree && JSON.stringify(tree) !== JSON.stringify(head.tree))),
@@ -95,7 +96,8 @@ export function useDraft(key: string, editable: boolean, url: string, workspace:
             }
         } catch (failure) {
             if (failure instanceof LayoutRequestError && [413, 422].includes(failure.status)) setPending(null);
-            setError(failure instanceof TypeError ? 'The server can\'t be reached. Your changes are still here: check the connection, then choose Retry save.'
+            unreachable.current = failure instanceof TypeError;
+            setError(failure instanceof TypeError ? 'The server can\'t be reached. Your changes are still here: they are saved once the connection is back, or choose Retry save.'
                 : failure instanceof Error ? failure.message : 'The draft could not be saved.');
         } finally {
             saving.current = false;
@@ -108,6 +110,15 @@ export function useDraft(key: string, editable: boolean, url: string, workspace:
         const timer = window.setTimeout(() => void save(), 750);
         return () => window.clearTimeout(timer);
     }, [dirty, busy, error, conflict, tree, base, pending]);
+
+    // Back on the network: what could not be saved is saved now, without waiting for someone to press Retry.
+    const again = useRef(() => {});
+    again.current = () => { if (unreachable.current && dirty && !busy && !conflict) void save(); };
+    useEffect(() => {
+        const online = () => again.current();
+        window.addEventListener('online', online);
+        return () => window.removeEventListener('online', online);
+    }, []);
 
     /** Quick changes to one value (a color being picked, a number stepped) share a name, and one Undo takes them back. */
     const last = useRef({ step: '', at: 0 });

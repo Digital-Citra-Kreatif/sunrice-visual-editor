@@ -18,18 +18,85 @@ export function settable(node: Section, scope: PaintScope, key: string): boolean
     return !!local[key] || Object.keys(local).length < limit;
 }
 
-export function setPaint(node: Section, scope: PaintScope, key?: string, value?: Paint[string]): Partial<Section> {
-    return { edits: editPaint(node, scope, key, value) };
+/** The device without its own say in what is now set for all screens, down to one side of a shorthand. */
+function giveWay(edits: Section['edits'], device: PaintScope, keys: string[]): Section['edits'] {
+    const now = edits?.[device];
+    if (!now) return edits;
+    const gone = new Set(keys.flatMap(key => [key, ...Object.keys(expandSpacing({ [key]: ['px', 0] }))]));
+    const left: Paint = {};
+    for (const [name, token] of Object.entries(now)) {
+        const parts = expandSpacing({ [name]: token });
+        for (const [key, value] of Object.entries(Object.keys(parts).some(part => gone.has(part)) ? parts : { [name]: token })) {
+            delete left[key];
+            left[key] = value;
+        }
+    }
+    for (const key of gone) delete left[key];
+    // A shorthand taken apart can be more than the server allows: then the device keeps what it has.
+    if (Object.keys(left).length > limit) return edits;
+    const { [device]: _, ...others } = edits;
+    return Object.keys(left).length ? { ...others, [device]: left } : others;
+}
+
+/**
+ * One value of a device or of all screens. With the device on the canvas given, a value for all
+ * screens takes the place of the one that device had: what people look at follows what they choose.
+ * The other devices keep theirs (see keeps()).
+ */
+export function setPaint(node: Section, scope: PaintScope, key?: string, value?: Paint[string], device?: PaintScope): Partial<Section> {
+    const edits = editPaint(node, scope, key, value);
+    return { edits: scope === 'all' && key && value && device ? giveWay(edits, device, [key]) : edits };
+}
+
+/** The other devices where a value set for all screens doesn't show, because they have one of their own. */
+export function keeps(node: Section, device: PaintScope): PaintScope[] {
+    const all = Object.keys(expandSpacing(node.edits?.all ?? {}));
+    return (['desktop', 'tablet', 'phone'] as const).filter(other => {
+        const own = expandSpacing(node.edits?.[other] ?? {});
+        return other !== device && all.some(key => own[key]);
+    });
+}
+
+/** How high a line is for its text, as the proportion that replaces a fixed height. */
+function proportion(paint: Paint, measured?: number): number | undefined {
+    const size = paint['font-size']?.[0] === 'px' ? Number(paint['font-size'][1]) : measured;
+    const line = paint['line-height'];
+    return size && line?.[0] === 'px' ? Math.max(0.8, Math.min(3, Math.round(Number(line[1]) / size * 100) / 100)) : undefined;
+}
+
+/**
+ * Another text size. A line height in pixels grows and shrinks with it, or large text would run into
+ * itself. The measured size counts where the page doesn't give one in pixels.
+ */
+export function setFontSize(node: Section, scope: PaintScope, width: number, device: PaintScope, measured: number | undefined, value?: number): Partial<Section> {
+    const change = setPaint(node, scope, 'font-size', value === undefined ? undefined : ['px', value], device);
+    const next = { ...node, ...change };
+    if (value === undefined) {
+        // The line height made to go with the size leaves with it. One of its own, as in a project style, stays.
+        const own = node.edits?.[scope]?.['line-height'];
+        const without = setPaint(next, scope, 'line-height');
+        return own?.[0] === 'number' && own[1] === proportion(paintAt({ ...node, ...without }, width, scope)) ? without : change;
+    }
+    // What only this device has stays with it: a height for all screens comes from what all screens share.
+    const own = scope === 'all' && node.edits?.[device]?.['line-height'];
+    const shared = proportion(paintAt(node, width, scope), measured);
+    // A size only this device has says nothing about the text on the others: then a height that is never too low.
+    const ratio = shared && scope === 'all' && node.edits?.[device]?.['font-size'] && paintAt(node, width, scope)['font-size']?.[0] !== 'px' ? Math.max(1.2, shared) : shared;
+    const all = ratio && settable(next, scope, 'line-height') ? setPaint(next, scope, 'line-height', ['number', ratio], own ? undefined : device) : change;
+    const kept = own && proportion(paintAt(node, width, device), measured);
+    return kept ? setPaint({ ...next, ...all }, device, 'line-height', ['number', kept]) : all;
 }
 
 /** A project style over what the device has, in the style's order. None when it does not fit. */
-export function projectStyle(node: Section, scope: PaintScope, paint: Paint): Partial<Section> | undefined {
+export function projectStyle(node: Section, scope: PaintScope, paint: Paint, device?: PaintScope): Partial<Section> | undefined {
     const merged = { ...node.edits?.[scope] };
     for (const [key, value] of Object.entries(paint)) {
         delete merged[key];
         merged[key] = value;
     }
-    return Object.keys(merged).length > limit ? undefined : { edits: { ...node.edits, [scope]: merged } };
+    if (Object.keys(merged).length > limit) return;
+    const edits = { ...node.edits, [scope]: merged };
+    return { edits: scope === 'all' && device ? giveWay(edits, device, Object.keys(paint)) : edits };
 }
 
 export const tokens = {

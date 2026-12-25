@@ -7,7 +7,8 @@ import { LinkField } from './LinkField';
 import { asLink, asText, places } from './linkEdit';
 import { choices, pictureOf } from './pictures';
 import { cssValue, sides } from './paint';
-import { clearPaint, describeImage, full, hasToken, overruled, paintAt, palette, perDevice, projectStyle, setImage, setPaint, setSource, setToken, settable, tokenAt, tokenNames, tokens, words, type Token } from './styleEdit';
+import { setEverywhere } from './reach';
+import { clearPaint, describeImage, full, keeps, setFontSize, hasToken, overruled, paintAt, palette, perDevice, projectStyle, setImage, setPaint, setSource, setToken, settable, tokenAt, tokenNames, tokens, words, type Token } from './styleEdit';
 
 export type Row = '' | 'link' | 'image' | 'alt' | 'color' | 'background-color' | 'spacing' | 'corners' | 'crop' | 'why';
 type Props = {
@@ -16,6 +17,8 @@ type Props = {
     inline: Inline;
     width: number;
     scope: PaintScope;
+    /** The device on the canvas. The scope is that one, or all screens. */
+    device: PaintScope;
     size: Size;
     open: Row;
     setOpen(row: Row): void;
@@ -29,14 +32,16 @@ const paddings = ['padding', ...sides.map(side => 'padding-' + side)];
  * What people change most, beside the selected layer and for the device on
  * the canvas. It makes the side panel's edits, and reads the same values.
  */
-export const CanvasStyle = memo(function CanvasStyle({ node, tree, inline, width, scope, size, open, setOpen, patch }: Props) {
+export const CanvasStyle = memo(function CanvasStyle({ node, tree, inline, width, scope, device: on, size, open, setOpen, patch }: Props) {
     const measured = useMeasured(node, width);
     const element = !!node.element;
-    const paint = element ? paintAt(node, width, scope) : {};
+    const paint = element ? paintAt(node, width, on) : {};
     const local = node.edits?.[scope] ?? {};
-    const device = scope[0].toUpperCase() + scope.slice(1);
-    const reach = element ? device + ' only' : size === 'base' ? 'All screens' : size === 'tablet' ? 'Tablet and phone' : 'Phone only';
-    const apply = (key: string, value?: Paint[string]) => patch(node.id, setPaint(node, scope, key, value), scope + key);
+    const device = on[0].toUpperCase() + on.slice(1);
+    const others = element && scope === 'all' ? keeps(node, on) : [];
+    const reach = element ? scope === 'all' ? 'All screens' : device + ' only' : size === 'base' ? 'All screens' : size === 'tablet' ? 'Tablet and phone' : 'Phone only';
+    const apply = (key: string, value?: Paint[string]) => patch(node.id, key === 'font-size' ? setFontSize(node, scope, width, on, measured[key], value && Number(value[1]))
+        : setPaint(node, scope, key, value, on), scope + key);
     const toggle = (row: Row) => (event: React.MouseEvent) => {
         setOpen(open === row ? '' : row);
         // From the keyboard, go on in what just opened.
@@ -101,7 +106,10 @@ export const CanvasStyle = memo(function CanvasStyle({ node, tree, inline, width
     const spaced = paddings.filter(key => local[key]);
     return <>
         <div className="sv-style-main">
-            <span className="sv-reach" title={'Changes here apply to: ' + reach.toLowerCase()}>{reach}</span>
+            {element ? <select className="sv-reach" aria-label="Changes count for" title="Changes count for" value={scope === 'all' ? 'all' : 'device'} onChange={event => setEverywhere(event.target.value === 'all')}>
+                <option value="device">{device} only</option>
+                <option value="all">All screens</option>
+            </select> : <span className="sv-reach" title={'Changes here apply to: ' + reach.toLowerCase()}>{reach}</span>}
             {picture && <>
                 {control('Image', !!own, () => patch(node.id, setSource(node, inline, scope as 'tablet' | 'phone')), opener('image', 'Replace'))}
                 {shown && opener('alt', 'Alt text')}
@@ -123,7 +131,7 @@ export const CanvasStyle = memo(function CanvasStyle({ node, tree, inline, width
                 </>}
                 {!picture && <>
                     {swatch('color', 'Text color')}
-                    {swatch('background-color', 'Background')}
+                    {swatch('background-color', 'Fill color')}
                     {control('Alignment', !!local['text-align'], () => apply('text-align'), <span role="group" aria-label="Alignment">{['left', 'center', 'right'].map((side, index) =>
                         <button key={side} type="button" aria-label={'Align ' + side} title={'Align ' + side} aria-pressed={align === side} disabled={!settable(node, scope, 'text-align')}
                             onClick={() => apply('text-align', ['choice', side])}>
@@ -133,7 +141,7 @@ export const CanvasStyle = memo(function CanvasStyle({ node, tree, inline, width
                 {control('Spacing', spaced.length > 0, () => patch(node.id, clearPaint(node, scope, spaced)), opener('spacing', 'Spacing'))}
                 {control('Corners', !!local['border-radius'], () => apply('border-radius'), opener('corners', 'Corners'))}
                 {!!inline.projectStyles?.length && <select aria-label="Apply a project style" value="" onChange={event => {
-                    const change = projectStyle(node, scope, inline.projectStyles![Number(event.target.value)].paint);
+                    const change = projectStyle(node, scope, inline.projectStyles![Number(event.target.value)].paint, on);
                     if (change) patch(node.id, change);
                 }}>
                     <option value="" disabled>Style…</option>
@@ -142,6 +150,7 @@ export const CanvasStyle = memo(function CanvasStyle({ node, tree, inline, width
             </>}
         </div>
         {element && overruled(local, measured) && <p className="sv-overruled" role="status">This part’s page layout sets some of these values itself, so not all of your changes show.</p>}
+        {others.length > 0 && <p className="sv-overruled" role="status">{others.map(other => other[0].toUpperCase() + other.slice(1)).join(' and ')} {others.length > 1 ? 'keep' : 'keeps'} some values of {others.length > 1 ? 'their' : 'its'} own. Show {others.length > 1 ? 'them' : 'it'} in the top bar to change those.</p>}
         {open && <div className="sv-style-row">
             {(open === 'color' || open === 'background-color') && colors(open)}
             {open === 'spacing' && (element ? <>

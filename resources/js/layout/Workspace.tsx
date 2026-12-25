@@ -67,6 +67,18 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
     const [selection, select] = useState('');
     const layerToggle = useRef<HTMLButtonElement>(null);
     const inspector = useRef<HTMLElement>(null);
+    // In a small window, or a page enlarged to 200%, both side panels lie over the canvas and only when asked for.
+    const [settings, setSettings] = useState(false);
+    const inspect = () => {
+        setSettings(true);
+        requestAnimationFrame(() => inspector.current?.focus());
+    };
+    useEffect(() => {
+        const small = window.matchMedia('(max-width: 760px)');
+        const change = () => { setSettings(false); setLayers(!small.matches); };
+        small.addEventListener('change', change);
+        return () => small.removeEventListener('change', change);
+    }, []);
     const { tree } = draft;
     const all = descendants(tree);
     const fallbackCards = new Set(all.flatMap(node => publishedCards(node, inline) ? node.children : []));
@@ -197,12 +209,12 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
         }
         if (event.altKey && event.key === 'Enter' && (event.target as HTMLElement).closest('.sv-stage') && !editing) {
             event.preventDefault();
-            inspector.current?.focus();
+            inspect();
         }
     }}>
         <header>
             <a className="sv-back" href={Sunrice.adminUrl()} title="Back to the admin"><span aria-hidden>←</span> Admin</a>
-            <button ref={layerToggle} title="Layers" aria-label="Layers" aria-pressed={layers} onClick={() => setLayers(!layers)}><Icon name="Layers"/></button>
+            <button ref={layerToggle} title="Layers" aria-label="Layers" aria-pressed={layers} onClick={() => { setLayers(!layers); setSettings(false); }}><Icon name="Layers"/></button>
             <h1>{props.pages.length ? <PagePicker pages={props.pages}/> : props.page === '/' ? 'Home' : props.page} <small>{props.pages.length ? '' : props.locale.toUpperCase() + ' · '}{props.workspace === 'main' ? 'Page layout' : imported && !localReview ? 'Private draft only' : 'Private copy'}{draft.head.id && (!imported || localReview) && stage !== 'Draft' && ' · ' + (stage === 'Active' ? 'Live' : stage)}</small></h1>
             {inline.library && !compare && <Library inline={inline} room={500-all.length} insert={add}/>}
             {inline.importUrl && !compare && <FragmentDialog destination={{page:props.page, inline, tree, saveTitle}} url={inline.importUrl} inline={inline} disabled={editing || draft.busy || draft.dirty || !!draft.conflict}/>}
@@ -223,6 +235,10 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
                 disabled={!!invalid || !!badLink || !draft.dirty || draft.busy || !!draft.conflict} onClick={() => void draft.save()}>
                 <span role="status">{status}</span>
             </button>
+            {!compare && <button className="sv-settings" aria-pressed={settings} onClick={() => {
+                if (window.innerWidth <= 760) setLayers(false);
+                setSettings(!settings);
+            }}>Settings</button>}
             <button aria-pressed={compare} onClick={toggle}><Icon name="Compare"/>Compare</button>
             {props.release.publisher && props.release.available && !props.release.readOnly &&
                 <button disabled={editing || draft.busy || draft.dirty || !!draft.conflict} onClick={showReleases}>Publish</button>}
@@ -255,8 +271,8 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
                 </details>
             </aside>}
             {compare ? children : <Canvas current={current} siblings={parent?.children ?? tree} active={editing} update={draft.update}
-                focus={focusSection} inspect={() => inspector.current?.focus()} {...{ tree, inline, selected: id, select, patch, size, width, zoom, editing: setEditing }} />}
-            {!compare && <aside ref={inspector} tabIndex={-1} aria-label="Inspector">
+                focus={focusSection} inspect={inspect} {...{ tree, inline, selected: id, select, patch, size, width, zoom, editing: setEditing }} />}
+            {!compare && <aside ref={inspector} tabIndex={-1} aria-label="Inspector" data-open={settings}>
                 <h2>{current && <Icon name={current.type}/>}{current ? kind(current) : 'Page'}</h2>
                 {current && <>
                     <p>{current.hidden ? 'Hidden on the canvas.' : editing ? 'Enter to apply · Escape to cancel'

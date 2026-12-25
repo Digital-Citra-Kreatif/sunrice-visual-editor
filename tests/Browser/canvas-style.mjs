@@ -131,7 +131,7 @@ async function imported() {
     assert.equal(await css('.sv-stage h1', 'textAlign'), 'start');
     assert.equal(await on('Reset alignment').count(), 0);
     await on('Align right').click();
-    await bar.getByText('Phone only', { exact: true }).waitFor();
+    await bar.locator('option:checked', { hasText: 'Phone only' }).waitFor({ state: 'attached' });
     await clear('phone');
     await shot('3-phone');
     await button('Tablet').click();
@@ -144,7 +144,7 @@ async function imported() {
     await title.focus();
     await page.keyboard.press('Alt+F10');
     assert.ok(await bar.evaluate(el => el.contains(document.activeElement)));
-    await on('Background').focus();
+    await on('Fill color').focus();
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => document.activeElement?.closest('.sv-style-row'));
     await page.keyboard.press('Escape');
@@ -268,13 +268,13 @@ async function adapted() {
     assert.equal(await bar.getByLabel('Corner rounding', { exact: true }).inputValue(), '12');
     await bar.getByLabel('Corner rounding', { exact: true }).fill('30');
     await on('Align center').click();
-    await on('Background').click();
+    await on('Fill color').click();
     await bar.getByLabel('Other', { exact: true }).fill('#aa3300');
     await only(grid, section, ['paddingTop', 'borderRadius', 'textAlign', 'backgroundColor']);
     await bar.getByText('A gradient covers the fill.').waitFor();
     await clear('grid');
     await shot('9-grid');
-    for (const name of ['Reset spacing', 'Reset corners', 'Reset alignment', 'Reset background']) await on(name).click();
+    for (const name of ['Reset spacing', 'Reset corners', 'Reset alignment', 'Reset fill color']) await on(name).click();
     await only(grid, section, []);
 
     await page.locator(image).click();

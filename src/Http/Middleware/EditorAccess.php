@@ -32,9 +32,10 @@ final class EditorAccess
             default => Access::OPEN,
         };
         if (! Access::may($request->user(Access::guard()), $permission)) {
-            abort_if($needs === 'page', 403);
             // Who works on templates only: as for a page someone has no part in.
             abort_if($needs === 'layouts' && Access::allowed($request->user(Access::guard())), 404);
+            // Someone who opens an address in the browser gets a page to read, not JSON.
+            abort_if($needs === 'page' || in_array('text/html', $request->getAcceptableContentTypes(), true), 403);
             if ($needs === 'search' && $request->isMethod('GET')) {
                 return response()->json(['items' => []]);
             }

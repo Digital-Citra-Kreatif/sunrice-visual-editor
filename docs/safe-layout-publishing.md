@@ -75,14 +75,15 @@ own is its address, language, entry, template, people, `fields`, `cards`, `colle
 ```
 
 One language of one entry is one page. It has its own drafts, reviews, approvals, releases and
-history, and can have its own people. The first page keeps everything it had. **Layout drafts**
+history, and can have its own people. The first page keeps everything it had. The canvas
 then shows a list of the pages a person works on, with **to review** and **to publish** where
 something waits for them. A page somebody has no part in is not found for them. An entry with a
 mistake in it is left out, and the other pages keep working. Each page's template needs the slot
 described under [Rehearse an internal release](#rehearse-an-internal-release).
 
-Layout drafts in the panel offers a hero, an image bound to a published local
-media field, and card groups containing cards. **For developers** names the
+**Visual editor** in the panel (*Structure*) opens the canvas for a page's designers, reviewers and
+publishers. Those of them with `visual-editor.open` find the template editor as **Template code**.
+The canvas offers a hero, an image bound to a published local media field, and card groups containing cards. **For developers** names the
 developer-owned region. Review compares the configured Git section baseline and
 the selected immutable revision. Preview uses the script-free sandbox fallback.
 The preview request is authenticated and signed for three minutes for the
@@ -176,7 +177,7 @@ moment the entry is published, without a new review of the layout.
 Visitors get the original page only when the whole layout can't be shown: publishing is
 switched off or its settings don't fit (host, environment, database, page cache), the entry
 is not published, the release is an imported page and those are switched off, or its stored
-styles are damaged. **Layout drafts** then says so in red, with the reason, and in yellow when only
+styles are damaged. **Visual editor** then says so in red, with the reason, and in yellow when only
 part of the page is missing or its content is older. The application log has the same reason
 (`Visual editor: the published layout is not shown as it was published`), at most once an hour
 for each reason. Releases from before this was stored are drawn from their sections, with their
@@ -230,7 +231,7 @@ person can keep 100 drafts of a page; past that a new copy is refused with a mes
 
 ## Recover a release
 
-1. In **Layout drafts**, the publisher selects a previous compatible release or
+1. In **Visual editor**, the publisher selects a previous compatible release or
    **Original page** (the Git baseline) under **Go back to**, then selects **Restore this
    version**. Recheck the anonymous route and its styles through the reverse proxy.
 2. If publishing must stop, set `SUNRICE_VISUAL_EDITOR_READ_ONLY=true`, rebuild
@@ -717,6 +718,14 @@ a narrow window, gets it in a row under the canvas. It never covers the layer.
 
 `BASE_URL=http://127.0.0.1:PORT node tests/Browser/canvas-style.mjs` checks all
 of this on a disposable lab with import and two published images.
+
+The first choice in the toolbar says what a change counts for: the device on the canvas, or **All
+screens**. The side panel shows the same choice, and it holds for the next layer. A value for all
+screens takes the place of the one this device had; another device that has its own keeps it, and
+the toolbar names it. A line height in pixels becomes a proportion when the text size changes.
+
+In a small window, or a page enlarged to 200%, the side panel opens from **Settings** in the top bar
+and lies over the canvas.
 
 ### Images from the media library
 
