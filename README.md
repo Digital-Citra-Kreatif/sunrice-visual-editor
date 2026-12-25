@@ -34,6 +34,7 @@ for the supported path repository setup for monorepos and CI.
 | [Permissions](docs/permissions.md) | open, edit, code, build; where the line is and how it is held |
 | [AI agents](docs/agents.md) | `visual_editor_get_template_tree` and `visual_editor_edit_template` |
 | [Limits](docs/limits.md) | what it does not do |
+| [Publishing in production](docs/publishing-in-production.md) | the design: what a live site needs, and why |
 
 What the package is meant to do is in [SPEC.md](SPEC.md); how it was built,
 task by task, is in [EXECUTION_PLAN.md](EXECUTION_PLAN.md). What each version
