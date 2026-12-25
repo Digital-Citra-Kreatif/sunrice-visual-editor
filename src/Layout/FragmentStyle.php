@@ -87,6 +87,9 @@ final class FragmentStyle
         if ($name === 'letter-spacing' && preg_match('/^(-?\d{1,2}(?:\.\d{1,2})?)px$/D', $v, $m) && $m[1] >= -4 && $m[1] <= 16) {
             return ['px', (float) $m[1] == (int) $m[1] ? (int) $m[1] : (float) $m[1]];
         }
+        if ($name === 'object-position' && preg_match('/^(100|\d{1,2})% (100|\d{1,2})%$/D', $v, $m)) {
+            return ['focus', (int) $m[1], (int) $m[2]];
+        }
         if ($name === 'grid-template-columns') {
             // Store hundredths to keep fractional tracks stable across JSON round trips.
             $tracks = preg_split('/ +/', preg_replace('/minmax\\( *0 *, *(\\d+(?:\\.\\d{1,2})?fr) *\\)/', '$1', $v));
@@ -205,6 +208,7 @@ final class FragmentStyle
             'font' => is_int($a) ? (self::FONTS[$a] ?? '') : '',
             'hex' => '#'.$a,
             'edge' => "{$a}px $b #$c",
+            'focus' => "{$a}% {$b}%",
             'shadow' => "{$a}px {$b}px {$c}px #$d",
             'gradient' => "linear-gradient({$a}deg,#$b,#$c)",
             'fluid' => "clamp({$a}px,{$b}vw,{$c}px)",

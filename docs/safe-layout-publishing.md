@@ -1390,3 +1390,13 @@ linear/radial fills support up to six solid stops and percentages within
 references, effects, masks, gradient chains, scripts, embedded HTML,
 animation and SVG text are not reproduced. Check the result against the
 original and use a text link if the mark needs unsupported features.
+
+### Imported image focus
+
+Use CSS `object-position: 50% 0%` for a centered top crop. The stored token
+is `['focus', x, y]`, with two integers between 0 and 100 inclusive. The nine
+standard positions use every combination of 0, 50 and 100. Imported images
+can retain intermediate percentages. Put overrides in the existing all,
+phone, tablet or desktop edit group. Reset by removing that property from
+the group. Focus is visible when the image and its box have different aspect
+ratios, for example with `object-fit: cover`. This does not reposition the box.

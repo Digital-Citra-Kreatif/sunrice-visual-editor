@@ -1596,3 +1596,20 @@ it('validates bounded gradient paints and group transforms before rendering', fu
         expect($logo($bad))->toBeNull();
     }
 });
+
+it('validates and formats image focus independently for each device', function () {
+    foreach ([0, 50, 100] as $x) {
+        foreach ([0, 50, 100] as $y) {
+            $css = "$x% $y%";
+            $value = FragmentStyle::parse('object-position', $css);
+            expect($value)->toBe(['focus', $x, $y])->and(FragmentStyle::format($value))->toBe($css);
+            foreach (['phone', 'tablet', 'desktop'] as $scope) {
+                expect(FragmentStyle::validEdits([$scope => ['object-position' => $value]]))->toBeTrue();
+            }
+        }
+    }
+    expect(FragmentStyle::parse('object-position', '20% 0%'))->toBe(['focus', 20, 0]);
+    foreach ([['focus', -1, 50], ['focus', 0, 101], ['focus', 50, '50'], ['focus', 0, 50, 0], ['choice', 'fixed']] as $bad) {
+        expect(FragmentStyle::valid(['object-position' => $bad]))->toBeFalse();
+    }
+});
