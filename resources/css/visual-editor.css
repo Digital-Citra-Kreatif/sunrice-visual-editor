@@ -1871,6 +1871,7 @@
 .sv-style-row { gap: 8px; max-width: 620px; max-height: 210px; overflow: auto; }
 .sv-style[data-docked=true] .sv-style-row { max-width: none; }
 .sv-style-row p { flex-basis: 100%; margin: 0; color: #52675f; line-height: 1.45; }
+.sv-style-row p[role=alert] { color: #a3261b; }
 .sv-style-row > span { color: #52675f; }
 .sv-overruled { margin: 0; padding: 0 9px 6px; max-width: 620px; color: #8a4b00; line-height: 1.4; }
 .sv-style label { display: flex; align-items: center; gap: 5px; }

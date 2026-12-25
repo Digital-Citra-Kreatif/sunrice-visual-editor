@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { ImportedStyles } from './ImportedStyles';
 import { Text, Styles } from './Inline';
 import { FromLibrary } from './FromLibrary';
+import { LinkField } from './LinkField';
 import { choices, libraryId, pictureOf } from './pictures';
 import { describeImage, perDevice, setImage, setSource } from './styleEdit';
 import { names } from './names';
@@ -59,8 +60,8 @@ export function Sections({ tree, fields, media, cards, inline, saveTitle, remain
                     {section.cover && <button type="button" onClick={() => patch({ cover: undefined })}>Move cover image into page flow</button>}
                     {inline?.bindings && <Bindings node={section} inline={inline} patch={patch}/>}
                     {section.type === 'cta' && <>
-                        <label>{section.bindings?.label ? 'Button label if the CMS has none' : 'Button label'}<input maxLength={60} required value={section.label} onChange={e => patch({ label: e.target.value })}/></label>
-                        <label>Link to a page of this site<input maxLength={240} required placeholder="/visit" value={section.href} onChange={e => patch({ href: e.target.value })}/></label>
+                        <label>{section.element ? 'Link text' : 'Button label'}{section.bindings?.label && ' if the CMS has none'}<input maxLength={section.element ? 180 : 60} required value={section.label} onChange={e => patch({ label: e.target.value })}/></label>
+                        <LinkField key={section.id} href={section.href ?? ''} optional={!!section.element} apply={href => patch({ href })}/>
                     </>}
                     {inline && (usesTitle || section.type !== 'image' && section.field) && (
                         usesTitle && inline.entry

@@ -1453,6 +1453,58 @@ it('restricts imported covers to known layouts with a leading published image', 
     expect(fn () => $validate($tree))->toThrow(ValidationException::class);
 });
 
+it('keeps contact and web links from an import, and opens other sites safely', function () {
+    app()->instance('env', 'local');
+    config(['sunrice-visual-editor.layout.inline' => true, 'sunrice-visual-editor.layout.library' => true, 'sunrice-visual-editor.layout.import' => true, 'sunrice-visual-editor.layout.import_release' => true, 'sunrice-visual-editor.layout.page_release' => true]);
+    $links = ['mailto:halo@sigana.example?subject=Halo%20Sigana', 'tel:+628001000420', 'https://wa.me/628001000420?text=Halo', 'https://example.com/a?b=1&amp;c=2'];
+    $html = '<div><header data-masthead="glass"><a href="/">Sigana</a><nav>'.implode('', array_map(fn ($link) => '<a href="'.$link.'">Go</a>', $links)).'<a href="">Later</a></nav></header>'
+        .'<main><h1>Hi</h1></main></div>';
+    $parser = new FragmentImport;
+    $tree = (new SectionRegistry)->validate($parser->convert($html, [])['tree'], []);
+    $prefix = function (array $nodes) use (&$prefix): array {
+        return array_map(fn ($node) => ['id' => 'f5ed1700'.substr($node['id'], 8), 'children' => $prefix($node['children'])] + $node, $nodes);
+    };
+    $tree = $prefix($tree);
+    expect(array_column($tree[0]['children'][0]['children'][1]['children'], 'href'))->toBe([...array_map(html_entity_decode(...), $links), ''])
+        ->and(ImportRelease::permits('f5ed1700'.substr((string) Str::uuid(), 8), $tree))->toBeTrue();
+    $rules = [];
+    $page = '';
+    foreach ($tree as $node) {
+        Responsive::decorate($node, $rules);
+        $page .= view('sunrice-visual-editor::layout.fragment', ['node' => $node, 'backdrop' => false])->render();
+    }
+    // Once in the page and once in the phone menu.
+    expect(substr_count($page, ' href="mailto:halo@sigana.example?subject=Halo%20Sigana">Go</a>'))->toBe(2)
+        ->and(substr_count($page, ' href="tel:+628001000420">Go</a>'))->toBe(2)
+        ->and(substr_count($page, ' href="https://example.com/a?b=1&amp;c=2" target="_blank" rel="noopener noreferrer">Go</a>'))->toBe(2)
+        ->and(substr_count($page, 'target="_blank"'))->toBe(4)
+        // A link that waits for its address is text on the page and stays out of the menu.
+        ->and(substr_count($page, '>Later</a>'))->toBe(1)
+        ->and($page)->not->toContain('href=""');
+    foreach (['javascript:alert(1)', 'java&#9;script:alert(1)', 'data:text/html,x', 'http://example.com', 'https://user@example.com', 'mailto:a@b.example?cc=c@d.example', '//example.com'] as $bad) {
+        expect(fn () => $parser->convert('<a href="'.$bad.'">Go</a>', []))->toThrow(ValidationException::class, 'unsupported link');
+    }
+});
+
+it('saves the links designers type on the canvas and refuses the rest in plain words', function () {
+    config(['sunrice-visual-editor.layout.inline' => true, 'sunrice-visual-editor.layout.library' => true]);
+    $this->actingAs($this->designer);
+    $payload = layoutPayload();
+    $node = ['type' => 'cta', 'version' => 1, 'href' => '/visit', 'label' => 'Visit'] + $payload['tree'][0];
+    $parent = null;
+    foreach (['mailto:halo@sigana.example', 'tel:+628001000420', 'https://wa.me/628001000420'] as $href) {
+        $payload = layoutPayload('Links', $parent);
+        $payload['tree'] = [['href' => $href] + $node];
+        $parent = $this->postJson($this->url.'/save', $payload)->assertOk()->json('revision.id');
+    }
+    foreach (['', '#sv-target-1', 'javascript:alert(1)', "java\nscript:alert(1)", 'http://example.com'] as $href) {
+        $payload = layoutPayload('Links', $parent);
+        $payload['tree'] = [['href' => $href] + $node];
+        $answer = $this->postJson($this->url.'/save', $payload)->assertUnprocessable();
+        expect($answer->json('errors.tree.0'))->toContain('This link can’t be used', 'email address');
+    }
+});
+
 it('only releases links to visible unique imported anchors', function () {
     app()->instance('env', 'local');
     config(['sunrice-visual-editor.layout.inline' => true, 'sunrice-visual-editor.layout.library' => true, 'sunrice-visual-editor.layout.import' => true, 'sunrice-visual-editor.layout.import_release' => true, 'sunrice-visual-editor.layout.page_release' => true]);

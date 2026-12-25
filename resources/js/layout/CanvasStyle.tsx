@@ -3,11 +3,13 @@ import { Focus, Numeric } from './ImportedStyles';
 import { useMeasured } from './measured';
 import { resolved, type Change, type Inline, type Paint, type PaintScope, type Section, type Size } from './model';
 import { FromLibrary } from './FromLibrary';
+import { LinkField } from './LinkField';
+import { asLink, asText, places } from './linkEdit';
 import { choices, pictureOf } from './pictures';
 import { cssValue, sides } from './paint';
 import { clearPaint, describeImage, full, hasToken, overruled, paintAt, palette, perDevice, projectStyle, setImage, setPaint, setSource, setToken, settable, tokenAt, tokenNames, tokens, words, type Token } from './styleEdit';
 
-export type Row = '' | 'image' | 'alt' | 'color' | 'background-color' | 'spacing' | 'corners' | 'crop' | 'why';
+export type Row = '' | 'link' | 'image' | 'alt' | 'color' | 'background-color' | 'spacing' | 'corners' | 'crop' | 'why';
 type Props = {
     node: Section;
     tree: Section[];
@@ -104,6 +106,7 @@ export const CanvasStyle = memo(function CanvasStyle({ node, tree, inline, width
                 {control('Image', !!own, () => patch(node.id, setSource(node, inline, scope as 'tablet' | 'phone')), opener('image', 'Replace'))}
                 {shown && opener('alt', 'Alt text')}
             </>}
+            {(node.type === 'cta' || (inline.library && asLink(node, '/'))) && opener('link', 'Link')}
             {!element && (['scale', 'align', 'columns', 'gap', 'fit'] as const).filter(key => hasToken(node, key)).map(key => <span key={key}>{token(key)}</span>)}
             {!element && <><span className="sv-control" data-own={size === 'base' ? node.spacing !== 'normal' : !!tokenAt(node, size, 'spacing').own}>{opener('spacing', 'Spacing')}</span>{opener('why', 'Why fewer options?')}</>}
             {element && <>
@@ -163,6 +166,12 @@ export const CanvasStyle = memo(function CanvasStyle({ node, tree, inline, width
             {open === 'corners' && <label>Rounding<Numeric aria-label="Corner rounding" min={0} max={320} step={1} disabled={!settable(node, scope, 'border-radius')}
                 value={radius?.[0] === 'px' && radius.length === 2 ? Number(radius[1]) : undefined} shown={measured['border-radius']} set={n => apply('border-radius', ['px', n])}/>
                 {radius && (radius[0] !== 'px' || radius.length > 2) ? cssValue(radius)?.replaceAll('cqw', 'vw') : 'px'}</label>}
+            {open === 'link' && (node.type === 'cta' || asLink(node, '/')) && <>
+                <span className="sv-reach">On all screens</span>
+                <LinkField key={node.id} href={node.href ?? ''} optional={element} places={element ? places(tree) : []}
+                    apply={href => patch(node.id, latest => latest.type === 'cta' ? { href } : href ? asLink(latest, href) : undefined)}/>
+                {asText(node) && <button type="button" onClick={() => patch(node.id, asText)}>Turn into plain text</button>}
+            </>}
             {open === 'why' && <p>This is a built-in section. It comes with ready-made choices, so it always fits the site’s design. Color, weight, free spacing and corners can be set on elements of an imported page.</p>}
             {open === 'image' && picture && <Pictures key={node.id} {...{ node, inline, scope, patch, setOpen }}/>}
             {open === 'alt' && shown && <Alt key={[picture.field, picture.alt, shown.id, shown.alt].join('|')} value={picture.alt ?? shown.alt} decorative={!!picture.decorative}

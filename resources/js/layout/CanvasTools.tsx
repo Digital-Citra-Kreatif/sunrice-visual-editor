@@ -22,7 +22,7 @@ type Props = {
     focus(): void;
     inspect(): void;
 };
-// The toolbar needs the page for its colors only. Without them, a reorder leaves it alone.
+// The toolbar needs the page for its colors and link places only. Without them, a reorder leaves it alone.
 const none: Section[] = [];
 const controls = ':is(button,input,select):not(:disabled)';
 type Box = { left: number; top: number; width: number; height: number };
@@ -288,7 +288,7 @@ export function CanvasTools({ stage, node, siblings, scope, scale, move, patch, 
                 bar.current?.querySelector<HTMLElement>('[data-row="' + open + '"]')?.focus();
                 setOpen('');
             }}>
-            <CanvasStyle tree={open === 'color' || open === 'background-color' ? tree : none} {...{ node, inline, width, scope, size, open, setOpen, patch }}/>
+            <CanvasStyle tree={open === 'link' || open === 'color' || open === 'background-color' ? tree : none} {...{ node, inline, width, scope, size, open, setOpen, patch }}/>
         </div>
         <div className="sv-overlay" ref={overlay} style={place || !box ? undefined : { bottom: box.bar.height }}
             onLostPointerCapture={cancel} onPointerCancel={cancel}

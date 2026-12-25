@@ -3,5 +3,5 @@
     @if ($node['caption'] !== '')
         <p>{{ $node['caption'] }}</p>
     @endif
-    <a class="preset-action" href="{{ $node['href'] }}">{{ $node['label'] }}</a>
+    <a class="preset-action"{!! \Sunrice\VisualEditor\Layout\LinkTarget::attributes($node['href']) !!}>{{ $node['label'] }}</a>
 </section>
