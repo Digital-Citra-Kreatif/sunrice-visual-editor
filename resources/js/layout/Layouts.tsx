@@ -5,6 +5,8 @@ import { changes, layoutRequest, type Revision, type Inline, type EntryDraft } f
 import { usePictures } from './usePictures';
 import { moment, versionName } from './names';
 import { LiveNotice, NewerNotice, type Live } from './LiveNotice';
+import { PagePicker } from './PagePicker';
+import type { PageLink } from './pages';
 import { Sections } from './Sections';
 import { Workspace } from './Workspace';
 
@@ -20,6 +22,8 @@ export type Props = {
     /** The live page was published after this draft was started. `url` when it has to be opened as another draft. */
     newer: { at: string; url: string | null } | null;
     stage: 'Draft' | 'In review' | 'Approved' | 'Active' | null;
+    /** Every page this person has a part in; empty when there is only this one. */
+    pages: PageLink[];
     inbox: string[];
     /** When the versions named on this page were saved. */
     versions: Record<string, string>;
@@ -234,7 +238,7 @@ export function Layouts(props: Props) {
         <main className="sve-layout-admin">
             <Head title="Layout drafts" />
             <header className="sve-layout-header">
-                <div><a href={Sunrice.adminUrl()}><span aria-hidden>←</span> Admin</a><h1>Layout drafts</h1><p>{pageLabel} · {locale.toUpperCase()}{workspace === 'main' ? '' : ' · Private copy'}</p></div>
+                <div><a href={Sunrice.adminUrl()}><span aria-hidden>←</span> Admin</a><h1>Layout drafts</h1><p>{props.pages.length ? <PagePicker pages={props.pages} /> : pageLabel + ' · ' + locale.toUpperCase()}{workspace === 'main' ? '' : ' · Private copy'}</p></div>
                 <div className="sve-layout-actions">
                     <button type="button" aria-pressed={width >= 1024} onClick={() => setWidth(1024)}>Desktop</button>
                     <button type="button" aria-pressed={width === 768} onClick={() => setWidth(768)}>Tablet</button>

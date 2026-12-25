@@ -14,7 +14,7 @@ final class UncachedLayoutPage
     public function handle(Request $request, Closure $next): Response
     {
         $response = $next($request);
-        if (($scope = Scope::forRequest($request)) !== null && $scope->path === $request->getPathInfo()) {
+        if (Scope::forPage($request) !== null) {
             $response->headers->set('Cache-Control', 'private, no-store, max-age=0');
         }
 

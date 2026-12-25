@@ -31,7 +31,7 @@ final readonly class ActivateLayoutRelease
     public function handle(Scope $scope, Authenticatable $user, ?string $target, ?string $expected, bool $rollback, ?string $replace = null): array
     {
         $started = hrtime(true);
-        abort_unless(Scope::writable() && Releases::publisher($scope, $user), 403);
+        abort_unless(Scope::writable() && $scope->publisher($user), 403);
         abort_unless(Releases::available($scope), 409, 'Git deployment is required for this host.');
         $actor = Scope::actor($user);
 

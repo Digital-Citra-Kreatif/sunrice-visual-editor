@@ -77,6 +77,36 @@ final class SunriceBridge
             ], false)];
     }
 
+    /**
+     * The titles of the pages this person can open, by page: what
+     * layoutFields() refuses is not named here either.
+     *
+     * @param  list<Scope>  $scopes
+     * @return array<string, string>
+     */
+    public static function layoutPageTitles(array $scopes, Authenticatable $user): array
+    {
+        $query = EntryTranslation::query()->live()->with('entry.collection')
+            ->whereKey(array_map(static fn (Scope $scope): int => $scope->translation, $scopes));
+        $translations = app(EntryVisibility::class)->apply($query, everyone: true)->get()->keyBy('id');
+        $titles = [];
+        foreach ($scopes as $scope) {
+            $translation = $translations->get($scope->translation);
+            if ($translation !== null && self::mayOpenLayout($scope, $translation, $user)) {
+                $titles[$scope->key()] = $translation->title;
+            }
+        }
+
+        return $titles;
+    }
+
+    private static function mayOpenLayout(Scope $scope, EntryTranslation $translation, ?Authenticatable $user): bool
+    {
+        return $translation->locale === $scope->locale && self::pagePath($translation) === $scope->path
+            && ($user === null || ($user instanceof Authorizable
+                && CmsAccess::entries($user, 'view', $translation->entry->collection, $translation->entry, $scope->locale)));
+    }
+
     /** @param array<int,string> $pins */
     public static function checkCanvasImages(Authenticatable $user, string $locale, array $pins): void
     {
@@ -129,17 +159,14 @@ final class SunriceBridge
     {
         $query = EntryTranslation::query()->live()->with('entry.collection');
         $translation = app(EntryVisibility::class)->apply($query, everyone: true)->find($scope->translation);
-        if ($translation === null || $translation->locale !== $scope->locale
-            || self::pagePath($translation) !== $scope->path
-            || ($user !== null && (! $user instanceof Authorizable
-                || ! CmsAccess::entries($user, 'view', $translation->entry->collection, $translation->entry, $scope->locale)))) {
+        if ($translation === null || ! self::mayOpenLayout($scope, $translation, $user)) {
             return null;
         }
 
         // Library images are for those who may see the library, on every request.
         $fields = ['@library' => $user !== null && self::mayPickMedia($user)] + self::layoutValues($scope, $translation);
-        $sources = config('sunrice-visual-editor.layout.collections', []);
-        if ($user instanceof Authorizable && Bindings::enabled() && is_array($sources) && $sources) {
+        $sources = $scope->collections;
+        if ($user instanceof Authorizable && Bindings::enabled() && $sources) {
             foreach ($scope->fields as $key => $kind) {
                 if (! preg_match('/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/D', $key)
                     || $kind !== 'cards' || ! array_key_exists($key, $sources)) {
@@ -218,7 +245,7 @@ final class SunriceBridge
             } elseif ($kind === 'image' && $field->type === 'media' && $value instanceof Media) {
                 $fields[$name] = $value;
             } elseif ($kind === 'cards' && $field->type === 'repeater' && Bindings::enabled()) {
-                $rows = self::layoutCards($field, $value);
+                $rows = self::layoutCards($field, $value, $scope->cards[$field->handle] ?? null);
                 if ($rows !== null) {
                     $fields[$name] = $rows;
                 }
@@ -234,9 +261,8 @@ final class SunriceBridge
     }
 
     /** @return list<array{id:string,title:string,caption:string}>|null */
-    private static function layoutCards(CmsField $field, mixed $value): ?array
+    private static function layoutCards(CmsField $field, mixed $value, mixed $map): ?array
     {
-        $map = config('sunrice-visual-editor.layout.cards.'.$field->handle);
         $schema = Schema::children($field);
         if (! is_array($map) || ! isset($map['title']) || ! $value instanceof \Illuminate\Support\Collection || $value->isEmpty() || $value->count() > 12) {
             return null;
@@ -369,11 +395,7 @@ final class SunriceBridge
 
     public static function bypassLayoutCache(): void
     {
-        app(PageCache::class)->skipWhen(static function (Request $request): bool {
-            $scope = Scope::forRequest($request);
-
-            return Access::enabled() && $scope !== null && $request->getPathInfo() === $scope->path;
-        });
+        app(PageCache::class)->skipWhen(static fn (Request $request): bool => Access::enabled() && Scope::forPage($request) !== null);
     }
 
     public static function layoutCacheIsBypassed(): bool

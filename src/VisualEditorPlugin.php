@@ -14,7 +14,6 @@ use Sunrice\Admin\Permissions\Permission;
 use Sunrice\Cms\CmsPlugin;
 use Sunrice\Cms\Content;
 use Sunrice\Cms\Models\EntryTranslation;
-use Sunrice\VisualEditor\Layout\Releases;
 use Sunrice\VisualEditor\Layout\Scope;
 use Sunrice\VisualEditor\Mcp\EditTemplate;
 use Sunrice\VisualEditor\Mcp\GetTemplateTree;
@@ -67,9 +66,7 @@ final class VisualEditorPlugin extends BasePlugin
             ->navigation(NavigationItem::make('visual-editor-layout')->label('Layout drafts')->url('visual-editor/layout')
                 ->icon('layout-template')->group('Structure')->sort(96)
                 ->visible(function (Authorizable $user): bool {
-                    $scope = Scope::forRequest(request());
-
-                    return $user instanceof Authenticatable && $scope !== null && ($scope->designer($user) || $scope->reviewer($user) || Releases::publisher($scope, $user));
+                    return $user instanceof Authenticatable && Scope::of(request(), $user) !== [];
                 }))
             // Under the panel's path, named sunrice.admin.…, for signed-in users who may open the panel.
             ->routes(fn () => require dirname(__DIR__).'/routes/admin.php')
@@ -121,9 +118,10 @@ final class VisualEditorPlugin extends BasePlugin
         if ($path === null) {
             return [];
         }
-        $scope = Scope::forRequest(request());
-        $canvas = $scope?->translation === $entry->getKey() && $scope->designer($user)
-            ? [['label' => 'Edit page layout', 'href' => route('sunrice.admin.visual-editor.layout.show', [], false)]] : [];
+        $scopes = Scope::all(request());
+        $scope = array_find($scopes, static fn (Scope $scope): bool => $scope->translation === $entry->getKey() && $scope->designer($user));
+        $canvas = $scope === null ? [] : [['label' => 'Edit page layout',
+            'href' => route('sunrice.admin.visual-editor.layout.show', count($scopes) > 1 ? ['page' => $scope->key()] : [], false)]];
 
         return Access::allowed($user) ? [...$canvas, [
             'label' => 'Edit with Visual Editor',

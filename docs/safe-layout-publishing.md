@@ -29,7 +29,7 @@ have their own policies. Review those separately.
 Run `php artisan migrate` and `php artisan sunrice:sync-permissions`. Configure
 one exact hostname, published CMS translation, locale and path. Leave `layout`
 unset for sites that use only the existing visual editor. A shared Blade view can
-stay in Git. The workspace covers only the page and locale named in the configuration.
+stay in Git. The workspace covers only the pages and locales named in the configuration.
 
 ```php
 'layout' => [
@@ -56,6 +56,30 @@ list, or taking away their permission, ends an approval of theirs that is not pu
 Use the CMS entry editor for localized content. Published fields can supply
 headings and images. The draft stores plain design text, typed bindings and
 section order. It never rewrites source files or publishes an entry.
+
+### More pages and languages
+
+`layout` describes the first page. List others in `layout.pages`. Each takes every setting it
+leaves out from the first page, except `initial` and `kit_pages`. What a page can have of its
+own is its address, language, entry, template, people, `fields`, `cards`, `collections` and
+`initial`. The rest of `layout` is for the whole site:
+
+```php
+'layout' => [
+    // … the first page, as above
+    'pages' => [
+        ['path' => '/id', 'locale' => 'id', 'translation' => 2],
+        ['path' => '/about', 'translation' => 7, 'designers' => ['5'], 'fields' => ['title' => 'text']],
+    ],
+],
+```
+
+One language of one entry is one page. It has its own drafts, reviews, approvals, releases and
+history, and can have its own people. The first page keeps everything it had. **Layout drafts**
+then shows a list of the pages a person works on, with **to review** and **to publish** where
+something waits for them. A page somebody has no part in is not found for them. An entry with a
+mistake in it is left out, and the other pages keep working. Each page's template needs the slot
+described under [Rehearse an internal release](#rehearse-an-internal-release).
 
 Layout drafts in the panel offers a hero, an image bound to a published local
 media field, and card groups containing cards. **For developers** names the

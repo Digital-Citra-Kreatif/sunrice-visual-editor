@@ -5,6 +5,9 @@ minor version may change behaviour; what changes is said here.
 
 ## Unreleased
 
+- **Layouts for more than one page.** `layout.pages` adds pages and languages, each with its own drafts,
+  approvals, releases and, where you say so, people. The layout screen gets a list of your pages,
+  with what waits for your review or for publishing. A site with one page changes nothing.
 - **Several people can review a page.** `layout.reviewers` takes a list beside `reviewer`. Any of them
   can approve, except for their own work, and a reviewer added later sees the open requests.
 - **Autosaves no longer pile up.** Every pause in typing stored the whole page again, for good. A draft

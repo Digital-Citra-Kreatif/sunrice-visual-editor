@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Sunrice\VisualEditor\Layout;
 
-use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -14,15 +13,6 @@ use Sunrice\VisualEditor\Support\SunriceBridge;
 
 final class Releases
 {
-    public static function publisher(Scope $scope, ?Authenticatable $user): bool
-    {
-        $publishers = config('sunrice-visual-editor.layout.publishers', []);
-
-        return Access::may($user, Access::PUBLISH)
-            && is_array($publishers)
-            && in_array(Scope::actor($user), array_map('strval', $publishers), true);
-    }
-
     /** Why this site shows no published layout at all, in words for the publishing screen; null when it does. */
     public static function obstacle(Scope $scope): ?string
     {

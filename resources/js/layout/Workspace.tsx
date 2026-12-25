@@ -6,6 +6,7 @@ import { memo, useCallback, useLayoutEffect, useEffect, useRef, useState, type R
 import { Library, Upgrade } from './Library';
 import { Canvas } from './Canvas';
 import { LiveNotice } from './LiveNotice';
+import { PagePicker } from './PagePicker';
 import { FromLibrary } from './FromLibrary';
 import { Sections } from './Sections';
 import { kind, layerName, names, ownDevices } from './names';
@@ -202,7 +203,7 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
         <header>
             <a className="sv-back" href={Sunrice.adminUrl()} title="Back to the admin"><span aria-hidden>←</span> Admin</a>
             <button ref={layerToggle} title="Layers" aria-label="Layers" aria-pressed={layers} onClick={() => setLayers(!layers)}><Icon name="Layers"/></button>
-            <h1>{props.page === '/' ? 'Home' : props.page} <small>{props.locale.toUpperCase()} · {props.workspace === 'main' ? 'Page layout' : imported && !localReview ? 'Private draft only' : 'Private copy'}{draft.head.id && (!imported || localReview) && stage !== 'Draft' && ' · ' + (stage === 'Active' ? 'Live' : stage)}</small></h1>
+            <h1>{props.pages.length ? <PagePicker pages={props.pages}/> : props.page === '/' ? 'Home' : props.page} <small>{props.pages.length ? '' : props.locale.toUpperCase() + ' · '}{props.workspace === 'main' ? 'Page layout' : imported && !localReview ? 'Private draft only' : 'Private copy'}{draft.head.id && (!imported || localReview) && stage !== 'Draft' && ' · ' + (stage === 'Active' ? 'Live' : stage)}</small></h1>
             {inline.library && !compare && <Library inline={inline} room={500-all.length} insert={add}/>}
             {inline.importUrl && !compare && <FragmentDialog destination={{page:props.page, inline, tree, saveTitle}} url={inline.importUrl} inline={inline} disabled={editing || draft.busy || draft.dirty || !!draft.conflict}/>}
             <button aria-label="Undo" title="Undo" disabled={!draft.canUndo && !editing} onClick={draft.undoEdit}><Icon name="Undo"/></button>
