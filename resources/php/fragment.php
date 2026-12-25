@@ -3,6 +3,7 @@
 declare(strict_types=1);
 use Sunrice\VisualEditor\Layout\BrandAssets;
 use Sunrice\VisualEditor\Layout\FragmentStyle;
+use Sunrice\VisualEditor\Layout\LinkTarget;
 
 // Standalone CLI worker. No application bootstrap, cookies, files or URL resolution.
 if (PHP_SAPI !== 'cli') {
@@ -17,6 +18,7 @@ function reject(string $reason): never
 
 require __DIR__.'/../../src/Layout/BrandAssets.php';
 require __DIR__.'/../../src/Layout/FragmentStyle.php';
+require __DIR__.'/../../src/Layout/LinkTarget.php';
 require __DIR__.'/sheets.php';
 $links = [];
 $styled = false;
@@ -71,7 +73,12 @@ while ($reader->read()) {
         }
         while ($reader->moveToNextAttribute()) {
             $key = $reader->name;
-            if (preg_match('/[{}@<>]|\[\[|\$\(/', $reader->value)) {
+            if ($tag === 'a' && $key === 'href') {
+                // An address has its own closed grammar: an email link carries an @.
+                if ($reader->value !== '' && ! LinkTarget::valid($reader->value) && ! LinkTarget::anchor($reader->value)) {
+                    $blocked[] = "Node $count · unsupported link";
+                }
+            } elseif (preg_match('/[{}@<>]|\[\[|\$\(/', $reader->value)) {
                 $blocked[] = "Node $count · template syntax or encoded markup";
             }
             if ($key === 'data-emblem' && $tag === 'a' && BrandAssets::emblem($reader->value) !== null) {

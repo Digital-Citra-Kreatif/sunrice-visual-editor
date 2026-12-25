@@ -34,10 +34,13 @@ final class SectionLibrary
         if ($type === 'cta') {
             $href = $extra['href'] ?? null;
             $label = $extra['label'] ?? null;
-            $anchor = ($data['element'] ?? null) === 'a' && is_string($href) && preg_match('/^#sv-target-[1-9][0-9]{0,2}$/D', $href);
-            if (! is_string($href) || strlen($href) > 240 || (! $anchor && ! preg_match('~^/(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]*$~D', $href))
-                || ! is_string($label) || trim($label) === '' || mb_strlen($label) > 60) {
-                throw ValidationException::withMessages(['tree' => 'Use a button label and a local path such as /visit.']);
+            // An imported link may still wait for its destination, or lead to a place on the page.
+            $imported = ($data['element'] ?? null) === 'a';
+            if (! LinkTarget::valid($href) && ! ($imported && ($href === '' || LinkTarget::anchor($href)))) {
+                throw ValidationException::withMessages(['tree' => 'This link can’t be used. '.LinkTarget::HELP]);
+            }
+            if (! is_string($label) || trim($label) === '' || mb_strlen($label) > ($imported ? 180 : 60)) {
+                throw ValidationException::withMessages(['tree' => 'Give the link a text of up to '.($imported ? 180 : 60).' characters.']);
             }
         } elseif (count($extra) !== 1 || ($type === 'card-group' && ($data['caption'] ?? '') !== '')) {
             throw ValidationException::withMessages(['tree' => 'Unexpected section content.']);

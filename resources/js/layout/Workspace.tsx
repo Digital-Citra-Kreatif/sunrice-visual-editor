@@ -222,7 +222,7 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
             {(!imported || localReview) &&
                 <button className="sv-primary" disabled={!draft.head.id || draft.dirty || editing || stage === 'In review'} title={!draft.head.id ? 'Change something first' : undefined} onClick={review}>{stage === 'In review' && !draft.dirty ? 'In review' : 'Request review'}</button>}
         </header>
-        {imported && inline.importRelease && !localReview && <div className="sv-message" role="status">{inline.pageRelease ? 'Only static page elements, local links and published image fields can enter review.' : 'Only static imported text and containers can enter local review. Links, images, bindings and presets stay private.'}</div>}
+        {imported && inline.importRelease && !localReview && <div className="sv-message" role="status">{inline.pageRelease ? 'Only static page elements, safe links and published image fields can enter review.' : 'Only static imported text and containers can enter local review. Links, images, bindings and presets stay private.'}</div>}
         {(invalid || notice || draft.error || draft.recoveryUnavailable || draft.conflict) && <div className="sv-message" role="alert">
             {invalid && <button onClick={() => reveal(invalid.id)}>Shorten this section to 180 heading characters and 1,000 caption characters.</button>}
             {draft.error && <div><strong>Layout draft not saved. </strong>{draft.error}</div>}

@@ -15,6 +15,11 @@ minor version may change behaviour; what changes is said here.
 
   Links to pages, files, link fields and menu items work as before, and so does rich text.
   See `docs/permissions.md`.
+- **Layout canvas: real links.** An import keeps email, phone, WhatsApp and `https://` links,
+  and **Link** in the toolbar adds or changes them on the canvas. Type an address, an email
+  or a phone number; the editor stores its safe form, says what a visitor's press will do,
+  and refuses every other scheme in the browser and on the server. Other sites open in a new
+  tab without learning where the visitor came from.
 - **Layout canvas: styles and images beside the layer.** Selecting a layer shows a toolbar
   next to it, for the device on the canvas: text size, weight, color, fill, alignment,
   spacing with drag handles, and corners; for images Replace, Alt text and Crop with a

@@ -14,10 +14,10 @@
 </picture>
 @endisset
 @else
-<{{ $node['element'] }}@isset($node['anchor']) id="{{ $node['anchor'] }}"@endisset{{ ($node['rail'] ?? false) ? ' tabindex=0' : '' }} class="sv-element{{ $node['fontClass'] ?? '' }}{{ isset($node['flow']) ? ' sv-flow-'.$node['flow'] : '' }}{{ isset($node['masthead']) ? ' sv-bar-'.$node['masthead'] : '' }}{{ isset($node['cover']) ? ' sv-cover-'.$node['cover'] : '' }} sv-e-{{ $node['id'] }}"@if ($node['element'] === 'a') href="{{ $node['href'] }}"@endif>@isset($node['mark'])@include('sunrice-visual-editor::layout.mark', ['mark' => $node['mark']])@endisset{{ $node['label'] ?? ($node['title'] !== '' ? $node['title'] : $node['caption']) }}@foreach ($node['children'] as $child)@include('sunrice-visual-editor::layout.fragment', ['node' => $child, 'backdrop' => isset($node['cover']) && $loop->first])@endforeach
+<{{ $node['element'] }}@isset($node['anchor']) id="{{ $node['anchor'] }}"@endisset{{ ($node['rail'] ?? false) ? ' tabindex=0' : '' }} class="sv-element{{ $node['fontClass'] ?? '' }}{{ isset($node['flow']) ? ' sv-flow-'.$node['flow'] : '' }}{{ isset($node['masthead']) ? ' sv-bar-'.$node['masthead'] : '' }}{{ isset($node['cover']) ? ' sv-cover-'.$node['cover'] : '' }} sv-e-{{ $node['id'] }}"{!! $node['element'] === 'a' ? \Sunrice\VisualEditor\Layout\LinkTarget::attributes($node['href']) : '' !!}>@isset($node['mark'])@include('sunrice-visual-editor::layout.mark', ['mark' => $node['mark']])@endisset{{ $node['label'] ?? ($node['title'] !== '' ? $node['title'] : $node['caption']) }}@foreach ($node['children'] as $child)@include('sunrice-visual-editor::layout.fragment', ['node' => $child, 'backdrop' => isset($node['cover']) && $loop->first])@endforeach
 @if (!empty($node['menu']))
 <details class="sv-menu"><summary aria-label="Menu"><span aria-hidden="true"></span></summary>
-<nav aria-label="Menu">@foreach ($node['menu'] as $link)<a href="{{ $link['href'] }}">{{ $link['label'] }}</a>@endforeach</nav>
+<nav aria-label="Menu">@foreach ($node['menu'] as $link)<a{!! \Sunrice\VisualEditor\Layout\LinkTarget::attributes($link['href']) !!}>{{ $link['label'] }}</a>@endforeach</nav>
 </details>
 @endif
 </{{ $node['element'] }}>

@@ -1,0 +1,29 @@
+{
+    "accepted": [
+        ["", ""],
+        ["/visit", "/visit"],
+        [" /tentang/kami ", "/tentang/kami"],
+        ["#sv-target-3", "#sv-target-3"],
+        ["halo@sigana.example", "mailto:halo@sigana.example"],
+        ["mailto:halo@sigana.example?subject=Minta penawaran&cc=lain@x.example", "mailto:halo@sigana.example?subject=Minta%20penawaran"],
+        ["mailto:halo@sigana.example?subject=Hi%0D%0ABcc:x@y.example", "mailto:halo@sigana.example?subject=Hi%20Bcc%3Ax%40y.example"],
+        ["mailto:halo@sigana.example?body=Baris satu%0ABaris dua", "mailto:halo@sigana.example?body=Baris%20satu%0ABaris%20dua"],
+        ["+62 800-1000-420", "tel:+628001000420"],
+        ["tel:0800 1000 891", "tel:08001000891"],
+        ["(021) 555 0100", "tel:0215550100"],
+        ["https://wa.me/628001000420?text=Halo Sigana", null],
+        ["https://wa.me/628001000420?text=Halo%20Sigana", "https://wa.me/628001000420?text=Halo%20Sigana"],
+        ["whatsapp://send?phone=+62 800 1000 420&text=Halo", "https://wa.me/628001000420?text=Halo"],
+        ["wa.me/628001000420", "https://wa.me/628001000420"],
+        ["www.example.com", "https://www.example.com/"],
+        ["HTTPS://Example.COM/Karier?a='b'", "https://example.com/Karier?a=%27b%27"],
+        ["https://bücher.example/ä", "https://xn--bcher-kva.example/%C3%A4"]
+    ],
+    "refused": [
+        "javascript:alert(1)", "JaVaScRiPt:alert(1)", "java\nscript:alert(1)", "java\tscript:alert(1)", "\u0001javascript:alert(1)", "javascript&colon;alert(1)",
+        "data:text/html,x", "vbscript:x", "blob:https://example.com/1", "file:///etc/passwd", "ftp://example.com", "intent://x#Intent;end",
+        "//example.com", "/\\example.com", "\\\\example.com", "/a/../b", "/%2fexample.com", "http://example.com", "https:example.com", "https:///example.com",
+        "https://user@example.com", "https://user:pass@example.com", "https://example.com\\@evil.test", "https://127.0.0.1/", "https://2130706433/", "https://[::1]/", "https://localhost/",
+        "mailto:", "mailto:a@b.example,c@d.example", "a@b", "tel:12", "tel:*#06#", "tel:javascript", "kontak.html", "visit", "#", "#top"
+    ]
+}

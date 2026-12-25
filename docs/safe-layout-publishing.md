@@ -240,11 +240,9 @@ It adds no migration, route, permission or public assets.
    Double-click text or press Enter to edit. A published heading binding still
    reads the same CMS field wherever it is used. Choose **Typed on the
    page** for independent copy.
-2. For a call to action, set the button label (1–60 characters) and local path
-   (up to 240 ASCII characters). Use paths like `/visit` or `/news/field-notes`.
-   Only slash-separated letters, digits, underscores and hyphens are accepted.
-   No external URLs, encoded paths, queries or fragments. Images remain separate
-   sections sourced from authorized published media.
+2. For a call to action, set the button label (1–60 characters) and its link; see
+   [Links](#links). Images remain separate sections sourced from authorized
+   published media.
 3. Insert version 1, set desktop spacing to compact, then choose **Preview
    upgrade**. Compare the desktop samples. Version 2 changes the palette and
    sets the default spacing to roomy. Resolve compact spacing explicitly.
@@ -346,7 +344,7 @@ linked CSS or inline styles the original library mapping applies.
 - Consecutive articles or a list (`ul` or `ol` with `li`) become a grid
   of up to 24 cards. Each card accepts plain text or a heading with an
   optional paragraph. Whitespace collapses and list markers are lost.
-- Use standalone links with the library's local paths and plain labels.
+- Use standalone links with plain labels; see [Links](#links).
   Match each image to an authorized published image field. Use
   optional literal `alt`. No URLs, uploads or external lookup.
 - Presets use version 2. Images use the existing image section. Classes and
@@ -698,7 +696,7 @@ published entry blueprint and grant designers only the fields they may read.
 1. Select a heading, paragraph, leaf list item, caption, button, image or
    card group. Imported HTML uses the same inspector. Choose a source in
    **Published CMS** or **Published image**. Text on the canvas becomes
-   read-only while mapped. Links keep their validated local paths.
+   read-only while mapped. Links keep their validated address.
 2. Check the locale and fallback. A mapping applies at every width.
    A card group displays the visible published rows in CMS order and
    keeps the original cards for unbinding. Use the group's style controls
@@ -1299,7 +1297,7 @@ managed layout. Use a dedicated slot with no duplicate header or footer.
 
 Only the existing static dialect is supported. Use semantic containers,
 standalone headings, paragraphs, lists, figures, raster images and standalone
-links to local paths such as `/about`. Use simple selectors, supported CSS
+links; see [Links](#links). Use simple selectors, supported CSS
 properties and pixel width media queries. Style rules can be omitted with
 warnings. Check computed styles, especially inline styles that can override
 edited typography. Inline and linked styles are compiled to scoped rules.
@@ -1343,14 +1341,42 @@ markup and scoped style input pass through the existing server parser.
 Check text normally hidden by CSS, contrast, duplicate navigation, link
 destinations and image crops. Scripts, forms, icon artwork, video, custom
 fonts and interactive menus do not transfer. Navigation uses ordinary
-links to local paths or generated targets within this page. Missing targets
-become text during conversion. Deleting or hiding a referenced target after
+links or generated targets within this page. A link whose target or address
+can't be used keeps its text and look without leading anywhere, and the review
+counts it. Deleting or hiding a referenced target after
 conversion blocks publication until the link or target is repaired. A
 duplicate section does not take ownership of the original target.
 
 Run the Phase 27 project-publish.mjs rehearsal with both ADAPT_PAGE=1 and
 FULL_PAGE=1 for the mixed-markup, cover and navigation fixture. Keep strict
 mode in the regression set. Avoid using private client material in fixtures.
+
+## Links
+
+Select a link or button on the canvas and choose **Link** in the toolbar, or use the
+field in the inspector. On an imported page a line of plain text can become a link there
+too, and turn back. The address is stored when you press Enter or leave the field.
+
+| Type this | It becomes |
+| --- | --- |
+| `/visit`, `/news/field-notes` | a page of this site |
+| `https://example.com/page`, `www.example.com` | another site, opened in a new tab |
+| `halo@example.com` | an email; a subject and text may follow (`mailto:…?subject=…`) |
+| `+62 811 0000 0000` | a phone call |
+| `wa.me/628110000000`, `whatsapp://send?phone=…` | a WhatsApp chat, stored as `https://wa.me/…` |
+
+On an imported page a link can also jump to a place on the page, or wait for its address:
+visitors then see its text, and the phone menu leaves it out.
+
+The list is closed. `LinkTarget` (`src/Layout/LinkTarget.php`) checks every link on import,
+save, approval and publication; `resources/js/layout/links.ts` tidies what is typed, and both
+are tested against `tests/fixtures/links.json`. Refused are `http:`, `javascript:`, `data:` and
+every other scheme, `//host`, addresses with a user name, password, IP address or a name
+without a dot, encoded page paths, and emails with more than one recipient or a hidden
+copy. Links to other sites get `target="_blank" rel="noopener noreferrer"`.
+
+`node tests/Browser/canvas-links.mjs` tries the field in Chrome (`BASE_URL` is a disposable
+loopback lab).
 
 ## Phase 29 · Preserving the first screen
 

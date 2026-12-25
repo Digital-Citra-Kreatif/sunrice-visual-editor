@@ -1,6 +1,7 @@
 import { LayoutHints } from './layoutHints';
 import { emblem, family, linkIcon } from './brand';
 import { SectionFlow } from './sectionFlow';
+import { readLink } from './links';
 import type { PageSelection } from './pageTransfer';
 
 // Adapt a site to reading order. Never insert its nodes or styles in the panel.
@@ -156,6 +157,7 @@ function appearance(styles: string[], hero?: Element, header?: Element | null) {
 
 // localPage owns a private inert source tree. Review and confirmation share its
 // parsed rules. Always rebuild the output, including edited text and field mappings.
+const unlinked = 'Links that need an address · select each one on the canvas and choose Link';
 const sheets = new WeakMap<DocumentFragment, {
     styles: string[];
     classes: string;
@@ -318,12 +320,8 @@ export function staticPage(
             target.appendChild(wrapper);
             return;
         }
-        const href = el.getAttribute('href') ?? '';
-        const link =
-            leaf &&
-            tag === 'a' &&
-            (/^\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]*$/.test(href) || /^#[a-zA-Z0-9_-]{1,64}$/.test(href)) &&
-            (wrapper.textContent?.length ?? 0) <= 60;
+        const href = (el.getAttribute('href') ?? '').trim();
+        const link = leaf && tag === 'a' && Array.from(wrapper.textContent ?? '').length <= 180;
         const name = leaf
             ? link
                 ? 'a'
@@ -343,7 +341,13 @@ export function staticPage(
             icons.set(next, first);
         if (tag === 'a' && !link) note('Converted link to plain content');
         if (link && href.startsWith('#')) links.set(next, href.slice(1));
-        else if (link) next.setAttribute('href', href);
+        else if (link) {
+            // Browsers forgive a space in an address. The server does not.
+            const target = readLink(href.replace(/ /g, '%20'));
+            // A link nobody can follow yet keeps its text and look, and says so in the review.
+            if ('href' in target && target.href) next.setAttribute('href', target.href);
+            else note(unlinked);
+        }
         if (el.id && name !== 'a' && !targets.has(el.id)) targets.set(el.id, next);
         if (leaf) {
             const text = (wrapper.textContent ?? '').replace(/\s+/g, ' ').trim();
@@ -415,10 +419,7 @@ export function staticPage(
     for (const [link, key] of links) {
         const target = targets.get(key);
         if (!target || !frame.contains(target)) {
-            const text = document.createElement('p');
-            text.append(...link.childNodes);
-            link.replaceWith(text);
-            note('Unmatched link converted to text');
+            note(unlinked);
             continue;
         }
         if (!target.dataset.anchor) target.dataset.anchor = 'sv-target-' + ++serial;

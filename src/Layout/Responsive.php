@@ -169,7 +169,7 @@ final class Responsive
             if ($node['hidden'] ?? false) {
                 continue;
             }
-            if (($node['element'] ?? null) === 'a') {
+            if (($node['element'] ?? null) === 'a' && $node['href'] !== '') {
                 $links[] = ['href' => $node['href'], 'label' => $node['label']];
             }
             array_push($links, ...self::menu($node['children']));
