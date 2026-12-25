@@ -237,7 +237,7 @@ final class SunriceBridge
     {
         $values = $translation->values();
         $schema = $translation->entry->schema();
-        $fields = ['@locale' => $scope->locale];
+        $fields = ['@locale' => $scope->locale, '@title' => $translation->title];
         foreach ($scope->fields as $name => $kind) {
             if (! preg_match('/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/D', $name)) {
                 continue;

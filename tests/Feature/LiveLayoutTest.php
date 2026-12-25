@@ -2,18 +2,26 @@
 
 declare(strict_types=1);
 
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Sunrice\Admin\Actions\Media\TrashMedia;
 use Sunrice\Admin\Actions\Media\UploadMedia;
 use Sunrice\Admin\Media\Jobs\GenerateImageSizes;
 use Sunrice\Admin\Media\Media;
 use Sunrice\VisualEditor\Layout\ActiveLayout;
+use Sunrice\VisualEditor\Layout\LiveLayout;
+use Sunrice\VisualEditor\Layout\Preflight;
+use Sunrice\VisualEditor\Layout\Releases;
+use Sunrice\VisualEditor\Layout\Scope;
+use Sunrice\VisualEditor\Support\SunriceBridge;
 use Sunrice\VisualEditor\Tests\Support\WithEveryField;
 use Sunrice\VisualEditor\Tests\Support\WithPublishedLayout;
 use Sunrice\VisualEditor\Tests\Support\WithStarterSite;
@@ -215,6 +223,85 @@ it('keeps a photo from the library out of the page while it is in the trash', fu
     app(TrashMedia::class)->restore($this->replacement->refresh());
     ($this->page)()->assertSee('media/new.jpg', false);
     expect(($this->live)()['state'])->toBe('shown');
+});
+
+it('goes back to a version whose picture was deleted, and names the picture', function () {
+    $photo = ['type' => 'image', 'field' => '@media/'.$this->replacement->id, 'media' => $this->replacement->id];
+    $first = ($this->publish)($this->liveSection(['title' => 'With a photo']), $this->liveSection($photo))['release'];
+    ($this->publish)($this->liveSection(['title' => 'Without']));
+    $this->replacement->forceDelete();
+
+    // Before they choose it, and after.
+    $link = $this->actingAs($this->publisher)->getJson($this->url.'/preview-link?compact=1&release='.$first)->assertOk()->json('url');
+    $missing = 'The picture “new.jpg” (The new photo) is no longer in the media library';
+    expect($this->getJson($link)->assertOk()->json('notes.0'))->toContain($missing);
+    ($this->restore)($first)->assertOk();
+    ($this->page)()->assertSee('With a photo')->assertDontSee('<img', false)->assertDontSee('Original page');
+    $live = ($this->live)();
+    expect($live['state'])->toBe('partial')->and($live['notes'][0])->toContain($missing);
+});
+
+it('tells a picture whose file is missing from one that was deleted, and prints any name', function () {
+    $path = 'media/2026/12/a1b2c3d4e5-beach.jpg';
+    Storage::disk('public')->put($path, Storage::disk('public')->get($this->replacement->path));
+    $this->replacement->update(['path' => $path, 'alt' => "At <fg=brand>sea</>\e[2J\nand land"]);
+    ($this->publish)($this->liveSection(['type' => 'image', 'field' => '@media/'.$this->replacement->id, 'media' => $this->replacement->id]), $this->liveSection(['title' => 'Under it']));
+
+    Storage::disk('public')->delete($path);
+    expect(($this->live)()['notes'][0])->toStartWith('The picture “beach.jpg” (At <fg=brand>sea</> [2J and land) is in the media library, but its file is missing')->not->toContain('trash');
+    $this->replacement->forceDelete();
+    expect(($this->live)()['notes'][0])->toStartWith('The picture “beach.jpg”')->toContain('no longer in the media library');
+    Artisan::call('visual-editor:status');
+    expect(Artisan::output())->toContain('At <fg=brand>sea</>')->not->toContain("\e");
+    // Nor is it kept quiet when the version can only be shown as it was published.
+    DB::table('sve_layout_revisions')->where('id', $this->head)->update(['schema_version' => 99]);
+    $live = ($this->live)();
+    expect($live['state'])->toBe('outdated')->and($live['notes'][1])->toStartWith('The picture “beach.jpg”')->toContain('is missing');
+});
+
+it('names a missing picture of a page field on a version that can’t be drawn again, and shows the page when it can’t look', function () {
+    ($this->publish)($this->liveSection(['title' => 'Coastal seeds']), ($this->photo)());
+    DB::table('sve_layout_revisions')->where('id', $this->head)->update(['schema_version' => 99]);
+    $this->cover->forceDelete();
+    $live = ($this->live)();
+    expect($live['state'])->toBe('outdated')->and($live['notes'][1])->toStartWith('The picture “')->toContain('is missing');
+
+    // The media library can't be read, while a visitor asks for the page.
+    $scope = Scope::all(Preflight::request())[0];
+    [$release, $fields, $away, $asked] = [Releases::selected($scope), SunriceBridge::visitorLayoutFields($scope), true, false];
+    DB::listen(function (QueryExecuted $query) use (&$away, &$asked): void {
+        if ($away && str_contains($query->sql, 'media')) {
+            $asked = true;
+            throw new RuntimeException('The media library can’t be read.');
+        }
+    });
+    $drawn = app(LiveLayout::class)->of($scope, $release, $fields);
+    $away = false;
+    expect($asked)->toBeTrue();
+    expect($drawn['state'])->toBe('outdated')->and($drawn['notes'])->toHaveCount(1)->and($drawn['html'])->toContain('Coastal seeds');
+});
+
+it('names the pages an update of the package could change, and leaves them as they are', function (Closure $lose, string $says) {
+    config(['app.previous_keys' => []]);
+    ($this->publish)($this->liveSection(['title' => 'Coastal seeds']));
+    $status = function (): array {
+        $code = Artisan::call('visual-editor:status', ['--json' => true]);
+
+        return [$code, json_decode(Artisan::output(), true, flags: JSON_THROW_ON_ERROR)['pages'][0]];
+    };
+    expect($status()[1]['notes'])->toBe([]);
+    $before = ($this->page)()->getContent();
+    $lose();
+    [$code, $page] = $status();
+    expect($code)->toBe(0)->and($page['state'])->toBe('shown')->and($page['notes'][0])->toContain($says)
+        ->and(($this->page)()->getContent())->toBe($before);
+})->with([
+    'published before copies were kept' => [fn () => DB::table('sve_layout_releases')->update(['html' => null, 'html_digest' => null, 'content' => null]), 'Publish a new version of the page to keep its look'],
+    'another APP_KEY' => [fn () => DB::table('sve_layout_releases')->update(['html_digest' => str_repeat('0', 64)]), 'APP_PREVIOUS_KEYS'],
+]);
+
+it('calls the page by its title', function () {
+    expect(($this->props)($this->publisher)['title'])->toBe('Everything');
 });
 
 it('says so when the CMS draws the page with another template', function () {

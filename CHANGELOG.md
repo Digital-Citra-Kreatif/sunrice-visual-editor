@@ -12,6 +12,10 @@ minor version may change behaviour; what changes is said here.
   [Take published work to another site](docs/safe-layout-publishing.md#take-published-work-to-another-site).
 - **A warning before full-size photos go live.** While the media library is still making the smaller copies of
   an imported page's photos, whoever approves or publishes the page is told how many are missing. Nobody is stopped.
+- **Going back works when a picture was deleted since.** The page comes back without it, and the question names
+  the picture. The questions before publishing and restoring call the page by its title.
+- **The status command names pages whose look an update could change**, because no valid copy of them is stored.
+- Requires the Sunrice CMS 0.8.1 or newer. The editor uses classes that 0.8.0 doesn't have.
 - **Publishing layouts on a live site**, as an explicit choice for each site:
   `SUNRICE_VISUAL_EDITOR_LAYOUT_PRODUCTION=true`, off by default. `php artisan visual-editor:preflight`
   checks the setup and says what to do about each problem. `php artisan visual-editor:status` tells a

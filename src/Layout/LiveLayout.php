@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Sunrice\VisualEditor\Layout;
 
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 use RuntimeException;
 use stdClass;
 use Sunrice\VisualEditor\Support\SunriceBridge;
@@ -37,7 +38,7 @@ final readonly class LiveLayout
      * What visitors get of a release, asked for from the admin or the console.
      *
      * @param  array<string, mixed>|null  $read  the page's fields when SunriceBridge::layoutFields() read all of them just now
-     * @return array{state: string, notes: list<string>, html: ?string, css: string}
+     * @return array{state: string, notes: list<string>, html: ?string, css: string, stored?: bool} `stored` false: there is no valid copy of what was published, so it was drawn by the installed package
      */
     public function now(Scope $scope, stdClass $release, ?array $read = null): array
     {
@@ -48,7 +49,7 @@ final readonly class LiveLayout
 
     /**
      * @param  array<string, mixed>|null  $fields  what visitors get of the page's content; null when it is not published
-     * @return array{state: string, notes: list<string>, html: ?string, css: string}
+     * @return array{state: string, notes: list<string>, html: ?string, css: string, stored?: bool}
      */
     public function of(Scope $scope, stdClass $release, ?array $fields): array
     {
@@ -77,20 +78,65 @@ final readonly class LiveLayout
             if (! ImportRelease::permits($revision->workspace, $tree)) {
                 throw new RuntimeException('The sections of this release may not be published.');
             }
-            $drawn = $this->renderer->render($scope, $tree, $fields);
+            $drawn = $this->renderer->render($scope, $tree, $fields + ['@pictures' => self::pictures(is_array($content) ? $content : [])]);
 
             return [
                 'state' => in_array(true, array_column($drawn['notes'], 'gone'), true) ? self::PARTIAL : self::SHOWN,
                 'notes' => array_column($drawn['notes'], 'message'),
-                'html' => $drawn['html'], 'css' => $release->css,
+                'html' => $drawn['html'], 'css' => $release->css, 'stored' => $sealed,
             ];
         } catch (Throwable $failure) {
             self::log($scope, $release, 'draw', $failure::class.': '.$failure->getMessage());
 
             return $stored !== null
-                ? ['state' => self::OUTDATED, 'notes' => ['The page’s content has changed, but this version can’t be drawn again with it. Visitors see it as it was published. Publish a new version to show the new content.'], 'html' => $stored, 'css' => $release->css]
+                ? ['state' => self::OUTDATED, 'notes' => ['The page’s content has changed, but this version can’t be drawn again with it. Visitors see it as it was published. Publish a new version to show the new content.', ...self::broken(is_array($content) ? $content : [], $fields)], 'html' => $stored, 'css' => $release->css]
                 : self::original('The installed version of the editor can’t draw this version. Publish again, or go back to another version.');
         }
+    }
+
+    /**
+     * The pictures that are gone from a page that can only be shown as it was published, with their place still in it.
+     *
+     * @param  array<string, mixed>  $content
+     * @param  array<string, mixed>  $fields
+     * @return list<string>
+     */
+    private static function broken(array $content, array $fields): array
+    {
+        try {
+            $names = self::pictures($content);
+            $ids = array_map(static fn (string $field): int => (int) ($content[$field]['id'] ?? 0), array_combine(array_keys($names), array_keys($names)));
+            $there = $ids === [] ? [] : SunriceBridge::libraryMedia(array_values($ids));
+            $gone = array_filter($names, static fn (string $field): bool => SunriceBridge::layoutImage($there['@media/'.$ids[$field]] ?? null, $fields['@locale']) === null, ARRAY_FILTER_USE_KEY);
+
+            return array_values(array_map(static fn (string $name): string => 'The picture '.$name.' is missing, so visitors see an empty place or a broken picture there.', $gone));
+        } catch (Throwable) {
+            // The page is shown all the same.
+            return [];
+        }
+    }
+
+    /**
+     * What to call the pictures a version was published with, should one be gone.
+     *
+     * @param  array<string, mixed>  $content
+     * @return array<string, string>
+     */
+    private static function pictures(array $content): array
+    {
+        $names = [];
+        foreach ($content as $name => $value) {
+            if (is_array($value) && is_string($value['url'] ?? null)) {
+                // Without the letters the media library puts in front of an uploaded file's name.
+                $file = preg_replace('~^.*/\d{4}/\d{2}/[a-z0-9]{10}-~', '', (string) parse_url($value['url'], PHP_URL_PATH));
+                $names[$name] = '“'.rawurldecode(basename((string) $file)).'”'
+                    .(is_string($value['alt'] ?? null) && $value['alt'] !== '' ? ' ('.Str::limit($value['alt'], 80).')' : '');
+                // It is printed in a terminal and in a question: one line, and nothing that steers either.
+                $names[$name] = (string) preg_replace('/\p{Cc}+/u', ' ', $names[$name]);
+            }
+        }
+
+        return $names;
     }
 
     /** An imported page shows only while the site allows what is in it. */

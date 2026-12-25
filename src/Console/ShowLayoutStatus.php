@@ -10,6 +10,7 @@ use Sunrice\VisualEditor\Layout\LiveLayout;
 use Sunrice\VisualEditor\Layout\Preflight;
 use Sunrice\VisualEditor\Layout\Releases;
 use Sunrice\VisualEditor\Layout\Scope;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use Throwable;
 
 final class ShowLayoutStatus extends Command
@@ -49,7 +50,9 @@ final class ShowLayoutStatus extends Command
             $this->components->warn('No page is set up for layouts.');
         } else {
             $this->table(['Page', 'Language', 'Visitors get', 'Published', 'Why'], array_map(static fn (array $page): array => [
-                $page['path'], $page['locale'], $page['state'], $page['published'] ?? '–', implode("\n", $page['notes']),
+                $page['path'], $page['locale'], $page['state'], $page['published'] ?? '–',
+                // The texts of the site are in there, and none of them may be read as colours.
+                OutputFormatter::escape(implode("\n", $page['notes'])),
             ], $pages));
         }
         if ($lost > 0) {
@@ -84,6 +87,11 @@ final class ShowLayoutStatus extends Command
             if ($missing !== null) {
                 $shown['state'] = LiveLayout::ORIGINAL;
                 $notes[] = $missing;
+            }
+            if (($shown['stored'] ?? true) === false) {
+                $notes[] = $release->html === null
+                    ? 'It was published before the visual editor kept a copy of each page, so an update of the package can change its look. Publish a new version of the page to keep its look.'
+                    : 'The copy that was kept of it can’t be used, so an update of the package can change its look. If APP_KEY was changed, put the earlier key in APP_PREVIOUS_KEYS. Otherwise publish a new version of the page.';
             }
             if (! $told) {
                 $notes[] = 'The page cache can’t be reached. Visitors may see an earlier version.';
