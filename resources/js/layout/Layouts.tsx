@@ -4,7 +4,7 @@ import { useDraft } from './draft';
 import { changes, layoutRequest, type Revision, type Inline, type EntryDraft } from './model';
 import { usePictures } from './usePictures';
 import { moment, versionName } from './names';
-import { LiveNotice, type Live } from './LiveNotice';
+import { LiveNotice, NewerNotice, type Live } from './LiveNotice';
 import { Sections } from './Sections';
 import { Workspace } from './Workspace';
 
@@ -17,6 +17,8 @@ export type Props = {
     locked: { path: string; reason: string };
     base: Revision;
     head: Revision;
+    /** The live page was published after this draft was started. `url` when it has to be opened as another draft. */
+    newer: { at: string; url: string | null } | null;
     stage: 'Draft' | 'In review' | 'Approved' | 'Active' | null;
     inbox: string[];
     /** When the versions named on this page were saved. */
@@ -38,9 +40,9 @@ export type Props = {
     };
     endpoints: { save: string; preview: string; review: string; approve: string; activate: string; source: string };
 };
-const actions: Record<string, string> = { approve: 'Approved', activate: 'Published', rollback: 'Restored' };
+const actions: Record<string, string> = { approve: 'Approved', activate: 'Published', 'activate-over': 'Published over a newer page', rollback: 'Restored' };
 type FrameData = { revision: string | null; html: string; css: string };
-type PreviewData = FrameData & { releaseEligible: boolean; publishable: boolean; imported: boolean; approvalReceipt: string | null; previous?: FrameData | null };
+type PreviewData = FrameData & { releaseEligible: boolean; publishable: boolean; imported: boolean; approvalReceipt: string | null; overtakes?: { release: string; at: string } | null; previous?: FrameData | null };
 
 function usePreview(endpoint: string, revision: string | null, generation: number, enabled: boolean, needTree = false, compareBaseline = false, release: string | null = null) {
     const [result, setResult] = useState<{ request: string; data?: PreviewData; error?: string; model?: Revision } | null>(null);
@@ -118,10 +120,10 @@ export function Layouts(props: Props) {
     const named = (id: string | null) => versionName(id, props.versions[id ?? '']);
     // The preview that was approved, by its receipt: a fresh one may show other content, and need approval again.
     const [approved, setApproved] = useState<string | null>(null);
-    const restoreRevision = release.history.find(item => item.id === restore)?.revision;
-    const current = restoreRevision ?? selected ?? draft.head.id;
     const [compare, setCompare] = useState(false);
     const [releases, setReleases] = useState(false);
+    const restoreRevision = release.history.find(item => item.id === restore)?.revision;
+    const current = restoreRevision ?? selected ?? draft.head.id ?? (editable && !releases ? base.id : null);
     const inline = useMemo(() => props.inline && { ...props.inline, entry, pictures, keep }, [props.inline, entry, pictures, keep]);
     const studio = inline && !releases;
     const enabled = !studio || compare;
@@ -135,6 +137,7 @@ export function Layouts(props: Props) {
         data: proposed?.data?.previous ?? undefined,
         error: proposed?.data?.previous === null ? 'The original page could not be rendered.' : proposed?.error,
     } : separate;
+    const overtakes = selected && proposed?.data?.overtakes;
     const after = selected || restoreRevision ? proposed?.model?.tree : draft.tree;
     const diff = (!studio || compare) && after ? changes(base.tree, after) : [];
 
@@ -157,7 +160,8 @@ export function Layouts(props: Props) {
         if (action === 'activate') {
             if (!release.publisher || !release.available || release.readOnly || restore || !selected ||
                 !proposed?.data?.publishable || proposed.data.revision !== selected || draft.dirty || draft.busy || draft.conflict) return;
-            if (!window.confirm('Publish the version from ' + named(selected) + ' on ' + pageLabel + ' (' + locale + ')?\nVisitors see it at once, in place of the page that is live now.')) return;
+            if (!window.confirm('Publish the version from ' + named(selected) + ' on ' + pageLabel + ' (' + locale + ')?\nVisitors see it at once, in place of the page that is live now.'
+                + (overtakes ? '\n\nThe live page is newer: it was published ' + moment(overtakes.at) + ', after this version was started. What was changed there is lost from the page unless this version has it too.' : ''))) return;
         }
         if (action === 'rollback' && !window.confirm('Put ' + (restoreRevision ? 'the version from ' + named(restoreRevision) : 'the original page')
             + ' back on ' + pageLabel + ' (' + locale + ')?\nVisitors see it at once, in place of the page that is live now.')) return;
@@ -174,6 +178,7 @@ export function Layouts(props: Props) {
                     target: action === 'activate' ? current : restore || null,
                     expected: release.epoch,
                     rollback: action === 'rollback',
+                    ...(action === 'activate' && overtakes ? { replace: overtakes.release } : {}),
                 });
                 try {
                     sessionStorage.setItem('sunrice-layout-release:' + recoveryKey, action === 'activate' ? 'Published. Visitors see this version now.' : result.release ? 'Restored. Visitors see the earlier version now.' : 'Restored. Visitors see the original page now.');
@@ -211,7 +216,7 @@ export function Layouts(props: Props) {
     if (studio && inline) return <>
         <Head title="Layout drafts" />
         {inline.fontCss && <style nonce={document.querySelector<HTMLMetaElement>('meta[property="csp-nonce"]')?.nonce}>{inline.fontCss}</style>}
-        <Workspace {...{ props, draft, width, setWidth, compare, saveTitle }} inline={inline}
+        <Workspace {...{ props, draft, width, setWidth, compare, saveTitle }} inline={inline} newer={<NewerNotice newer={props.newer} draft={draft} base={base} release={release.active} />}
             showReleases={() => { setSelected(inbox[0] ?? null); setReleases(true); }}
             notice={[notice, entryNotice].filter(Boolean).join(' ')} toggle={() => { setCompare(!compare); setGeneration(value => value + 1); }}
             stage={draft.head.id && draft.head.id === requestedRevision ? 'In review' : draft.head.id === head.id ? props.stage ?? 'Draft' : 'Draft'}
@@ -311,7 +316,11 @@ export function Layouts(props: Props) {
                         <a href={endpoints.source}>Open the template editor</a>
                     </details>
                 </aside>
-                <div><LiveNotice live={release.live} />{previews}</div>
+                <div><LiveNotice live={release.live} />
+                    {overtakes ? <div className="sve-live-notice" role="alert"><strong>The live page is newer than the start of this version.</strong>
+                        <p>It was published {moment(overtakes.at)}. Publishing this version undoes what was changed there, unless this version has it too. Compare both below.</p></div>
+                        : !selected && editable && <NewerNotice newer={props.newer} draft={draft} base={base} release={release.active} />}
+                    {previews}</div>
             </div>
         </main>
     );

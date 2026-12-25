@@ -27,9 +27,10 @@ final readonly class ActivateLayoutRelease
     /**
      * Publish an approved revision, or select a previously active release (null selects the Git baseline).
      *
+     * @param  ?string  $replace  the release the publisher agreed to undo with a version that was started before it
      * @return array{release: ?string, epoch: string}
      */
-    public function handle(Scope $scope, Authenticatable $user, ?string $target, ?string $expected, bool $rollback): array
+    public function handle(Scope $scope, Authenticatable $user, ?string $target, ?string $expected, bool $rollback, ?string $replace = null): array
     {
         $started = hrtime(true);
         abort_unless(Scope::writable() && Releases::publisher($scope, $user), 403);
@@ -60,12 +61,15 @@ final readonly class ActivateLayoutRelease
         $epoch = (string) Str::uuid();
         DB::table('sve_layout_active')->insertOrIgnore(['scope' => $scope->key()]);
 
-        return DB::transaction(function () use ($scope, $user, $actor, $expected, $selection, $epoch, $rollback, $draft, $tree, $rendered, $started): array {
+        return DB::transaction(function () use ($scope, $user, $actor, $expected, $selection, $epoch, $rollback, $draft, $tree, $rendered, $started, $replace): array {
             // First take the write lock without changing what readers see. A competing
             // promotion with the same epoch fails after the winner commits.
             $changed = Releases::state($scope)->where('epoch', $expected)->update(['epoch' => $epoch]);
             abort_unless($changed === 1, 409, 'The active release changed. Reload the comparison.');
-            $previous = Releases::state($scope)->value('release');
+            $live = Releases::selected($scope);
+            $previous = $live?->id;
+            $over = ! $rollback && Releases::overtaken($draft, $live);
+            abort_if($over && $replace !== $previous, 409, 'The live page is newer than the start of this version, so publishing this would undo it. Reload, compare both, and confirm that you want to replace it, or ask the designer to start again from the live page.');
             abort_if($rollback && $previous === $selection, 409, 'That release is already active.');
             $fresh = SunriceBridge::layoutFields($scope, $user);
             abort_if($fresh === null, 409, 'The published entry is unavailable.');
@@ -89,7 +93,7 @@ final readonly class ActivateLayoutRelease
             }
             Releases::state($scope)->where('epoch', $epoch)->update(['release' => $selection]);
             SunriceBridge::reportLayoutMedia($scope, LibraryImage::ids($tree));
-            Releases::record($scope, $actor, $rollback ? 'rollback' : 'activate', $draft?->id, $previous, $selection, $started);
+            Releases::record($scope, $actor, $rollback ? 'rollback' : ($over ? 'activate-over' : 'activate'), $draft?->id, $previous, $selection, $started);
 
             return ['release' => $selection, 'epoch' => $epoch];
         }, 3);

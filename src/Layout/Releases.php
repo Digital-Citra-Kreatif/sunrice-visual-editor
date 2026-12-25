@@ -110,7 +110,18 @@ final class Releases
         return DB::table('sve_layout_releases as release')
             ->leftJoin('sve_layout_revisions as revision', 'revision.id', '=', 'release.revision')
             ->where('release.scope', $scope->key())
-            ->select(['release.*', 'revision.workspace']);
+            ->select(['release.*', 'revision.workspace', 'revision.actor']);
+    }
+
+    /**
+     * Whether another version went live after this draft was started, so that
+     * publishing the draft would undo it. A draft that went live itself and was
+     * worked on since has everything of it.
+     */
+    public static function overtaken(stdClass $draft, ?stdClass $active): bool
+    {
+        return $active !== null && $draft->release !== $active->id
+            && ! ($active->actor === $draft->actor && $active->workspace === $draft->workspace);
     }
 
     public static function record(Scope $scope, string $actor, string $action, ?string $revision, ?string $from, ?string $to, int $started): void

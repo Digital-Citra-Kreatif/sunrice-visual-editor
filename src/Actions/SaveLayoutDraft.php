@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Sunrice\VisualEditor\Layout\Bindings;
 use Sunrice\VisualEditor\Layout\LayoutRenderer;
+use Sunrice\VisualEditor\Layout\Releases;
 use Sunrice\VisualEditor\Layout\Revisions;
 use Sunrice\VisualEditor\Layout\Scope;
 use Sunrice\VisualEditor\Layout\SectionRegistry;
@@ -18,8 +19,11 @@ final readonly class SaveLayoutDraft
 {
     public function __construct(private SectionRegistry $registry, private LayoutRenderer $renderer) {}
 
-    /** @return array<string, mixed> */
-    public function handle(Scope $scope, Authenticatable $user, string $workspace, ?string $base, string $operation, mixed $input, ?string $expectedScope = null): array
+    /**
+     * @param  string|false|null  $release  the release this work was started from, null for the original page; false when the sender doesn't say
+     * @return array<string, mixed>
+     */
+    public function handle(Scope $scope, Authenticatable $user, string $workspace, ?string $base, string $operation, mixed $input, ?string $expectedScope = null, string|false|null $release = false): array
     {
         abort_unless(Scope::writable() && $scope->designer($user), 403);
         $published = SunriceBridge::layoutFields($scope, $user);
@@ -43,8 +47,17 @@ final readonly class SaveLayoutDraft
             return ['revision' => Revisions::describe($receipt, $scope)];
         }
         $this->renderer->dependencies($tree, $published);
+        abort_if(is_string($release) && Releases::find($scope, $release) === null, 422, 'Page or language changed. Reload this workspace.');
+        if ($release === false) {
+            $release = match (true) {
+                $base !== null => Revisions::get($scope, $base)?->release,
+                // An import is made to replace the page as it is now.
+                str_starts_with($workspace, 'f5ed1700-') => Releases::selected($scope)?->id,
+                default => null,
+            };
+        }
 
-        return DB::transaction(function () use ($scope, $actor, $workspace, $base, $operation, $tree, $encoded, $digest): array {
+        return DB::transaction(function () use ($scope, $actor, $workspace, $base, $operation, $tree, $encoded, $digest, $release): array {
             // A continuing draft already has a head. Create the first one with its revision.
             if ($base === null) {
                 DB::table('sve_layout_heads')->insertOrIgnore(['scope' => $scope->key(), 'actor' => $actor, 'workspace' => $workspace]);
@@ -72,10 +85,10 @@ final readonly class SaveLayoutDraft
             DB::table('sve_layout_revisions')->insert([
                 'id' => $id, 'scope' => $scope->key(), 'actor' => $actor, 'workspace' => $workspace,
                 'operation' => $operation, 'parent' => $base, 'schema_version' => SectionRegistry::VERSION,
-                'digest' => $digest, 'tree' => $encoded, 'created_at' => $savedAt,
+                'digest' => $digest, 'tree' => $encoded, 'created_at' => $savedAt, 'release' => $release,
             ]);
 
-            return ['revision' => ['id' => $id, 'parent' => $base, 'savedAt' => $savedAt, 'tree' => $tree]];
+            return ['revision' => ['id' => $id, 'parent' => $base, 'savedAt' => $savedAt, 'release' => $release, 'tree' => $tree]];
         }, 3);
     }
 }

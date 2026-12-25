@@ -41,6 +41,18 @@ final class Revisions
         return json_decode($revision->tree, true, flags: JSON_THROW_ON_ERROR);
     }
 
+    /**
+     * Where a person goes on with a release that can't be opened in their main
+     * draft: imported pages and layouts of sections don't mix.
+     */
+    public static function workspace(Scope $scope, string $actor, stdClass $release): string
+    {
+        $hash = hash('sha256', serialize([$scope->key(), $actor, $release->id]));
+        $import = str_starts_with((string) $release->workspace, 'f5ed1700-');
+
+        return implode('-', [$import ? 'f5ed1700' : substr($hash, 0, 8), substr($hash, 8, 4), '4'.substr($hash, 12, 3), 'a'.substr($hash, 15, 3), substr($hash, 18, 12)]);
+    }
+
     /** @return array<string, mixed> */
     public static function describe(?stdClass $revision, Scope $scope): array
     {
@@ -48,6 +60,7 @@ final class Revisions
             'id' => $revision?->id,
             'parent' => $revision?->parent,
             'savedAt' => $revision?->created_at,
+            'release' => $revision?->release,
             'tree' => self::tree($revision, $scope),
         ];
     }

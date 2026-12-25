@@ -66,6 +66,15 @@ final readonly class LayoutController
         $publish = ! $target && Releases::publisher($scope, $user);
         $state = Releases::state($scope)->first();
         $active = Releases::selected($scope);
+        if (! $target && $head === null && $active !== null && $scope->designer($user) && ! $request->query->has('copy')
+            && str_starts_with((string) $active->workspace, 'f5ed1700-') && ImportRelease::enabled()) {
+            // The live page is an imported one, which the main draft can't hold: on with their own latest, or start one from it.
+            $copy = DB::table('sve_layout_heads as head')->join('sve_layout_revisions as revision', 'revision.id', '=', 'head.revision')
+                ->where(['head.scope' => $scope->key(), 'head.actor' => $actor])->where('head.workspace', 'like', 'f5ed1700-%')
+                ->orderByDesc('revision.created_at')->orderBy('head.workspace')->value('head.workspace');
+
+            return redirect()->route('sunrice.admin.visual-editor.layout.show', ['copy' => $copy ?? Revisions::workspace($scope, $actor, $active)]);
+        }
         $inbox = $publish ? array_values(array_unique([...$inbox, ...Releases::approvals($scope)->latest('expires_at')->limit(50)->pluck('revision')->all()])) : $inbox;
         $stage = match (true) {
             $head === null => null,
@@ -83,6 +92,16 @@ final readonly class LayoutController
         $describe = static fn (?\stdClass $revision): array => ['tree' => $renderer->follow(Revisions::tree($revision, $scope), $fields)] + Revisions::describe($revision, $scope);
         // Stored in the site's time zone, shown in the reader's.
         $time = static fn (string $stored): string => Carbon::parse($stored)->toIso8601String();
+        $base = $describe(Revisions::get($scope, $active->revision ?? null));
+        $draft = Revisions::get($scope, $head);
+        $newer = null;
+        if ($draft !== null && ! $target && Releases::overtaken($draft, $active)) {
+            $mixes = str_starts_with((string) $active->workspace, 'f5ed1700-') === str_starts_with($workspace, 'f5ed1700-');
+            $newer = ['at' => $time($active->created_at), 'url' => $mixes ? null : route('sunrice.admin.visual-editor.layout.show', [
+                'copy' => str_starts_with((string) $active->workspace, 'f5ed1700-') || Revisions::head($scope, $actor, 'main')->exists()
+                    ? Revisions::workspace($scope, $actor, $active) : 'main',
+            ], absolute: false)];
+        }
         $response = Inertia::render('VisualEditor/Layouts', [
             'recoveryKey' => $scope->key().':'.$actor.':'.$workspace,
             'page' => $scope->path,
@@ -90,7 +109,7 @@ final readonly class LayoutController
             'workspace' => $workspace,
             'editable' => Scope::writable() && $scope->designer($user),
             'locked' => $legacy->locked($scope),
-            'base' => $describe(Revisions::get($scope, $active->revision ?? null)),
+            'base' => $base,
             'release' => [
                 'reviewer' => Scope::writable() && $scope->reviewer($user),
                 'publisher' => $publish,
@@ -103,7 +122,11 @@ final readonly class LayoutController
                 'history' => $publish ? Releases::all($scope)->latest('created_at')->limit(25)->get(['id', 'revision', 'created_at'])->each(fn (\stdClass $item) => $item->created_at = $time($item->created_at)) : [],
                 'audit' => $publish ? Releases::audit($scope)->latest('id')->limit(25)->get(['action', 'actor', 'revision', 'from_release', 'to_release', 'occurred_at'])->each(fn (\stdClass $item) => $item->occurred_at = $time($item->occurred_at)) : [],
             ],
-            'head' => $describe(Revisions::get($scope, $head)),
+            // Without a draft of their own, people start from what visitors see.
+            'head' => $draft === null ? ['id' => null, 'parent' => null, 'savedAt' => null, 'release' => $active?->id, 'tree' => $base['tree']]
+                : ['release' => $newer === null ? $active?->id : $draft->release] + $describe($draft),
+            // Someone published after this draft was started.
+            'newer' => $newer,
             'stage' => $stage,
             'inbox' => $inbox,
             'versions' => (object) Revisions::all($scope)->whereIn('id', array_filter([...$inbox, $head, $active->revision ?? null]))->pluck('created_at', 'id')->map($time)->all(),
@@ -233,14 +256,14 @@ final readonly class LayoutController
         $binary = $request->header('Content-Type') === 'application/octet-stream';
         $literal = json_decode($request->getContent(), true, $binary ? 64 : 512);
         abort_unless(is_array($literal) && is_array($literal['tree'] ?? null), 422);
-        $keys = ['workspace', 'base', 'operation', 'scope'];
+        $keys = ['workspace', 'base', 'operation', 'scope', 'release'];
         $envelope = $binary ? array_intersect_key($literal, array_flip($keys)) : $request->only($keys);
         // Validate only the envelope here. SectionRegistry validates every literal node
         // before storage, so the generic validator need not recursively copy the tree.
         $data = Validator::make($envelope, [
             'scope' => ['sometimes', 'string', 'size:64'],
             'workspace' => ['required', 'string', 'max:36'], 'base' => ['present', 'nullable', 'uuid'],
-            'operation' => ['required', 'uuid'],
+            'operation' => ['required', 'uuid'], 'release' => ['sometimes', 'nullable', 'uuid'],
         ])->validate();
         abort_unless($data['workspace'] === 'main' || Str::isUuid($data['workspace']), 422);
         if ($scope->kitParent !== null) {
@@ -249,7 +272,7 @@ final readonly class LayoutController
         if ($binary) {
             abort_unless($request->ajax() && str_starts_with($data['workspace'], 'f5ed1700-'), 422);
         }
-        $result = $this->write($scope, $user, 'save', fn () => $save->handle($scope, $user, $data['workspace'], $data['base'], $data['operation'], $literal['tree'], $data['scope'] ?? null));
+        $result = $this->write($scope, $user, 'save', fn () => $save->handle($scope, $user, $data['workspace'], $data['base'], $data['operation'], $literal['tree'], $data['scope'] ?? null, array_key_exists('release', $data) ? $data['release'] : false));
 
         return response()->json($result, isset($result['conflict']) ? 409 : 200);
     }
@@ -434,6 +457,9 @@ final readonly class LayoutController
             ...$previous,
             'releaseEligible' => $scope->kitParent === null && $draft !== null && ImportRelease::permits($draft->workspace, $tree),
             'approvalReceipt' => $receipt, 'publishable' => $publishable,
+            // The live release this version would undo, for who approves or publishes it.
+            'overtakes' => $draft !== null && $scope->kitParent === null && Releases::overtaken($draft, $active = Releases::selected($scope))
+                ? ['release' => $active->id, 'at' => Carbon::parse($active->created_at)->toIso8601String()] : null,
             'imported' => $draft !== null && str_starts_with($draft->workspace, 'f5ed1700-'),
             'revision' => $draft?->id,
             'html' => $rendered['html'],
@@ -458,10 +484,10 @@ final readonly class LayoutController
         [$scope, $user] = $this->identity($request);
         $data = $request->validate([
             'target' => ['present', 'nullable', 'uuid'], 'expected' => ['present', 'nullable', 'uuid'],
-            'rollback' => ['required', 'boolean'],
+            'rollback' => ['required', 'boolean'], 'replace' => ['sometimes', 'nullable', 'uuid'],
         ]);
 
-        $result = $this->write($scope, $user, 'activate', fn () => $activate->handle($scope, $user, $data['target'], $data['expected'], (bool) $data['rollback']));
+        $result = $this->write($scope, $user, 'activate', fn () => $activate->handle($scope, $user, $data['target'], $data['expected'], (bool) $data['rollback'], $data['replace'] ?? null));
 
         return response()->json($result);
     }
