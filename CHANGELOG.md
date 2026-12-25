@@ -5,6 +5,9 @@ minor version may change behaviour; what changes is said here.
 
 ## Unreleased
 
+- **Large layouts save on MySQL and MariaDB.** Drafts over 64 KB were refused there with a message to
+  try again, which never helped. The columns now hold every layout the editor accepts
+  (`php artisan migrate`), and a page that is too large says so.
 - **Nobody undoes published work unasked.** A designer without a draft starts from the live page
   instead of the original one. A draft started before the live page was published says so, to
   its designer, the reviewer and the publisher, and publishing it needs an explicit confirmation.

@@ -39,6 +39,68 @@ jobs:
         if: failure()
         run: .github/run.sh --report
 
+  # The tables of layouts and their upgrades, on the databases client sites use.
+  databases:
+    name: databases (${{ matrix.connection }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { connection: mysql, image: 'mysql:8.4', port: 3306 }
+          - { connection: mariadb, image: 'mariadb:10.11', port: 3306 }
+          - { connection: pgsql, image: 'postgres:17', port: 5432 }
+
+    services:
+      database:
+        image: ${{ matrix.image }}
+        env:
+          MYSQL_DATABASE: sve
+          MYSQL_ROOT_PASSWORD: sve
+          POSTGRES_DB: sve
+          POSTGRES_USER: root
+          POSTGRES_PASSWORD: sve
+        ports: ['${{ matrix.port }}:${{ matrix.port }}']
+
+    env:
+      DB_CONNECTION: ${{ matrix.connection }}
+      DB_HOST: 127.0.0.1
+      DB_PORT: ${{ matrix.port }}
+      DB_DATABASE: sve
+      DB_USERNAME: root
+      DB_PASSWORD: sve
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring, dom, sqlite3, pdo_sqlite, pdo_mysql, pdo_pgsql, gd, intl
+          coverage: none
+
+      - name: Install dependencies
+        run: .github/run.sh install composer install --no-interaction --prefer-dist --no-ansi
+        env:
+          COMPOSER_AUTH: '{"github-oauth": {"github.com": "${{ github.token }}"}}'
+
+      - name: Wait for the database
+        run: |
+          for i in $(seq 60); do
+            php -r 'new PDO((getenv("DB_CONNECTION") === "pgsql" ? "pgsql" : "mysql").":host=127.0.0.1;port=".getenv("DB_PORT").";dbname=sve", "root", "sve");' 2>/dev/null && exit 0
+            sleep 2
+          done
+          exit 1
+
+      - name: Test
+        run: .github/run.sh databases vendor/bin/pest --group=databases --colors=never
+
+      - name: Report failures
+        if: failure()
+        run: .github/run.sh --report
+
   tests:
     name: tests (${{ matrix.php }}, Sunrice ${{ matrix.sunrice }})
     runs-on: ubuntu-latest

@@ -252,7 +252,7 @@ final readonly class LayoutController
     public function save(Request $request, SaveLayoutDraft $save): Response
     {
         [$scope, $user] = $this->identity($request);
-        abort_if(strlen($request->getContent()) > 300000, 413);
+        abort_if(strlen($request->getContent()) > 300000, 413, SaveLayoutDraft::TOO_LARGE);
         // Read literal text before TrimStrings and ConvertEmptyStringsToNull.
         // For binary imports the envelope also lives exclusively in these bytes.
         $binary = $request->header('Content-Type') === 'application/octet-stream';
@@ -312,7 +312,7 @@ final readonly class LayoutController
         [$scope, $user] = $this->identity($request);
         abort_unless(FragmentImport::enabled($request) && Scope::writable() && $scope->designer($user), 403);
         abort_unless($request->header('Content-Type') === 'text/plain', 415);
-        abort_if((int) $request->header('Content-Length') > 100000, 413);
+        abort_if((int) $request->header('Content-Length') > 100000, 413, 'This HTML is too large to import. The limit is 100 KB: import it in parts.');
         $actor = Scope::actor($user);
         $started = hrtime(true);
         $outcome = 'rejected';
@@ -330,7 +330,7 @@ final readonly class LayoutController
                 return response()->json($report);
             }
             $tree = $registry->validate($report['tree'], $scope->fields);
-            abort_if(strlen(json_encode($tree, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)) > 262144, 413);
+            abort_if(strlen(json_encode($tree, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)) > SaveLayoutDraft::LIMIT, 413, 'This page is too large to import. Import it in parts.');
             $dependencies = $renderer->dependencies($tree, $fields);
             $confirm = $request->header('X-Confirm-Import');
             $ticket = $confirm === null ? ['f5ed1700'.substr((string) Str::uuid(), 8), (string) now()->addMinutes(3)->timestamp] : explode('.', $confirm, 3);
@@ -587,6 +587,8 @@ final readonly class LayoutController
                 'outcome' => 'storage_failed', 'elapsed_ms' => (int) ((hrtime(true) - $started) / 1e6),
                 'code' => $failure->getCode(),
             ]);
+            // The value doesn't fit its column, or the statement the server: another try fails the same way.
+            abort_if(in_array($failure->errorInfo[0] ?? null, ['22001', '54000'], true) || in_array($failure->errorInfo[1] ?? null, [1153, 1406], true), 413, SaveLayoutDraft::TOO_LARGE);
             abort(503, 'Layout storage is unavailable. Retry when it is back.');
         }
     }
