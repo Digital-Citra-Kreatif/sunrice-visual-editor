@@ -31,6 +31,7 @@ use Sunrice\VisualEditor\Layout\Bindings;
 use Sunrice\VisualEditor\Layout\BrandAssets;
 use Sunrice\VisualEditor\Layout\CanvasDraft;
 use Sunrice\VisualEditor\Layout\CanvasProject;
+use Sunrice\VisualEditor\Layout\Editions;
 use Sunrice\VisualEditor\Layout\FontImport;
 use Sunrice\VisualEditor\Layout\FragmentImport;
 use Sunrice\VisualEditor\Layout\ImportRelease;
@@ -380,6 +381,7 @@ final readonly class LayoutController
                 return response()->json($report);
             }
             $tree = $registry->validate($report['tree'], $scope->fields);
+            abort_unless(Editions::single($tree), 422, SaveLayoutDraft::MIXED);
             abort_if(strlen(json_encode($tree, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)) > SaveLayoutDraft::LIMIT, 413, 'This page is too large to import. Import it in parts.');
             $dependencies = $renderer->dependencies($tree, $fields);
             $confirm = $request->header('X-Confirm-Import');

@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use stdClass;
 use Sunrice\VisualEditor\Layout\Bindings;
+use Sunrice\VisualEditor\Layout\Editions;
 use Sunrice\VisualEditor\Layout\FragmentImport;
 use Sunrice\VisualEditor\Layout\LayoutRenderer;
 use Sunrice\VisualEditor\Layout\Lineage;
@@ -29,6 +30,8 @@ final readonly class SaveLayoutDraft
     public const COPIES = 100;
 
     public const TOO_LARGE = 'This page is too large to save. Remove some sections or shorten long texts, and it saves again. Your changes are still here.';
+
+    public const MIXED = 'This page has parts of two imports that can’t stand on one page. Import the whole page again, or go back to an earlier version.';
 
     public function __construct(private SectionRegistry $registry, private LayoutRenderer $renderer, private PruneLayoutDrafts $prune) {}
 
@@ -53,6 +56,7 @@ final readonly class SaveLayoutDraft
             abort_unless(str_starts_with($workspace, 'f5ed1700-'), 403);
             abort_unless($received !== null || FragmentImport::enabled(request()), 403, 'Imported pages are changed on the copy of the site they were made on, and sent here again.');
         }
+        abort_unless(Editions::single($tree), 422, self::MIXED);
         abort_unless(SunriceBridge::mayUseLayoutMedia($user, $tree), 403);
         $encoded = json_encode($tree, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
         abort_if(strlen($encoded) > self::LIMIT, 413, self::TOO_LARGE);

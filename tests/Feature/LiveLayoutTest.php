@@ -16,7 +16,9 @@ use Sunrice\Admin\Actions\Media\TrashMedia;
 use Sunrice\Admin\Actions\Media\UploadMedia;
 use Sunrice\Admin\Media\Jobs\GenerateImageSizes;
 use Sunrice\Admin\Media\Media;
+use Sunrice\VisualEditor\Actions\SaveLayoutDraft;
 use Sunrice\VisualEditor\Layout\ActiveLayout;
+use Sunrice\VisualEditor\Layout\ImportRelease;
 use Sunrice\VisualEditor\Layout\LiveLayout;
 use Sunrice\VisualEditor\Layout\Preflight;
 use Sunrice\VisualEditor\Layout\Releases;
@@ -93,6 +95,56 @@ it('says how many photos would stay full size on a page published now, and lets 
     // What is published stays as it is.
     (new GenerateImageSizes($wide->id))->handle();
     expect(($this->page)()->getContent())->toBe($before)->and($uncopied())->toBe(0);
+    app()->detectEnvironment(fn (): string => 'testing');
+});
+
+it('refuses a page with frames of two editions, and leaves what is there as it is', function () {
+    app()->detectEnvironment(fn (): string => 'local');
+    config(['sunrice-visual-editor.layout.library' => true, 'sunrice-visual-editor.layout.import' => true, 'sunrice-visual-editor.layout.import_release' => true, 'sunrice-visual-editor.layout.page_release' => true, 'cache.limiter' => 'file']);
+    $this->withoutMiddleware(PreventRequestForgery::class);
+    $part = fn (string $element, array $more): array => $more + ['element' => $element, 'paint' => [], 'id' => 'f5ed1700-'.substr((string) Str::uuid(), 9)] + $this->liveSection(['type' => 'fragment']);
+    $frame = fn (?int $edition, string $text): array => ($edition ? ['edition' => $edition] : []) + $part('div', ['children' => [$part('p', ['caption' => $text])]]);
+    $workspace = 'f5ed1700-'.substr((string) Str::uuid(), 9);
+    $save = fn (array $tree, ?string $base = null) => ($this->draft)($this->designer, $base, $tree, ['workspace' => $workspace]);
+    $publish = function (string $revision): string {
+        $this->actingAs($this->designer);
+        ($this->approve)($revision);
+
+        $result = ($this->activate)($revision);
+        $this->epoch = $result->assertOk()->json('epoch');
+
+        return $result->json('release');
+    };
+
+    // Sent by hand: no screen makes such a page.
+    foreach ([[3, 2], [2, 3], [3, null, 2]] as $editions) {
+        $save(array_map(fn (?int $edition): array => $frame($edition, 'Text'), $editions))->assertUnprocessable()->assertJsonPath('message', SaveLayoutDraft::MIXED);
+    }
+    // More frames of one edition are fine, and one from before there were editions beside them.
+    $older = $save([$frame(2, 'Second edition'), $frame(null, 'Before editions'), $frame(2, 'Once more')])->assertOk()->json('revision');
+    $first = $publish($older['id']);
+    $page = ($this->page)()->assertSee('Second edition')->assertSee('Before editions')->getContent();
+    $newer = $save([$frame(3, 'Third edition')], $older['id'])->assertOk()->json('revision');
+    $publish($newer['id']);
+    ($this->page)()->assertSee('Third edition');
+    // The older one comes back to the byte, and its draft still opens and saves.
+    ($this->restore)($first)->assertOk();
+    expect(($this->page)()->getContent())->toBe($page);
+    $this->actingAs($this->designer);
+    $back = $save($older['tree'], $newer['id'])->assertOk()->json('revision.id');
+
+    // One from before this was refused still opens, but is never published.
+    $mixed = json_encode([$newer['tree'][0], $frame(2, 'Over it')]);
+    DB::table('sve_layout_revisions')->where('id', $back)->update(['tree' => $mixed, 'digest' => hash('sha256', $mixed)]);
+    $this->getJson($this->getJson($this->url.'/preview-link?compact=1&revision='.$back)->assertOk()->json('url'))->assertOk()->assertJsonPath('publishable', false);
+    expect(ImportRelease::permits($workspace, json_decode($mixed, true)))->toBeFalse()
+        ->and(ImportRelease::permits($workspace, $older['tree']))->toBeTrue();
+    // It is left by going back to a version from before.
+    $save($older['tree'], $back)->assertOk();
+
+    // The import says it before a draft is made.
+    $this->call('POST', $this->url.'/import', [], [], [], ['CONTENT_TYPE' => 'text/plain', 'HTTP_ACCEPT' => 'application/json'], '<div data-edition="3"><p>One</p></div><div data-edition="2"><p>Two</p></div>')
+        ->assertUnprocessable()->assertJsonPath('message', SaveLayoutDraft::MIXED);
     app()->detectEnvironment(fn (): string => 'testing');
 });
 

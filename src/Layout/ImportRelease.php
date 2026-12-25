@@ -22,7 +22,8 @@ final class ImportRelease
     public static function permits(string $workspace, array $tree): bool
     {
         $import = str_starts_with($workspace, 'f5ed1700-');
-        if ($import && (! self::enabled() || $tree === [])) {
+        // Also a draft from before such a page was refused.
+        if (! Editions::single($tree) || ($import && (! self::enabled() || $tree === []))) {
             return false;
         }
 

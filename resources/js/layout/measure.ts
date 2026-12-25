@@ -184,7 +184,8 @@ function open(el: HTMLElement, seen: (el: Element) => boolean): HTMLElement | un
     const twin = Array.from(el.parentElement?.children ?? []).find(other => other !== el && other.localName === el.localName && other.getAttribute('role') === el.getAttribute('role') && seen(other));
     const instead = twin && el.localName !== 'a' && (el.getAttribute('role') === 'tabpanel' || Array.from(el.classList).some(name => twin.classList.contains(name)));
     if (twin && el.localName !== 'a') {
-        el.className = twin.className;
+        // Drawings too: theirs has no className to write.
+        el.setAttribute('class', twin.getAttribute('class') ?? '');
         el.style.cssText = twin.getAttribute('style') ?? '';
     }
     const view = el.ownerDocument.defaultView!;
