@@ -12,7 +12,7 @@ namespace Sunrice\VisualEditor\Layout;
 final class Editions
 {
     /** Add to this list and give the new one its own stylesheet. Never change a stylesheet that is out. */
-    public const KNOWN = [2];
+    public const KNOWN = [2, 3];
 
     public static function css(int $edition): string
     {

@@ -46,6 +46,10 @@ minor version may change behaviour; what changes is said here.
   a computer, a tablet and a phone, and takes over its colours, text sizes, buttons, columns and spacing
   where they can be written safely. Parts that lie on top of each other or need a script keep the general
   layout. An imported page may use 512 CSS selectors instead of 256. Pages imported earlier stay as they are.
+- **Imported pages can keep more of their shape.** The page format now has a place for parts that lie on top of
+  each other inside their own section, strips to scroll sideways, questions that fold open and a menu for phones
+  in the header, all without a script. An imported page may use 1024 CSS selectors. Pages made earlier stay as
+  they are.
 - **Autosaves no longer pile up.** Every pause in typing stored the whole page again, for good. A draft
   now keeps its 30 latest autosaves, and always what is live, published before, approved or sent for
   review. `php artisan visual-editor:clean-up` clears what older versions left behind, and with

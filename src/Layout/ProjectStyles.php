@@ -29,7 +29,7 @@ final class ProjectStyles
                     || ! in_array($name, ['color', 'background-color', 'background-image', 'font-size', 'font-family',
                         'font-weight', 'font-style', 'line-height', 'letter-spacing', 'text-transform', 'text-align',
                         'border-radius', 'border', 'box-shadow', 'padding', 'gap'], true)
-                    || ($token = FragmentStyle::parse($name, $value)) === null) {
+                    || ($token = FragmentStyle::parse($name, $value)) === null || FragmentStyle::placed($name, $token)) {
                     continue 2;
                 }
                 $paint[$name] = $token;

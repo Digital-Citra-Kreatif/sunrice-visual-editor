@@ -1987,13 +1987,13 @@ it('refuses an edition it does not know instead of drawing the page another way'
     $tree = $parser->convert('<div data-edition="2"><p>Open every day</p></div>', [])['tree'];
     $validate = fn (array $nodes) => (new SectionRegistry)->validate($nodes, []);
     expect($validate($tree)[0]['edition'])->toBe(2);
-    foreach ([1, 3, '2', null, [2]] as $edition) {
+    foreach ([1, 4, '2', null, [2]] as $edition) {
         expect(fn () => $validate([['edition' => $edition] + $tree[0]]))->toThrow(ValidationException::class, 'made with a newer version');
     }
     $inside = $tree;
     $inside[0]['children'][0]['edition'] = 2;
     expect(fn () => $validate($inside))->toThrow(ValidationException::class);
-    foreach (['<div data-edition="3"><p>x</p></div>', '<section data-edition="2"><p>x</p></section>'] as $html) {
+    foreach (['<div data-edition="4"><p>x</p></div>', '<section data-edition="2"><p>x</p></section>'] as $html) {
         expect(fn () => $parser->convert($html, []))->toThrow(ValidationException::class);
     }
 });

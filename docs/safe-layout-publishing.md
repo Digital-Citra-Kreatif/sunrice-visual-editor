@@ -644,7 +644,17 @@ with a stylesheet `resources/css/edition-<n>.css`, add that to `build.mjs`, and 
 `cover.css`, `masthead.css` and `flow.css`: pages people already made would move. An unknown number
 is refused with a message to update the package, never drawn as another one.
 
-In edition 2 photos carry their width and height and the media library's smaller copies. The first
+Edition 3 is for pages whose look was measured: every part starts from the few rules in `edition-3.css`
+and has its own look and place. The server accepts these besides what other pages use, each from a closed
+list: `data-shape` (a colour or small drawing, with nothing in it), `data-menu` (the menu button of a
+header), `data-fold` (`shut` or `open`), `data-quiet` (a link that shows only its icon), `data-flow="rail"`,
+and in styles `grid-column` and `grid-row` up to 12 columns and 24 rows, rows of up to 20,000 px, `z-index`
+0–9 and `opacity` from 0.05. They are refused outside edition 3. The outer frame clips the
+page and layers only within itself, so nothing of a page can lie over the admin or what is around it. The parts of
+a section are layered among themselves; sections share the frame, so that a header can stand on the photo of the
+section below it.
+
+In editions 2 and 3 photos carry their width and height and the media library's smaller copies. The first
 two load at once, the others when they come near.
 
 A published page is kept as it was approved, so the copies have to be there by then. While the media
@@ -745,7 +755,7 @@ unlinked, select the complete matching set and paste again.
 
 - Use up to eight links and files within 100,000 bytes combined, including
   JSON encoding. The existing 262,144-byte converted tree limit still applies.
-  Use up to 1024 blocks per file, 512 selectors overall and 32 matching entries per element. Each rule's
+  Use up to 2048 blocks per file, 1024 selectors overall and 32 matching entries per element. Each rule's
   declaration block has the same limits and value grammar as inline styles.
 - Use tags, `*`, ASCII class and ID names, compound selectors, comma lists,
   descendants and direct children. Keep each selector within eight compounds

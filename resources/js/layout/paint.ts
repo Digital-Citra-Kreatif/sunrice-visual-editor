@@ -3,12 +3,12 @@ import type { Inline, Paint, PaintScope, Section } from './model';
 
 // Recovery may come from session storage. Keep both property names and
 // constructors closed, even for a draft the server hasn't checked yet.
-const properties = new Set(('align-self text-wrap overflow-wrap background-image display flex-direction flex-wrap justify-content align-items object-fit object-position text-align font-style text-decoration text-transform box-sizing font-family background-color color border-color font-weight line-height letter-spacing grid-template-columns border border-top border-bottom border-left border-right box-shadow width height min-width max-width min-height max-height font-size margin margin-top margin-bottom margin-left margin-right padding padding-left padding-right padding-top padding-bottom gap row-gap column-gap border-radius').split(' '));
+const properties = new Set(('justify-self grid-column grid-row grid-template-rows z-index opacity white-space align-self text-wrap overflow-wrap background-image display flex-direction flex-wrap justify-content align-items object-fit object-position text-align font-style text-decoration text-transform box-sizing font-family background-color color border-color font-weight line-height letter-spacing grid-template-columns border border-top border-bottom border-left border-right box-shadow width height min-width max-width min-height max-height font-size margin margin-top margin-bottom margin-left margin-right padding padding-left padding-right padding-top padding-bottom gap row-gap column-gap border-radius').split(' '));
 const fonts = ['georgia,serif','system-ui,sans-serif','arial,sans-serif','serif','sans-serif','monospace','system-ui','georgia','arial','georgia,times,serif','system-ui,arial,sans-serif','ui-sans-serif,system-ui,sans-serif','helvetica,arial,sans-serif'];
 
 export function cssValue(parts: (string | number)[]) {
-    if (!Array.isArray(parts) || parts.length > 5 || parts.some(x => typeof x === 'number'
-        ? !Number.isFinite(x) || x < -100 || x > 1920 : typeof x !== 'string' || !/^[a-z0-9%-]{1,24}$/.test(x))) return;
+    if (!Array.isArray(parts) || parts.length > (parts[0] === 'rows' ? 25 : parts[0] === 'spans' ? 13 : 6) || parts.some(x => typeof x === 'number'
+        ? !Number.isFinite(x) || x < -100 || x > (parts[0] === 'rows' ? 20000 : 1920) : typeof x !== 'string' || !/^[a-z0-9%-]{1,24}$/.test(x))) return;
     const [kind,a,b,c,d] = parts;
     switch (kind) {
         case 'choice': case 'number': return String(a);
@@ -25,6 +25,12 @@ export function cssValue(parts: (string | number)[]) {
             }
             return;
         }
+        // Several colours, each at its place (FragmentStyle::format).
+        case 'blend': return parts.slice(2).every(stop => /^(?:[0-9a-f]{6}|[0-9a-f]{8})-\d{1,3}$/.test(String(stop)))
+            ? 'linear-gradient(' + a + 'deg,' + parts.slice(2).map(stop => '#' + String(stop).replace('-', ' ') + '%').join(',') + ')' : undefined;
+        case 'lines': return a + ' / ' + b;
+        case 'rows': return parts.slice(1).map(row => typeof row === 'number' ? 'minmax(' + row + 'px,auto)' : row.endsWith('fr') ? 'minmax(' + row.replace('-', 'px,') + ')' : row).join(' ');
+        case 'spans': return parts.slice(1).map(track => String(track).endsWith('fr') ? 'minmax(0,' + track + ')' : track).join(' ');
         case 'vw': return String(a)+'cqw';
         case 'fluid': return 'clamp('+a+'px,'+b+'cqw,'+c+'px)';
         case 'fit': return 'repeat(auto-fit,minmax(min(100%,'+a+'px),1fr))';
@@ -101,7 +107,7 @@ export function paint(node: Section, width?: number, scope?: PaintScope): CSSPro
         const name = key.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
         const css = cssValue(parts);
         if (name === 'objectPosition' && parts?.[0] !== 'focus') continue;
-        if (name === 'backgroundImage' && css !== 'none' && parts?.[0] !== 'gradient') continue;
+        if (name === 'backgroundImage' && css !== 'none' && !['gradient', 'blend'].includes(String(parts?.[0]))) continue;
         if (css && name === 'borderColor') {
             for (const side of borderSides) style['border' + side + 'Color'] = css;
         } else if (css && parts[0] === 'edge') {

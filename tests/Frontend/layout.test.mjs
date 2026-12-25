@@ -205,7 +205,7 @@ test('sends identical import bytes without changing the recovery tree', () => {
 test('unequal imported columns keep their ratio without accepting arbitrary tracks', () => {
     const grid = (...values) => paint({paint:{'grid-template-columns':['tracks', ...values]}}).gridTemplateColumns;
     assert.equal(grid(125, 200, 75), 'minmax(0,1.25fr) minmax(0,2fr) minmax(0,0.75fr)');
-    for (const bad of [[1,10],[10,1201],['auto',20],[100],[100,200,100,200,100]]) assert.equal(grid(...bad), undefined);
+    for (const bad of [[1,10],[10,1201],['auto',20],[100],Array(13).fill(100)]) assert.equal(grid(...bad), undefined);
 });
 
 test('copied targets stay unique and moving the backdrop restores normal image flow', () => {

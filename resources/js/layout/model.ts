@@ -20,12 +20,20 @@ export type Section = {
     caption: string;
     field: string | null;
     /** How the presets of an imported page are drawn. Set once, on import. */
-    edition?: 2;
+    edition?: 2 | 3;
     /** “Skip to content”: seen only with the keyboard. */
     skip?: true;
+    /** A colour or a drawing without words. */
+    shape?: true;
+    /** The button that opens the links of the header on a small screen. */
+    menu?: true;
+    /** The first part shows, and folds the others open. */
+    fold?: 'shut' | 'open';
+    /** An icon to press: its words are for who can't see it. */
+    quiet?: true;
     fonts?: string;
     emblem?: string;
-    flow?: 'logos' | 'stories' | 'products' | 'slides' | 'steps' | 'metrics' | 'records' | 'facts' | 'feature' | 'stage' | 'services' | 'banner' | 'directory' | 'flush';
+    flow?: 'logos' | 'stories' | 'products' | 'slides' | 'steps' | 'metrics' | 'records' | 'facts' | 'feature' | 'stage' | 'services' | 'banner' | 'directory' | 'flush' | 'rail';
     masthead?: 'glass' | 'inset';
     anchor?: string;
     cover?: 'center' | 'bottom';
@@ -126,7 +134,7 @@ export function changes(before: Section[], after: Section[]): string[] {
     };
     const old = flatten(before);
     const next = flatten(after);
-    const labels = { edition: 'preset edition', skip: 'skip link', fonts: 'site fonts', emblem: 'logo or icon', flow: 'section layout', masthead: 'navigation layout', anchor: 'page target', cover: 'cover layout', sources: 'responsive images', bindings: 'CMS mappings', element: 'element', paint: 'imported styles', edits: 'style overrides', cascade: 'linked styles', type: 'section type', version: 'preset version', label: 'button label', href: 'link', title: 'heading', caption: 'caption', field: 'CMS field', media: 'media', spacing: 'spacing', styles: 'responsive styles', hidden: 'hidden', alt: 'alt text', decorative: 'decorative' } as const;
+    const labels = { edition: 'preset edition', skip: 'skip link', shape: 'decoration', menu: 'menu button', fold: 'folding text', quiet: 'icon button', fonts: 'site fonts', emblem: 'logo or icon', flow: 'section layout', masthead: 'navigation layout', anchor: 'page target', cover: 'cover layout', sources: 'responsive images', bindings: 'CMS mappings', element: 'element', paint: 'imported styles', edits: 'style overrides', cascade: 'linked styles', type: 'section type', version: 'preset version', label: 'button label', href: 'link', title: 'heading', caption: 'caption', field: 'CMS field', media: 'media', spacing: 'spacing', styles: 'responsive styles', hidden: 'hidden', alt: 'alt text', decorative: 'decorative' } as const;
     const display = (value: unknown) => {
         if (value === null || value === '') return 'empty';
         const text = typeof value === 'object' ? JSON.stringify(value) : String(value ?? 'default');

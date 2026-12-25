@@ -121,6 +121,12 @@ function MobileMenu({ nodes, inline }: { nodes: Section[]; inline: Inline }) {
     </details> : null;
 }
 
+/** Whether a link that leads somewhere is in it: then the page does not fold on it (Responsive::decorate). */
+const leads = (node: Section): boolean => !node.hidden && ((node.element === 'a' && !!node.href) || node.children.some(leads));
+
+/** Whether this layer is the selected one, or has it inside. */
+const holds = (node: Section, id: string): boolean => node.id === id || node.children.some(child => holds(child, id));
+
 function Mark({ raw }: { raw: string }) {
     const [prefix] = useState(() => 'sv-paint-' + crypto.randomUUID());
     if (raw.length > 4096) return null;
@@ -164,10 +170,11 @@ export function Element({ node, inline, editor, sampleWidth }: FragmentProps) {
     const [body, title] = node.fonts?.split(',') ?? [];
     const own = useCanvasStyle(paint(node, width, deviceAt(width, inline.widths)));
     const attrs = {
-        className: own + ' ' + (node.edition ? 'sv-edition-' + node.edition + ' ' : '') + (node.skip ? 'sv-skip ' : '') + (body ? 'sv-element sv-body-' + body + (title ? ' sv-title-' + title : '') : node.flow && /^[a-z]{1,12}$/.test(node.flow) ? 'sv-element sv-flow-' + node.flow :
+        className: own + ' ' + (node.edition ? 'sv-edition-' + node.edition + ' ' : '') + (node.skip ? 'sv-skip ' : '') + (node.shape ? 'sv-shape ' : node.menu ? 'sv-menu-button ' : node.fold ? 'sv-fold ' : '') + (body ? 'sv-element sv-body-' + body + (title ? ' sv-title-' + title : '') : node.flow && /^[a-z]{1,12}$/.test(node.flow) ? 'sv-element sv-flow-' + node.flow :
             node.masthead === 'glass' || node.masthead === 'inset' ? 'sv-element sv-bar-' + node.masthead :
             node.cover === 'center' || node.cover === 'bottom' ? 'sv-element sv-cover-' + node.cover : 'sv-element'),
         'data-node': editor && node.id,
+        'data-part': editor ? undefined : node.id,
         'data-kind': node.element,
         'data-selected': editor && editor.selected === node.id,
         onClick(event: React.MouseEvent) { event.stopPropagation(); editor?.select(node.id); },
@@ -183,16 +190,26 @@ export function Element({ node, inline, editor, sampleWidth }: FragmentProps) {
             src={image.url} alt={node.decorative ? '' : node.alt ?? image.alt}/> : <span {...attrs}><Missing image={image}/></span>;
     }
     // Without an address, so that a press selects it. The look of one that leads somewhere is added.
-    if (tag === 'a') return <a {...attrs} data-link={node.href?.startsWith('#') ? 'jump' : !!node.href} tabIndex={editor ? 0 : undefined}>{node.emblem && <Mark raw={node.emblem}/>}{node.label}</a>;
+    if (tag === 'a') return <a {...attrs} aria-label={node.quiet && node.emblem ? node.label : undefined} data-link={node.href?.startsWith('#') ? 'jump' : !!node.href} tabIndex={editor ? 0 : undefined}>{node.emblem && <Mark raw={node.emblem}/>}{node.quiet && node.emblem ? null : node.label}</a>;
     const Tag = textTags.find(name => name === tag);
     if (Tag && !node.children.length) {
         const field = tag.startsWith('h') ? 'title' : 'caption';
         return editor ? <Copy attrs={attrs} tag={Tag} locked={!!node.bindings?.[field]} value={node[field]} editing={editor.editing}
             apply={text => editor.patch(node.id, { [field]: text })}/> : <Tag {...attrs}>{node[field]}</Tag>;
     }
+    if (node.shape) return <div {...attrs} aria-hidden={editor ? undefined : true} tabIndex={editor ? -1 : undefined}>{node.emblem && <Mark raw={node.emblem}/>}</div>;
+    if (node.menu) return <div {...attrs} tabIndex={editor ? -1 : undefined}><button type="button" tabIndex={-1} aria-label="Menu"><span aria-hidden="true"/></button></div>;
+    if (node.fold && node.children.length > 1 && !node.children[0].hidden && !leads(node.children[0])) {
+        // On the canvas it opens for as long as something in it is selected, so that all of it can be edited.
+        const open = node.fold === 'open' || (!!editor && holds(node, editor.selected));
+        const [first, ...rest] = node.children;
+        return <div {...attrs} data-open={open} tabIndex={editor ? -1 : undefined}><summary tabIndex={-1}><Element node={first} inline={inline} editor={editor} sampleWidth={sampleWidth}/></summary>
+            {open && rest.map(child => <Fragment key={child.id}><Element node={child} inline={inline} editor={editor} sampleWidth={sampleWidth}/>{' '}</Fragment>)}
+        </div>;
+    }
     const Container = containers.find(name => name === tag);
     if (!Container) return null;
-    return <Container {...attrs} tabIndex={node.flow && ['logos','stories','products','slides','steps'].includes(node.flow) ? 0 : editor ? -1 : undefined}>
+    return <Container {...attrs} tabIndex={node.flow && ['logos','stories','products','slides','steps','rail'].includes(node.flow) ? 0 : editor ? -1 : undefined}>
         {/* A space after each, as in the page's HTML: links beside each other break there. */}
         {node.children.map(child => <Fragment key={child.id}><Element node={child} inline={inline} editor={editor} sampleWidth={sampleWidth}/>{' '}</Fragment>)}
         {node.masthead && <MobileMenu nodes={node.children} inline={inline}/>}

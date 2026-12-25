@@ -89,12 +89,20 @@ final class Responsive
                 $rules['base']['edition'] = Editions::css($node['edition']);
             }
             if (isset($node['flow'])) {
-                $rules['base']['flow'] ??= (string) file_get_contents(__DIR__.'/../../resources/css/flow.css');
+                if ($node['flow'] !== 'rail') {
+                    $rules['base']['flow'] ??= (string) file_get_contents(__DIR__.'/../../resources/css/flow.css');
+                }
                 $node['rail'] = in_array($node['flow'], FragmentStyle::RAILS, true);
             }
             if (isset($node['masthead'])) {
                 $rules['base']['masthead'] ??= (string) file_get_contents(__DIR__.'/../../resources/css/masthead.css');
                 $node['menu'] = self::menu(array_slice($node['children'], ($node['children'][0]['element'] ?? null) === 'a' ? 1 : 0));
+            }
+            if (in_array($node['element'], ['header', 'nav'], true) && ! isset($node['masthead'])) {
+                $node['children'] = self::buttons($node['children'], self::named($node['children']));
+            }
+            if (isset($node['fold']) && (count($node['children']) < 2 || ($node['children'][0]['hidden'] ?? false) || self::menu([$node['children'][0]]) !== [])) {
+                unset($node['fold']);
             }
             if (isset($node['cover'])) {
                 $rules['base']['cover'] ??= (string) file_get_contents(__DIR__.'/../../resources/css/cover.css');
@@ -187,22 +195,71 @@ final class Responsive
     }
 
     /**
+     * Gives the menu buttons of a header its links, once each.
+     *
+     * @param  list<array<string,mixed>>  $nodes
+     * @param  list<array{href:string,label:string}>  $links
+     * @return list<array<string,mixed>>
+     */
+    private static function buttons(array $nodes, array $links): array
+    {
+        foreach ($nodes as &$node) {
+            if (($node['menu'] ?? null) === true) {
+                // A navigation in a header comes later, and its button has the links of the whole header.
+                $node['links'] ??= array_values(array_unique($links, SORT_REGULAR));
+            }
+            $node['children'] = self::buttons($node['children'], $links);
+        }
+
+        return $nodes;
+    }
+
+    /**
+     * The links for the menu of a header. Its logo and its button lead to a place that a navigation names as well:
+     * the menu needs only the one that says where it leads.
+     *
+     * @param  list<array<string,mixed>>  $nodes
+     * @return list<array{href:string,label:string}>
+     */
+    private static function named(array $nodes): array
+    {
+        $listed = [];
+        $collect = static function (array $nodes) use (&$collect, &$listed): void {
+            foreach ($nodes as $node) {
+                if ($node['hidden'] ?? false) {
+                    continue;
+                }
+                if (($node['element'] ?? null) === 'nav') {
+                    array_push($listed, ...self::menu([$node], false));
+                } else {
+                    $collect($node['children']);
+                }
+            }
+        };
+        $collect($nodes);
+        $places = array_diff(array_column($listed, 'href'), ['#']);
+
+        return array_values(array_filter(self::menu($nodes, false), static fn (array $link): bool => in_array($link, $listed, true) || ! in_array($link['href'], $places, true)));
+    }
+
+    /**
      * Mobile links reuse the validated destinations, never the source DOM or its IDs.
      *
      * @param  list<array<string,mixed>>  $nodes
      * @return list<array{href:string,label:string}>
      */
-    private static function menu(array $nodes): array
+    private static function menu(array $nodes, bool $skips = true): array
     {
         $links = [];
         foreach ($nodes as $node) {
-            if ($node['hidden'] ?? false) {
+            // “Skip to content” is for the keyboard, and no page of the menu.
+            if (($node['hidden'] ?? false) || (! $skips && isset($node['skip']))) {
                 continue;
             }
             if (($node['element'] ?? null) === 'a' && $node['href'] !== '') {
                 $links[] = ['href' => $node['href'], 'label' => $node['label']];
             }
-            array_push($links, ...self::menu($node['children']));
+            array_push($links, ...self::menu($node['children'], $skips));
         }
 
         return $links;
