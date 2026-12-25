@@ -10,6 +10,8 @@ use Illuminate\Support\Facades\Schema;
  * the database the tests run on, in tables of its own beside theirs.
  */
 
+pest()->group('databases');
+
 /** @return array<string, string> its name => its file */
 function layoutMigrations(): array
 {

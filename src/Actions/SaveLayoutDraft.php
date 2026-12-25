@@ -17,6 +17,11 @@ use Sunrice\VisualEditor\Support\SunriceBridge;
 
 final readonly class SaveLayoutDraft
 {
+    /** Bytes of a stored layout. */
+    public const LIMIT = 262144;
+
+    public const TOO_LARGE = 'This page is too large to save. Remove some sections or shorten long texts, and it saves again. Your changes are still here.';
+
     public function __construct(private SectionRegistry $registry, private LayoutRenderer $renderer) {}
 
     /**
@@ -38,7 +43,7 @@ final readonly class SaveLayoutDraft
         }
         abort_unless(SunriceBridge::mayUseLayoutMedia($user, $tree), 403);
         $encoded = json_encode($tree, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
-        abort_if(strlen($encoded) > 262144, 413);
+        abort_if(strlen($encoded) > self::LIMIT, 413, self::TOO_LARGE);
         $digest = hash('sha256', $encoded);
         $receipt = Revisions::all($scope)->where(['actor' => $actor, 'operation' => $operation])->first();
         if ($receipt !== null) {
