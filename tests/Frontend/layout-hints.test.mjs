@@ -107,3 +107,19 @@ test('separate grid gaps do not create grids or override a four-digit breakpoint
         '@media (max-width: 720px){.detail0{column-gap:8px;row-gap:8px;}}',
     ]);
 });
+
+test('priority applies only to the marked declaration and stays inside the generated cascade', () => {
+    const hints = new LayoutHints();
+    hints.inspect('.tile img', style({
+        objectPosition: '50% 20%',
+        objectFit: 'contain',
+        getPropertyPriority: (name) => name === 'object-position' ? 'important' : '',
+    }), '');
+    hints.inspect('#photo', style({ objectPosition: '50% 50%', objectFit: 'cover' }), '');
+    hints.apply({ ...element('img', [], element('div', ['tile'])), id: 'photo' }, target('img'));
+    assert.deepEqual(hints.rules, [
+        '.detail0{object-fit:contain;}',
+        '.detail0{object-position:50% 50%;object-fit:cover;}',
+        '.detail0{object-position:50% 20%;}',
+    ]);
+});

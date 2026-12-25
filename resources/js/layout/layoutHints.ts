@@ -29,6 +29,7 @@ type Hint = {
     nth: number;
     direct: boolean;
     media: string;
+    important: boolean;
     specificity: number;
     order: number;
     css: string;
@@ -85,20 +86,41 @@ export class LayoutHints {
         if (spacing.test(bottom)) section += 'padding-bottom:' + bottom + ';';
         if (!css && !grid && !section && !image) return;
         const entries = this.index.get(key) ?? [];
-        entries.push({
-            tag,
-            item: !!item,
-            nth: Number(nth || 0),
-            direct: join === ' > ',
-            media,
-            // IDs outrank classes. nth-child counts as a class, not a tag.
-            specificity: (key.startsWith('#') ? 100 : 10) + (nth ? 10 : 0) + Number(!!tag) + Number(!!item),
-            order: this.count++,
-            css,
-            grid,
-            section,
-            image,
-        });
+        // Split only our generated declarations, never source CSS. Priority
+        // changes the cascade order without leaking !important into the editor.
+        const normal = { css: '', grid: '', section: '', image: '' };
+        const priority = { ...normal };
+        const parts = { css, grid, section, image };
+        for (const part of ['css', 'grid', 'section', 'image'] as const) {
+            for (const declaration of parts[part].split(';')) {
+                if (!declaration) continue;
+                const property = declaration.slice(0, declaration.indexOf(':'));
+                let source = property;
+                if (property === 'min-height') source = 'height';
+                if (part === 'css' && tag === 'dl') source = 'margin-top';
+                if (part === 'section' && property === 'padding-top' && style.paddingBlockStart)
+                    source = 'padding-block-start';
+                if (part === 'section' && property === 'padding-bottom' && style.paddingBlockEnd)
+                    source = 'padding-block-end';
+                const dest = style.getPropertyPriority?.(source) === 'important' ? priority : normal;
+                dest[part] += declaration + ';';
+            }
+        }
+        const groups = [normal, priority].filter((group) => Object.values(group).some(Boolean));
+        if (this.count + groups.length > 128) return;
+        for (const group of groups) {
+            entries.push({
+                tag,
+                item: !!item,
+                nth: Number(nth || 0),
+                direct: join === ' > ',
+                media,
+                important: group === priority,
+                specificity: (key.startsWith('#') ? 100 : 10) + (nth ? 10 : 0) + Number(!!tag) + Number(!!item),
+                order: this.count++,
+                ...group,
+            });
+        }
         this.index.set(key, entries);
     }
 
@@ -140,7 +162,7 @@ export class LayoutHints {
             matches.some((h) => !h.media && h.grid.includes('grid-template-columns:'));
         const sections = next.localName === 'section' && !next.dataset.cover && !next.dataset.flow;
         const blocks = matches
-            .sort((a, b) => a.specificity - b.specificity || a.order - b.order)
+            .sort((a, b) => Number(a.important) - Number(b.important) || a.specificity - b.specificity || a.order - b.order)
             .map((h) => [
                 h.media,
                 h.css + (grid ? h.grid : '') + (sections ? h.section : '') + (next.localName === 'img' ? h.image : ''),
