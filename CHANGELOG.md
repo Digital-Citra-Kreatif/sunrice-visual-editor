@@ -5,6 +5,10 @@ minor version may change behaviour; what changes is said here.
 
 ## Unreleased
 
+- **Nobody undoes published work unasked.** A designer without a draft starts from the live page
+  instead of the original one. A draft started before the live page was published says so, to
+  its designer, the reviewer and the publisher, and publishing it needs an explicit confirmation.
+  Needs `php artisan migrate` (one nullable column).
 - **A published layout stays published.** A package update, a replaced or removed picture, or a
   text that became empty no longer drops the page back to the original one without a word.
   A release now stores its markup, styles and content (new nullable columns, run
