@@ -3,7 +3,7 @@
 //
 //   npm run test:bridge
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { build } from 'esbuild';
 import { chromium } from 'playwright-core';
 
@@ -20,6 +20,138 @@ const pages = {
         },
         widths: [1440],
     },
+    // A wave along the foot of a section, pulled as wide as the window is.
+    wave: {
+        css: 'section{position:relative;height:400px;padding:60px;background:#ffeedd}.wave{position:absolute;left:0;bottom:0;width:100%;height:60px}',
+        body: '<section><h1>Along the water</h1><svg class="wave" viewBox="0 0 1200 120" preserveAspectRatio="none"><path fill="#003366" d="M0 60C300 0 900 120 1200 60V120H0Z"/></svg></section><section><p>After it</p></section>',
+        check({ same, emblems }) {
+            same(['Along the water', 'After it']);
+            const [box, , , path] = emblems[0], [x, y, width, height] = box.split(' ').map(Number);
+            assert.deepEqual([x, y, width, height], [0, 0, 1200, 50], 'As flat as it was drawn');
+            assert.equal(path[4], 'scale(1 0.4167)');
+        },
+        widths: [1440],
+    },
+    // Words straight in a box of the file, without a paragraph around them.
+    words: {
+        css: 'section{padding:60px;background:#ffffff}.label{color:#aa3300;font-size:13px;font-weight:700;text-align:center;letter-spacing:2px}.big{font-size:44px;font-weight:700;color:#003366;margin-top:12px}.plate{height:200px;margin-top:20px;background:#003366;color:#ffffff;display:flex;align-items:center;justify-content:center;font-size:22px}.lines{margin-top:20px;font-size:18px;color:#445566}.after{margin-top:20px}aside{color:#662200;font-size:15px;margin-top:20px}.eyebrow{display:flex;justify-content:center;margin-top:20px;font-size:14px}',
+        body: '<section><div class="label">ABOUT US</div><div class="big">Built to last</div><div class="plate">In the middle</div><div class="lines">First street 1<br>Second town</div><aside>Beside it</aside><p class="eyebrow">In a row</p><p class="after">After all of it</p></section>',
+        check({ same }) {
+            same(['ABOUT US', 'Built to last', 'In the middle', 'First street 1', 'Second town', 'Beside it', 'In a row', 'After all of it']);
+        },
+    },
+    // A bold opening, or a link, in a sentence that goes on to another line.
+    opening: {
+        css: 'section{padding:60px;background:#ffffff}ul{width:300px}li{margin-top:16px}.note{width:300px;margin-top:30px}.note a{color:#aa3300}.price{margin-top:30px}.price b{font-size:40px}',
+        body: '<section><h1>Why us</h1><ul><li><strong>Known people</strong> who have done this for many years, all over the country</li><li><svg viewBox="0 0 20 20" width="20" height="20"><path d="M2 2h16v16H2z"/></svg><b>Short ways</b> from the first question to the last answer, without waiting</li></ul><div class="note">Read more about it in <a href="https://example.com/terms">our terms</a> before you order anything from us</div><div class="price"><b>200</b> metres</div></section>',
+        check({ now, at }) {
+            const texts = Object.entries(now);
+            for (const [name, a] of texts) for (const [other, b] of texts) if (name !== other) assert.ok(Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x) < 3 || Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y) < 5, at + '“' + name + '” lies on “' + other + '”');
+            assert.ok(now['Known people who have done this for many years, all over the country'], at + 'one sentence');
+            assert.ok(now['Short ways from the first question to the last answer, without waiting'], at + 'one sentence beside its drawing');
+            assert.equal(now['200'].size, 40, at + 'a large number on one line keeps its look');
+        },
+    },
+    // A number with two lines of words beside it.
+    figures: {
+        css: 'ul{display:flex;gap:60px;padding:60px}li{display:flex;align-items:center;gap:10px}b{font-size:40px;color:#006633}',
+        body: '<section><ul><li><b>20+</b>Kinds of<br>product</li><li><b>640</b>Shops of<br>partners</li></ul></section>',
+        check({ now, at }) {
+            const words = Object.keys(now).find(text => text.startsWith('Kinds of'));
+            assert.ok(now[words].x >= now['20+'].x + now['20+'].width && Math.abs(now[words].y - now['20+'].y) < 30, at + 'the words stand beside their number');
+            assert.ok(!now.product || Math.abs(now.product.x - now['Kinds of'].x) < 3, at + 'and under each other');
+        },
+    },
+    // A header that keeps a button on a phone, and one that has the first screen in it.
+    menu: {
+        css: 'header{display:flex;justify-content:space-between;align-items:center;padding:16px 24px;background:#ffffff}nav{display:flex;gap:24px}.logo{font-weight:700;font-size:20px;color:#223344}.order{background:#aa3300;color:#ffffff;padding:12px 20px}section{padding:60px 24px}@media(max-width:767px){nav{display:none}}',
+        body: '<header><a class="logo" href="/home">Company</a><nav><a href="/one">One</a><a href="/two">Two</a><a href="/three">Three</a></nav><a class="order" href="/order">Order now</a></header><section><h1>Welcome</h1></section>',
+        check({ same, menu, now, width, at }) {
+            same(['Company', 'Order now', 'Welcome']);
+            if (width !== 390) return;
+            assert.equal(menu.length, 1, at + 'one button for the menu');
+            clear(menu[0], now, at);
+            assert.ok(menu[0].x > now.Company.x, at + 'right of the name');
+        },
+    },
+    // The mark beside the name stays behind, and the links still end where they did.
+    ends: {
+        css: 'header{display:grid;grid-template-columns:1fr auto;padding:20px 50px}.name{display:flex;gap:12px;align-items:center}.name i{width:36px;height:20px;background:linear-gradient(90deg,#aa3300 30%,transparent 30%)}nav{display:flex;gap:24px}a{color:#223344}',
+        body: '<header><div class="name"><i></i><b>Company</b></div><nav><a href="/one">One</a><a href="/two">Two</a><a href="/three">Three</a></nav></header><section><h1>Welcome</h1></section>',
+        check({ same }) { same(['Company', 'One', 'Two', 'Three', 'Welcome'], { move: 20 }); },
+        widths: [1440],
+    },
+    'menu-in-hero': {
+        css: 'header{background:#112233;color:#ffffff;padding:20px 20px 200px}.bar{display:flex;justify-content:space-between}.bar a{color:#ffffff}nav{display:flex;gap:24px}h1{font-size:40px;margin-top:120px}@media(max-width:767px){nav{display:none}}',
+        body: '<header><div class="bar"><a href="/home">Company</a><nav><a href="/one">One</a><a href="/two">Two</a><a href="/three">Three</a></nav></div><h1>A heading that fills all of the width of a small telephone</h1></header><section><p>After</p></section>',
+        check({ menu, now, width, at }) {
+            if (width !== 390) return;
+            assert.equal(menu.length, 1, at + 'one button for the menu');
+            clear(menu[0], now, at);
+            assert.ok(menu[0].y < 60, at + 'in the line of the name');
+        },
+    },
+    // A photo behind the words of the first screen, and figures that run out of it on a phone.
+    layers: {
+        css: '.hero{position:relative;display:flex;align-items:center;min-height:700px;overflow:hidden;background:#112233}.hero img{position:absolute;right:0;top:0;width:60%;height:700px;object-fit:cover}.words{position:relative;z-index:1;color:#ffffff;padding:0 0 0 60px;flex:0 0 640px}.words h1{font-size:60px}.figures{position:relative;z-index:1;color:#ffffff;padding-left:60px;flex:0 0 300px}@media(max-width:767px){.words{padding-left:20px;flex-basis:340px}.words h1{font-size:40px}}',
+        body: '<div class="hero"><img src="a.png" alt="Work"><div class="words"><h1>Large works</h1><p>From start to end</p></div><div class="figures"><p>90 people</p></div></div><section><p>After</p></section>',
+        check({ same, width }) {
+            same(width === 390 ? ['Large works', 'From start to end', 'After'] : ['Large works', 'From start to end', '90 people', 'After']);
+        },
+    },
+    // A photo that fades into the ground it stands on, cut off by its section, and a colour under its frame.
+    faded: {
+        css: '.hero{position:relative;overflow:hidden;height:500px;background:#ee4433;color:#ffffff}.hero h1{position:relative;z-index:2;font-size:60px;padding:160px 0 0 60px;width:760px}.photo{position:absolute;right:0;bottom:0;width:70%;mask-image:linear-gradient(to right,transparent 0,#000 30%)}.photo img{width:100%}.card{position:relative;width:400px;height:300px;margin:80px auto 80px 200px}.card:before{content:"";position:absolute;inset:40px -60px -40px 60px;background:#003366}.card img{position:relative;width:100%;height:100%;object-fit:cover}.wrap{display:flow-root}',
+        body: '<section class="hero"><h1>Bright corn sticks</h1><div class="photo"><img src="a.png" alt="A child"></div></section><section class="wrap"><div class="card"><img src="a.png" alt="A card"></div><p>After</p></section>',
+        check({ same, colors, at }) {
+            same(['Bright corn sticks']);
+            assert.deepEqual(colors([[0.31, 250], [0.99, 480]]).was.map(near), colors([[0.31, 250], [0.99, 480]]).now.map(near), at + 'the photo fades in from the left, to its corner');
+            const spots = [[300 / 1440, 700], [630 / 1440, 850]];
+            assert.deepEqual(colors(spots).now.map(near), colors(spots).was.map(near), at + 'the colour lies under the photo');
+        },
+        widths: [1440],
+    },
+    // Words that only come when the pointer is on their card, and light around a corner of a photo.
+    pointer: {
+        css: '.row{display:grid;grid-template-columns:1fr 1fr;gap:20px;padding:40px}.card{position:relative;height:300px;display:block;color:#ffffff;isolation:isolate}.card img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-1}.card div{position:absolute;left:24px;bottom:24px}.card b{display:block;font-size:28px;line-height:34px}.card i{display:flex;align-items:center;height:0;opacity:0;font-style:normal}.card:hover i{height:20px;opacity:1}.hero{position:relative;height:500px;isolation:isolate;padding:180px 60px}.hero img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}.hero:before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(50% 80% at 100% 30%,rgb(240 70 30/.5),transparent),radial-gradient(60% 90% at 0 50%,rgb(255 255 255/.95) 50%,transparent)}',
+        body: '<section class="hero"><img src="a.png" alt="Field"><h1>Strong machines</h1></section><section class="row"><div class="card"><img src="a.png" alt="One"><div><b>Cloves</b><i>See more of it</i></div></div><div class="card"><img src="a.png" alt="Two"><div><b>Pepper</b><i>See more of this</i></div></div></section>',
+        check({ same, now, colors, at }) {
+            same(['Strong machines', 'Cloves', 'Pepper']);
+            assert.ok(!now['See more of it'] && !now['See more of this'], at + 'words under the pointer stay away');
+            const [left, right] = colors([[0.1, 100], [0.97, 150]]).now;
+            assert.ok(left[0] > 230 && left[2] > 230, at + 'white behind the words: ' + left);
+            assert.ok(right[0] > right[2], at + 'red in the corner: ' + right);
+        },
+        widths: [1440],
+    },
+    // What stood left of the words does not come along.
+    beside: {
+        css: '.grid{width:1100px;margin:0 auto;display:grid;grid-template-columns:1fr 1fr;gap:60px}canvas{width:100%;height:300px;background:#eeeeee}section{padding:80px 0}',
+        body: '<section><div class="grid"><canvas width="500" height="300"></canvas><div><h2>Our way</h2><p>We talk first, and then we draw it.</p><p><a href="/more">Read on</a></p></div></div></section><section><p>After</p></section>',
+        check({ now, at }) {
+            for (const text of ['Our way', 'We talk first, and then we draw it.', 'Read on']) assert.ok(now[text].x >= 160 && now[text].x < 760, at + '“' + text + '” keeps away from the edge of the window: ' + now[text].x);
+        },
+        widths: [1440],
+    },
+    // A closing section that is a form: its words stay, its fields don't.
+    form: {
+        css: '.end{padding:80px 60px;background:#112233;color:#ffffff}h2{font-size:44px}button{margin-top:20px;background:#ff5522;color:#ffffff;border:0;padding:16px 28px;font:700 16px Arial}input{display:block;margin-top:20px;height:40px}.find{padding:20px}',
+        body: '<section><h1>Parts</h1><form class="find"><input placeholder="Search"><button>Find</button></form></section><form class="end"><h2>Send the drawing</h2><p>An engineer looks at it today.</p><label>Your name <input name="n"></label><button>Upload it</button></form>',
+        check({ same, now, report, counts, at }) {
+            for (const text of ['Send the drawing', 'An engineer looks at it today.', 'Upload it']) assert.ok(now[text], at + '“' + text + '” is there');
+            assert.equal(now['Send the drawing'].size, 44);
+            assert.ok(!now.Find && !Object.keys(now).some(text => /Your name/.test(text)), at + 'fields and their names stay behind');
+            assert.ok(report.some(line => line.kind === 'form' && line.what.includes('Your name')) && report.some(line => line.kind === 'form' && line.what.includes('Search')), at + 'the fields are listed');
+            assert.ok(report.some(line => line.kind === 'button' && line.what === 'Upload it'), at + 'the button is listed');
+            assert.deepEqual(counts.texts, [4, 4]);
+        },
+    },
+};
+/** Colours that a different way of drawing the same thing gives are the same. */
+const near = color => color.map(part => Math.round(part / 40));
+/** The button of the menu lies on nothing. */
+const clear = (menu, now, at) => {
+    for (const [text, own] of Object.entries(now)) assert.ok(Math.min(menu.x + menu.width, own.x + own.width) <= Math.max(menu.x, own.x) || Math.min(menu.y + menu.height, own.y + own.height) <= Math.max(menu.y, own.y), at + 'the menu button lies on “' + text + '”');
 };
 
 const { outputFiles } = await build({
@@ -75,7 +207,7 @@ try {
                     el.scrollIntoView({ block: 'center' });
                     const line = range.getClientRects()[0], top = view.elementFromPoint(line.x + line.width / 2, line.y + line.height / 2);
                     frame.contentWindow.scrollTo(0, 0);
-                    found[text] ??= { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height), color: style.color, size: parseFloat(style.fontSize), weight: Number(style.fontWeight), align: style.textAlign.replace('start', 'left'), under: !top || !(el.contains(top) || top.contains(el)), last: Math.round(range.getClientRects()[range.getClientRects().length - 1].x) };
+                    found[text] ??= { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height), color: style.color, size: Math.round(parseFloat(style.fontSize)), weight: Number(style.fontWeight), align: style.textAlign.replace('start', 'left'), under: !top || !(el.contains(top) || top.contains(el)), last: Math.round(range.getClientRects()[range.getClientRects().length - 1].x) };
                 }
                 return found;
             };
@@ -83,12 +215,30 @@ try {
             for (const width of widths) {
                 const [one, two] = [await draw(html, width), await draw('<!doctype html><style>' + styles + '</style>' + out.replace(/<link[^>]*>/, ''), width)];
                 const view = two.contentDocument;
-                result.on[width] = { was: looks(one), now: looks(two), long: [one, two].map(frame => frame.contentDocument.documentElement.scrollHeight), wide: view.documentElement.scrollWidth, drawings: view.querySelectorAll('[data-emblem]').length,
+                result.on[width] = { was: looks(one), now: looks(two), long: [one, two].map(frame => frame.contentDocument.documentElement.scrollHeight), wide: view.documentElement.scrollWidth, drawings: view.querySelectorAll('[data-emblem]').length, emblems: Array.from(view.querySelectorAll('[data-emblem]'), el => JSON.parse(el.dataset.emblem)),
                     menu: Array.from(view.querySelectorAll('[data-menu]')).filter(el => el.offsetWidth).map(el => { const { x, y, width, height } = el.getBoundingClientRect(); return { x, y, width, height }; }) };
+                result.on[width].html = [one, two].map(frame => frame.contentDocument.documentElement.outerHTML);
                 one.remove(); two.remove();
             }
             return result;
         }, [base + css, body, head, files, edition, widths]);
+        const shots = {};
+        if (/colors/.test(String(check))) for (const width of widths) shots[width] = await Promise.all(seen.on[width].html.map(async html => {
+            const look = await browser.newPage({ viewport: { width, height: 1200 } });
+            await look.setContent(html);
+            const png = await look.screenshot();
+            if (process.env.SHOT) writeFileSync(process.env.SHOT + '-' + name + '-' + seen.on[width].html.indexOf(html) + '.png', png);
+            const pixels = await look.evaluate(async data => {
+                const img = new Image(); img.src = data; await img.decode();
+                const canvas = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height }), pen = canvas.getContext('2d');
+                pen.drawImage(img, 0, 0);
+                window.pixel = (x, y) => Array.from(pen.getImageData(Math.round(x * img.width), y, 1, 1).data.slice(0, 3));
+                return Array.from({ length: 101 }, (_, x) => Array.from({ length: 120 }, (_, y) => window.pixel(Math.min(0.999, x / 100), y * 10)));
+            }, 'data:image/png;base64,' + png.toString('base64'));
+            await look.close();
+            return (x, y) => pixels[Math.round(x * 100)][Math.round(y / 10)];
+        }));
+        for (const width of widths) delete seen.on[width].html;
         if (process.env.SHOW) console.log(name, JSON.stringify(seen, null, 1));
         for (const width of widths) {
             const own = seen.on[width], at = name + ' at ' + width + ': ';
@@ -102,7 +252,9 @@ try {
                     assert.ok(Math.abs(a.x - z.x) <= move && Math.abs(a.y - z.y) <= move, at + '“' + text + '” stands at ' + [z.x, z.y] + ', and in the file at ' + [a.x, a.y]);
                 }
             };
-            check({ ...seen, ...own, width, at, same });
+            /** The colours at these spots: a share of the width, and pixels from the top. */
+            const colors = spots => ({ was: spots.map(([x, y]) => shots[width][0](x, y)), now: spots.map(([x, y]) => shots[width][1](x, y)) });
+            check({ ...seen, ...own, width, at, same, colors });
         }
     }
     // A frame that is wider than the window, sent by hand, is cut off at its edge.

@@ -18,6 +18,11 @@ export function settable(node: Section, scope: PaintScope, key: string): boolean
     return !!local[key] || Object.keys(local).length < limit;
 }
 
+/** Whether an image is as high as what holds it, whatever height is set for it. */
+export function fillsPlace(paint: Paint): boolean {
+    return !!paint['min-height'] && cssValue(paint['min-height']) === '100%';
+}
+
 /** The device without its own say in what is now set for all screens, down to one side of a shorthand. */
 function giveWay(edits: Section['edits'], device: PaintScope, keys: string[]): Section['edits'] {
     const now = edits?.[device];

@@ -27,6 +27,14 @@ export function shared(a: Box, b: Box): Box {
     const x = Math.max(a.x, b.x), y = Math.max(a.y, b.y);
     return { x, y, width: Math.max(0, Math.min(right(a), right(b)) - x), height: Math.max(0, Math.min(bottom(a), bottom(b)) - y) };
 }
+/** Which part of a photo shows once this box is all that is left of it, as a place for it in that box. */
+export function kept(look: Look, box: Box): string | undefined {
+    if (!look.ratio || !(look.height - box.height > look.height * 0.05 || look.width - box.width > look.width * 0.05)) return;
+    const [x, y] = look.style['object-position'].split(' ').map(value => value.endsWith('%') ? parseFloat(value) / 100 : 0.5);
+    const [wide, high] = [Math.max(look.width, look.height / look.ratio), Math.max(look.height, look.width * look.ratio)];
+    const shown = (size: number, start: number, cut: number) => size - cut < 2 ? 50 : Math.min(100, Math.max(0, Math.round(-start / (size - cut) * 100)));
+    return shown(wide, look.x + (look.width - wide) * x - box.x, box.width) + '% ' + shown(high, look.y + (look.height - high) * y - box.y, box.height) + '%';
+}
 export function around(boxes: Box[]): Box {
     const x = Math.min(...boxes.map(box => box.x)), y = Math.min(...boxes.map(box => box.y));
     return { x, y, width: Math.max(...boxes.map(right)) - x, height: Math.max(...boxes.map(bottom)) - y };
@@ -38,7 +46,7 @@ const bare = (look: Look, box: Box): Look => ({ x: box.x, y: box.y, width: box.w
 export const drawn = (look: Look) => !/^rgba\(.*, 0\)$|^transparent$/.test(look.style['background-color']) || /gradient\(/.test(look.style['background-image'])
     || ['top', 'right', 'bottom', 'left'].some(side => parseFloat(look.style['border-' + side + '-width']) > 0) || look.style['box-shadow'] !== 'none';
 
-export function structure(frame: HTMLElement, from: Map<Element, Element>, words: Map<Element, [Element, number]>, measured: Measurement, address: (link: Element) => string): Shaped {
+export function structure(frame: HTMLElement, from: Map<Element, Element>, words: Map<Element, [Element, number | number[]]>, measured: Measurement, address: (link: Element) => string): Shaped {
     const boxes = new Map<Element, Looks>();
     const away: Element[] = [], dropped: Element[] = [], folded: Element[] = [], twins: Shaped['twins'] = [], gathered: Shaped['gathered'] = [];
     const first = (el: Element): Look | undefined => boxes.get(el)?.find(Boolean);
@@ -56,7 +64,9 @@ export function structure(frame: HTMLElement, from: Map<Element, Element>, words
         } else if (text) {
             const [owner, n] = text;
             const own = measured.looks.get(owner) ?? measured.opened.get(owner);
-            if (own) boxes.set(el, own.map(look => { const box = n < 0 ? look?.runs?.get(-n - 1) : look?.texts?.get(n); return look && box && bare(look, box); }) as Looks);
+            // Words with a bold one among them stand where all of them do.
+            const all = (look: Look, i: number) => { const some = (n as number[]).flatMap(k => look.texts?.get(k) ?? (measured.looks.get(owner.childNodes[k] as Element) ?? measured.opened.get(owner.childNodes[k] as Element))?.[i] ?? []); return some.length ? around(some) : undefined; };
+            if (own) boxes.set(el, own.map((look, i) => { const box = look && (Array.isArray(n) ? all(look, i) : n < 0 ? look.runs?.get(-n - 1) : look.texts?.get(n)); return look && box && bare(look, box); }) as Looks);
             if (!measured.looks.has(owner)) closed.add(el);
         }
     }
@@ -141,6 +151,12 @@ export function structure(frame: HTMLElement, from: Map<Element, Element>, words
         if (!own || !boxes.get(el)!.every(look => !look || look.faint)) continue;
         if (Array.from(el.parentElement!.children).some(other => other !== el && other.textContent?.trim() && first(other) && !first(other)!.faint && area(shared(first(other)!, own)) > 0.2 * area(own))) { dropped.push(el); el.remove(); }
     }
+    // So do words that come under the pointer where other words stand without it.
+    for (const el of frame.querySelectorAll('*')) {
+        const own = first(el), source = from.get(el);
+        if (!own || !source || !frame.contains(el) || closed.has(el) || !measured.pointed.has(source) || !el.textContent?.trim() || !boxes.get(el)!.every(look => !look || look.faint)) continue;
+        if (Array.from(el.parentElement!.querySelectorAll('*')).some(other => !other.childElementCount && other.textContent?.trim() && !el.contains(other) && first(other) && !first(other)!.faint && area(shared(first(other)!, own)) > 0.2 * Math.min(area(own), area(first(other)!)))) { dropped.push(el); el.remove(); }
+    }
     for (const el of Array.from(closed)) {
         if (!closed.has(el) || !frame.contains(el) || closed.has(el.parentElement!) || folded.includes(el)) continue;
         const source = from.get(el);
@@ -162,6 +178,8 @@ export function structure(frame: HTMLElement, from: Map<Element, Element>, words
             continue;
         }
         if (!source) { aside(el); continue; }
+        // Under the pointer only: nobody opens it, and it says something about the part it is in.
+        if (measured.pointed.has(source)) { dropped.push(el); el.remove(); continue; }
         if (source.parentElement?.localName === 'details') {
             const label = parent.firstElementChild!;
             if (label !== el && !label.querySelector('a[href]') && parent.localName === 'div' && from.get(parent) === source.parentElement) { parent.dataset.fold = 'shut'; continue; }
@@ -271,7 +289,8 @@ export function structure(frame: HTMLElement, from: Map<Element, Element>, words
             const box = clip ?? (measured.page[i]!);
             return right(around(items)) > right(box) + 8 || around(items).x < box.x - 8;
         });
-        if (!runs) continue;
+        // What lies over each other on another screen is a photo with words on it, and no track.
+        if (!runs || turns.some(i => { const items = kids.map(child => boxes.get(child)?.[i]).filter(look => look !== undefined); return items.some((a, n) => items.some((b, m) => m > n && area(shared(a, b)) > 0.1 * Math.min(area(a), area(b)))); })) continue;
         const strip = el.localName === 'div' ? el : wrap('rail', kids, hull(kids));
         strip.dataset.flow = 'rail';
         // Its own box is what can be seen of it.
@@ -285,21 +304,34 @@ export function structure(frame: HTMLElement, from: Map<Element, Element>, words
         }) as Looks);
     }
 
+    // Pushed out of its section on a small screen, where that cuts it off: nobody sees it there.
+    for (const el of frame.querySelectorAll('p,a,h1,h2,h3,h4,h5,h6,img,div')) {
+        const all = boxes.get(el);
+        if (!all || el.closest('[data-flow],[data-fold]') || !el.closest('section,header,footer,main > *,[data-edition] > *')) continue;
+        const out = all.map((look, i) => {
+            if (!look) return false;
+            for (let at = el.parentElement; at && at !== frame; at = at.parentElement) { const own = boxes.get(at)?.[i]; if (own?.clip) return look.x >= right(own) - 1 || right(look) <= own.x + 1; }
+            return false;
+        });
+        if (out.some(Boolean) && all.some((look, i) => look && !out[i])) boxes.set(el, all.map((look, i) => out[i] ? undefined : look) as Looks);
+    }
+
     // Colours over a photo or behind a card, drawn by the stylesheet.
     const veils: { el: HTMLElement; size: number }[] = [];
     for (const el of [...frame.querySelectorAll('*')]) {
         const all = boxes.get(el);
-        const holds = !el.matches('img,p,a,h1,h2,h3,h4,h5,h6,[data-menu],[data-shape]') && el.childElementCount > 0;
+        // Of a photo only what fades it, after it.
+        const holds = el.matches('img') || !el.matches('p,a,h1,h2,h3,h4,h5,h6,[data-menu],[data-shape]') && el.childElementCount > 0;
         if (el.matches('[data-shape]:not([data-emblem])') && all) veils.push({ el: el as HTMLElement, size: Math.max(...all.map(look => look ? area(look) : 0)) });
         if (!all || !holds) continue;
         for (const side of ['before', 'after'] as const) {
             let last: Element | undefined;
-            for (const n of [0, 1, 2]) {
+            for (const n of [0, 1, 2, 3]) {
                 const looks = all.map(look => look?.veils?.filter(veil => veil.side === side)[n]) as [Veil | undefined, Veil | undefined, Veil | undefined];
                 if (!looks.some(Boolean)) break;
                 const veil = frame.ownerDocument.createElement('div');
                 veil.dataset.shape = 'true';
-                if (last) last.after(veil); else if (side === 'before') el.prepend(veil); else el.append(veil);
+                if (last) last.after(veil); else if (el.localName === 'img') el.after(veil); else if (side === 'before') el.prepend(veil); else el.append(veil);
                 last = veil;
                 boxes.set(veil, looks);
                 veils.push({ el: veil, size: Math.max(...looks.map(look => look ? area(look) : 0)) });
@@ -330,7 +362,10 @@ export function structure(frame: HTMLElement, from: Map<Element, Element>, words
             inside = at;
         }
         if (inside === el || at.matches('[data-fold]')) continue;
-        if (own.z < 0 || own.z < (first(inside)?.z ?? 0) || (own.z === 0 && el.matches('img,[data-shape]'))) inside.before(el); else inside.after(el);
+        // Its frame has what is drawn over it: then it goes below that frame, not on top of it.
+        const later = Array.from(inside.querySelectorAll('*')).some(other => !!(el.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING) && !el.contains(other) && boxes.get(other)?.[i] && boxes.get(other)![i]!.z >= own.z && area(shared(boxes.get(other)![i]!, own)) > 0.2 * Math.min(area(own), area(boxes.get(other)![i]!)));
+        if (later) { boxes.set(el, boxes.get(el)!.map((look, n) => look && { ...look, z: Math.min(look.z, boxes.get(inside)?.[n]?.z ?? look.z) }) as Looks); inside.before(el); }
+        else if (own.z < 0 || own.z < (first(inside)?.z ?? 0) || (own.z === 0 && el.matches('img,[data-shape]'))) inside.before(el); else inside.after(el);
     }
 
     // Photos in a frame that stands out above their section: smaller, so that all of them fit in it.
@@ -342,6 +377,16 @@ export function structure(frame: HTMLElement, from: Map<Element, Element>, words
             if (!own?.loose || !room || own.width > room.width) continue;
             const low = Math.min(bottom(own), bottom(room)), high = low - Math.max(own.y, room.y), part = high / own.height;
             if (part >= 0.9 || part < 0.3) continue;
+            // Cut off by its section, and not seen above it.
+            if (room.clip) {
+                for (const at of [el, ...el.querySelectorAll('*')]) {
+                    const look = boxes.get(at)?.[i], cut = look && shared(look, room);
+                    if (!look || !cut || !area(cut)) continue;
+                    const place = at.localName === 'img' ? kept(look, cut) : undefined;
+                    boxes.set(at, boxes.get(at)!.map((same, n) => n === i ? { ...look, ...cut, ...(place ? { style: { ...look.style, 'object-position': place, 'object-fit': 'cover' } } : {}) } : same) as Looks);
+                }
+                continue;
+            }
             const middle = own.x + own.width / 2;
             for (const at of [el, ...el.querySelectorAll('*')]) {
                 const look = boxes.get(at)?.[i];
@@ -409,6 +454,23 @@ export function structure(frame: HTMLElement, from: Map<Element, Element>, words
         if (source && child.childElementCount && !from.has(child)) from.set(child, source);
     }
 
+    /** A free place for the button of the menu, in the line of the logo: at the right, or else left of what stands there. */
+    const room = (top: Element, links: Element[], i: Turn): Box => {
+        const page = measured.page[i]!.width, own = boxes.get(top)![i]!, end = Math.min(right(own), page);
+        const parts = Array.from(frame.querySelectorAll('p,a,h1,h2,h3,h4,h5,h6,img,[data-shape],[data-menu]')).flatMap(part => { const look = boxes.get(part)?.[i]; return look && !part.querySelector('p,a,img,h1,h2,h3') && look.width < page * 0.6 && look.opacity !== 0 ? [{ part, look: look.ink && !drawn(look) ? { ...look, ...look.ink } : look }] : []; });
+        const lead = parts.filter(({ part, look }) => top.contains(part) && look.y < own.y + 160 && look.height >= 10).sort((a, b) => a.look.y - b.look.y)[0]?.look;
+        const middle = lead ? lead.y + Math.min(lead.height, 120) / 2 : own.y + Math.min(own.height, 60) / 2;
+        const place = (x: number): Box => ({ x, y: Math.max(own.y, middle - 22), width: 44, height: 44 });
+        const free = (box: Box) => box.x >= 8 && !parts.some(({ look }) => area(shared({ ...box, x: box.x - 4, width: 52 }, look)) > 0);
+        const edge = place(end - 60);
+        const spots = [edge, ...parts.map(({ look }) => place(look.x - 52)).filter(box => box.x < edge.x).sort((a, b) => b.x - a.x)];
+        const found = spots.find(free);
+        if (found) return found;
+        // No room at all: a link that the menu has too makes some.
+        const last = links.filter(link => boxes.get(link)?.[i] && area(shared(edge, boxes.get(link)![i]!)) > 0)[0];
+        if (last) boxes.set(last, boxes.get(last)!.map((look, n) => n === i ? undefined : look) as Looks);
+        return edge;
+    };
     // A header without its links on a small screen has them in a menu.
     for (const top of frame.querySelectorAll<HTMLElement>('header,nav')) {
         if (frame.querySelector('[data-menu]')) break;
@@ -419,7 +481,11 @@ export function structure(frame: HTMLElement, from: Map<Element, Element>, words
         const menu = frame.ownerDocument.createElement('div');
         menu.dataset.menu = 'true';
         const all = boxes.get(top)!;
-        boxes.set(menu, turns.map(i => all[i] && count[i] <= count[0] / 2 ? { ...bare(all[i], { x: right(all[i]) - 60, y: all[i].y + all[i].height / 2 - 22, width: 44, height: 44 }) } : undefined) as Looks);
+        const kids = Array.from(top.children);
+        boxes.set(menu, turns.map(i => all[i] && count[i] <= count[0] / 2 ? bare(all[i], room(top, links, i)) : undefined) as Looks);
+        // Before what stands right of it, so that they are a row.
+        const next = kids.find(kid => turns.some(i => { const [own, at] = [boxes.get(kid)?.[i], boxes.get(menu)![i]]; return own && at && own.x >= right(at); }));
+        if (next) { next.before(menu); continue; }
         top.append(menu);
     }
     for (const link of folded) boxes.delete(link);

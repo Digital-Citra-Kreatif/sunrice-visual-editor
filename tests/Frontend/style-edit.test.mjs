@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { clearPaint, describeImage, hasToken, nearestSpacing, keeps, overruled, paintAt, palette, perDevice, projectStyle, setFontSize, setImage, setPaint, setSource, setToken, settable, tokenAt } from '../../resources/js/layout/styleEdit.ts';
+import { clearPaint, describeImage, fillsPlace, hasToken, nearestSpacing, keeps, overruled, paintAt, palette, perDevice, projectStyle, setFontSize, setImage, setPaint, setSource, setToken, settable, tokenAt } from '../../resources/js/layout/styleEdit.ts';
 
 const node = (data = {}) => ({ id: 'n', type: 'fragment', element: 'h1', title: 'Seeds', caption: '', field: null, media: null, spacing: 'normal', children: [], ...data });
 const inline = (data = {}) => ({ published: {}, images: { cover: { id: 1 }, garden: { id: 2 } }, ...data });
@@ -130,4 +130,10 @@ test('a project style for all screens shows on the device at hand', () => {
 test('a line height for all screens is never low because one device has large text', () => {
     const node = { id: 'a', type: 'fragment', element: 'h1', children: [], paint: { 'line-height': ['px', 30] }, edits: { desktop: { 'font-size': ['px', 40] } } };
     assert.deepEqual(setFontSize(node, 'all', 1440, 'desktop', 40, 50).edits, { all: { 'font-size': ['px', 50], 'line-height': ['number', 1.2] } });
+});
+
+test('knows an image that fills its place, where a height of its own does nothing', () => {
+    assert.equal(fillsPlace({ height: ['px', 0], 'min-height': ['%', 100] }), true);
+    assert.equal(fillsPlace({ height: ['px', 400] }), false);
+    assert.equal(fillsPlace({ 'min-height': ['px', 100] }), false);
 });

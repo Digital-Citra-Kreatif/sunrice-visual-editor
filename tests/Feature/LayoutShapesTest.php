@@ -25,7 +25,9 @@ it('gives a header a menu of its own links that needs no script', function () {
     $html = '<div data-edition="3"><header><a href="/">Studio</a><nav><a href="/work">Work</a><a href="/work">Work</a><a href="#sv-target-1">Contact</a></nav><div data-menu="true"></div></header><section data-anchor="sv-target-1"><p>Write to us</p></section></div>';
     $page = ($this->draw)($html)['html'];
     preg_match('/popovertarget="(sv-menu-[a-f0-9-]+)"/', $page, $id);
-    expect($page)->toContain('<nav popover autofocus tabindex="-1" id="'.$id[1].'" aria-label="Menu">', 'popovertargetaction="hide" aria-label="Close menu"')
+    expect($page)->toContain('<nav popover autofocus tabindex="-1" id="'.$id[1].'" aria-label="Menu">', 'popovertargetaction="hide" aria-label="Close menu"',
+        // It only ever shows the menu, so that one press is enough after a link to a place on the page.
+        'popovertargetaction="show" aria-label="Menu"')
         ->not->toContain('<script', 'onclick');
     $menu = substr($page, (int) strpos($page, '<nav popover'), 900);
     $menu = substr($menu, 0, (int) strpos($menu, '</nav>'));

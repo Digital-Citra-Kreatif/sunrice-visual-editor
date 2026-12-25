@@ -588,8 +588,7 @@ could not be measured gets the general layout of edition 2 and says so in the re
 What the file shows one at a time (tabs, slides) becomes a strip that scrolls sideways, what folds open
 becomes a `details`, and the menu button of a header opens a menu: a `popover` that closes with its button, with
 Escape and with a press beside it, and is out of sight once a link in it is chosen. To the browser it is still open
-then, until the next press anywhere; if that press is on the menu button itself, it takes a second one to open the
-menu again. All of it works without a script. Parts that only
+then; its button only ever shows it, so one press brings it back. All of it works without a script. Parts that only
 a script of the file could show stand folded at the end of their section, behind a line with their number.
 
 `compare.ts` then compares the new page, drawn out of sight at the three widths, with the measured file:

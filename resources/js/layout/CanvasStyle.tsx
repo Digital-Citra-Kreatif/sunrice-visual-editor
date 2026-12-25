@@ -8,7 +8,7 @@ import { asLink, asText, places } from './linkEdit';
 import { choices, pictureOf } from './pictures';
 import { cssValue, sides } from './paint';
 import { setEverywhere } from './reach';
-import { clearPaint, describeImage, full, keeps, setFontSize, hasToken, overruled, paintAt, palette, perDevice, projectStyle, setImage, setPaint, setSource, setToken, settable, tokenAt, tokenNames, tokens, words, type Token } from './styleEdit';
+import { clearPaint, describeImage, fillsPlace, full, keeps, setFontSize, hasToken, overruled, paintAt, palette, perDevice, projectStyle, setImage, setPaint, setSource, setToken, settable, tokenAt, tokenNames, tokens, words, type Token } from './styleEdit';
 
 export type Row = '' | 'link' | 'image' | 'alt' | 'color' | 'background-color' | 'spacing' | 'corners' | 'crop' | 'why';
 type Props = {
@@ -103,6 +103,7 @@ export const CanvasStyle = memo(function CanvasStyle({ node, tree, inline, width
     const radius = paint['border-radius'];
     const cropped = ['object-fit', 'height', 'object-position'].filter(key => local[key]);
     const height = paint.height;
+    const fills = fillsPlace(paint);
     const spaced = paddings.filter(key => local[key]);
     return <>
         <div className="sv-style-main">
@@ -167,10 +168,10 @@ export const CanvasStyle = memo(function CanvasStyle({ node, tree, inline, width
                     <option value="">Default</option>
                     {['cover', 'contain', 'fill'].map(value => <option key={value} value={value}>{words[value]}</option>)}
                 </select></label>
-                <label>Height<Numeric aria-label="Image height" min={0} max={1920} step={1} disabled={!settable(node, scope, 'height')}
+                <label>Height<Numeric aria-label="Image height" min={0} max={1920} step={1} disabled={!settable(node, scope, 'height') || fills}
                     value={height?.[0] === 'px' ? Number(height[1]) : undefined} shown={measured.height} set={n => apply('height', ['px', n])}/>px</label>
                 <span>Focus</span><Focus value={paint['object-position']} disabled={!settable(node, scope, 'object-position')} set={value => apply('object-position', value)}/>
-                <p>{paint['object-fit']?.[1] === 'cover' ? 'Set the height here and the width with the handle on the image. Focus is the part that stays in view.' : 'To crop, choose Fill the frame, then set a height and a width. Focus is the part that stays in view.'}</p>
+                <p>{fills ? 'This image fills its place, so its height follows from what holds it. Set the height there. Focus is the part that stays in view.' : paint['object-fit']?.[1] === 'cover' ? 'Set the height here and the width with the handle on the image. Focus is the part that stays in view.' : 'To crop, choose Fill the frame, then set a height and a width. Focus is the part that stays in view.'}</p>
             </>}
             {open === 'corners' && <label>Rounding<Numeric aria-label="Corner rounding" min={0} max={320} step={1} disabled={!settable(node, scope, 'border-radius')}
                 value={radius?.[0] === 'px' && radius.length === 2 ? Number(radius[1]) : undefined} shown={measured['border-radius']} set={n => apply('border-radius', ['px', n])}/>
