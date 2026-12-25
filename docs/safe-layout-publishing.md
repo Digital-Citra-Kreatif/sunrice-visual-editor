@@ -360,8 +360,8 @@ the workstation isolated until an independent security review.
 
 Use balanced lowercase tags, quoted attributes, UTF-8 and XML-compatible
 entities such as `&amp;`. The parser accepts the HTML void spelling of `img` and `link`.
-It counts elements and text, including whitespace, up to 500 nodes and depth
-20. Input is limited to 100,000 bytes. XMLReader runs in a separate process
+It counts elements and text, including whitespace, up to 1,000 nodes and depth
+20. A layout holds up to 500 parts, 100 in one section. Input is limited to 100,000 bytes. XMLReader runs in a separate process
 with a 16 MiB PHP heap, 128 MiB address space, one CPU second and a two-second
 wall timeout. Declarations and processing instructions are blocked before
 parsing, external resolution is disabled and there is no recovery parser.
@@ -375,6 +375,34 @@ preview and media IDs before creating the draft. The same path reuses its
 selection. Paths with the same filename in separate folders stay distinct.
 Use **Paste again** to change a match. The editor never reads or uploads the
 referenced file. It saves the authorized field and media ID, not the path.
+
+A person who may see the media library can name one of its photos directly, as
+`src="@media/12"`, `data-phone="@media/13"` or `data-tablet`. The record is looked up
+on the server, has to be a public picture, and is checked again on every save,
+preview and publication.
+
+### Import a website folder
+
+**Import HTML** → **Import a website folder** takes a finished static design in three steps:
+
+1. **File.** The folder with `index.html` at its top. It is read in the browser and
+   not uploaded; scripts never run.
+2. **Photos.** Each photo is looked for among the page's published photos and, by
+   file name, in the media library, and matched only when both show the same: they are
+   compared at 12 × 12 pixels, and their proportions may differ by 2%. Photos that aren't
+   on the site yet are uploaded or chosen together through the panel's own dialog and find
+   their place the same way. A photo that is still open has to be chosen or left out.
+3. **Review.** A preview beside the list of what did not come along (forms, popups,
+   videos, drawings, background photos, photos left out), what is there but needs
+   finishing (a button without an address) and what was in the file twice. Each entry
+   says where it was and what to do. The list can be saved as a text file. Creating the
+   draft asks to confirm that it was read.
+
+A button becomes a link without an address, with its photo and text kept; tabs become
+links to their panels, and hidden panels are shown. `lossReport.ts` works out the list from
+what arrived, not from what the converter meant to do. `npm run test:bridge` checks in Chrome that
+every text, photo and button of a sample page is on the new page or in that list.
+`tests/Browser/guided-import.mjs` takes the three steps in a disposable lab.
 
 Use up to 24 paths of at most 200 ASCII characters each. Use simple names with
 letters, digits, underscores, dots and hyphens, optional leading `/` or `./`,
@@ -1325,13 +1353,13 @@ Changing page mode invalidates outstanding import approval fingerprints.
 The site developer controls the page shell, SEO and the placement of the
 managed layout. Use a dedicated slot with no duplicate header or footer.
 
-1. Open a CMS project or local website. In **Use in Sunrice**, choose
-   **Prepare full page**. This transfers the supported content of the entire
+1. Choose **Import a website folder**, or open a CMS project or local website and
+   choose **Import the whole page** in **Use in Sunrice**. This transfers the supported content of the entire
    document to a separate layout revision. Saving the private project alone
    never updates visitors.
-2. Map each raster image to a published image field from this page and
-   locale. Choose tablet and phone overrides where needed. A blank override
-   uses desktop, even when a private device image was edited. Use a single
+2. Match each photo, see [Import a website folder](#import-a-website-folder).
+   Tablet and phone photos chosen in the private design are matched as photos of
+   their own; others are set on the canvas afterwards. Use a single
    meaningful alt description across crops. The inspector can change or
    clear these overrides later. All three roles need media view permission
    for pages with images.
@@ -1353,9 +1381,8 @@ Reviewers must check the destination and every device before approval.
 
 No original HTML document, JavaScript, tracking code, arbitrary stylesheet,
 private file, remote resource, form or embedded application is released.
-Simplify unsupported markup or use the selected-text transfer. The project
-transfer offers up to 24 image mappings. The existing 100 KB conversion
-budget, 500 parser nodes including text, 20 levels and 256 KiB revision
+Simplify unsupported markup or use the selected-text transfer. The existing 100 KB conversion
+budget, 1,000 parser nodes including text, 500 parts, 20 levels and 256 KiB revision
 limit still apply. The browser selects the public image via picture sources.
 The server resolves each referenced field once per rendering pass. Missing
 media or a changed ID invalidates rendering instead of selecting a new file.
@@ -1369,10 +1396,9 @@ without FULL_PAGE to exercise the original text path.
 
 ## Phase 28 · Adapting a complex site
 
-Start with **Prepare full page** in the private project. Keep strict mode
-for supported HTML. If the source relies on unsupported components, select
-**Adapt complex website to static layout**. Map each image to published CMS
-media and select **Review full page**. Check omissions before creating a
+The import adapts the page unless **More options** → **Keep the file's own CSS** is
+chosen, which suits supported HTML only. Match the photos and choose
+**Review**. Check the list of omissions before creating a
 private copy. Compare that copy against the original on phone and desktop
 before submitting for separate approval. The same local release switches,
 permissions, validation limits and rollback procedure from Phase 27 apply.
@@ -1524,7 +1550,7 @@ listing and no other writers. For read-only or distributed hosts keep the
 manual deployment above. Removing the flag disables installation for that
 face. Retain the file and mapping for existing published pages.
 
-On **Review full page** with adaptation enabled, the browser matches configured
+On **Review** with adaptation enabled, the browser matches configured
 missing faces for the extracted families by digest, independent of filename.
 Only matched files are sent, once per digest, up to 512 KiB each with a 4 MiB
 local scan budget. Check the review messages for missing faces. A fallback

@@ -1,0 +1,163 @@
+// What an imported page misses or needs, worked out from what arrived rather than from what
+// the converter thinks it did: every text, photo, link and control of the file is accounted for.
+
+export type Loss = {
+    /** missing: not on the new page. todo: it is there, but someone has to finish it. repeat: left out on purpose. */
+    status: 'missing' | 'todo' | 'repeat';
+    kind: 'photo' | 'background' | 'text' | 'button' | 'link' | 'form' | 'popup' | 'drawing' | 'video' | 'embed' | 'control';
+    what: string;
+    where: string;
+    todo: string;
+};
+
+/** What became of a link or button: its new text, and the address that got lost, if any. */
+export type Fate = { label: string; kind: 'link' | 'button'; lost: string; reason: 'address' | 'inside' | 'photo' | 'popup' | 'filter' };
+
+export const hard = 'script,template,meta,title,link,style,svg,iframe,object,embed,dialog,form,input,textarea,select,video,audio,canvas,noscript,[role=dialog],[role=alertdialog]';
+const quiet = '[hidden],[inert],[aria-hidden="true"]';
+const tidy = (text: string | null | undefined) => (text ?? '').replace(/\s+/g, ' ').trim();
+const short = (text: string, limit = 90) => (text.length > limit ? text.slice(0, limit - 1).trimEnd() + '…' : text);
+export const plain = (text: string | null) => (text ?? '').replace(/\s+/g, '').toLowerCase();
+
+/** Everything a visitor sees at once, so that a hidden second copy of it can be told apart from content of its own. */
+export function visible(root: ParentNode): (el: Element) => boolean {
+    const seen = new Set<string>();
+    (function walk(node: Node) {
+        if (node.nodeType === 3) seen.add(plain(node.textContent));
+        else if (node.nodeType !== 1) node.childNodes.forEach(walk);
+        else if (!(node as Element).matches(hard + ',' + quiet)) {
+            if ((node as Element).localName === 'img') seen.add('src:' + (node as Element).getAttribute('src'));
+            node.childNodes.forEach(walk);
+        }
+    })(root);
+    return el => {
+        const images = el.localName === 'img' ? [el] : Array.from(el.querySelectorAll('img'));
+        if (images.some(img => !seen.has('src:' + img.getAttribute('src')))) return false;
+        const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        while (texts.nextNode()) if (!seen.has(plain(texts.currentNode.textContent))) return false;
+        return true;
+    };
+}
+
+function where(el: Element): string {
+    for (let at: Element | null = el; at; at = at.parentElement) {
+        if (at.localName === 'header' && !at.parentElement?.closest('main,section,article')) return 'Header';
+        if (at.localName === 'footer') return 'Footer';
+        if (!/^(section|article|aside|main|dialog)$/.test(at.localName)) continue;
+        const heading = tidy(at.querySelector('h1,h2,h3,h4,h5,h6')?.textContent);
+        if (heading) return '“' + short(heading, 48) + '”';
+    }
+    return 'Page';
+}
+
+function file(path: string | null): string {
+    const name = (path ?? '').split(/[?#]/)[0].split('/').pop() || 'image';
+    // “100%.png” is a file name, and no escape.
+    try { return decodeURIComponent(name).slice(0, 80); } catch { return name.slice(0, 80); }
+}
+
+export function lossReport(root: DocumentFragment, indices: WeakMap<Node, number>, values: string[], styles: string[],
+    used: { text: Set<number>; images: Set<number> }, fates: Map<Element, Fate>, unmatched: (id: number) => boolean): Loss[] {
+    const found = new Map<string, Loss & { parts: string[] }>();
+    // One line for each thing that is gone, not one for each of its words.
+    function add(status: Loss['status'], kind: Loss['kind'], what: string, at: Element, todo: string, group?: Element) {
+        const place = where(at);
+        const key = group ? kind + status + id(group) : [status, kind, what, place].join('|');
+        const line = found.get(key);
+        if (line) {
+            if (!line.parts.includes(what)) line.parts.push(what);
+        } else found.set(key, { status, kind, what: '', where: place, todo, parts: [what] });
+    }
+    const ids = new Map<Element, number>();
+    const id = (el: Element) => ids.get(el) ?? (ids.set(el, ids.size), ids.size - 1);
+    const arrived = new Set<string>();
+    for (const i of used.text) arrived.add(plain(values[i]));
+
+    const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode()) {
+        const i = indices.get(texts.currentNode);
+        if (i === undefined || used.text.has(i) || !/[\p{L}\p{N}]/u.test(values[i])) continue;
+        const el = texts.currentNode.parentElement;
+        const popup = el?.closest('dialog,[role=dialog],[role=alertdialog]');
+        if (!el || popup) continue;
+        const cause = el.closest(quiet);
+        const text = tidy(values[i]);
+        if (arrived.has(plain(text))) add('repeat', 'text', text, el, 'It was in the file twice, so it is on the page once.', cause ?? el);
+        else if (cause) add('missing', 'text', text, el, 'The file hides this text. If visitors should read it, add it on the canvas.', cause);
+        else add('missing', 'text', text, el, 'Add this text on the canvas.', el.closest('button,a,p,li') ?? el);
+    }
+    const shown = new Set(Array.from(root.querySelectorAll('img')).filter(img => used.images.has(indices.get(img) ?? -1)).map(img => img.getAttribute('src')));
+    for (const img of root.querySelectorAll('img')) {
+        const i = indices.get(img);
+        const name = tidy(img.getAttribute('alt')) || file(img.getAttribute('src'));
+        if (i !== undefined && used.images.has(i)) continue;
+        if (img.closest('dialog,template,[role=dialog]')) continue;
+        if (i !== undefined && unmatched(i)) add('missing', 'photo', name, img, 'No photo was chosen for it. Go back to Photos and pick one, or add an image on the canvas.');
+        else if (i !== undefined && shown.has(img.getAttribute('src'))) add('repeat', 'photo', name, img, 'The same photo is on the page once already.');
+        else if (i !== undefined) add('missing', 'photo', name, img, 'The file hides this photo. If visitors should see it, add it on the canvas.');
+        else add('missing', 'photo', name, img, /\.svg$|^data:image\/svg/i.test(img.getAttribute('src') ?? '')
+            ? 'Drawings can’t be imported. Upload it as PNG or WebP and add it on the canvas.'
+            : 'The file isn’t in the folder, or isn’t a JPG, PNG or WebP. Upload it and add it on the canvas.');
+    }
+    const backgrounds = new Set<string>();
+    const sheets = [...styles, ...Array.from(root.querySelectorAll('[style]'), el => el.getAttribute('style')!)].map(sheet => sheet.replace(/\/\*[\s\S]*?\*\//g, ''));
+    for (const sheet of sheets) {
+        for (const [, a, b, c] of sheet.matchAll(/url\(\s*(?:"([^"]+)"|'([^']+)'|([^"')\s]+))\s*\)/gi)) {
+            const path = a ?? b ?? c;
+            if (/^[^?#]+\.(?:jpe?g|png|webp|avif|gif|svg)(?:[?#]|$)/i.test(path) && !/^data:/i.test(path)) backgrounds.add(file(path));
+        }
+        // Words that only the stylesheet has: “New” on a card.
+        for (const [, a, b] of sheet.matchAll(/[{;\s]content\s*:\s*(?:"([^"\\]*)"|'([^'\\]*)')/gi)) {
+            const text = tidy(a ?? b);
+            if (/\p{L}{2}/u.test(text) && !arrived.has(plain(text))) add('missing', 'text', text, document.body, 'The stylesheet adds this text. Add it on the canvas if visitors need it.');
+        }
+    }
+    for (const name of backgrounds) add('missing', 'background', name, document.body, 'The stylesheet draws this photo behind a section. Add it as an image on the canvas.');
+
+    for (const [el, fate] of fates) {
+        if (!fate.label || el.closest('dialog,[role=dialog]')) continue;
+        if (fate.reason === 'popup') add('todo', 'button', fate.label, el, 'This opened a popup. The card is on the page without it; give it a link if visitors need more.', el.closest('ul,ol,section') ?? el);
+        else if (fate.reason === 'filter') add('todo', 'button', fate.label, el, 'This switched what the page showed. Everything is shown now, so remove it if it says nothing more.', el.parentElement ?? el);
+        else if (fate.reason === 'photo') add('todo', 'link', short(fate.label, 80) + ' → ' + short(fate.lost, 60), el, (fate.label === 'Icon' || !el.querySelector('img') ? 'An icon' : 'The photo') + ' led there. Add a line of text beside it on the canvas and choose Link.');
+        else if (fate.reason === 'inside') add('todo', fate.kind, short(fate.label) + (fate.lost ? ' → ' + short(fate.lost, 60) : ''), el, 'The words are on the page, but pressing them does nothing. Add a line of text there and choose Link.');
+        else add('todo', fate.kind, fate.label, el, fate.lost
+            ? 'The address “' + short(fate.lost, 60) + '” can’t be used here. Select it on the canvas, choose Link and give it one.'
+            : 'It has no address. Select it on the canvas, choose Link and say where it leads.');
+    }
+    for (const el of root.querySelectorAll('button,[role=button]')) {
+        if (fates.has(el) || el.closest('form,dialog,[role=dialog]') || plain(el.textContent)) continue;
+        const name = tidy(el.getAttribute('aria-label') || el.getAttribute('title'));
+        if (name) add('missing', 'control', name, el, 'Buttons that run a script stay behind. The page works without it.');
+    }
+    for (const el of root.querySelectorAll('form')) {
+        const fields = Array.from(el.querySelectorAll('label,[placeholder],[aria-label]'), item => tidy(item.textContent) || item.getAttribute('placeholder') || item.getAttribute('aria-label') || '').filter(Boolean);
+        add('missing', 'form', short(fields.join(', ') || 'Form', 140), el, 'Forms can’t be imported. Link to a page with a form, to WhatsApp or to an email address instead.');
+    }
+    for (const el of root.querySelectorAll('input:not([type=hidden]),select,textarea')) {
+        if (el.closest('form,dialog,[role=dialog],template')) continue;
+        const name = tidy(el.closest('label')?.textContent) || tidy(Array.from(root.querySelectorAll('label[for]')).find(item => el.id && item.getAttribute('for') === el.id)?.textContent)
+            || el.getAttribute('aria-label') || el.getAttribute('placeholder') || 'Field';
+        add('missing', 'form', short(name), el, 'Fields can’t be imported. Link to a page with a form, to WhatsApp or to an email address instead.', el.closest('section,header,footer') ?? root.firstElementChild ?? el);
+    }
+    for (const el of root.querySelectorAll('dialog,[role=dialog],[role=alertdialog],template')) {
+        const inner = el.localName === 'template' ? (el as HTMLTemplateElement).content : el;
+        const text = tidy(Array.from(inner.childNodes, node => node.textContent).join(' '));
+        if (!text && !inner.querySelector('img')) continue;
+        if (el.parentElement?.closest('dialog,[role=dialog]')) continue;
+        const name = tidy(inner.querySelector('h1,h2,h3,h4,h5,h6')?.textContent) || el.getAttribute('aria-label') || short(text, 60) || 'Popup';
+        const photos = inner.querySelectorAll('img').length;
+        add('missing', 'popup', name + (photos ? ' (' + photos + (photos === 1 ? ' photo)' : ' photos)') : ''), el, 'Popups can’t be imported. Put this content on a page of its own and link to it.');
+    }
+    let nameless = 0;
+    for (const el of root.querySelectorAll('svg')) {
+        // An icon in a button is named by its button; words drawn in it are not.
+        if (el.parentElement?.closest('svg,dialog') || (el.closest('a,button') && !el.querySelector('text'))) continue;
+        const text = tidy(el.getAttribute('aria-label') || el.querySelector('title')?.textContent || Array.from(el.querySelectorAll('text'), item => item.textContent).join(' '));
+        if (!text) nameless++;
+        else if (!arrived.has(plain(text))) add('missing', 'drawing', short(text), el, 'Drawings can’t be imported. Upload it as PNG or WebP and add it on the canvas.');
+    }
+    if (nameless) add('missing', 'drawing', nameless === 1 ? 'One icon or drawing without a name' : nameless + ' icons and drawings without a name', document.body, 'Drawings can’t be imported. Compare with the original page, and add the ones that say something as PNG or WebP.');
+    for (const el of root.querySelectorAll('video,audio,canvas')) add('missing', 'video', tidy(el.getAttribute('aria-label')) || file(el.getAttribute('src') ?? el.querySelector('source')?.getAttribute('src') ?? el.localName), el, 'Moving content can’t be imported. Use a photo, or link to the video.');
+    for (const el of root.querySelectorAll('iframe,object,embed')) add('missing', 'embed', tidy(el.getAttribute('title')) || 'Embedded content', el, 'Maps and other embedded pages can’t be imported. Link to it instead.');
+    return Array.from(found.values(), ({ parts, ...line }) => ({ ...line, what: parts.join(' · ') }));
+}

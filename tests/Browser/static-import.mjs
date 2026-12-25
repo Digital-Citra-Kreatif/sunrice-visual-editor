@@ -1,0 +1,113 @@
+// The import of a website folder, in a real browser: whatever is in the file is on the new page
+// or in the list the designer gets. Nothing may vanish without being listed.
+//
+//   npm run test:bridge
+import assert from 'node:assert/strict';
+import { build } from 'esbuild';
+import { chromium } from 'playwright-core';
+
+const pixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+const longLink = 'Everything about booking a stay with us, from the first message to the day you arrive, '.repeat(3).trim();
+const html = `<!doctype html><html lang="en"><head><title>Tideline</title><link rel="stylesheet" href="site.css"></head><body>
+<header><a href="#top">Tideline</a><nav><a href="#rooms">Rooms</a><a href="https://wa.me/6281234567890">WhatsApp us</a></nav><button aria-label="Open menu"></button><div hidden><img src="img/back.png" alt="Logo for phones"></div></header>
+<main id="top">
+<section><h1>Stay by the dunes</h1><p>Call <a href="tel:+6281234567890">0812 3456 7890</a> before noon.</p><button>Book a room</button><img src="img/hero.png" alt="Dunes at dawn"></section>
+<section id="rooms"><h2>Rooms</h2>
+<ul><li><button><img src="img/one.png" alt="Room one"><h3>Room one</h3><span>Sea view</span></button></li>
+<li><a href="mailto:stay@example.com"><img src="img/two.png" alt="Room two"><h3>Room two</h3><span>Garden view</span></a></li></ul>
+<div role="tablist"><button role="tab" aria-controls="p1">Breakfast</button><button role="tab" aria-controls="p2">Dinner</button></div>
+<div id="p1" role="tabpanel"><p>Served from seven</p></div><div id="p2" role="tabpanel" hidden><p>Served until ten</p></div>
+<figure><img src="img/gone.png" alt="A photo that is not in the folder"></figure>
+<p>Follow @tideline, groups &lt; 10</p></section>
+<section><h2>Write to us</h2><form><label>Your name <input name="n"></label><button>Send</button></form><iframe title="Map" src="https://example.com"></iframe><video src="tour.mp4"></video></section>
+<dialog><h2>House rules</h2><p>No shoes inside</p></dialog>
+<section style="background:url('img/dusk (2).jpg')"><h2>Tonight</h2><input placeholder="Search a date"><svg viewBox="0 0 9 9"><path d="M0 0h9v9z"/></svg></section></main><footer><p>Open all year</p><a href="#price">Our price</a><a href="/buy"><h3>Weekend plan</h3><img src="img/100%.png" alt="Suite photo"><p id="price">From two nights</p></a><a href="#small-print">Small print</a><p id="small-print">Read the <a href="/rules">house rules page</a></p><p>Questions? <button onclick="talk()">Talk to the owner</button></p><h3><button aria-expanded="false">Is there parking</button></h3><a href="/booking">${longLink}</a><a href="/map"><svg viewBox="0 0 9 9"><path d="M0 0h9v9z"/></svg></a><a href="/dunes"><img src="img/one.png" alt="Path to the dunes"></a><p><a href="https://example.com/terms">Terms</a> &amp; <a href="https://example.com/privacy">Privacy</a></p><a href="javascript:alert(1)">Old link</a></footer><script>document.title='ran'</script></body></html>`;
+const files = {
+    'index.html': Buffer.from(html).toString('base64'),
+    'site.css': Buffer.from('h1{font-size:48px}.back{background:url(img/back.png)}.new:before{content:"Just opened"}.odd{background:url(img/50%off.png)}').toString('base64'),
+    'img/hero.png': pixel, 'img/one.png': pixel, 'img/two.png': pixel, 'img/back.png': pixel,
+};
+
+const { outputFiles } = await build({
+    stdin: {
+        contents: `export { localPage } from './localDocument'; export { look, same, distance } from './photoMatch';`,
+        resolveDir: new URL('../../resources/js/layout', import.meta.url).pathname, loader: 'ts',
+    },
+    bundle: true, write: false, format: 'iife', globalName: 'editor',
+});
+const channel = process.env.BROWSER_CHANNEL ?? 'chrome';
+const browser = await chromium.launch(channel === 'bundled' ? {} : { channel });
+try {
+    const page = await browser.newPage();
+    // Answered here, not by a server: the editor reads files on a secure page only.
+    await page.route('**/*', route => route.request().url() === 'https://editor.test/' ? route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }) : route.abort());
+    await page.goto('https://editor.test/');
+    await page.addScriptTag({ content: outputFiles[0].text.replace('var editor', 'window.editor') });
+    const convert = (skip) => page.evaluate(async ([files, skip]) => {
+        const list = Object.entries(files).map(([path, data]) => {
+            const file = new File([Uint8Array.from(atob(data), c => c.charCodeAt(0))], path.split('/').pop(), { type: path.endsWith('.png') ? 'image/png' : path.endsWith('.css') ? 'text/css' : 'text/html' });
+            Object.defineProperty(file, 'webkitRelativePath', { value: 'site/' + path });
+            return file;
+        });
+        const doc = await window.editor.localPage(list);
+        const fields = Object.fromEntries(doc.images.map((image, i) => [i, '@media/' + (i + 1)]).filter(([i]) => doc.images[i].path !== skip));
+        const { body, report, counts } = doc.page({ values: doc.parts.map(part => part.value), design: { text: {}, images: {} }, fields, widths: { phone: 767, tablet: 1023 }, adapt: true });
+        const out = new DOMParser().parseFromString(JSON.parse(body).html, 'text/html');
+        return {
+            text: out.body.textContent.replace(/\s+/g, ' '), photos: out.querySelectorAll('img').length, report, counts,
+            links: Array.from(out.querySelectorAll('a'), a => [a.textContent.replace(/\s+/g, ' ').trim(), a.getAttribute('href')]),
+        };
+    }, [files, skip]);
+
+    const all = await convert();
+    const listed = all.report.map(line => line.what).join('\n');
+    for (const text of ['Tideline', 'Rooms', 'WhatsApp us', 'Stay by the dunes', '0812 3456 7890', 'before noon.', 'Book a room', 'Room one', 'Sea view', 'Room two', 'Garden view', 'Breakfast', 'Dinner', 'Served from seven', 'Served until ten', 'Follow @tideline, groups < 10', 'Open all year', 'Old link', 'Write to us'])
+        assert.ok(all.text.includes(text), 'On the page: ' + text);
+    for (const text of ['A photo that is not in the folder', 'Your name', 'House rules', 'Map', 'tour.mp4', 'back.png', 'Open menu', 'Book a room', 'Old link'])
+        assert.ok(listed.includes(text), 'In the list: ' + text + '\n' + listed);
+    const to = name => all.links.find(([label]) => label.includes(name))?.[1];
+    assert.match(to('Our price') ?? '', /^#sv-target-/, 'The last line of a card that became its link.');
+    assert.ok(listed.includes('Suite photo'), 'A missing photo in a card that is a link: ' + listed);
+    assert.match(to('Small print') ?? '', /^#sv-target-/, 'A paragraph with a link in it can still be jumped to.');
+    assert.match(listed, /Path to the dunes → \/dunes/, 'A photo that was a link.');
+    assert.match(listed, /Everything about booking.*→ \/booking/, 'A link too long to stay one.');
+    for (const text of ['Search a date', 'dusk (2).jpg', 'One icon or drawing without a name', 'Just opened']) assert.ok(listed.includes(text), 'In the list: ' + text);
+    const hidden = all.report.find(line => line.what === 'Logo for phones');
+    assert.equal(hidden?.status, 'missing', 'A photo that only a hidden part has is not a second copy.');
+    assert.ok(all.report.some(line => line.kind === 'button' && line.what === 'Talk to the owner'), 'A button in a sentence.');
+    assert.ok(all.text.includes('Is there parking') && !listed.includes('Is there parking'), 'A button that only folds a text open.');
+    assert.match(listed, /Icon → \/map/, 'An icon nobody named.');
+    assert.match(all.text, /Terms ?& ?Privacy/, 'What stands between two links stays.');
+    assert.equal(all.photos, 4);
+    assert.equal(to('WhatsApp us'), 'https://wa.me/6281234567890');
+    assert.equal(to('0812 3456 7890'), 'tel:+6281234567890');
+    assert.ok(all.links.some(([, href]) => href === 'mailto:stay@example.com'));
+    assert.ok(!all.links.some(([, href]) => /script/i.test(href ?? '')));
+    assert.ok(all.report.every(line => line.what && line.where && line.todo));
+    assert.ok(!('ran' === await page.title()));
+
+    // A photo nobody chose one for is left out and listed, not swapped for another.
+    const without = await convert('img/two.png');
+    assert.equal(without.photos, 3);
+    assert.ok(without.report.some(line => line.kind === 'photo' && line.status === 'missing' && line.what.includes('Room two')));
+
+    // Photos are matched by what they show: a smaller, recompressed copy yes, another photo no.
+    const seen = await page.evaluate(async () => {
+        const draw = (width, height, hue, type) => {
+            const canvas = Object.assign(document.createElement('canvas'), { width, height });
+            const c = canvas.getContext('2d');
+            const fill = c.createLinearGradient(0, 0, width, height);
+            fill.addColorStop(0, `hsl(${hue} 80% 30%)`);
+            fill.addColorStop(1, `hsl(${hue + 60} 80% 70%)`);
+            c.fillStyle = fill;
+            c.fillRect(0, 0, width, height);
+            return window.editor.look(canvas.toDataURL(type, 0.7));
+        };
+        const [own, copy, other, tall] = await Promise.all([draw(1200, 800, 20, 'image/png'), draw(600, 400, 20, 'image/webp'), draw(1200, 800, 200, 'image/png'), draw(800, 1200, 20, 'image/png')]);
+        return [window.editor.same(own, [['other', other], ['tall', tall], ['copy', copy]]), window.editor.same(own, [['other', other], ['tall', tall]]) ?? null, await window.editor.look('data:image/png;base64,xx') ?? null];
+    });
+    assert.deepEqual(seen, ['copy', null, null]);
+    console.log('Import: everything in the file is on the page or in the list.');
+} finally {
+    await browser.close();
+}

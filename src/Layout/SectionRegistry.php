@@ -74,7 +74,7 @@ final class SectionRegistry
             $media = $data['media'] ?? null;
             if (! is_string($id) || ! Str::isUuid($id) || ! is_string($type) || ! isset(self::TYPES[$type])
                 || ! in_array($spacing, ['compact', 'normal', 'roomy'], true)
-                || ! is_array($children) || ! array_is_list($children) || count($children) > 24
+                || ! is_array($children) || ! array_is_list($children) || count($children) > ($type === 'fragment' ? 100 : 24)
                 || ! is_string($title) || mb_strlen($title) > 180 || ! is_string($caption) || mb_strlen($caption) > 1000
                 || ($field !== null && (! is_string($field) || mb_strlen($field) > 64))
                 || ($media !== null && ((! is_int($media) && ! is_string($media))

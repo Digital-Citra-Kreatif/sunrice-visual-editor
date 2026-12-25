@@ -324,6 +324,9 @@ final readonly class LayoutController
             $images = SunriceBridge::mayPickMedia($user) ? $renderer->images($scope, $fields) : [];
             $html = stream_get_contents($request->getContent(true), 100001);
             abort_if($html === false, 400);
+            if (SunriceBridge::mayPickMedia($user)) {
+                $images += $renderer->library($scope, $html);
+            }
             $report = $parser->convert($html, $images, ! $request->hasHeader('X-Confirm-Import'));
             if (isset($report['paths'])) {
                 $outcome = 'map-images';

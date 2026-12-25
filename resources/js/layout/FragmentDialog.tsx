@@ -1,6 +1,8 @@
 import type { Destination } from './DocumentTransfer';
 import { DocumentDialog } from './DocumentDialog';
 import { SiteKit } from './SiteKit';
+import { asPicture, libraryFields, libraryId, lookUp } from './pictures';
+import { GuidedImport } from './GuidedImport';
 import { useRef, useState } from 'react';
 import { Sample } from './Library';
 import { descendants, presets, layoutRequest, type Inline, type Section } from './model';
@@ -16,7 +18,9 @@ export function FragmentDialog({ url, inline, disabled, destination }: { destina
     const [busy, pending] = useState(false);
     const [error, message] = useState('');
     const [kit, site] = useState(false);
+    const [guided, guide] = useState(false);
     function reset() {
+        guide(false);
         site(false);
         if (files.current) files.current.value = '';
         source.current = '';
@@ -56,7 +60,16 @@ export function FragmentDialog({ url, inline, disabled, destination }: { destina
                     setMapping(Object.fromEntries(result.paths.map(path => [path, ''])));
                     return;
                 }
-                if (descendants(result.tree).some(n => n.type === 'image' && inline.images[n.field!]?.id !== n.media)) {
+                const images = descendants(result.tree).filter(n => n.type === 'image');
+                // Pictures of the media library are no fields of the page. The server has checked them; fetch them to show.
+                const library = libraryFields(result.tree).map(field => libraryId(field)!);
+                for (let i = 0; inline.mediaLibrary && i < library.length; i += 100) {
+                    for (const item of await lookUp(inline.mediaLibrary, library.slice(i, i + 100))) {
+                        const picture = asPicture(item, inline.locale);
+                        if (typeof picture !== 'string') inline.keep?.(picture);
+                    }
+                }
+                if (images.some(n => libraryId(n.field) === undefined && inline.images[n.field!]?.id !== n.media)) {
                     throw new Error('Image options changed. Reload before importing.');
                 }
                 source.current = html;
@@ -71,10 +84,10 @@ export function FragmentDialog({ url, inline, disabled, destination }: { destina
     }
     return <>
         <button aria-haspopup="dialog" disabled={disabled} onClick={() => dialog.current?.showModal()}>Import HTML</button>
-        <dialog className="sv-library sv-import" aria-label="Import HTML" ref={dialog} onClose={reset} onPaste={event => { if (!kit && !report && !mapping && !busy) { event.preventDefault(); void convert(event.clipboardData.getData('text/plain')); } }}
+        <dialog className="sv-library sv-import" aria-label="Import HTML" ref={dialog} onClose={() => { if (!dialog.current?.open) reset(); }} onPaste={event => { if (!kit && !guided && !report && !mapping && !busy) { event.preventDefault(); void convert(event.clipboardData.getData('text/plain')); } }}
             onKeyDown={event => event.stopPropagation()} onCancel={event => { if (busy) event.preventDefault(); }}>
-            <div className="sv-row"><h2>{kit ? 'Site kit' : report ? 'Review conversion' : mapping ? 'Match images' : 'Import static HTML'}</h2><strong>{kit ? 'Private drafts' : report ? 'Private draft · 2 / 2' : 'Private draft · 1 / 2'}</strong></div>
-            {kit ? <SiteKit {...{url, inline, disabled, busy, pending}}/> : report ? <div className="sv-review">
+            <div className="sv-row"><h2>{guided ? 'Import a website' : kit ? 'Site kit' : report ? 'Review conversion' : mapping ? 'Match images' : 'Import static HTML'}</h2><strong>{guided ? 'Private draft' : kit ? 'Private drafts' : report ? 'Private draft · 2 / 2' : 'Private draft · 1 / 2'}</strong></div>
+            {guided ? <GuidedImport inline={inline} page={destination.page} disabled={disabled} pending={pending} back={() => guide(false)}/> : kit ? <SiteKit {...{url, inline, disabled, busy, pending}}/> : report ? <div className="sv-review">
                 <div>
                     <h3>Proposed bindings</h3>
                     <p>Text stays local. No CMS fields change.</p>
@@ -96,8 +109,11 @@ export function FragmentDialog({ url, inline, disabled, destination }: { destina
                     </select>
                 </label>)}
             </> : <>
+                <button className="sv-primary" disabled={busy} onClick={() => { reset(); guide(true); }}>Import a website folder</button>
+                <p>A finished design with its photos, in three steps. You see what comes along before anything is made.</p>
                 <button disabled={busy} onClick={() => {reset(); site(true);}}>Import site kit</button>
                 <DocumentDialog destination={destination} disabled={busy || disabled}/>
+                <h3>Paste HTML</h3>
                 <p>Creates a separate copy. Your current draft stays here.</p>
                 <label>Linked CSS files (optional)
                     <input ref={files} type="file" multiple accept=".css" disabled={busy} onChange={() => message('')}/>
@@ -106,7 +122,7 @@ export function FragmentDialog({ url, inline, disabled, destination }: { destina
                 <button className="sv-paste" disabled={busy} onClick={event => event.currentTarget.focus()}>
                     {busy ? 'Checking fragment…' : 'Focus here and paste HTML with Ctrl + V or ⌘ V'}
                 </button>
-                <p>100 KB combined maximum · 500 nodes · 20 levels</p>
+                <p>100 KB combined maximum · 500 parts · 20 levels</p>
                 <p>Use closed, lowercase tags and quoted attributes. Pair a heading with a paragraph, group cards in articles or lists, and use local paths for links. Remove scripts. Simple linked and inline styles are mapped to editable blocks. Use hex colors, pixel lengths and auto-fit grids. Classes and IDs are used only for matching.</p>
                 <p>{Object.keys(inline.images).length ? 'Use local image paths and match them after pasting, or enter a published field name such as ' : 'No published images available.'}
                     {Object.keys(inline.images).map(key => <code key={key}>{`<img src="${key}"> `}</code>)}</p>

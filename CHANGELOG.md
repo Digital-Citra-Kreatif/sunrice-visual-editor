@@ -32,6 +32,12 @@ minor version may change behaviour; what changes is said here.
 
   Links to pages, files, link fields and menu items work as before, and so does rich text.
   See `docs/permissions.md`.
+- **Layout canvas: import a website in three steps.** **Import a website folder** reads the
+  folder, matches its photos with those of the site by what they show, and lists before
+  anything is made what did not come along, where it was and what to do. Photos that are
+  new to the site can be uploaded there, all at once. The import keeps buttons, card
+  photos, tabs and text beside links that it used to drop, takes `@handles` and `<` in
+  text, and up to 500 parts.
 - **Layout canvas: real links.** An import keeps email, phone, WhatsApp and `https://` links,
   and **Link** in the toolbar adds or changes them on the canvas. Type an address, an email
   or a phone number; the editor stores its safe form, says what a visitor's press will do,

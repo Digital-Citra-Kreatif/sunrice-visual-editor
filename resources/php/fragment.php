@@ -16,6 +16,13 @@ function reject(string $reason): never
     exit;
 }
 
+// Text is stored as text and escaped when printed. Refuse what only makes sense as a template
+// all the same, but let people write a handle (@sunrice) or a comparison (< 10).
+function template(string $text): bool
+{
+    return preg_match('~[{}]|\[\[|\$\(|<[a-z/!?]|\?>|@[a-z]+\s*\(|@(?:php|verbatim|if|isset|empty|unless|else\w*|for|foreach|forelse|while|switch|case|default|break|continue|include\w*|extends|section|yield|show|stop|parent|push\w*|prepend\w*|stack|component\w*|slot|props|aware|csrf|method|error|json|js|inject|livewire\w*|vite|auth|guest|can\w*|env|production|once|use|end\w+)\b~i', $text) !== 0;
+}
+
 require __DIR__.'/../../src/Layout/BrandAssets.php';
 require __DIR__.'/../../src/Layout/FragmentStyle.php';
 require __DIR__.'/../../src/Layout/LinkTarget.php';
@@ -44,8 +51,8 @@ $blocked = [];
 $root = null;
 while ($reader->read()) {
     $depth = $reader->depth;
-    if ($reader->nodeType !== XMLReader::END_ELEMENT && $depth && (++$count > 500 || $depth > 20)) {
-        reject('Keep the fragment within 500 nodes and 20 levels, including text.');
+    if ($reader->nodeType !== XMLReader::END_ELEMENT && $depth && (++$count > 1000 || $depth > 20)) {
+        reject('Keep the page within 1,000 elements and texts together, nested up to 20 levels deep.');
     }
     if ($reader->nodeType === XMLReader::ELEMENT) {
         $tag = $reader->name;
@@ -78,7 +85,10 @@ while ($reader->read()) {
                 if ($reader->value !== '' && ! LinkTarget::valid($reader->value) && ! LinkTarget::anchor($reader->value)) {
                     $blocked[] = "Node $count · unsupported link";
                 }
-            } elseif (preg_match('/[{}@<>]|\[\[|\$\(/', $reader->value)) {
+            } elseif ($tag === 'img' && in_array($key, ['src', 'data-phone', 'data-tablet'], true) && preg_match('~^@media/[1-9][0-9]{0,14}$~D', $reader->value)) {
+                // A photo of the media library, by its record. The application looks it up.
+                $attrs[$key] = $reader->value;
+            } elseif ($tag === 'img' && $key === 'alt' ? template($reader->value) : preg_match('/[{}@<>]|\[\[|\$\(/', $reader->value)) {
                 $blocked[] = "Node $count · template syntax or encoded markup";
             }
             if ($key === 'data-emblem' && $tag === 'a' && BrandAssets::emblem($reader->value) !== null) {
@@ -168,7 +178,7 @@ while ($reader->read()) {
     $literal = str_contains($node['text'], '@')
         ? preg_replace('/(?<!\S)[a-z0-9_.+-]{1,64}@[a-z0-9.-]{1,190}\.[a-z]{2,24}(?!\S)/i', '', $node['text'])
         : $node['text'];
-    if ($literal === null || preg_match('/[{}@<>]|\[\[|\$\(/', $literal)) {
+    if ($literal === null || template($literal)) {
         $blocked[] = 'Template syntax or encoded markup';
     }
     if (! $depth) {
