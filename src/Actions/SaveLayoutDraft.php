@@ -35,11 +35,11 @@ final readonly class SaveLayoutDraft
     /**
      * @param  array{origin: string, origin_published_at: \DateTimeInterface}|null  $received  from a signed file of another site, not from a browser
      * @param  string|false|null  $release  the release this work was started from, null for the original page; false when the sender doesn't say
-     * @param  string|null  $source  the version of theirs that a new draft is a copy of
+     * @param  string|false|null  $source  the draft of theirs that a new one is a copy of, by its workspace; false when the sender is a page from before that was asked
      * @param  bool  $import  a design that was just converted here, made to replace the page as it is now
      * @return array<string, mixed>
      */
-    public function handle(Scope $scope, Authenticatable $user, string $workspace, ?string $base, string $operation, mixed $input, ?string $expectedScope = null, string|false|null $release = false, ?array $received = null, ?string $source = null, bool $import = false): array
+    public function handle(Scope $scope, Authenticatable $user, string $workspace, ?string $base, string $operation, mixed $input, ?string $expectedScope = null, string|false|null $release = false, ?array $received = null, string|false|null $source = false, bool $import = false): array
     {
         abort_unless(Scope::writable() && $scope->designer($user), 403);
         $published = SunriceBridge::layoutFields($scope, $user);
@@ -72,15 +72,18 @@ final readonly class SaveLayoutDraft
                 default => null,
             };
         }
+        $answer = $release;
         if (is_string($release) && $received === null && ! $import) {
-            $release = $this->started($scope, $actor, $workspace, $base ?? $source, $release, $tree, $published);
+            [$release, $known] = $this->started($scope, $actor, $workspace, $base, $source ?: $workspace, $release, $tree, $published);
+            // Told only to who can do something with it: an older page would save again and again.
+            $answer = $known || $source === false ? $answer : $release;
         }
 
         abort_if($base === null && $received === null && Revisions::head($scope, $actor, $workspace)->doesntExist()
             && Revisions::copies($scope, $actor)->count() >= self::COPIES,
             409, 'You have '.self::COPIES.' drafts and copies of this page, the most one person can keep. Ask your developer to remove old copies, then try again.');
 
-        $saved = DB::transaction(function () use ($scope, $actor, $workspace, $base, $operation, $tree, $encoded, $digest, $release, $received): array {
+        $saved = DB::transaction(function () use ($scope, $actor, $workspace, $base, $operation, $tree, $encoded, $digest, $release, $answer, $received): array {
             // A continuing draft already has a head. Create the first one with its revision.
             if ($base === null) {
                 DB::table('sve_layout_heads')->insertOrIgnore(['scope' => $scope->key(), 'actor' => $actor, 'workspace' => $workspace]);
@@ -111,7 +114,7 @@ final readonly class SaveLayoutDraft
                 'digest' => $digest, 'tree' => $encoded, 'created_at' => $savedAt, 'release' => $release, ...$received ?? [],
             ]);
 
-            return ['revision' => ['id' => $id, 'parent' => $base, 'savedAt' => $savedAt, 'release' => $release, 'tree' => $tree]];
+            return ['revision' => ['id' => $id, 'parent' => $base, 'savedAt' => $savedAt, 'release' => $answer, 'tree' => $tree]];
         }, 3);
         if (! isset($saved['conflict'])) {
             try {
@@ -131,32 +134,32 @@ final readonly class SaveLayoutDraft
      * page was saved in this draft, by the save before or by this one. Otherwise what
      * the draft had stands, or nothing for a new one.
      *
-     * @param  string|null  $before  the version of theirs that this one follows, or is a copy of
+     * @param  string  $from  the workspace this draft goes on in, or is a copy of
      * @param  list<array<string, mixed>>  $tree
      * @param  array<string, mixed>  $published
+     * @return array{?string, bool} the version, and whether the live page is known to have been saved in it
      */
-    private function started(Scope $scope, string $actor, string $workspace, ?string $before, string $release, array $tree, array $published): ?string
+    private function started(Scope $scope, string $actor, string $workspace, ?string $base, string $from, string $release, array $tree, array $published): array
     {
         $live = Releases::selected($scope);
-        $before = $before === null ? null : Revisions::all($scope)->where(['id' => $before, 'actor' => $actor])->first();
         // Their own work that went live has everything of it.
-        $theirs = static fn (string $workspace): bool => $live->actor === $actor && $live->workspace === $workspace;
-        if ($live === null || $live->id !== $release || $theirs($workspace) || ($before !== null && $theirs($before->workspace))) {
-            return $release;
+        if ($live === null || $live->id !== $release || ($live->actor === $actor && in_array($live->workspace, [$workspace, $from], true))) {
+            return [$release, true];
         }
         // What is damaged can't be compared, and is no reason to refuse new work.
         $read = fn (?stdClass $revision): ?array => $revision === null || $revision->digest !== hash('sha256', $revision->tree) ? null
             : $this->renderer->follow(Revisions::tree($revision, $scope), $published);
         $current = $read(Revisions::get($scope, $live->revision));
-        if ($before?->release !== $release) {
-            return $current !== null && Lineage::same($this->renderer->follow($tree, $published), $current) ? $release : $before?->release;
+        $drafts = static fn (): Builder => Revisions::all($scope)->where(['actor' => $actor, 'workspace' => $from]);
+        if ($drafts()->where('release', $release)->doesntExist()) {
+            return $current !== null && Lineage::same($this->renderer->follow($tree, $published), $current)
+                ? [$release, true] : [Revisions::get($scope, $base)->release ?? $drafts()->latest('created_at')->latest('id')->value('release'), false];
         }
-        // It goes on from there. Put back as it was before, it is the earlier work again.
-        $earlier = Revisions::all($scope)->where(['actor' => $actor, 'workspace' => $before->workspace])
-            ->where(static fn (Builder $other) => $other->whereNull('release')->orWhere('release', '<>', $release))
+        // It goes on from there. Put back as it was before, it is the earlier work again, for as long as it is that.
+        $earlier = $drafts()->where(static fn (Builder $other) => $other->whereNull('release')->orWhere('release', '<>', $release))
             ->latest('created_at')->latest('id')->first();
         $old = $read($earlier);
 
-        return $current !== null && $old !== null && Lineage::old($tree, $old, $current) ? $earlier->release : $release;
+        return [$current !== null && $old !== null && Lineage::old($tree, $old, $current) ? $earlier->release : $release, true];
     }
 }

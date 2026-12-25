@@ -312,7 +312,7 @@ final readonly class LayoutController
         $data = Validator::make($envelope, [
             'scope' => ['sometimes', 'string', 'size:64'],
             'workspace' => ['required', 'string', 'max:36'], 'base' => ['present', 'nullable', 'uuid'],
-            'operation' => ['required', 'uuid'], 'release' => ['sometimes', 'nullable', 'uuid'], 'source' => ['sometimes', 'nullable', 'uuid'],
+            'operation' => ['required', 'uuid'], 'release' => ['sometimes', 'nullable', 'uuid'], 'source' => ['sometimes', 'nullable', 'string', 'max:36'],
         ])->validate();
         abort_unless($data['workspace'] === 'main' || Str::isUuid($data['workspace']), 422);
         if ($scope->kitParent !== null) {
@@ -321,7 +321,7 @@ final readonly class LayoutController
         if ($binary) {
             abort_unless($request->ajax() && str_starts_with($data['workspace'], 'f5ed1700-'), 422);
         }
-        $result = $this->write($scope, $user, 'save', fn () => $save->handle($scope, $user, $data['workspace'], $data['base'], $data['operation'], $literal['tree'], $data['scope'] ?? null, array_key_exists('release', $data) ? $data['release'] : false, source: $data['source'] ?? null));
+        $result = $this->write($scope, $user, 'save', fn () => $save->handle($scope, $user, $data['workspace'], $data['base'], $data['operation'], $literal['tree'], $data['scope'] ?? null, array_key_exists('release', $data) ? $data['release'] : false, source: array_key_exists('source', $data) ? $data['source'] : false));
 
         return response()->json($result, isset($result['conflict']) ? 409 : 200);
     }

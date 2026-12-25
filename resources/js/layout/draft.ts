@@ -33,6 +33,8 @@ export function useDraft(key: string, editable: boolean, url: string, workspace:
     const saving = useRef(false);
     const unreachable = useRef(false);
     const leaving = useRef(false);
+    /** The live version that could not be saved as it is. */
+    const refused = useRef<string | null | undefined>(null);
     const dirty = useMemo(() => editable && (base !== head.id || pending !== null || (from !== undefined && from !== (head.release ?? null))
         || (tree !== head.tree && JSON.stringify(tree) !== JSON.stringify(head.tree))),
     [editable, base, from, head, pending, tree]);
@@ -61,8 +63,8 @@ export function useDraft(key: string, editable: boolean, url: string, workspace:
         if (copy) copy = copyIdentity(workspace, copy);
         // The live page goes first where this work was started from it since the last save. What was made of it stays here, and is saved next.
         // A copy is opened in a page of its own, which needs this browser's storage to find the rest.
-        const first = copy && recoveryUnavailable ? null : proof(from, head, tree, live);
-        const body = pending ?? { ...(copy ? { workspace: copy, operation: copy, base: null, source: base } : { workspace, base, operation: crypto.randomUUID() }), tree: first ?? tree, release: from };
+        const first = (from && refused.current === from) || (copy && recoveryUnavailable) ? null : proof(from, head, tree, live);
+        const body = pending ?? { ...(copy ? { workspace: copy, operation: copy, base: null, source: workspace } : { workspace, base, operation: crypto.randomUUID(), source: null }), tree: first ?? tree, release: from };
         saving.current = true;
         setBusy(true);
         setError('');
@@ -101,6 +103,13 @@ export function useDraft(key: string, editable: boolean, url: string, workspace:
                 }
             }
         } catch (failure) {
+            if (failure instanceof LayoutRequestError && [403, 413, 422].includes(failure.status) && first && JSON.stringify(body.tree) === JSON.stringify(first)) {
+                // The live page itself can't be saved any more, say for a picture that is gone. Their work is saved without it, and who publishes is warned.
+                refused.current = from;
+                setPending(null);
+                if (copy) window.setTimeout(() => void save(copy));
+                return;
+            }
             if (failure instanceof LayoutRequestError && [413, 422].includes(failure.status)) setPending(null);
             unreachable.current = failure instanceof TypeError;
             setError(failure instanceof TypeError ? 'The server can\'t be reached. Your changes are still here: they are saved once the connection is back, or choose Retry save.'

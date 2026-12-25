@@ -207,11 +207,14 @@ original. A draft remembers which release it was started from (`release` on the 
 revision; a client that doesn't send it keeps what the draft had).
 
 The browser says so, and the server checks it. A draft counts as started from the live page only when
-that page was saved in it: a save has to be the live page exactly, or follow one that was (`source` names the version a new copy was made from). The editor therefore saves the live page first
-when a draft goes on from it. Otherwise the draft keeps the start it had, and the reviewer and the publisher
-are warned as below. They are warned too when such a draft is put back to the earlier work afterwards. A draft
-that starts from the live page and then brings back only some of the older texts is not told apart from new
-work: that is what the comparison is for.
+that page was saved in it: a save has to be the live page exactly, or follow one that was (`source` names
+the draft a new copy was made from). The editor therefore saves the live page first when a draft goes on
+from it. Otherwise the draft keeps the start it had, and the reviewer and the publisher are warned as below.
+That is also so when the live page can't be saved any more, because a picture of it is gone, say. They are
+warned too when such a draft is put back to the earlier work afterwards. A draft that starts from the live page
+and then brings back only some of the older texts is not told apart from new work: that is what the
+comparison is for. In a tab that was open while the editor was updated, a new draft may warn without need;
+reload the editor after an update.
 
 When someone else publishes after a draft was started, its designer sees **The live page is
 newer than your draft** and can start again from the live page (Undo brings the draft back) or
