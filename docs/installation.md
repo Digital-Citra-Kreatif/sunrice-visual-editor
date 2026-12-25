@@ -135,8 +135,9 @@ set, and none of the three above includes it.
 ## Settings
 
 The `source_writes` environment policy and emergency `read_only` switch
-apply to the legacy editor. The single-page `layout` definition and the
-`layout_activation` switch are documented in [Safe layout publishing](safe-layout-publishing.md).
+apply to the legacy editor. The `layout` definition of the pages, the
+`layout_activation` switch and the `layout_production` switch, which a live site needs as well,
+are documented in [Safe layout publishing](safe-layout-publishing.md).
 
 
 Publish the config file to change any of these:

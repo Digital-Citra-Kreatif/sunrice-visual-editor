@@ -12,11 +12,21 @@ use Throwable;
 /** Explicit opt-in for a single slot inside a developer-owned CMS view. */
 final readonly class ActiveLayout
 {
+    /** The request attribute that says whether the page's template asked for its layout, for the right page (see Preflight). */
+    public const ASKED = 'visual-editor.layout-slot';
+
+    /** The request attribute that says the template was given a layout to print. */
+    public const GIVEN = 'visual-editor.layout-given';
+
     public function __construct(private LiveLayout $live) {}
 
     public function render(): ?HtmlString
     {
         $scope = Scope::forPage(request());
+        if (request()->attributes->get(Preflight::PROBE) === true) {
+            // Nothing else is different for the preflight: a site may keep what it gets.
+            request()->attributes->set(self::ASKED, $scope !== null && SunriceBridge::publicLayoutFields($scope) !== null);
+        }
         if (! Access::enabled() || $scope === null
             || config('sunrice-visual-editor.layout_activation') !== true) {
             return null;
@@ -34,6 +44,8 @@ final readonly class ActiveLayout
                 SunriceBridge::dontKeepPage();
                 LiveLayout::log($scope, $release, $live['state'], implode(' ', $live['notes']));
             }
+
+            request()->attributes->set(self::GIVEN, $live['html'] !== null);
 
             return $live['html'] === null ? null
                 : new HtmlString(SunriceBridge::withLayoutNonce('<style>'.$live['css'].'</style>').$live['html']);

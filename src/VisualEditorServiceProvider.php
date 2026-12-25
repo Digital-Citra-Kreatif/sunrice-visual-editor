@@ -6,7 +6,9 @@ namespace Sunrice\VisualEditor;
 
 use Illuminate\Support\ServiceProvider;
 use Sunrice\Admin\Support\PackageConfig;
+use Sunrice\VisualEditor\Console\CheckLayoutPublishing;
 use Sunrice\VisualEditor\Console\CleanUpLayouts;
+use Sunrice\VisualEditor\Console\ShowLayoutStatus;
 use Sunrice\VisualEditor\Fields\Catalog;
 use Sunrice\VisualEditor\Http\Middleware\EditorRender;
 use Sunrice\VisualEditor\Http\Middleware\UncachedLayoutPage;
@@ -65,7 +67,7 @@ class VisualEditorServiceProvider extends ServiceProvider
         $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
 
         if ($this->app->runningInConsole()) {
-            $this->commands([CleanUpLayouts::class]);
+            $this->commands([CheckLayoutPublishing::class, CleanUpLayouts::class, ShowLayoutStatus::class]);
         }
 
         SunriceBridge::guardLayoutCache();

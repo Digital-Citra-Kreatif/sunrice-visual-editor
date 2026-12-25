@@ -26,9 +26,10 @@ final class Releases
     public static function obstacle(Scope $scope): ?string
     {
         return match (true) {
+            ! Access::enabled() => 'The visual editor is switched off for this site.',
             config('sunrice-visual-editor.layout_activation') !== true => 'Publishing from here is switched off for this site.',
             config('sunrice-visual-editor.layout.verified_host') !== $scope->host => 'This address is not the one set up for publishing.',
-            ! in_array(app()->environment(), ['local', 'testing', 'staging'], true) => 'Publishing from here works on a local or staging site only.',
+            self::production() && config('sunrice-visual-editor.layout_production') !== true => 'Publishing from here is not switched on for this live site.',
             SunriceBridge::layoutStylesBlocked() => 'The site’s security policy blocks the layout’s styles.',
             default => null,
         };
@@ -41,6 +42,8 @@ final class Releases
             ! in_array(DB::connection()->getDriverName(), self::DATABASES, true) => 'Publishing from here doesn’t support this site’s database.',
             self::rendererVersion() === null => 'The version name of this site’s design is missing from its settings.',
             SunriceBridge::layoutCacheForeign() => 'The site keeps whole pages in a way that would go on showing the old layout.',
+            // What the preflight found right may have changed since.
+            self::production() && Preflight::application() !== [] => Preflight::application()[0],
             ! self::supportsRateLimiter() => 'The site can’t limit how often people try, because its cache doesn’t keep that count.',
             default => null,
         };
@@ -78,7 +81,13 @@ final class Releases
         return true;
     }
 
-    private static function supportsRateLimiter(): bool
+    /** Every site that isn't known to be another kind of copy. */
+    private static function production(): bool
+    {
+        return ! in_array(app()->environment(), ['local', 'testing', 'staging'], true);
+    }
+
+    public static function supportsRateLimiter(): bool
     {
         $name = config('cache.limiter') ?? config('cache.default');
         $store = config('cache.stores.'.$name);
