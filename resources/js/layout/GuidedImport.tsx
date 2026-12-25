@@ -2,15 +2,16 @@ import { MediaPickerInput } from '@imajiner/admin-sdk/ui';
 import { useEffect, useMemo, useRef, useState, type SyntheticEvent } from 'react';
 import { convertPage } from './convertPage';
 import { importFonts } from './fontImport';
-import { Sample } from './Library';
 import { blankDesign, pictureAt, type LocalDesign } from './localDesign';
 import { localPage, type LocalPage } from './localDocument';
 import type { Loss } from './lossReport';
-import { descendants, layoutRequest, type Inline, type Section } from './model';
+import { LookCompare } from './LookCompare';
+import type { Outline, Verdict } from './compare';
+import { layoutRequest, type Inline, type Section } from './model';
 import { look, photoPlaces, photoRows, same, searchName, type Look } from './photoMatch';
 import { asPicture, choices, libraryField, lookUp, pictureOf, type LibraryItem } from './pictures';
 
-type Proof = { ticket: string; tree: Section[]; warnings: string[]; body: string; report: Loss[]; counts?: Record<'texts' | 'photos' | 'links', [number, number]> };
+type Proof = { ticket: string; tree: Section[]; warnings: string[]; body: string; report: Loss[]; counts?: Record<'texts' | 'photos' | 'links', [number, number]>; popups?: [number, number]; plan?: Outline; html: string };
 type Opened = { doc: LocalPage; design: LocalDesign; values: string[] };
 const steps = ['File', 'Photos', 'Review'] as const;
 const kinds: Record<Loss['kind'], string> = {
@@ -22,6 +23,8 @@ const groups: [Loss['status'], string, string][] = [
     ['todo', 'On the page, needs finishing', 'Do these on the canvas after the import.'],
     ['repeat', 'Left out because it was there twice', 'Nothing to do.'],
 ];
+/** Whether someone has to say that they looked before a draft is made. */
+const unread = (proof: Proof, verdict?: Verdict) => !proof.plan || (!!verdict && verdict.level !== 'close') || proof.report.some(line => line.status !== 'repeat');
 const stop = (event: SyntheticEvent) => event.stopPropagation();
 
 /** The report as text, to keep beside the canvas while finishing the page. */
@@ -50,6 +53,7 @@ export function GuidedImport({ inline, page, opened, disabled, pending, back }: 
     const [error, fail] = useState('');
     const [strict, setStrict] = useState(false);
     const [read, setRead] = useState(false);
+    const [verdict, judge] = useState<Verdict>();
     const title = useRef<HTMLHeadingElement>(null);
     const at = proof ? 2 : source ? 1 : 0;
     const locked = disabled || !!busy;
@@ -179,10 +183,11 @@ export function GuidedImport({ inline, page, opened, disabled, pending, back }: 
                     return layoutRequest<Omit<Proof, 'body' | 'report'>>(inline.importUrl!, body, undefined, '');
                 });
             if (!answer.ticket || !answer.tree?.length) throw Error('Nothing on this page could be imported.');
-            return { ...answer, body: data.body, report: [...notes, ...data.report], counts: data.counts, warnings: [...plain, ...(fonts ?? []), ...doc.notes, ...data.warnings, ...answer.warnings] };
+            return { ...answer, body: data.body, report: [...notes, ...data.report], counts: data.counts, popups: data.popups, plan: data.plan, html: doc.render(values, false, design), warnings: [...plain, ...(fonts ?? []), ...doc.notes, ...data.warnings, ...answer.warnings] };
         });
         if (result) {
             setRead(false);
+            judge(undefined);
             prove(result);
         }
     }
@@ -289,9 +294,10 @@ export function GuidedImport({ inline, page, opened, disabled, pending, back }: 
             </details>
             {inline.fontImport && <p>Reviewing also puts the design’s fonts that this site allows on the site, even if you cancel later.</p>}
         </>}
-        {at === 2 && proof && <div className="sv-review">
+        {at === 2 && proof && <div className="sv-review sv-compared">
+            <LookCompare html={proof.html} plan={proof.plan} tree={proof.tree} inline={inline} judged={judge}/>
             <div>
-                {proof.counts && <ul className="sv-counts">{count('texts', proof.counts.texts)}{count('photos', proof.counts.photos)}{count('links and buttons', proof.counts.links)}</ul>}
+                {proof.counts && <ul className="sv-counts">{count('texts', proof.counts.texts)}{count('photos', proof.counts.photos)}{count('links and buttons', proof.counts.links)}{proof.popups && proof.popups[1] > 0 && <li>{proof.popups[0]} {proof.popups[0] === 1 ? 'popup' : 'popups'} with <strong>{proof.popups[1]} words</strong> {proof.popups[0] === 1 ? 'stays' : 'stay'} behind</li>}</ul>}
                 {strict && <p>Everything in the file came along, or the import would have stopped. Check the notes on styles below.</p>}
                 {groups.map(([status, name, help]) => {
                     const lines = proof.report.filter(line => line.status === status);
@@ -308,15 +314,14 @@ export function GuidedImport({ inline, page, opened, disabled, pending, back }: 
                 {proof.report.length > 0 && <button type="button" onClick={download}>Save this list as a file</button>}
                 {proof.warnings.length > 0 && <details><summary>Notes on styles · {new Set(proof.warnings).size}</summary>{[...new Set(proof.warnings)].map(line => <p key={line}>{line}</p>)}</details>}
             </div>
-            <div className="sv-proof"><h4>Preview · {descendants(proof.tree).length} parts</h4><Sample node={proof.tree} inline={inline}/></div>
         </div>}
-        {at === 2 && proof?.report.some(line => line.status !== 'repeat') && <label><input type="checkbox" checked={read} disabled={locked} onChange={event => setRead(event.target.checked)}/> I have read what is missing and what needs finishing</label>}
+        {at === 2 && proof && unread(proof, verdict) && <label><input type="checkbox" checked={read} disabled={locked} onChange={event => setRead(event.target.checked)}/> {!proof.plan || (verdict && verdict.level !== 'close') ? 'I have compared both pages, and read what is missing and what needs finishing' : 'I have read what is missing and what needs finishing'}</label>}
         <p role="status">{busy}</p>
         {error && <p role="alert">{error}</p>}
         <div className="sv-row sv-steps-foot">
             <button type="button" disabled={locked} onClick={() => { fail(''); if (proof) prove(undefined); else if (source && !opened) open(undefined); else back(); }}>Back</button>
             {at === 1 && <button type="button" className="sv-primary" disabled={locked || waiting.length > 0} title={waiting.length ? 'Choose a photo for each open one, or leave it out' : undefined} onClick={() => void review()}>Review</button>}
-            {at === 2 && <button type="button" className="sv-primary" disabled={locked || (!read && !!proof?.report.some(line => line.status !== 'repeat'))} onClick={() => void create()}>Create private draft</button>}
+            {at === 2 && <button type="button" className="sv-primary" disabled={locked || (!!proof?.plan && !verdict) || (!read && !!proof && unread(proof, verdict))} onClick={() => void create()}>{verdict?.level === 'far' ? 'Create the draft anyway' : 'Create private draft'}</button>}
         </div>
     </section>;
 }

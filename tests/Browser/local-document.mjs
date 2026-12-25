@@ -544,7 +544,7 @@ try {
                     await page.screenshot({ path: dir + '/' + engine + '-review.png' });
                     const t = Date.now();
                     await button('Store private copy').click();
-                    await panel.getByText('Project files saved. Reopen with Open CMS project.').waitFor();
+                    await panel.getByText('Project files saved. Open them again with Open a saved website.').waitFor();
                     console.log('store', Date.now() - t, requests[2].length);
                     const project = JSON.parse(requests[2]);
                     assert.ok(project.files.some(([name]) => name === 'index.html'));
@@ -561,7 +561,7 @@ try {
                     fresh.on('request', (r) => {
                         if (r.url().includes('/canvas-draft?')) calls.push(r.postData());
                     });
-                    await hit('Open CMS project');
+                    await hit('Open a saved website');
                     await hit('Rename');
                     await fresh.getByLabel('Project name', { exact: true }).fill('Sigana');
                     await hit('Save name');

@@ -86,7 +86,7 @@ export function FragmentDialog({ url, inline, disabled, destination }: { destina
         <button aria-haspopup="dialog" disabled={disabled} onClick={() => dialog.current?.showModal()}>Import HTML</button>
         <dialog className="sv-library sv-import" aria-label="Import HTML" ref={dialog} onClose={() => { if (!dialog.current?.open) reset(); }} onPaste={event => { if (!kit && !guided && !report && !mapping && !busy) { event.preventDefault(); void convert(event.clipboardData.getData('text/plain')); } }}
             onKeyDown={event => event.stopPropagation()} onCancel={event => { if (busy) event.preventDefault(); }}>
-            <div className="sv-row"><h2>{guided ? 'Import a website' : kit ? 'Site kit' : report ? 'Review conversion' : mapping ? 'Match images' : 'Import static HTML'}</h2><strong>{guided ? 'Private draft' : kit ? 'Private drafts' : report ? 'Private draft · 2 / 2' : 'Private draft · 1 / 2'}</strong></div>
+            <div className="sv-row"><h2>{guided ? 'Import a website' : kit ? 'Import several pages' : report ? 'Review conversion' : mapping ? 'Match images' : 'Import static HTML'}</h2><strong>{guided ? 'Private draft' : kit ? 'Private drafts' : report ? 'Private draft · 2 / 2' : 'Private draft · 1 / 2'}</strong></div>
             {guided ? <GuidedImport inline={inline} page={destination.page} disabled={disabled} pending={pending} back={() => guide(false)}/> : kit ? <SiteKit {...{url, inline, disabled, busy, pending}}/> : report ? <div className="sv-review">
                 <div>
                     <h3>Proposed bindings</h3>
@@ -111,7 +111,7 @@ export function FragmentDialog({ url, inline, disabled, destination }: { destina
             </> : <>
                 <button className="sv-primary" disabled={busy} onClick={() => { reset(); guide(true); }}>Import a website folder</button>
                 <p>A finished design with its photos, in three steps. You see what comes along before anything is made.</p>
-                <button disabled={busy} onClick={() => {reset(); site(true);}}>Import site kit</button>
+                <button disabled={busy} onClick={() => {reset(); site(true);}}>Import several pages</button>
                 <DocumentDialog destination={destination} disabled={busy || disabled}/>
                 <h3>Paste HTML</h3>
                 <p>Creates a separate copy. Your current draft stays here.</p>
@@ -124,7 +124,7 @@ export function FragmentDialog({ url, inline, disabled, destination }: { destina
                 </button>
                 <p>100 KB combined maximum · 500 parts · 20 levels</p>
                 <p>Use closed, lowercase tags and quoted attributes. Pair a heading with a paragraph, group cards in articles or lists, and use local paths for links. Remove scripts. Simple linked and inline styles are mapped to editable blocks. Use hex colors, pixel lengths and auto-fit grids. Classes and IDs are used only for matching.</p>
-                <p>{Object.keys(inline.images).length ? 'Use local image paths and match them after pasting, or enter a published field name such as ' : 'No published images available.'}
+                <p>{Object.keys(inline.images).length ? 'Use local image paths and match them after pasting, or write the name of an image of this page, such as ' : 'No published images available.'}
                     {Object.keys(inline.images).map(key => <code key={key}>{`<img src="${key}"> `}</code>)}</p>
             </>}
             {error && <p role="alert">{error}</p>}

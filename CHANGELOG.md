@@ -47,6 +47,9 @@ minor version may change behaviour; what changes is said here.
   other stay there, inside their own section, and no photo gets larger than it was. Tabs and slides become a strip
   to scroll, questions fold open, and the header keeps a menu on phones, all without a script. An imported page
   may use 1024 CSS selectors instead of 256. Pages imported earlier stay as they are.
+- **The import says when a page does not look like its original.** The review shows your file and the new
+  page beside each other on a computer, a tablet and a phone, and names the sections that differ most.
+  It also says how many words stay behind in popups.
 - **Autosaves no longer pile up.** Every pause in typing stored the whole page again, for good. A draft
   now keeps its 30 latest autosaves, and always what is live, published before, approved or sent for
   review. `php artisan visual-editor:clean-up` clears what older versions left behind, and with

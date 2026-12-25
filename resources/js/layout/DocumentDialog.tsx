@@ -139,7 +139,7 @@ function DocumentEditor({
                 report('Storing project files…');
                 const result = await storeProject(endpoint, doc, revision, name.trim());
                 setProject(result.revision);
-                report('Project files saved. Reopen with Open CMS project.');
+                report('Project files saved. Open them again with Open a saved website.');
             }
         } catch (e) {
             report('');
@@ -640,13 +640,13 @@ export function DocumentDialog({ disabled, destination }: { disabled: boolean; d
                         void refresh();
                     }}
                 >
-                    Open CMS project
+                    Open a saved website
                 </button>
             )}
             <dialog
                 ref={dialog}
                 className="sv-library sv-import sv-document"
-                aria-label={stored ? 'Private CMS project' : items && !doc ? 'My projects' : 'Local website'}
+                aria-label={stored ? 'Saved website' : items && !doc ? 'My projects' : 'Local website'}
                 onKeyDown={(e) => e.stopPropagation()}
                 onPaste={(e) => e.stopPropagation()}
                 onCancel={(e) => {
@@ -664,7 +664,7 @@ export function DocumentDialog({ disabled, destination }: { disabled: boolean; d
                 }}
             >
                 <div className="sv-row">
-                    <h2>{stored ? 'Private CMS project' : items && !doc ? 'My projects' : 'Local website'}</h2>
+                    <h2>{stored ? 'Saved website' : items && !doc ? 'My projects' : 'Local website'}</h2>
                     <button disabled={busy} onClick={() => dialog.current?.close()}>
                         Close website
                     </button>
@@ -672,7 +672,7 @@ export function DocumentDialog({ disabled, destination }: { disabled: boolean; d
                 <p>
                     Site scripts and navigation are off.{' '}
                     {stored
-                        ? 'Save to CMS updates your private draft. Your source files stay unchanged.'
+                        ? 'Save to CMS keeps your changes in a private draft. Your source files stay unchanged.'
                         : 'After Save to CMS, choose Store project files once to reopen without your folder.'}
                 </p>
                 {!doc && items && endpoint && (

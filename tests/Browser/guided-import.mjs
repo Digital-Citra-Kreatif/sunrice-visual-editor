@@ -51,7 +51,7 @@ try {
     await writeFile(folder + '/img/new.jpg', Buffer.from(other, 'base64'));
     await writeFile(folder + '/index.html', `<!doctype html><html><head><title>x</title></head><body><main><section><h1>Harbour rooms</h1>
         <img src="img/new.jpg" alt="Never on the site"><img src="img/renamed.jpg" alt="On the site already"><button>Book now</button></section>
-        <section><h2>Write to us</h2><form><label>Your name <input></label></form></section></main></body></html>`);
+        <section><h2>Write to us</h2><p><a href="https://example.com/rooms" style="text-decoration:none">See all rooms</a></p><form><label>Your name <input></label></form></section></main></body></html>`);
 
     await button('Import HTML').click();
     await button('Import a website folder').click();
@@ -93,6 +93,20 @@ try {
     const report = page.locator('.sv-review').first();
     for (const text of ['Not on the new page · 2', 'Never on the site', 'Your name', 'Book now', '1 of 2 photos']) assert.ok((await report.innerText()).includes(text), text);
     assert.ok(await button('Create private draft').isDisabled(), 'Read the list first.');
+    // Both pictures are as wide as each other on every screen, in the window and in the comparison: a page
+    // drawn smaller would be told apart from the file by its length alone.
+    await page.locator('.sv-look-verdict').waitFor();
+    for (const [screen, width] of [['Computer', 1440], ['Tablet', 820], ['Phone', 390]]) {
+        await page.locator('.sv-look-screens').getByRole('button', { name: screen, exact: true }).click();
+        const look = await page.locator('.sv-look-pair').evaluate(pair => {
+            const sheet = pair.querySelector('.sve-sheet');
+            return { file: pair.querySelector('iframe').getBoundingClientRect().width, made: sheet.getBoundingClientRect().width, own: sheet.offsetWidth,
+                line: getComputedStyle(Array.from(sheet.querySelectorAll('a')).find(link => link.textContent === 'See all rooms')).textDecorationLine };
+        });
+        assert.ok(Math.abs(look.file - look.made) < 2, screen + ': the new page is drawn ' + look.made + ' px wide, the file ' + look.file);
+        assert.ok(Math.abs(look.own - width) < 2, screen + ': ' + look.own);
+        assert.equal(look.line, 'none', 'A link of the file without a line under it keeps that look.');
+    }
     await shot('guided-review');
     const [download] = await Promise.all([page.waitForEvent('download'), button('Save this list as a file').click()]);
     assert.match(await readFile(await download.path(), 'utf8'), /Never on the site[\s\S]*Your name[\s\S]*Book now/);
