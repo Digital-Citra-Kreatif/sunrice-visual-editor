@@ -86,7 +86,7 @@ trait WithPublishedLayout
         /** @param array<string, mixed> $more */
         $this->activate = fn (string $revision, array $more = []) => $this->actingAs($this->publisher)
             ->postJson($this->url.'/activate', $more + ['target' => $revision, 'expected' => $this->epoch, 'rollback' => false]);
-        $this->props = fn (User $by, string $query = ''): array => $this->actingAs($by)->get($this->url.$query)->assertOk()->viewData('page')['props'];
+        $this->props = fn (User $by, string $query = ''): array => $this->actingAs($by)->followingRedirects()->get($this->url.$query)->assertOk()->viewData('page')['props'];
         $this->restore = fn (?string $release) => $this->actingAs($this->publisher)->postJson($this->url.'/activate', ['target' => $release, 'expected' => $this->epoch, 'rollback' => true]);
         $this->page = function () {
             auth(Access::guard())->logout();

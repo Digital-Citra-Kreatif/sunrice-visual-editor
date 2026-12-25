@@ -56,7 +56,8 @@ final class Revisions
 
     /**
      * What waits for someone on each page: a review to give, or an approved
-     * version to publish. In a few queries, however many pages there are.
+     * version to publish. In a few queries, however many pages there are, and a
+     * few for each approval that is still good.
      *
      * @param  list<Scope>  $scopes
      * @return array<string, 'review'|'publish'>
@@ -64,19 +65,31 @@ final class Revisions
     public static function tasks(array $scopes, Authenticatable $user): array
     {
         $keys = static fn (Closure $part): array => array_map(static fn (Scope $scope): string => $scope->key(), array_values(array_filter($scopes, $part)));
-        // Only what is still someone's latest draft, and was not published since.
+        $review = $keys(static fn (Scope $scope): bool => $scope->reviewer($user));
+        $publish = $keys(static fn (Scope $scope): bool => $scope->publisher($user));
+        // Only what is still someone's latest draft.
         $latest = static fn (string $table, array $keys): Builder => DB::table($table.' as task')->whereIn('task.scope', $keys)
-            ->join('sve_layout_heads as head', 'head.revision', '=', 'task.revision')
-            ->whereNotExists(static fn (Builder $release) => $release->selectRaw('1')->from('sve_layout_releases')->whereColumn('sve_layout_releases.revision', 'task.revision'));
-        $approved = static fn (Builder $approval): Builder => $approval->from('sve_layout_approvals as approval')->selectRaw('1')
-            ->leftJoin('sve_layout_active as active', 'active.scope', '=', 'approval.scope')->whereColumn('approval.revision', 'task.revision')
-            ->where('approval.expires_at', '>', now())
-            ->where(static fn (Builder $same) => $same->whereColumn('active.epoch', 'approval.expected_epoch')
-                ->orWhere(static fn (Builder $none) => $none->whereNull('active.epoch')->whereNull('approval.expected_epoch')));
-        $review = $latest('sve_layout_reviews', $keys(static fn (Scope $scope): bool => $scope->reviewer($user)))
-            ->whereNull('task.returned_at')->where('head.actor', '<>', Scope::actor($user))->whereNotExists($approved)->distinct()->pluck('task.scope')->all();
-        $publish = $latest('sve_layout_approvals', $keys(static fn (Scope $scope): bool => $scope->publisher($user)))
-            ->whereExists($approved)->distinct()->pluck('task.scope')->all();
+            ->join('sve_layout_heads as head', 'head.revision', '=', 'task.revision');
+        // An approval is for the page as it was then: publishing or restoring anything uses it up.
+        $approvals = $latest('sve_layout_approvals', array_values(array_unique([...$review, ...$publish])))
+            ->leftJoin('sve_layout_active as active', 'active.scope', '=', 'task.scope')->where('task.expires_at', '>', now())
+            ->where(static fn (Builder $same) => $same->whereColumn('active.epoch', 'task.expected_epoch')
+                ->orWhere(static fn (Builder $none) => $none->whereNull('active.epoch')->whereNull('task.expected_epoch')))
+            ->distinct()->get(['task.scope', 'task.revision', 'task.reviewer']);
+        // As on publishing: of someone who may still review this layout.
+        $pages = array_combine(array_map(static fn (Scope $scope): string => $scope->key(), $scopes), $scopes);
+        $trees = DB::table('sve_layout_revisions')->whereIn('id', $approvals->pluck('revision'))->pluck('tree', 'id');
+        $approvals = $approvals->filter(static function (stdClass $approval) use ($pages, $trees): bool {
+            // One that is damaged can't be published either, and is no reason to hide the pages.
+            $tree = json_decode((string) ($trees[$approval->revision] ?? ''), true);
+
+            return is_array($tree) && Releases::mayApprove($pages[$approval->scope], $approval->reviewer, $tree);
+        });
+        $review = $latest('sve_layout_reviews', $review)->whereNull('task.returned_at')->where('head.actor', '<>', Scope::actor($user))
+            // Published since it was asked for. After going back it can be asked for again.
+            ->whereNotExists(static fn (Builder $release) => $release->selectRaw('1')->from('sve_layout_releases')->whereColumn('sve_layout_releases.revision', 'task.revision')->whereColumn('sve_layout_releases.created_at', '>=', 'task.requested_at'))
+            ->distinct()->get(['task.scope', 'task.revision'])->whereNotIn('revision', $approvals->pluck('revision'))->pluck('scope')->all();
+        $publish = $approvals->whereIn('scope', $publish)->pluck('scope')->all();
 
         return array_fill_keys($publish, 'publish') + array_fill_keys($review, 'review');
     }

@@ -36,13 +36,14 @@ final readonly class LiveLayout
     /**
      * What visitors get of a release, asked for from the admin or the console.
      *
+     * @param  array<string, mixed>|null  $read  the page's fields when SunriceBridge::layoutFields() read all of them just now
      * @return array{state: string, notes: list<string>, html: ?string, css: string}
      */
-    public function now(Scope $scope, stdClass $release): array
+    public function now(Scope $scope, stdClass $release, ?array $read = null): array
     {
         $obstacle = Releases::obstacle($scope);
 
-        return $obstacle !== null ? self::original($obstacle) : $this->of($scope, $release, SunriceBridge::visitorLayoutFields($scope));
+        return $obstacle !== null ? self::original($obstacle) : $this->of($scope, $release, SunriceBridge::visitorLayoutFields($scope, $read));
     }
 
     /**
