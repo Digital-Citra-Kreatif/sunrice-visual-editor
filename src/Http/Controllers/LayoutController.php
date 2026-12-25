@@ -17,6 +17,7 @@ use Inertia\Inertia;
 use Sunrice\VisualEditor\Actions\ActivateLayoutRelease;
 use Sunrice\VisualEditor\Actions\ApproveLayoutRevision;
 use Sunrice\VisualEditor\Actions\DuplicateCanvasProject;
+use Sunrice\VisualEditor\Actions\InstallLayoutFont;
 use Sunrice\VisualEditor\Actions\RemoveCanvasProject;
 use Sunrice\VisualEditor\Actions\RenameCanvasProject;
 use Sunrice\VisualEditor\Actions\RequestLayoutReview;
@@ -28,6 +29,7 @@ use Sunrice\VisualEditor\Layout\Bindings;
 use Sunrice\VisualEditor\Layout\BrandAssets;
 use Sunrice\VisualEditor\Layout\CanvasDraft;
 use Sunrice\VisualEditor\Layout\CanvasProject;
+use Sunrice\VisualEditor\Layout\FontImport;
 use Sunrice\VisualEditor\Layout\FragmentImport;
 use Sunrice\VisualEditor\Layout\ImportRelease;
 use Sunrice\VisualEditor\Layout\KitTargets;
@@ -119,6 +121,8 @@ final readonly class LayoutController
                 'scope' => $scope->key(), 'locale' => $scope->locale, 'widths' => Responsive::widths(),
                 'entry' => $target ? null : SunriceBridge::layoutTitle($scope, $user),
                 'saveTitle' => route('sunrice.admin.visual-editor.layout.title', absolute: false),
+                'fontImport' => ! $target && FragmentImport::enabled($request) && ($faces = FontImport::pending())
+                    ? ['url' => route('sunrice.admin.visual-editor.layout.import-font', absolute: false), 'faces' => $faces] : null,
                 'fontCss' => BrandAssets::css(),
                 'images' => (object) $images,
                 'published' => (object) array_intersect_key(array_filter($fields, 'is_string'), array_flip(array_keys($scope->fields, 'text'))),
@@ -255,6 +259,15 @@ final readonly class LayoutController
         }
 
         return response()->json((object) $pages);
+    }
+
+    public function importFont(Request $request, InstallLayoutFont $install): Response
+    {
+        [$scope, $user] = $this->identity($request);
+        $hash = $install->handle($request, $scope, $user);
+        logger()->info('Visual editor installed approved font', ['scope' => $scope->key(), 'actor' => Scope::actor($user), 'sha256' => $hash]);
+
+        return response()->json(['sha256' => $hash]);
     }
 
     public function import(Request $request, FragmentImport $parser, SectionRegistry $registry, LayoutRenderer $renderer, SaveLayoutDraft $save): Response

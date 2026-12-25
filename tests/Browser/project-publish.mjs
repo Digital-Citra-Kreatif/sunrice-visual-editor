@@ -13,7 +13,7 @@ const folder = await mkdtemp(dir + '/trial-');
 const full = process.env.FULL_PAGE === '1';
 const adapt = full && process.env.ADAPT_PAGE === '1';
 if (adapt) {
-    await writeFile(folder + '/brand.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M0 0L18 5L3 9Z"/></svg>');
+    await writeFile(folder + '/brand.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.5"><defs><linearGradient id="ink"><stop offset="0" stop-color="#057"/><stop offset="100%" stop-color="#fa0"/></linearGradient></defs><g transform="translate(1,1)"><g fill="url(#ink)"><circle cx="9" cy="9" r="8" stroke="none"/></g><path d="M0 0L18 5L3 9Z"/></g></svg>');
 }
 if (full) {
     await writeFile(
@@ -162,10 +162,14 @@ try {
             if (adapt) {
                 assert.ok(!html.includes('Drop this') && !html.includes('brand.svg'));
                 assert.ok(html.includes('sv-body-coastal') && !html.includes('svf-coastal'));
-                assert.equal(await visitor.locator('header a svg path, footer a svg path').count(), 2);
+                assert.equal(await visitor.locator('header a svg path, footer a svg path').count(), 3);
                 assert.equal(await visitor.locator('header svg path[stroke="currentColor"][fill="none"][stroke-width="2.5"]').count(), 1);
                 assert.equal(await visitor.locator('footer svg path[fill="#abc"][stroke="none"]').count(), 1);
-                assert.equal(await visitor.locator('header a[href="/about"]').first().textContent(), 'About');
+                assert.equal((await visitor.locator('header a[href="/about"]').first().textContent()).trim(), 'About');
+                const paint = await visitor.locator('header svg linearGradient').getAttribute('id');
+                assert.ok(paint.startsWith('sv-paint-'));
+                assert.equal(await visitor.locator('header svg path').first().getAttribute('fill'), 'url(#' + paint + ')');
+                assert.equal(await visitor.locator('header svg path').first().getAttribute('transform'), 'translate(1 1)');
                 assert.ok(html.includes('Sunrice $99.99 per box'));
                 assert.equal(await visitor.locator('section#sv-target-1.sv-cover-bottom').count(), 1);
                 assert.equal(await visitor.locator('header > nav a[href="#sv-target-1"]').count(), 1);

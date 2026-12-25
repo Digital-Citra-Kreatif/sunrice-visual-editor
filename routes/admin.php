@@ -70,6 +70,7 @@ Route::prefix('visual-editor/layout')->name('visual-editor.layout.')->middleware
     Route::get('/', [LayoutController::class, 'show'])->name('show');
     Route::get('kit-pages', [LayoutController::class, 'kitPages'])->name('kit-pages');
     Route::post('canvas-draft', [LayoutController::class, 'canvasDraft'])->name('canvas-draft');
+    Route::post('import-font', [LayoutController::class, 'importFont'])->name('import-font');
     Route::post('import', [LayoutController::class, 'import'])->name('import');
     Route::post('save', [LayoutController::class, 'save'])->name('save');
     Route::post('title', [LayoutController::class, 'title'])->name('title');

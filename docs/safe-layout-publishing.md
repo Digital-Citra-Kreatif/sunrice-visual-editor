@@ -1353,15 +1353,40 @@ Up to 16 normal faces, with a single weight or a variable range in hundreds
 from 100 to 900. Unknown families fall back to system fonts. Public CSS only
 declares selected families. Browsers choose the needed faces with swap display.
 Changes to a selected mapping change the review dependency digest. Repeat
-review when the mapping changes. Never provision project-supplied fonts
-automatically or load a stylesheet from an importer-provided URL.
+review when the mapping changes. Never load a stylesheet from an importer-provided URL.
+
+**Optional automatic installation**. For the local importer, review the exact
+WOFF2 bytes and their public redistribution license first. Compute the digest
+with `sha256sum file.woff2` on that trusted copy. Add `'auto' => true` to
+that face in the configuration above. Create an empty real `public/sve-fonts`
+directory on the same filesystem as private `storage/app`. Allow the application
+to create files there. Use a dedicated directory with no scripts or directory
+listing and no other writers. For read-only or distributed hosts keep the
+manual deployment above. Removing the flag disables installation for that
+face. Retain the file and mapping for existing published pages.
+
+On **Review full page** with adaptation enabled, the browser matches configured
+missing faces for the extracted families by digest, independent of filename.
+Only matched files are sent, once per digest, up to 512 KiB each with a 4 MiB
+local scan budget. Check the review messages for missing faces. A fallback
+can also mean an unknown alias or a file outside the project. Reload an open
+editor to refresh its catalog. The private designer endpoint checks the digest
+again and creates the asset by atomic hard link. It never replaces a file.
+Approved assets are public immediately, even if the draft is discarded.
+The digest pins reviewed bytes, it does not establish trust in arbitrary fonts.
+Do not approve hashes from an unreviewed import.
 
 The adapter recognizes a leading inline SVG or local SVG image in header and
 footer links with a visible name or usable alternative text. Up to four marks,
-each with an integer viewBox, 8–128 px dimensions and up to eight simple paths
+each with an integer viewBox, 8–128 px dimensions and up to 24 paths
 within a 4 KiB record. Use solid hex, currentColor or none. A simple CSS color
 variable can supply a literal hex fallback. Only supported geometry, strokes
 and fills survive. The result is decorative and the name remains the link
-label. Gradients, transforms, external references, scripts, embedded HTML,
+label. Supported shapes include paths, polygons, polylines, circles, ellipses
+and square-corner rectangles. Group transforms (translate, scale, rotate,
+matrix) are flattened up to four levels deep. Local object-bounding-box
+linear/radial fills support up to six solid stops and percentages within
+0–100%. Generated references are scoped per mark. Source IDs, external
+references, effects, masks, gradient chains, scripts, embedded HTML,
 animation and SVG text are not reproduced. Check the result against the
 original and use a text link if the mark needs unsupported features.
