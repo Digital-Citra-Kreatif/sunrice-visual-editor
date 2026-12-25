@@ -1400,3 +1400,27 @@ can retain intermediate percentages. Put overrides in the existing all,
 phone, tablet or desktop edit group. Reset by removing that property from
 the group. Focus is visible when the image and its box have different aspect
 ratios, for example with `object-fit: cover`. This does not reposition the box.
+
+### Static layout adaptation
+
+**Adapt complex website to static layout** can preserve grid ratios on
+sections, containers and metric lists. A grid with two to four simple
+pixel columns becomes proportional tracks. For example, 600px 300px
+becomes 1fr 0.5fr. The importer also recognizes fractional tracks and
+equal repeats of one to six columns. Include explicit max-width rules
+for smaller screens. A grid without a narrow layout gets a single-column
+fallback at 600px. Native scrolling collections keep their track layout.
+
+Use simple class or ID rules. The adapter recognizes a limited set of
+child and descendant tags within three ancestors, including an image
+directly inside a list item (optionally nth-child 1–9). It extracts integer
+image focus percentages, cover/contain fitting, simple radii, a single
+RGB shadow without spread (blur up to 32px), and selected vertical spacing.
+A section wrapping only slides or metrics delegates spacing to the collection.
+Backdrop positioning remains confined to editor presets. No arbitrary
+positioning, stacking, selectors or filters are copied.
+
+The pass indexes at most 128 hints and emits up to 64 generated rules,
+with at most 12 blocks for an element. Unsupported styles fall back to
+the static layout. Check the proposed revision at desktop and mobile widths,
+especially mixed units, overlapping elements and complex selector chains.

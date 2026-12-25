@@ -19,7 +19,7 @@ export type Section = {
     field: string | null;
     fonts?: string;
     emblem?: string;
-    flow?: 'logos' | 'stories' | 'products' | 'slides' | 'steps' | 'metrics' | 'records' | 'facts' | 'feature' | 'stage' | 'services' | 'banner' | 'directory';
+    flow?: 'logos' | 'stories' | 'products' | 'slides' | 'steps' | 'metrics' | 'records' | 'facts' | 'feature' | 'stage' | 'services' | 'banner' | 'directory' | 'flush';
     masthead?: 'glass' | 'inset';
     anchor?: string;
     cover?: 'center' | 'bottom';

@@ -1,3 +1,4 @@
+import { LayoutHints } from './layoutHints';
 import { emblem, family } from './brand';
 import { SectionFlow } from './sectionFlow';
 import type { PageSelection } from './pageTransfer';
@@ -37,6 +38,7 @@ function appearance(styles: string[], hero?: Element, header?: Element | null) {
     if (styles.reduce((n, s) => n + s.length, 0) > 200000) throw Error('Use up to 200 KB of CSS for a static copy.');
     let bodyFont: string | undefined, titleFont: string | undefined;
     const flow = new SectionFlow();
+    const hints = new LayoutHints();
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(styles.join('\n'));
     const result: string[] = [];
@@ -44,6 +46,7 @@ function appearance(styles: string[], hero?: Element, header?: Element | null) {
     const columns = new Set<string>();
     const inks = new Map<string, string>();
     const covers = new Set<string>();
+    const heights = new Map<string, string>();
     const bands = new Map<string, string>();
     let bar: 'glass' | 'inset' | undefined;
     let center = false,
@@ -65,6 +68,7 @@ function appearance(styles: string[], hero?: Element, header?: Element | null) {
                     if (name === 'body') bodyFont = family(style.fontFamily);
                     if (name === 'h1') titleFont = family(style.fontFamily);
                 }
+                hints.inspect(name,style,media);
                 if (!media) flow.inspect(name, style);
                 if (
                     !media &&
@@ -104,6 +108,8 @@ function appearance(styles: string[], hero?: Element, header?: Element | null) {
                         columns.add(key);
                     if (style.position === 'relative' && style.isolation === 'isolate' && style.textAlign === 'center')
                         covers.add(key);
+                    if (covers.has(key) && /^clamp\([4-9]\d\dpx, [1-8]\d(?:\.\d{1,2})?vw, [4-9]\d\dpx\)$/.test(style.height))
+                        heights.set(key, style.height);
                     const ink = /^var\((--[\w-]+)\)$/.exec(style.color);
                     const literal = ink && colors.get(ink[1]);
                     if (literal && parseInt(literal.slice(3, 5), 16) < 110) inks.set(key, literal);
@@ -145,7 +151,7 @@ function appearance(styles: string[], hero?: Element, header?: Element | null) {
     }
     read(sheet.cssRules);
     if (result.length > 64) throw Error('Too many responsive rules.');
-    return { bodyFont, titleFont, flow, center, bar, bands, columns, inks, covers, css: base + result.join('\n') };
+    return { bodyFont, titleFont, hints, flow, center, bar, bands, columns, inks, heights, covers, css: base + result.join('\n') };
 }
 
 export function staticPage(
@@ -157,7 +163,7 @@ export function staticPage(
 ) {
     const hero = root.querySelector('h1')?.closest('section');
     const header = root.querySelector('header');
-    const { bodyFont, titleFont, flow, center, css, bar, bands, columns, inks, covers } = appearance(styles, hero ?? undefined, header);
+    const { bodyFont, titleFont, hints, flow, center, css, bar, bands, columns, inks, heights, covers } = appearance(styles, hero ?? undefined, header);
     const palette = new Map<string, string>();
     const accents: string[] = [];
     const floating =
@@ -258,6 +264,7 @@ export function staticPage(
             }
             const img = document.createElement('img');
             indices.set(img, id);
+            hints.apply(el,img);
             target.appendChild(img);
             return;
         }
@@ -344,6 +351,14 @@ export function staticPage(
                 next.childElementCount > 1
             ) {
                 next.className = el === hero ? 'cover leadcover' : 'cover';
+                if (el !== hero && accents.length < 16) {
+                    const height = Array.from(el.classList, key => heights.get(key)).find(Boolean);
+                    if (height) {
+                        const key = 'panel'+accents.length;
+                        next.classList.add(key);
+                        accents.push('@media (min-width:901px){.'+key+'{min-height:'+height+'}}');
+                    }
+                }
                 next.setAttribute('data-cover', el !== hero || center ? 'center' : 'bottom');
             } else if (['ol', 'ul'].includes(tag) && next.querySelector('img')) next.className = 'grid';
         }
@@ -372,6 +387,7 @@ export function staticPage(
             next.classList.remove('grid', 'items');
             if (!next.className) next.removeAttribute('class');
         }
+        hints.apply(el,next);
         target.appendChild(next);
     }
     for (const child of root.childNodes) copy(child, frame);
@@ -423,5 +439,5 @@ export function staticPage(
     const patterns = frame.querySelectorAll('[data-flow]');
     if (patterns.length) notes.set('Reconstructed section layouts · check scrolling and image crops', patterns.length);
     if (mast?.dataset.masthead) note('Rebuilt navigation with a native mobile menu');
-    return { root: out, keep, styles: [css + accents.join('')], warnings: [...notes].map(([k, n]) => k + ' × ' + n) };
+    return { root: out, keep, styles: [css + accents.join('') + hints.rules.join('')], warnings: [...notes].map(([k, n]) => k + ' × ' + n) };
 }
