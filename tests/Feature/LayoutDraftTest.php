@@ -188,7 +188,7 @@ it('keeps the proposed preview and approval when the Git baseline image is unava
     $this->postJson($this->url.'/approve', layoutApprovalBody($id, null, $preview->json('approvalReceipt')))->assertOk();
 });
 
-it('resubmits the current revision to a newly configured reviewer', function () {
+it('hands an open request over to a newly configured reviewer', function () {
     $replacement = layoutUser('replacement@example.com', Access::REVIEW);
     $this->actingAs($this->designer);
     $revision = $this->postJson($this->url.'/save', layoutPayload())->assertOk()->json('revision.id');
@@ -199,15 +199,12 @@ it('resubmits the current revision to a newly configured reviewer', function () 
 
     config(['sunrice-visual-editor.layout.reviewer' => (string) $replacement->id]);
     $this->getJson($originalGrant)->assertNotFound();
-    $this->actingAs($replacement)->getJson($preview)->assertNotFound();
-    $this->actingAs($this->designer)->postJson($this->url.'/review', $submission)->assertOk();
 
     $grant = $this->actingAs($replacement)->getJson($preview)->assertOk()->json('url');
     $receipt = $this->getJson($grant)->assertOk()->json('approvalReceipt');
     $this->postJson($this->url.'/approve', layoutApprovalBody($revision, null, $receipt))->assertOk();
     $this->actingAs($this->reviewer)->getJson($originalGrant)->assertNotFound();
-    expect(DB::table('sve_layout_reviews')->pluck('reviewer')->all())->toBe([(string) $replacement->id])
-        ->and(DB::table('sve_layout_revisions')->count())->toBe(1);
+    expect(DB::table('sve_layout_revisions')->count())->toBe(1);
 });
 
 it('requires the configured site, content policy, current permissions and a valid tree', function () {

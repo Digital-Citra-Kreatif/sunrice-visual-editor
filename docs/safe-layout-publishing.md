@@ -49,6 +49,10 @@ stay in Git. The workspace covers only the page and locale named in the configur
 Give the named designers `visual-editor.layout-draft` and the named reviewer
 `visual-editor.layout-review`. Both need panel access and permission to view
 this CMS entry. The reviewer must be a different account from the draft author.
+Several people can review a page: list their IDs in `reviewers`, with or instead of
+`reviewer`. Every request goes to all of them except its author, and one approval is
+enough. Someone added to the list sees the open requests at once. Taking someone off the
+list, or taking away their permission, ends an approval of theirs that is not published yet.
 Use the CMS entry editor for localized content. Published fields can supply
 headings and images. The draft stores plain design text, typed bindings and
 section order. It never rewrites source files or publishes an entry.

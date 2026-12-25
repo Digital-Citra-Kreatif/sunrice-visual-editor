@@ -110,7 +110,7 @@ afterEach(fn () => File::deleteDirectory(storage_path('app/sunrice-cms/template-
 it('registers its permissions with Sunrice, for roles to be given', function () {
     expect(collect(app(Panel::class)->getPermissions())->where('group', 'Visual editor')->pluck('label', 'name')->all())->toBe([
         'visual-editor.layout-draft' => 'Save private layout drafts',
-        'visual-editor.layout-review' => 'Review assigned layout revisions',
+        'visual-editor.layout-review' => 'Review requested layout revisions',
         'visual-editor.layout-publish' => 'Activate and restore approved layout releases',
         'visual-editor.open' => 'Open the visual editor',
         'visual-editor.edit' => 'Change templates and styles in the visual editor',
@@ -783,7 +783,7 @@ it('allows offered siblings beside executable elements while refusing inserts in
 it('renders library button text without compiling it as Blade', function () {
     config(['sunrice-visual-editor.layout.inline' => true, 'sunrice-visual-editor.layout.library' => true]);
     $label = '{{ 9 * 9 }}<script>alert(1)</script>';
-    $scope = new Scope('test', 'localhost', '/', 'show', 'en', 1, [], '', [], []);
+    $scope = new Scope('test', 'localhost', '/', 'show', 'en', 1, [], [], [], []);
     $render = app(LayoutRenderer::class)->render($scope, [[
         'id' => (string) Str::uuid(), 'type' => 'cta', 'version' => 1, 'spacing' => 'normal', 'children' => [], 'href' => '/visit', 'label' => $label,
     ]], []);

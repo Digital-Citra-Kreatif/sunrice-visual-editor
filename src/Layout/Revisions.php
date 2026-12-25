@@ -30,6 +30,17 @@ final class Revisions
         return DB::table('sve_layout_reviews')->where('scope', $scope->key());
     }
 
+    /**
+     * The versions waiting for one of the page's reviewers, newest first: other people's.
+     *
+     * @return list<string>
+     */
+    public static function requested(Scope $scope, string $reviewer): array
+    {
+        return self::reviews($scope)->whereIn('revision', self::all($scope)->where('actor', '<>', $reviewer)->select('id'))
+            ->latest('requested_at')->limit(50)->pluck('revision')->all();
+    }
+
     /** @return list<array<string, mixed>> */
     public static function tree(?stdClass $revision, Scope $scope): array
     {

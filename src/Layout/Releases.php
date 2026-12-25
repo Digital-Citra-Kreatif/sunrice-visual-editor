@@ -6,6 +6,7 @@ namespace Sunrice\VisualEditor\Layout;
 
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use stdClass;
 use Sunrice\VisualEditor\Support\Access;
@@ -84,6 +85,19 @@ final class Releases
     public static function approvals(Scope $scope): Builder
     {
         return DB::table('sve_layout_approvals')->where('scope', $scope->key());
+    }
+
+    /**
+     * Whether the person who approved a layout could still do so.
+     *
+     * @param  list<array<string, mixed>>  $tree
+     */
+    public static function mayApprove(Scope $scope, string $reviewer, array $tree): bool
+    {
+        $user = Auth::createUserProvider(config('auth.guards.'.Access::guard().'.provider'))?->retrieveById($reviewer);
+
+        return $user !== null && $scope->reviewer($user) && SunriceBridge::mayUseLayoutMedia($user, $tree)
+            && SunriceBridge::layoutFields($scope, $user) !== null;
     }
 
     public static function audit(Scope $scope): Builder
