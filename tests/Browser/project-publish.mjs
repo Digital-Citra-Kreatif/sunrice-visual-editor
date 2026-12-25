@@ -99,30 +99,38 @@ try {
     }
     await click(designer, 'Use in Sunrice');
     if (full) {
-        await click(designer, 'Prepare full page');
-        await designer.getByLabel('Desktop image 1').selectOption('cover');
-        await designer.getByLabel('Phone image 1').selectOption('garden');
+        await click(designer, 'Import the whole page');
+        await designer.getByLabel('Photo for Greenhouse').selectOption('cover');
         await shot(designer, 'mapping');
-        if (adapt) await designer.getByLabel('Adapt complex website').check();
-        await click(designer, 'Review full page');
+        if (!adapt) {
+            await designer.getByText('More options').click();
+            await designer.getByLabel('Keep the file’s own CSS').check();
+        }
+        await click(designer, 'Review');
+        await button(designer, 'Create private draft').waitFor();
         if (adapt) {
-            const ack = designer.getByLabel('I reviewed the static');
-            await ack.waitFor();
-            assert.ok(await button(designer, 'Create private copy').isDisabled());
-            await ack.check();
+            assert.ok(await button(designer, 'Create private draft').isDisabled());
+            await designer.getByLabel(/I have read/).check();
         }
     } else {
         await designer.getByRole('button', { name: /^Prepare (for publishing|text only)$/ }).click();
         await click(designer, 'Review selected text (1)');
     }
-    const response = designer.waitForResponse(
-        (r) => r.url() === layout + '/import' && r.request().headers()['x-confirm-import'] !== undefined,
-    );
-    await click(designer, 'Create private copy');
-    const { revision } = await (await response).json();
+    let revision;
+    if (full) {
+        await Promise.all([designer.waitForURL(/copy=f5ed/), click(designer, 'Create private draft')]);
+        await button(designer, 'Request review').waitFor();
+        revision = await designer.evaluate(() => JSON.parse(document.querySelector('script[data-page]')?.textContent || document.querySelector('[data-page]').dataset.page).props.head.id);
+    } else {
+        const response = designer.waitForResponse(
+            (r) => r.url() === layout + '/import' && r.request().headers()['x-confirm-import'] !== undefined,
+        );
+        await click(designer, 'Create private copy');
+        ({ revision } = await (await response).json());
+    }
     assert.ok(revision);
-    await click(designer, full ? 'Submit page for review' : 'Submit text layout for review');
-    await designer.getByText(/Sent to the reviewer/).waitFor();
+    await click(designer, full ? 'Request review' : 'Submit text layout for review');
+    await designer.getByText(/Sent to the reviewer|Waiting for|In review/).first().waitFor();
     await shot(designer, 'submitted');
     assert.ok(!(await publicPage()).includes(title));
     const reviewer = await login('reviewer');
@@ -160,7 +168,7 @@ try {
                 html.includes('Fresh herbs') && html.includes('Visit the coast') && html.includes('href="/about"'),
             );
             if (adapt) {
-                assert.ok(!html.includes('Drop this') && !html.includes('brand.svg'));
+                assert.ok(html.includes('Drop this') && !html.includes('brand.svg'));
                 assert.ok(html.includes('sv-body-coastal') && !html.includes('svf-coastal'));
                 assert.equal(await visitor.locator('header a svg path, footer a svg path').count(), 3);
                 assert.equal(await visitor.locator('header svg path[stroke="currentColor"][fill="none"][stroke-width="2.5"]').count(), 1);
@@ -178,7 +186,7 @@ try {
             for (const [width, file, size] of [
                 [1280, 'cover.png', '48px'],
                 [768, 'cover.png', '48px'],
-                [390, 'garden.png', '28px'],
+                [390, 'cover.png', '28px'],
             ]) {
                 const device = await browser.newPage({ viewport: { width, height: 900 } });
                 await device.goto(site + '/');

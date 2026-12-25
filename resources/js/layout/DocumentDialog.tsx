@@ -654,6 +654,8 @@ export function DocumentDialog({ disabled, destination }: { disabled: boolean; d
                 }}
                 onClose={(e) => {
                     e.stopPropagation();
+                    // Closed and opened again at once, to make room for the media library.
+                    if (dialog.current?.open) return;
                     open(undefined);
                     setStored(undefined);
                     setSpace(0);

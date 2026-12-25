@@ -189,6 +189,22 @@ final readonly class LayoutRenderer
         return $options;
     }
 
+    /**
+     * The library photos an import names, by their reference.
+     *
+     * @return array<string, array{id: int, url: string, alt: string, width: ?int, height: ?int}>
+     */
+    public function library(Scope $scope, string $body): array
+    {
+        preg_match_all('~@media\\\\?/([1-9][0-9]{0,14})~', $body, $found);
+        $ids = array_slice(array_values(array_unique(array_map(intval(...), $found[1]))), 0, 200);
+
+        return array_filter(array_map(
+            static fn ($media) => SunriceBridge::layoutImage($media, $scope->locale),
+            $ids === [] ? [] : SunriceBridge::libraryMedia($ids),
+        ));
+    }
+
     /** @param array<string, mixed> $node
      * @param  array<string, mixed>  $fields
      * @param  array<array-key, mixed>  $dependencies

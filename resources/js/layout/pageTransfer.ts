@@ -100,6 +100,8 @@ export function pageBundle(
     return {
         fonts: adapted?.root.firstElementChild?.getAttribute('data-fonts')?.split(',') ?? [],
         warnings: adapted?.warnings ?? [],
+        report: adapted?.report ?? [],
+        counts: adapted?.counts,
         body: JSON.stringify({ html, files: [{ name: 'page.css', css: css.trim() || 'main{display:block}' }] }),
     };
 }

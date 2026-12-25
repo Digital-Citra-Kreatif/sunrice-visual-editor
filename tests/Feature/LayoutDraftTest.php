@@ -683,11 +683,11 @@ it('requires a fresh scoped review and creates an independent private workspace 
     app()->instance('env', 'local');
     $send(str_repeat('a', 100001))->assertStatus(413);
     $send(str_pad('<p>x</p>', 100000))->assertOk();
-    $send(str_repeat('<p>x</p>', 250))->assertOk()->assertJsonPath('count', 500);
+    $send(str_repeat('<p>x</p>', 500))->assertOk()->assertJsonPath('count', 1000);
     $send(str_repeat('<div>', 18).'<p>x</p>'.str_repeat('</div>', 18))->assertOk();
     $blocked = $send('<form/><p style="color:red" onclick="run()">No</p>')->assertUnprocessable();
     expect($blocked->json('message'))->toContain('forms or controls', 'event handler')->not->toContain('run()', 'color:red');
-    foreach (['<a href="//bad">Go</a>', '<img src="cover">', '<p style="background:url(https://outside)">Hi</p>', str_repeat('<p>x</p>', 251), str_repeat('<div>', 20).'<p>x</p>'.str_repeat('</div>', 20)] as $bad) {
+    foreach (['<a href="//bad">Go</a>', '<img src="cover">', '<p style="background:url(https://outside)">Hi</p>', str_repeat('<p>x</p>', 501), str_repeat('<div>', 20).'<p>x</p>'.str_repeat('</div>', 20)] as $bad) {
         $send($bad)->assertStatus(422);
     }
     $report = $send($html)->assertOk()->assertJsonPath('tree.0.version', 2)->assertJsonPath('tree.1.children.1.title', 'Two')->assertJsonPath('tree.2.href', '/visit')->json();
@@ -1915,4 +1915,45 @@ it('offers the panel\'s own library, and uploads only through it', function () {
     $this->postJson($this->url.'/save', libraryPayload(Media::query()->findOrFail($id)))->assertOk();
     $routes = array_filter(array_map(fn ($route) => $route->uri(), iterator_to_array(app('router')->getRoutes())), fn (string $uri): bool => str_contains($uri, 'visual-editor') && str_contains($uri, 'media'));
     expect($routes)->toBe([]);
+});
+
+it('imports photos of the media library by their record, for those who may see it', function () {
+    Storage::fake('public');
+    app()->instance('env', 'local');
+    config(['sunrice-visual-editor.layout.inline' => true, 'sunrice-visual-editor.layout.library' => true, 'sunrice-visual-editor.layout.import' => true]);
+    $wide = libraryImage('wide');
+    $tall = libraryImage('tall');
+    $private = libraryImage('private', ['disk' => 'local']);
+    $this->actingAs($this->designer);
+    $this->getJson($this->url.'/preview-link')->assertOk();
+    $send = fn (string $body, ?string $ticket = null) => $this->call('POST', $this->url.'/import', [], [], [], array_filter(['CONTENT_TYPE' => 'text/plain', 'HTTP_ACCEPT' => 'application/json', 'HTTP_X_CSRF_TOKEN' => session()->token(), 'HTTP_X_CONFIRM_IMPORT' => $ticket]), $body);
+    $body = json_encode(['html' => '<section><img src="@media/'.$wide->id.'" data-phone="@media/'.$tall->id.'" alt="Dunes"></section>', 'files' => []], JSON_THROW_ON_ERROR);
+
+    $send($body)->assertUnprocessable();
+    allowLibrary($this->designer);
+    $review = $send($body)->assertOk()
+        ->assertJsonPath('tree.0.children.0.field', '@media/'.$wide->id)
+        ->assertJsonPath('tree.0.children.0.media', $wide->id)
+        ->assertJsonPath('tree.0.children.0.alt', 'Dunes')
+        ->assertJsonPath('tree.0.children.0.sources.phone', ['field' => '@media/'.$tall->id, 'id' => $tall->id]);
+    $send($body, $review->json('ticket'))->assertOk();
+    expect(DB::table('sve_layout_revisions')->value('tree'))->toContain('media')->not->toContain($wide->path);
+
+    foreach (['@media/'.$private->id, '@media/999999', '@media/0', '@media/1/../2', '@media/x', '@media'] as $bad) {
+        $send(json_encode(['html' => '<section><img src="'.$bad.'"></section>', 'files' => []], JSON_THROW_ON_ERROR))->assertUnprocessable();
+    }
+});
+
+it('takes ordinary text with an at sign or a smaller-than sign and refuses template code', function () {
+    app()->instance('env', 'local');
+    config(['sunrice-visual-editor.layout.inline' => true, 'sunrice-visual-editor.layout.library' => true, 'sunrice-visual-editor.layout.import' => true]);
+    $this->actingAs($this->designer);
+    $this->getJson($this->url.'/preview-link')->assertOk();
+    $send = fn (string $body) => $this->call('POST', $this->url.'/import', [], [], [], ['CONTENT_TYPE' => 'text/plain', 'HTTP_ACCEPT' => 'application/json', 'HTTP_X_CSRF_TOKEN' => session()->token()], $body);
+    foreach (['Follow @tideline on Instagram', 'Groups &lt; 10 people', 'halo@example.com'] as $text) {
+        $send('<p>'.$text.'</p>')->assertOk()->assertJsonPath('tree.0.caption', html_entity_decode($text));
+    }
+    foreach (["@include('secret')", '@php', '{{ config() }}', '{!! $x !!}', '&lt;?php echo 1', '&lt;?= 1', '&lt;x-icon name="a"'] as $code) {
+        $send('<p>'.$code.'</p>')->assertUnprocessable();
+    }
 });

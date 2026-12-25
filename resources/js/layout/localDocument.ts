@@ -79,7 +79,9 @@ export async function localPage(files: File[]): Promise<LocalPage> {
     }
     async function read(name: string) {
         const f = selected.get(name);
-        if (!f || f.size > 200000) throw new Error('Choose index.html and linked CSS files up to 200 KB each.');
+        const limit = name === 'index.html' ? 500 : 200;
+        if (!f) throw new Error('“' + name + '” isn’t in the folder. Choose the whole website folder, with index.html at its top.');
+        if (f.size > limit * 1000) throw new Error('“' + name + '” is larger than ' + limit + ' KB. Make it smaller and choose the folder again.');
         return new TextDecoder('utf-8', { fatal: true }).decode(await f.arrayBuffer());
     }
     const source = await read('index.html');
@@ -118,7 +120,11 @@ export async function localPage(files: File[]): Promise<LocalPage> {
             pieces.push(input.slice(cursor, start));
             cursor = end + 2;
         }
-        input = pieces.join('') + input.slice(cursor);
+        // A character written as its number, like a dash in a content rule. Never one CSS gives a meaning to.
+        input = (pieces.join('') + input.slice(cursor)).replace(/\\([0-9a-f]{2,6})(?![0-9a-f])\s?/gi, (raw, hex) => {
+            const code = parseInt(hex, 16);
+            return code >= 0xa0 && code <= 0x10ffff && (code < 0xd800 || code > 0xdfff) ? String.fromCodePoint(code) : raw;
+        });
         if ((input.match(/url\(/gi)?.length ?? 0) > 256) throw new Error('Too many CSS references.');
         if (/<|@import|@namespace|image-set\s*\(|\\|\/\*/i.test(input))
             throw new Error('Simplify CSS. Imports, escapes and embedded markup are unavailable.');
@@ -267,6 +273,11 @@ export async function localPage(files: File[]): Promise<LocalPage> {
             '"><meta name="viewport" content="width=device-width,initial-scale=1">',
     );
     for (const sheet of sheets) {
+        // Fonts and styles of other sites are never fetched. The page falls back to its own.
+        if (sheet.localName === 'link' && /^(?:https?:)?\/\//i.test(sheet.getAttribute('href')?.trim() ?? '')) {
+            notes.add('A stylesheet of another site was left out, such as web fonts');
+            continue;
+        }
         const href = local(sheet.getAttribute('href') ?? '');
         if (sheet.localName === 'link' && !/\.css$/i.test(href)) throw new Error('Select a local CSS file.');
         const text = sheet.localName === 'style' ? (sheet.textContent ?? '') : await read(href);
