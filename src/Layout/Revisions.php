@@ -104,6 +104,16 @@ final class Revisions
         return implode('-', [$import ? 'f5ed1700' : substr($hash, 0, 8), substr($hash, 8, 4), '4'.substr($hash, 12, 3), 'a'.substr($hash, 15, 3), substr($hash, 18, 12)]);
     }
 
+    /** The drafts and copies someone made here: those received from another site are not theirs to clean up. */
+    public static function copies(Scope $scope, string $actor): Builder
+    {
+        return DB::table('sve_layout_heads as head')->where(['head.scope' => $scope->key(), 'head.actor' => $actor])
+            ->whereNotExists(static fn (Builder $query) => $query->selectRaw('1')->from('sve_layout_audit as audit')
+                ->join('sve_layout_revisions as received', 'received.id', '=', 'audit.revision')
+                ->whereColumn('audit.scope', 'head.scope')->where('audit.action', 'receive')
+                ->whereColumn('received.actor', 'head.actor')->whereColumn('received.workspace', 'head.workspace'));
+    }
+
     /** @return array<string, mixed> */
     public static function describe(?stdClass $revision, Scope $scope): array
     {

@@ -27,7 +27,8 @@ final class SectionLibrary
         if ($extra === [] && ! in_array($type, ['cta', 'article-header'], true)) {
             return [];
         }
-        if (! self::enabled() || ! in_array($type, ['hero', 'card-group', 'cta', 'article-header'], true)
+        $received = $type === 'cta' && ($data['element'] ?? null) === 'a' && LayoutFile::receives();
+        if ((! self::enabled() && ! $received) || ! in_array($type, ['hero', 'card-group', 'cta', 'article-header'], true)
             || ! in_array($extra['version'] ?? null, [1, 2], true)) {
             throw ValidationException::withMessages(['tree' => 'This section version is unavailable. Restore its library before continuing.']);
         }

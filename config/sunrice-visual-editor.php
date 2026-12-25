@@ -31,6 +31,9 @@ return [
     'layout_activation' => env('SUNRICE_VISUAL_EDITOR_LAYOUT_ACTIVATION', false),
     // Also needed where APP_ENV is not local, testing or staging. Run `php artisan visual-editor:preflight` first.
     'layout_production' => env('SUNRICE_VISUAL_EDITOR_LAYOUT_PRODUCTION', false),
+    // Show imported pages that `php artisan visual-editor:receive-layout` brought from another copy of the site, and the key both have.
+    'layout_receive' => env('SUNRICE_VISUAL_EDITOR_LAYOUT_RECEIVE', false),
+    'layout_transfer_key' => env('SUNRICE_VISUAL_EDITOR_LAYOUT_TRANSFER_KEY'),
 
     /*
     |--------------------------------------------------------------------------

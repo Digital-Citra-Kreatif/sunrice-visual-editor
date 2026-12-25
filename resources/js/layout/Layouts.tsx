@@ -5,7 +5,7 @@ import { changes, layoutRequest, type Revision, type Inline, type EntryDraft } f
 import { usePictures } from './usePictures';
 import { moment, published, versionName, type Version } from './names';
 import { AskForChanges, RequestReview, ReturnedNotice } from './ReviewNotes';
-import { LiveNotice, NewerNotice, type Live } from './LiveNotice';
+import { LiveNotice, NewerNotice, type Live, type Newer } from './LiveNotice';
 import { PagePicker } from './PagePicker';
 import type { PageLink } from './pages';
 import { Sections } from './Sections';
@@ -17,11 +17,13 @@ export type Props = {
     locale: string;
     workspace: string;
     editable: boolean;
+    /** Their copy of an imported page, on a site where imports are off. */
+    received: boolean;
     locked: { path: string; reason: string };
     base: Revision;
     head: Revision;
     /** The live page was published after this draft was started. `url` when it has to be opened as another draft. */
-    newer: { at: string; url: string | null } | null;
+    newer: Newer | null;
     stage: 'Draft' | 'In review' | 'Changes asked for' | 'Approved' | 'Active' | null;
     /** Every page this person has a part in; empty when there is only this one. */
     pages: PageLink[];
@@ -49,7 +51,7 @@ export type Props = {
     };
     endpoints: { save: string; preview: string; review: string; approve: string; return: string; activate: string; source: string | null };
 };
-const actions: Record<string, string> = { approve: 'Approved', activate: 'Published', 'activate-over': 'Published over a newer page', rollback: 'Restored', return: 'Sent back' };
+const actions: Record<string, string> = { approve: 'Approved', activate: 'Published', 'activate-over': 'Published over a newer page', rollback: 'Restored', return: 'Sent back', receive: 'Received from another copy of the site' };
 /** Going back to the page as the developer made it, which has no release. */
 const ORIGINAL = 'original';
 type FrameData = { revision: string | null; html: string; css: string };
@@ -149,15 +151,17 @@ export function Layouts(props: Props) {
     const studio = inline && !releases;
     const enabled = !studio || compare;
     const same = current === base.id;
-    const candidate = restore === ORIGINAL ? null : restore || (same ? release.active : null);
+    // A live version that can't be shown is drawn from its sections instead, so that it can be published again.
+    const broken = release.live?.state === 'original';
+    const candidate = restore === ORIGINAL ? null : restore || (same && !broken ? release.active : null);
     // A published version comes from its release, which has no original page beside it: that one is asked for on its own.
-    const compareBaseline = !same && base.id === null && !candidate;
-    const separate = usePreview(endpoints.preview, base.id, generation, enabled && !same && !compareBaseline, false, false, release.active);
+    const compareBaseline = current !== null && (broken || (!same && base.id === null)) && !candidate;
+    const separate = usePreview(endpoints.preview, base.id, generation, enabled && !same && !broken && !compareBaseline, false, false, release.active);
     const proposed = usePreview(endpoints.preview, current, generation, enabled, !!(selected || restore), compareBaseline, candidate);
-    const before = same ? proposed : compareBaseline ? {
+    const before = compareBaseline ? {
         data: proposed?.data?.previous ?? undefined,
         error: proposed?.data?.previous === null ? 'The original page could not be rendered.' : proposed?.error,
-    } : separate;
+    } : broken ? { data: undefined, error: 'Visitors get the page as your developer built it. Open the site to see it.' } : same ? proposed : separate;
     const overtakes = selected && proposed?.data?.overtakes;
     const after = selected || restore ? proposed?.model?.tree : draft.tree;
     const diff = (!studio || compare) && after ? changes(base.tree, after) : [];
@@ -332,7 +336,7 @@ export function Layouts(props: Props) {
                         {release.available && !release.readOnly && <div className="sve-layout-fields">
                             {!restore && <div>
                                 <p role="status">{!selected ? 'Choose a version to publish.' : !proposed?.data ? 'Loading the version…' :
-                                    selected === base.id ? (release.live?.state === 'original' ? 'This version is published, but visitors don’t see it.' : 'This version is live.') :
+                                    selected === base.id ? (release.live?.state === 'original' ? (proposed.data.publishable ? 'Approved again. Publish it to show it to visitors.' : 'This version is published, but visitors don’t see it. Ask a reviewer to approve it again, then publish it.') : 'This version is live.') :
                                     proposed.data.publishable ? 'Approved for ' + pageLabel + ' · ' + locale.toUpperCase() :
                                     'Can’t be published yet. It needs an approval from the last 24 hours, given after the latest change to the live page or its content.'}</p>
                                 {proposed?.data?.publishable && proposed.data.imported && <p>The imported page replaces the whole layout.</p>}
@@ -362,6 +366,7 @@ export function Layouts(props: Props) {
                     </details>
                 </aside>
                 <div><LiveNotice live={release.live} />
+                    {props.received && <p className="sve-live-notice" role="status">This page was made on another copy of the site, so it is read only here. Change and publish it there, then ask your developer to send the new version.</p>}
                     {overtakes ? <div className="sve-live-notice" role="alert"><strong>The live page is newer than the start of this version.</strong>
                         <p>It was published {moment(overtakes.at)}. Publishing this version undoes what was changed there, unless this version has it too. Compare both below.</p></div>
                         : !selected && editable && <NewerNotice newer={props.newer} draft={draft} base={base} release={release.active} />}

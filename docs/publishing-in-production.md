@@ -1,11 +1,12 @@
 # Publishing layouts in production: design
 
-Status: design, built in small steps. Until a step is merged, its part of publishing keeps
-the limits in [Safe layout publishing](safe-layout-publishing.md). Every part is off until a
-site turns it on, and a site that changes nothing keeps working as it does.
+Every part described here is built, and off until a site turns it on. A site that changes nothing
+keeps working as it does. How to set it up and use it is in
+[Safe layout publishing](safe-layout-publishing.md#publish-on-a-live-site). This page says why it
+works the way it does.
 
-Today publishing works on a local or staging site only, with SQLite, one page in one
-language, one reviewer, and the CMS's page cache off. This page says how each limit goes away.
+Before, publishing worked on a local or staging site only, with SQLite, one page in one
+language, one reviewer, and the CMS's page cache off.
 
 ## Rules that stay
 
@@ -110,9 +111,12 @@ Approved work arrives from staging as a file instead:
    sections, the pictures they use and a signature made with a key both sites have.
 2. In production, `visual-editor:receive-layout` checks the signature, the page and every section
    with the same rules as a draft that is saved in the browser. It adds missing pictures to the
-   media library and stores the layout as a draft.
+   media library, stores the layout as a draft of one of the page's designers and sends it for review.
 3. A reviewer and a publisher in production approve and publish it there, because the content
    around it differs from staging. Receiving never publishes anything.
+
+Imported pages show in production only with `SUNRICE_VISUAL_EDITOR_LAYOUT_RECEIVE=true`. They are read
+only there: a save from the browser that holds imported elements is refused, whatever is set.
 
 ## Backup and rollback
 
@@ -128,7 +132,7 @@ Approved work arrives from staging as a file instead:
 ## Monitoring
 
 `php artisan visual-editor:status` lists each page with what visitors get (`shown`, `partial`,
-`outdated`, `original`), why, and since when. It ends with an error code when a published layout
+`outdated`, `original`), why, and when it was published. It ends with an error code when a published layout
 is not shown as published. `--json` is for a monitor. The log has the same reasons already.
 
 ## Upgrades

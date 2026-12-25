@@ -9,13 +9,13 @@ final class ImportRelease
 {
     public static function enabled(): bool
     {
-        return config('sunrice-visual-editor.layout.import_release') === true
-            && FragmentImport::enabled(request());
+        return LayoutFile::receives() || (config('sunrice-visual-editor.layout.import_release') === true
+            && FragmentImport::enabled(request()));
     }
 
     public static function pages(): bool
     {
-        return config('sunrice-visual-editor.layout.page_release') === true && self::enabled();
+        return LayoutFile::receives() || (config('sunrice-visual-editor.layout.page_release') === true && self::enabled());
     }
 
     /** @param list<array<string,mixed>> $tree */
