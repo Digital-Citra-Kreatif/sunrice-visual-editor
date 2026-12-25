@@ -36,6 +36,7 @@ use Sunrice\VisualEditor\Layout\ImportRelease;
 use Sunrice\VisualEditor\Layout\KitTargets;
 use Sunrice\VisualEditor\Layout\LayoutRenderer;
 use Sunrice\VisualEditor\Layout\LegacyLayout;
+use Sunrice\VisualEditor\Layout\LiveLayout;
 use Sunrice\VisualEditor\Layout\PreviewReceipt;
 use Sunrice\VisualEditor\Layout\ProjectStyles;
 use Sunrice\VisualEditor\Layout\Releases;
@@ -50,7 +51,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 final readonly class LayoutController
 {
-    public function show(Request $request, LegacyLayout $legacy, LayoutRenderer $renderer): Response
+    public function show(Request $request, LegacyLayout $legacy, LayoutRenderer $renderer, LiveLayout $live): Response
     {
         [$scope, $user, $fields] = $this->context($request);
         $target = $scope->kitParent !== null;
@@ -78,6 +79,8 @@ final readonly class LayoutController
         $inline = config('sunrice-visual-editor.layout.inline') === true && $scope->designer($user) && Scope::writable();
         $images = config('sunrice-visual-editor.layout.inline') !== true || ($inline && SunriceBridge::mayPickMedia($user))
             ? $renderer->images($scope, $fields) : [];
+        $shown = $target || $active === null ? null : $this->live($live, $scope, $active);
+        $describe = static fn (?\stdClass $revision): array => ['tree' => $renderer->follow(Revisions::tree($revision, $scope), $fields)] + Revisions::describe($revision, $scope);
         // Stored in the site's time zone, shown in the reader's.
         $time = static fn (string $stored): string => Carbon::parse($stored)->toIso8601String();
         $response = Inertia::render('VisualEditor/Layouts', [
@@ -87,7 +90,7 @@ final readonly class LayoutController
             'workspace' => $workspace,
             'editable' => Scope::writable() && $scope->designer($user),
             'locked' => $legacy->locked($scope),
-            'base' => Revisions::describe(Revisions::get($scope, $active->revision ?? null), $scope),
+            'base' => $describe(Revisions::get($scope, $active->revision ?? null)),
             'release' => [
                 'reviewer' => Scope::writable() && $scope->reviewer($user),
                 'publisher' => $publish,
@@ -95,10 +98,12 @@ final readonly class LayoutController
                 'available' => ! $target && Releases::available($scope),
                 'epoch' => $state->epoch ?? null,
                 'active' => $state->release ?? null,
+                // What visitors get of it now, and why when that is not what was published.
+                'live' => $shown === null ? null : ['state' => $shown['state'], 'notes' => $shown['notes']],
                 'history' => $publish ? Releases::all($scope)->latest('created_at')->limit(25)->get(['id', 'revision', 'created_at'])->each(fn (\stdClass $item) => $item->created_at = $time($item->created_at)) : [],
                 'audit' => $publish ? Releases::audit($scope)->latest('id')->limit(25)->get(['action', 'actor', 'revision', 'from_release', 'to_release', 'occurred_at'])->each(fn (\stdClass $item) => $item->occurred_at = $time($item->occurred_at)) : [],
             ],
-            'head' => Revisions::describe(Revisions::get($scope, $head), $scope),
+            'head' => $describe(Revisions::get($scope, $head)),
             'stage' => $stage,
             'inbox' => $inbox,
             'versions' => (object) Revisions::all($scope)->whereIn('id', array_filter([...$inbox, $head, $active->revision ?? null]))->pluck('created_at', 'id')->map($time)->all(),
@@ -351,6 +356,15 @@ final readonly class LayoutController
     public function previewLink(Request $request): Response
     {
         [$scope, $user] = $this->context($request);
+        $release = $request->query('release');
+        if ($release !== null) {
+            $release = $this->previewRelease($scope, $user, $release);
+
+            return response()->json(['url' => URL::temporarySignedRoute('sunrice.admin.visual-editor.layout.preview', now()->addMinutes(3), [
+                'revision' => $release->revision, 'release' => $release->id, 'actor' => Scope::actor($user), 'scope' => $scope->key(),
+            ], absolute: false), 'revision' => $request->query('compact') === '1' ? ['id' => $release->revision]
+                : Revisions::describe(Revisions::get($scope, $release->revision), $scope)]);
+        }
         // A designer comparing their own draft already has both trees.
         $compact = $request->query('compact') === '1';
         $revision = $this->previewRevision($scope, $user, $request->query('revision'), $compact);
@@ -367,12 +381,25 @@ final readonly class LayoutController
         ]);
     }
 
-    public function preview(Request $request, LayoutRenderer $renderer, string $revision): Response
+    public function preview(Request $request, LayoutRenderer $renderer, LiveLayout $live, string $revision): Response
     {
         [$scope, $user, $fields] = $this->context($request);
         abort_unless($request->query('actor') === Scope::actor($user) && $request->query('scope') === $scope->key(), 404);
+        if ($request->query('release') !== null) {
+            // A published version as visitors get it, with the styles it was published with.
+            $release = $this->previewRelease($scope, $user, $request->query('release'));
+            $shown = $this->live($live, $scope, $release);
+            abort_if($shown['html'] === null, 409, implode(' ', $shown['notes']));
+
+            return response()->json([
+                'releaseEligible' => true, 'approvalReceipt' => null, 'publishable' => false,
+                'imported' => str_starts_with((string) $release->workspace, 'f5ed1700-'),
+                'revision' => $release->revision, 'html' => $shown['html'], 'css' => $shown['css'],
+            ]);
+        }
         $draft = $this->previewRevision($scope, $user, $revision);
         $tree = Revisions::tree($draft, $scope);
+        $fields['@content'] = LayoutRenderer::FOLLOW;
         $rendered = $renderer->render($scope, $tree, $fields);
 
         $receipt = $draft !== null && $scope->reviewer($user) && $draft->actor !== Scope::actor($user)
@@ -476,6 +503,24 @@ final readonly class LayoutController
         }
 
         return [$scope, $user];
+    }
+
+    /** @return array{state: string, notes: list<string>, html: ?string, css: string} */
+    private function live(LiveLayout $live, Scope $scope, \stdClass $release): array
+    {
+        $obstacle = Releases::obstacle($scope);
+
+        return $obstacle !== null ? LiveLayout::original($obstacle) : $live->of($scope, $release, SunriceBridge::visitorLayoutFields($scope));
+    }
+
+    /** What is live is public. Earlier versions are for who may put them back. */
+    private function previewRelease(Scope $scope, Authenticatable $user, mixed $id): \stdClass
+    {
+        abort_unless(is_string($id) && Str::isUuid($id) && $scope->kitParent === null, 404);
+        $release = Releases::find($scope, $id);
+        abort_unless($release !== null && (Releases::publisher($scope, $user) || Releases::selected($scope)?->id === $id), 404);
+
+        return $release;
     }
 
     private function previewRevision(Scope $scope, Authenticatable $user, mixed $id, bool $compact = false): ?\stdClass

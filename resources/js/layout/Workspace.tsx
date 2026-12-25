@@ -5,6 +5,7 @@ import { FragmentDialog } from './FragmentDialog';
 import { memo, useCallback, useLayoutEffect, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Library, Upgrade } from './Library';
 import { Canvas } from './Canvas';
+import { LiveNotice } from './LiveNotice';
 import { FromLibrary } from './FromLibrary';
 import { Sections } from './Sections';
 import { kind, layerName, names, ownDevices } from './names';
@@ -227,6 +228,7 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
                 <button className="sv-primary" disabled={!draft.head.id || draft.dirty || editing || stage === 'In review'} title={!draft.head.id ? 'Change something first' : undefined} onClick={review}>{stage === 'In review' && !draft.dirty ? 'In review' : 'Request review'}</button>}
         </header>
         {imported && inline.importRelease && !localReview && <div className="sv-message" role="status">{inline.pageRelease ? 'Only static page elements, safe links and published image fields can enter review.' : 'Only static imported text and containers can enter local review. Links, images, bindings and presets stay private.'}</div>}
+        <LiveNotice live={props.release.live} />
         {(invalid || badLink || notice || draft.error || draft.recoveryUnavailable || draft.conflict) && <div className="sv-message" role="alert">
             {invalid && <button onClick={() => reveal(invalid.id)}>Shorten this section to 180 heading characters and 1,000 caption characters.</button>}
             {badLink && <button onClick={() => reveal(badLink.id)}>The link “{badLink.label}” has an address that can’t be used. Nothing is saved until it has another one. Show it</button>}

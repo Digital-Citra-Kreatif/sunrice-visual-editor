@@ -12,43 +12,34 @@ use Throwable;
 /** Explicit opt-in for a single slot inside a developer-owned CMS view. */
 final readonly class ActiveLayout
 {
-    public function __construct(private LayoutRenderer $renderer) {}
+    public function __construct(private LiveLayout $live) {}
 
     public function render(): ?HtmlString
     {
         $scope = Scope::forRequest(request());
-        if (! Access::enabled() || $scope === null || request()->getPathInfo() !== $scope->path) {
+        if (! Access::enabled() || $scope === null || request()->getPathInfo() !== $scope->path
+            || config('sunrice-visual-editor.layout_activation') !== true) {
             return null;
         }
         try {
-            if (! Releases::configured($scope) || ! SunriceBridge::layoutCacheIsBypassed()) {
-                return null;
-            }
             $release = Releases::selected($scope);
             if ($release === null) {
                 return null;
             }
-            $revision = Revisions::get($scope, $release->revision);
-            $fields = SunriceBridge::publicLayoutFields($scope);
-            if ($revision === null || $fields === null || $release->schema_version !== SectionRegistry::VERSION
-                || $revision->schema_version !== SectionRegistry::VERSION
-                || $release->renderer_version !== Releases::rendererVersion()
-                || $release->css_digest !== hash('sha256', $release->css)) {
-                return null;
-            }
-            $tree = Revisions::tree($revision, $scope);
-            $render = $this->renderer->render($scope, $tree, $fields);
-            if (! ImportRelease::permits($revision->workspace, $tree)) {
-                return null;
-            }
-            if ($release->css !== $render['css']) {
-                return null;
+            $obstacle = Releases::obstacle($scope);
+            $live = $obstacle !== null ? LiveLayout::original($obstacle)
+                : $this->live->of($scope, $release, SunriceBridge::publicLayoutFields($scope));
+            if ($live['state'] !== LiveLayout::SHOWN) {
+                LiveLayout::log($scope, $release, $live['state'], implode(' ', $live['notes']));
             }
 
-            return new HtmlString(SunriceBridge::withLayoutNonce('<style>'.$release->css.'</style>').$render['html']);
-        } catch (Throwable) {
-            // Fall back to the developer's last reviewed Blade when release storage or rendering fails.
-            logger()->warning('Visual editor layout could not render', ['scope' => $scope->key()]);
+            return $live['html'] === null ? null
+                : new HtmlString(SunriceBridge::withLayoutNonce('<style>'.$live['css'].'</style>').$live['html']);
+        } catch (Throwable $failure) {
+            // Release storage itself is out of reach: the developer's last reviewed Blade is all there is.
+            logger()->error('Visual editor: the published layout can’t be read, visitors get the original page', [
+                'page' => $scope->host.$scope->path, 'scope' => $scope->key(), 'exception' => $failure::class, 'code' => $failure->getCode(),
+            ]);
 
             return null;
         }

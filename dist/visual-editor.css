@@ -1628,6 +1628,10 @@
 .sve-layout-fields { display: grid; gap: .6rem; margin-top: .65rem; }
 .sve-layout-admin label { display: grid; gap: .2rem; }
 .sve-layout-admin input, .sve-layout-admin textarea, .sve-layout-admin select { min-width: 0; border: 1px solid color-mix(in srgb, currentColor 30%, transparent); border-radius: .3rem; padding: .35rem; }
+.sve-live-notice { margin-bottom: .8rem; padding: .6rem 1rem; border-radius: .4rem; background: #fff6d9; color: #4d3a00; }
+.sve-live-notice[data-state="original"] { background: #fde4e1; color: #7a1710; }
+.sve-live-notice p { margin: .2rem 0 0; }
+.sv-work .sve-live-notice { margin: 0; border-radius: 0; max-height: 25vh; overflow: auto; }
 .sve-layout-comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; min-width: 0; }
 .sve-layout-preview { min-width: 0; margin: 0; }
 .sve-layout-preview figcaption { overflow-wrap: anywhere; min-height: 2.5rem; }

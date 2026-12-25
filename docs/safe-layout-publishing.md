@@ -123,8 +123,37 @@ the fallback available. For example:
 The surrounding page continues to use the CMS's routing, entry, locale and SEO.
 The package checks the exact template, translation, locale and request path
 before it substitutes this slot. When changing renderer templates or the token
-stylesheet, change `renderer_version` in the same deployment and verify the
-fallback first. Treat the first version of the registered schema as immutable.
+stylesheet, change `renderer_version` in the same deployment: approvals given for the
+earlier look then have to be given again. What is already published keeps the look it
+was published with. Treat the first version of the registered schema as immutable.
+
+### What keeps a published page live
+
+A release stores the markup, the styles and the page content it was published with.
+Visitors get exactly that for as long as the page's content is the same, so an update of
+this package, or a new `renderer_version`, neither changes a published page nor takes it
+down, and an earlier version can still be restored afterwards.
+
+| When this changes in the CMS | Visitors see |
+| --- | --- |
+| a text or picture the layout uses | the layout with the new text or picture |
+| a picture is removed, trashed or its file is gone | the layout without that picture |
+| a text field is emptied | the layout without that heading, or with what was typed in its place |
+| the content, and the installed package can't draw this version any more | the layout as it was published |
+
+A replaced picture comes with its own alternative text; one written in the layout for the
+earlier picture is not used for it. Images named by a field count with this rule from the
+moment the entry is published, without a new review of the layout.
+
+Visitors get the original page only when the whole layout can't be shown: publishing is
+switched off or its settings don't fit (host, environment, database, page cache), the entry
+is not published, the release is an imported page and those are switched off, or its stored
+styles are damaged. **Layout drafts** then says so in red, with the reason, and in yellow when only
+part of the page is missing or its content is older. The application log has the same reason
+(`Visual editor: the published layout is not shown as it was published`), at most once an hour
+for each reason. Releases from before this was stored are drawn from their sections, with their
+own stored styles. The stored markup is signed with the application key: after changing
+`APP_KEY` without `APP_PREVIOUS_KEYS` it is drawn again from its sections.
 
 Enable the switch only with a fresh backup and a rehearsed restore. The managed
 page and authenticated previews must bypass every application and reverse-proxy
@@ -162,8 +191,8 @@ Leave `layout_activation` off. Neither enabling the controls nor saving a draft
 qualifies a site for activation. Keep the Git fallback. When changing templates
 or breakpoints, update the site's `renderer_version`, regenerate the reviewed
 baseline and repeat release qualification. Disabling inline support rejects
-revisions with these extra properties and makes incompatible releases fall
-back to Git.
+revisions with these extra properties. A release that is already live stays as it
+was published.
 
 Click a section on the canvas to inspect it. Double-click local text or
 focus it and press Enter. Enter or leaving the text commits one edit and

@@ -303,7 +303,8 @@ it('activates a reviewed release atomically and restores the Blade fallback with
     $revision = DB::table('sve_layout_revisions')->where('id', $id);
     $original = $revision->value('tree');
     $revision->update(['tree' => str_replace('Private caption', 'Unexpected copy', $original)]);
-    $this->get('/')->assertOk()->assertSee('Git layout')->assertDontSee('Unexpected copy');
+    // What was published is stored with the release, so its page stays.
+    $this->get('/')->assertOk()->assertSee('Private caption')->assertDontSee('Git layout')->assertDontSee('Unexpected copy');
     $revision->update(['tree' => $original]);
     EntryTranslation::query()->where('slug', 'home')->update(['title' => 'Updated entry title']);
 

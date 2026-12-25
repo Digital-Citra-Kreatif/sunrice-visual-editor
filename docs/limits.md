@@ -150,8 +150,8 @@ other page that uses the template.
 - Built against Sunrice 0.8 (`Digital-Citra-Kreatif/sunrice`, November
   2026). The package uses the panel's and the CMS's `@api` classes, with
   one exception: where the site's templates are and which of them draws
-  each page come from the CMS's `Sunrice\Cms\Support\Templates`, marked
-  `@internal`. All of it is read in one file,
+  each page come from the CMS's `Sunrice\Cms\Support\Templates` and
+  `Sunrice\Cms\Site\TemplateLookup`, marked `@internal`. All of it is read in one file,
   `src/Support/SunriceBridge.php`; a change inside the CMS can break that
   file, and `tests/Unit/Support/SunriceBridgeTest.php` is there to say so
   first.

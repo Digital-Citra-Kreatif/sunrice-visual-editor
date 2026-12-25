@@ -10,6 +10,18 @@ use Sunrice\VisualEditor\Support\SunriceBridge;
 
 final readonly class LayoutRenderer
 {
+    /*
+     * How a layout is held to the content of its page, under '@content' in the
+     * fields it is drawn with. Without it a picture has to be the very one that
+     * was chosen: what a save asks for.
+     */
+
+    /** A saved draft: a field's picture is the one the field has now, and has to be there. */
+    public const FOLLOW = 'follow';
+
+    /** The public page: the same, and what is gone is left out. The rest of the page stays. */
+    public const LIVE = 'live';
+
     public function __construct(private SectionRegistry $registry) {}
 
     /**
@@ -17,11 +29,11 @@ final readonly class LayoutRenderer
      *
      * @param  list<array<string, mixed>>  $tree
      * @param  array<string, mixed>  $fields
-     * @return array{html: string, css: string, dependencies: string}
+     * @return array{html: string, css: string, dependencies: string, content: array<string, mixed>, notes: list<array{gone: bool, message: string}>}
      */
     public function render(Scope $scope, array $tree, array $fields): array
     {
-        [$nodes, $digest] = $this->bound($this->registry->validate($tree, $scope->fields), $fields);
+        [$nodes, $content, $notes] = $this->bound($this->registry->validate($tree, $scope->fields), $fields);
         $rules = [];
         foreach ($nodes as &$node) {
             Responsive::decorate($node, $rules);
@@ -31,7 +43,9 @@ final readonly class LayoutRenderer
         return [
             'html' => View::make('sunrice-visual-editor::layout.sections', ['nodes' => $nodes, 'types' => SectionRegistry::TYPES, 'breakpoints' => Responsive::widths(), 'deferImages' => isset($rules['base']['cover'])])->render(),
             'css' => $this->css().(array_column($nodes, 'element') === [] ? '' : file_get_contents(__DIR__.'/../../resources/css/fragment.css')).(array_column($nodes, 'version') === [] ? '' : file_get_contents(__DIR__.'/../../resources/css/library.css')).Responsive::css($rules),
-            'dependencies' => $digest,
+            'dependencies' => self::digest($content),
+            'content' => $content,
+            'notes' => $notes,
         ];
     }
 
@@ -41,17 +55,88 @@ final readonly class LayoutRenderer
      */
     public function dependencies(array $validatedTree, array $fields): string
     {
-        return $this->bound($validatedTree, $fields)[1];
+        return self::digest($this->bound($validatedTree, $fields)[1]);
+    }
+
+    /**
+     * Whether what a release was published with is still what its page has.
+     *
+     * @param  array<string, mixed>  $content  as render() gave it
+     * @param  array<string, mixed>  $fields
+     */
+    public function unchanged(array $content, array $fields): bool
+    {
+        $ids = array_values(array_filter(array_map(LibraryImage::id(...), array_keys($content))));
+        $fields = ($ids === [] ? [] : SunriceBridge::libraryMedia($ids)) + $fields;
+        foreach ($content as $name => $published) {
+            // Fonts are the site's files, linked by the page and not part of its content.
+            if (str_starts_with($name, '@font:')) {
+                continue;
+            }
+            $now = $fields[$name] ?? null;
+            if (is_array($published) && isset($published['url'])) {
+                $now = SunriceBridge::layoutImage($now, $fields['@locale']);
+            }
+            // Read back from JSON: the same values, whatever order their keys are in.
+            if ($now != $published || (is_string($published) && $now !== $published)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * The tree with each field's picture as the field has it now, for someone
+     * about to work on it. One whose field is empty is left for them to see.
+     *
+     * @param  list<array<string, mixed>>  $tree
+     * @param  array<string, mixed>  $fields
+     * @return list<array<string, mixed>>
+     */
+    public function follow(array $tree, array $fields): array
+    {
+        $now = [];
+        $current = function (string $field) use (&$now, $fields): ?int {
+            return $now[$field] ??= SunriceBridge::layoutImage($fields[$field] ?? null, $fields['@locale'])['id'] ?? null;
+        };
+        $walk = function (array $nodes) use (&$walk, $current): array {
+            foreach ($nodes as &$node) {
+                if ($node['type'] === 'image' && is_string($node['field'] ?? null) && LibraryImage::id($node['field']) === null
+                    && ($id = $current($node['field'])) !== null && $id !== $node['media']) {
+                    $node['media'] = $id;
+                    // Written for the picture that was there.
+                    unset($node['alt'], $node['decorative']);
+                }
+                foreach ($node['sources'] ?? [] as $device => $source) {
+                    if (LibraryImage::id($source['field']) === null) {
+                        $node['sources'][$device]['id'] = $current($source['field']) ?? $source['id'];
+                    }
+                }
+                $node['children'] = $walk($node['children']);
+            }
+
+            return $nodes;
+        };
+
+        return $walk($tree);
+    }
+
+    /** @param array<string, mixed> $content */
+    private static function digest(array $content): string
+    {
+        return hash('sha256', serialize($content));
     }
 
     /**
      * @param  list<array<string, mixed>>  $nodes
      * @param  array<string, mixed>  $fields
-     * @return array{list<array<string, mixed>>, string}
+     * @return array{list<array<string, mixed>>, array<string, mixed>, list<array{gone: bool, message: string}>}
      */
     private function bound(array $nodes, array $fields): array
     {
         $dependencies = [];
+        $notes = [];
         $remaining = 500;
         $library = LibraryImage::ids($nodes);
         if ($library !== []) {
@@ -64,12 +149,29 @@ final readonly class LayoutRenderer
             $fields = SunriceBridge::libraryMedia($library) + $fields;
         }
         foreach ($nodes as &$node) {
-            $this->bind($node, $fields, $dependencies, $remaining);
+            $this->bind($node, $fields, $dependencies, $remaining, $notes);
         }
         unset($node);
         ksort($dependencies);
 
-        return [$nodes, hash('sha256', serialize($dependencies))];
+        return [$nodes, $dependencies, array_values($notes)];
+    }
+
+    /**
+     * For putting an earlier version back: its library pictures have to be there.
+     *
+     * @param  list<array<string, mixed>>  $tree
+     * @param  array<string, mixed>  $fields
+     */
+    public function requireLibrary(array $tree, array $fields): void
+    {
+        $ids = LibraryImage::ids($tree);
+        $found = $ids === [] ? [] : SunriceBridge::libraryMedia($ids);
+        foreach ($ids as $id) {
+            if (SunriceBridge::layoutImage($found['@media/'.$id] ?? null, $fields['@locale']) === null) {
+                throw ValidationException::withMessages(['tree' => 'An image from the media library is no longer available. Choose another, or restore it from the library’s trash.']);
+            }
+        }
     }
 
     /** @param array<string,mixed> $fields
@@ -90,9 +192,11 @@ final readonly class LayoutRenderer
     /** @param array<string, mixed> $node
      * @param  array<string, mixed>  $fields
      * @param  array<array-key, mixed>  $dependencies
+     * @param  array<array-key, array{gone: bool, message: string}>  $notes
      */
-    private function bind(array &$node, array $fields, array &$dependencies, int &$remaining): void
+    private function bind(array &$node, array $fields, array &$dependencies, int &$remaining, array &$notes): void
     {
+        $mode = $fields['@content'] ?? null;
         if (--$remaining < 0) {
             throw ValidationException::withMessages(['tree' => 'Use at most 500 layers including dynamic cards.']);
         }
@@ -111,36 +215,34 @@ final readonly class LayoutRenderer
             $field = $node['field'];
             $value = $dependencies[$field] ?? $fields[$field] ?? null;
             if ($node['type'] === 'image') {
-                $value = $dependencies[$field] ?? SunriceBridge::layoutImage($value, $fields['@locale']);
-                if ($value === null || $value['id'] !== $node['media']) {
-                    if (LibraryImage::id($field) !== null) {
-                        if ($fields['@library'] === 'live') {
-                            // Trashed since it was published: the page stays, without this image.
-                            $node['missing'] = true;
+                $value = $this->picture($field, $node['media'], $fields, $dependencies, $notes);
+                if ($value === null) {
+                    $node['missing'] = true;
 
-                            return;
-                        }
-                        throw ValidationException::withMessages(['tree' => 'An image from the media library is no longer available. Choose another.']);
-                    }
-                    throw ValidationException::withMessages(['tree' => 'The selected image is unavailable in the published entry.']);
+                    return;
+                }
+                if ($value['id'] !== $node['media']) {
+                    // Another picture was put in the field since. What was written about the first is not about this one.
+                    $node['media'] = $value['id'];
+                    $node['alt'] = null;
+                    $node['decorative'] = false;
                 }
                 $node['image'] = $value;
                 foreach ($node['sources'] ?? [] as $device => $source) {
-                    $key = $source['field'];
-                    $picture = $key === $field ? $value : ($dependencies[$key] ?? SunriceBridge::layoutImage($fields[$key] ?? null, $fields['@locale']));
-                    if ($picture === null || $picture['id'] !== $source['id'] || str_contains($picture['url'], ',')) {
-                        if (LibraryImage::id($key) !== null && $fields['@library'] === 'live') {
-                            continue;
-                        }
-                        throw ValidationException::withMessages(['tree' => 'A responsive image is unavailable.']);
+                    $picture = $this->picture($source['field'], $source['id'], $fields, $dependencies, $notes, forDevice: true);
+                    if ($picture !== null) {
+                        $dependencies[$source['field']] = $picture;
+                        $node['variants'][$device] = $picture['url'];
                     }
-                    $dependencies[$key] = $picture;
-                    $node['variants'][$device] = $picture['url'];
                 }
+            } elseif (! is_string($value) || (($mode === self::LIVE || Bindings::enabled()) && trim($value) === '') || (Bindings::enabled() && mb_strlen($value) > 180)) {
+                if ($mode !== self::LIVE) {
+                    throw ValidationException::withMessages(['tree' => 'The text field “'.$field.'” is empty on the published page. Fill it in the CMS, or type the text here.']);
+                }
+                $notes[$field] = ['gone' => true, 'message' => 'The text field “'.$field.'” is empty in the CMS, so the page is shown without it.'];
+                $node['title'] = '';
+                $node['untitled'] = true;
             } else {
-                if (! is_string($value) || (Bindings::enabled() && (trim($value) === '' || mb_strlen($value) > 180))) {
-                    throw ValidationException::withMessages(['tree' => 'A text binding is unavailable in the published entry.']);
-                }
                 $node['title'] = $value;
             }
             $dependencies[$field] = $value;
@@ -160,14 +262,55 @@ final readonly class LayoutRenderer
                 default => 1000,
             }) {
                 $node[$slot] = $value;
+            } elseif ($mode === self::LIVE) {
+                // What was typed in its place is still in the layout.
+                $notes[$key] = ['gone' => true, 'message' => 'The field “'.$key.'” is empty in the CMS, so the page is shown without it.'];
+
+                continue;
             } else {
                 throw ValidationException::withMessages(['tree' => 'Published content changed. Reload and choose an available field or restore local content.']);
             }
             $dependencies[$key] = $value;
         }
         foreach ($node['children'] as &$child) {
-            $this->bind($child, $fields, $dependencies, $remaining);
+            $this->bind($child, $fields, $dependencies, $remaining, $notes);
         }
+    }
+
+    /**
+     * A picture as it can be shown now; null when it is gone and the page goes on without it.
+     *
+     * @param  array<string, mixed>  $fields
+     * @param  array<array-key, mixed>  $dependencies
+     * @param  array<array-key, array{gone: bool, message: string}>  $notes
+     * @return array{id: int, url: string, alt: string, width: ?int, height: ?int}|null
+     */
+    private function picture(string $field, int $chosen, array $fields, array $dependencies, array &$notes, bool $forDevice = false): ?array
+    {
+        $library = LibraryImage::id($field) !== null;
+        $mode = $library ? ($fields['@library'] === 'live' ? self::LIVE : null) : ($fields['@content'] ?? null);
+        $picture = $dependencies[$field] ?? SunriceBridge::layoutImage($fields[$field] ?? null, $fields['@locale']);
+        // An address with a comma can't be written in a list of sources.
+        $there = $picture !== null && ! ($forDevice && str_contains($picture['url'], ','));
+        if ($there && ($picture['id'] === $chosen || $mode !== null)) {
+            if ($picture['id'] !== $chosen) {
+                $notes[$field] ??= ['gone' => false, 'message' => 'The picture in “'.$field.'” was replaced in the CMS. The page shows the new one.'];
+            }
+
+            return $picture;
+        }
+        if ($mode === self::LIVE) {
+            $notes[$field] = ['gone' => true, 'message' => $library
+                ? 'A picture is no longer in the media library, so the page is shown without it. Restore it from the library’s trash to bring it back.'
+                : 'The picture in “'.$field.'” was removed in the CMS, so the page is shown without it.'];
+
+            return null;
+        }
+        throw ValidationException::withMessages(['tree' => match (true) {
+            $library => 'An image from the media library is no longer available. Choose another, or restore it from the library’s trash.',
+            $there => 'The picture in “'.$field.'” was replaced in the CMS. Reload this page to get the new one, or choose another picture.',
+            default => 'The picture in “'.$field.'” is no longer on the published page. Choose another picture.',
+        }]);
     }
 
     public function css(): string

@@ -1,4 +1,5 @@
 <article class="{{ $node['classes'] }}">
-    <h3>{{ $node['title'] }}</h3>
+    @unless ($node['untitled'] ?? false)<h3>{{ $node['title'] }}</h3>
+@endunless
     <p>{{ $node['caption'] }}</p>
 </article>

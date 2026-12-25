@@ -12,6 +12,7 @@ use Illuminate\Support\Str;
 use Sunrice\VisualEditor\Layout\ImportRelease;
 use Sunrice\VisualEditor\Layout\LayoutRenderer;
 use Sunrice\VisualEditor\Layout\LibraryImage;
+use Sunrice\VisualEditor\Layout\LiveLayout;
 use Sunrice\VisualEditor\Layout\Releases;
 use Sunrice\VisualEditor\Layout\Revisions;
 use Sunrice\VisualEditor\Layout\Scope;
@@ -21,7 +22,7 @@ use Sunrice\VisualEditor\Support\SunriceBridge;
 
 final readonly class ActivateLayoutRelease
 {
-    public function __construct(private LayoutRenderer $renderer) {}
+    public function __construct(private LayoutRenderer $renderer, private LiveLayout $live) {}
 
     /**
      * Publish an approved revision, or select a previously active release (null selects the Git baseline).
@@ -35,21 +36,26 @@ final readonly class ActivateLayoutRelease
         abort_unless(Releases::available($scope), 409, 'Git deployment is required for this host.');
         $actor = Scope::actor($user);
 
-        $prior = $rollback && $target !== null ? Releases::all($scope)->where('id', $target)->first() : null;
+        $prior = $rollback && $target !== null ? Releases::find($scope, $target) : null;
         abort_if($rollback && $target !== null && $prior === null, 404);
         $draft = Revisions::get($scope, $rollback ? $prior?->revision : $target);
         abort_if(($target !== null && $draft === null) || (! $rollback && $target === null), 404);
         $tree = $draft === null ? [] : Revisions::tree($draft, $scope);
         $fields = SunriceBridge::layoutFields($scope, $user);
         abort_if($fields === null, 409, 'The published entry is unavailable.');
-        $rendered = $this->renderer->render($scope, $tree, $fields);
-        abort_unless(SunriceBridge::mayUseLayoutMedia($user, $tree), 403);
-        abort_unless(ImportRelease::permits($draft->workspace ?? 'main', $tree), 409, 'This layout is draft-only. Check local import settings and remove unsupported bindings or presets.');
-        abort_if($draft !== null && $draft->schema_version !== SectionRegistry::VERSION, 409, 'This layout requires a schema migration.');
-        abort_if($prior !== null && ($prior->schema_version !== SectionRegistry::VERSION
-                || $prior->renderer_version !== Releases::rendererVersion()
-                || $prior->css !== $rendered['css']
-                || $prior->css_digest !== hash('sha256', $rendered['css'])), 409, 'This release needs the earlier renderer. Restore it through Git.');
+        abort_unless(SunriceBridge::mayUseLayoutMedia($user, $tree), LibraryImage::ids($tree) === [] ? 403 : 422, 'This layout uses the media library. Ask for access to it.');
+        $rendered = null;
+        if (! $rollback) {
+            $fields['@content'] = LayoutRenderer::FOLLOW;
+            $rendered = $this->renderer->render($scope, $tree, $fields);
+            abort_unless(ImportRelease::permits($draft->workspace, $tree), 409, 'This layout is draft-only. Check local import settings and remove unsupported bindings or presets.');
+            abort_if($draft->schema_version !== SectionRegistry::VERSION, 409, 'This layout requires a schema migration.');
+        } elseif ($prior !== null) {
+            // An earlier version comes back as it was published, whatever package drew it. Visitors have to get to see it, though.
+            $live = $this->live->of($scope, $prior, SunriceBridge::visitorLayoutFields($scope));
+            abort_if($live['state'] === LiveLayout::ORIGINAL, 409, implode(' ', $live['notes']));
+            $this->renderer->requireLibrary($tree, $fields);
+        }
         $selection = $rollback ? $target : (string) Str::uuid();
         $epoch = (string) Str::uuid();
         DB::table('sve_layout_active')->insertOrIgnore(['scope' => $scope->key()]);
@@ -62,8 +68,10 @@ final readonly class ActivateLayoutRelease
             $previous = Releases::state($scope)->value('release');
             abort_if($rollback && $previous === $selection, 409, 'That release is already active.');
             $fresh = SunriceBridge::layoutFields($scope, $user);
-            abort_if($fresh === null || $this->renderer->dependencies($tree, $fresh) !== $rendered['dependencies'], 409, 'Published dependencies changed during release preparation.');
-            if (! $rollback) {
+            abort_if($fresh === null, 409, 'The published entry is unavailable.');
+            if ($rendered !== null) {
+                $fresh['@content'] = LayoutRenderer::FOLLOW;
+                abort_if($this->renderer->dependencies($tree, $fresh) !== $rendered['dependencies'], 409, 'Published dependencies changed during release preparation.');
                 $approval = Releases::approvals($scope)->where('revision', $draft->id)->first();
                 abort_unless($approval !== null && $approval->expected_epoch === $expected
                     && $approval->fingerprint === Releases::fingerprint($draft, $rendered)
@@ -76,6 +84,7 @@ final readonly class ActivateLayoutRelease
                     'id' => $selection, 'scope' => $scope->key(), 'revision' => $draft->id,
                     'schema_version' => SectionRegistry::VERSION, 'renderer_version' => Releases::rendererVersion(),
                     'css' => $rendered['css'], 'css_digest' => hash('sha256', $rendered['css']), 'created_at' => now(),
+                    ...LiveLayout::snapshot($selection, $rendered),
                 ]);
             }
             Releases::state($scope)->where('epoch', $epoch)->update(['release' => $selection]);
