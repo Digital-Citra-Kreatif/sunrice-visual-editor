@@ -16,6 +16,7 @@ use Sunrice\Cms\Models\EntryTranslation;
 use Sunrice\Cms\Site\EntryVisibility;
 use Sunrice\VisualEditor\Actions\SaveLayoutTitle;
 use Sunrice\VisualEditor\Http\Middleware\PrivateLayout;
+use Sunrice\VisualEditor\Layout\BrandAssets;
 use Sunrice\VisualEditor\Layout\CanvasDraft;
 use Sunrice\VisualEditor\Layout\CanvasPayload;
 use Sunrice\VisualEditor\Layout\FragmentImport;
@@ -1542,4 +1543,56 @@ it('keeps only typed decorative paths and site controlled font faces through tra
     }
     $tree[0]['children'][0]['emblem'] = str_repeat('x', 4097);
     expect(fn () => $validate($tree))->toThrow(ValidationException::class);
+});
+
+it('provisions only explicitly pinned WOFF2 bytes without overwriting public assets', function () {
+    $this->actingAs($this->designer);
+    $this->postJson($this->url.'/save', layoutPayload())->assertOk();
+    $send = fn (string $bytes) => $this->call('POST', $this->url.'/import-font', [], [], [], ['CONTENT_TYPE' => 'application/octet-stream', 'HTTP_ACCEPT' => 'application/json', 'HTTP_X_CSRF_TOKEN' => session()->token()], $bytes);
+    $bytes = 'wOF2'.pack('NN', 0, 48).str_repeat("\0", 36);
+    $hash = hash('sha256', $bytes);
+    $face = ['family' => 'studio', 'weight' => '400', 'sha256' => $hash];
+    $public = public_path();
+    $root = sys_get_temp_dir().'/sve-'.Str::uuid();
+    mkdir($root.'/sve-fonts', 0700, true);
+    $file = $root.'/sve-fonts/'.$hash.'.woff2';
+    app()->usePublicPath($root);
+    try {
+        config(['sunrice-visual-editor.layout.inline' => true, 'sunrice-visual-editor.layout.library' => true, 'sunrice-visual-editor.layout.import' => true, 'sunrice-visual-editor.layout.fonts' => [$face]]);
+        app()->instance('env', 'local');
+        $send($bytes)->assertForbidden();
+        config(['sunrice-visual-editor.layout.fonts' => [$face + ['auto' => true]]]);
+        expect(BrandAssets::css())->toBe('');
+        $this->actingAs($this->reviewer);
+        $send($bytes)->assertForbidden();
+        $this->actingAs($this->designer);
+        $send($bytes.'!')->assertStatus(422);
+        $send(str_repeat('z', 524289))->assertStatus(413);
+        $send($bytes)->assertOk();
+        $send($bytes)->assertOk();
+        expect(file_get_contents($file))->toBe($bytes)->and(BrandAssets::css())->toContain($hash);
+        file_put_contents($file, 'other');
+        $send($bytes)->assertStatus(503);
+        expect(file_get_contents($file))->toBe('other');
+        unlink($file);
+        symlink(__FILE__, $file);
+        $send($bytes)->assertStatus(503);
+    } finally {
+        app()->usePublicPath($public);
+        @unlink($file);
+        rmdir($root.'/sve-fonts');
+        rmdir($root);
+    }
+});
+
+it('validates bounded gradient paints and group transforms before rendering', function () {
+    $logo = fn (string $paint, string $transform = 'translate(1 2)rotate(20)') => BrandAssets::emblem(json_encode(['0 0 32 32', 32, 32, ['M0 0L2 4Z', $paint, 'none', 10, $transform, 'evenodd']]));
+    $linear = 'linear|0%|0%|100%|0%|0%:#abc|100%:#ffffff';
+    expect($logo($linear)[3][0][6][0])->toBe('linear')
+        ->and($logo('radial|50%|50%|50%|0%:#000|100%:#fff')[3][0][6][0])->toBe('radial')
+        ->and($logo($linear, 'scale(1)url(x)'))->toBeNull()
+        ->and($logo($linear, str_repeat('scale(1)', 30)))->toBeNull();
+    foreach (['url(#a)', $linear.'|30%:url(x)', str_replace('100%', '101%', $linear), $linear.str_repeat('|0%:#abc', 5)] as $bad) {
+        expect($logo($bad))->toBeNull();
+    }
 });

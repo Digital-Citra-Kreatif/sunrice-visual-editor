@@ -62,7 +62,7 @@ export class LayoutRequestError extends Error {
 
 export async function layoutRequest<T>(url: string, body?: unknown, signal?: AbortSignal, importTicket?: string): Promise<T> {
     const token = document.cookie.split('; ').find(value => value.startsWith('XSRF-TOKEN='))?.slice(11) ?? '';
-    const contentType = importTicket !== undefined ? 'text/plain' : typeof body === 'string' ? 'application/octet-stream' : 'application/json';
+    const contentType = importTicket !== undefined ? 'text/plain' : typeof body === 'string' || body instanceof Blob ? 'application/octet-stream' : 'application/json';
     const response = await fetch(url, {
         credentials: 'same-origin', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer', signal,
         method: body === undefined ? 'GET' : 'POST',
@@ -72,7 +72,7 @@ export async function layoutRequest<T>(url: string, body?: unknown, signal?: Abo
             ...(importTicket ? { 'X-Confirm-Import': importTicket } : {}),
             ...(body === undefined ? {} : { 'Content-Type': contentType, 'X-XSRF-TOKEN': decodeURIComponent(token) }),
         },
-        body: typeof body === 'string' ? body : JSON.stringify(body),
+        body: typeof body === 'string' || body instanceof Blob ? body : JSON.stringify(body),
     });
     const data = await response.json();
     if (!response.ok && !(response.status === 409 && data.conflict)) {
@@ -133,6 +133,7 @@ export type Tokens = Partial<Record<Size, Record<string, string>>>;
 export type EntryDraft = { title: string; version: number; review: string };
 export type Inline = {
     fontCss?: string;
+    fontImport?: { url: string; faces: { family: string; sha256: string }[] } | null;
     library?: boolean;
     projectStyles?: { label:string; version:number; paint:Paint }[];
     pageRelease?: boolean;

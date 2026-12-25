@@ -98,6 +98,7 @@ export function pageBundle(
         throw Error('Use compact CSS without external assets. Map images through CMS fields.');
     const html = '<link rel="stylesheet" href="page.css"/>' + body;
     return {
+        fonts: adapted?.root.firstElementChild?.getAttribute('data-fonts')?.split(',') ?? [],
         warnings: adapted?.warnings ?? [],
         body: JSON.stringify({ html, files: [{ name: 'page.css', css: css.trim() || 'main{display:block}' }] }),
     };

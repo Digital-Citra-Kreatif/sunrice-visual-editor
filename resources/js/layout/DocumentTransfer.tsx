@@ -1,3 +1,4 @@
+import { importFonts } from './fontImport';
 import { useState } from 'react';
 import { descendants, layoutRequest, type Inline, type Section } from './model';
 import { pictureAt, type LocalDesign } from './localDesign';
@@ -104,10 +105,11 @@ export function DocumentTransfer({
                   : text;
             if (new TextEncoder().encode(body).length > 100000) throw Error('Keep the converted page within 100 KB.');
             if (!proof) {
+                const fonts = pageData && inline.fontImport ? await importFonts(doc.files, pageData.fonts, inline.fontImport) : [];
                 const data = await layoutRequest<Proof>(inline.importUrl, body, undefined, '');
                 if (!data.ticket || !data.tree?.length) throw Error('No text was converted.');
                 acknowledge(false);
-                review({ ...data, warnings: [...(pageData?.warnings ?? []), ...data.warnings] });
+                review({ ...data, warnings: [...fonts, ...(pageData?.warnings ?? []), ...data.warnings] });
             } else {
                 const { workspace, revision } = await layoutRequest<{ workspace: string; revision: string }>(
                     inline.importUrl,
@@ -296,6 +298,7 @@ export function DocumentTransfer({
                             </label>
                             {adapt && (
                                 <p>
+                                    {inline.fontImport && "Preparing installs matching site-approved WOFF2 files publicly, even if you cancel later. "}
                                     Rebuild in reading order with responsive defaults and supported heading styles.
                                     Menus, forms, icons, scripts and custom fonts may be lost. Check all content,
                                     including text previously hidden by CSS.

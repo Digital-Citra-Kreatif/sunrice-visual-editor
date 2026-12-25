@@ -1,3 +1,4 @@
+import { transform } from './brand';
 import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { deviceAt, paint } from './paint';
 import { CanvasTools } from './CanvasTools';
@@ -114,15 +115,38 @@ function MobileMenu({ nodes, inline }: { nodes: Section[]; inline: Inline }) {
 }
 
 function Mark({ raw }: { raw: string }) {
+    const [prefix] = useState(() => 'sv-paint-' + crypto.randomUUID());
+    if (raw.length > 4096) return null;
     try {
-        const [box, width, height, ...paths] = JSON.parse(raw);
-        if (!Array.isArray(paths) || paths.length > 8 || !Number.isInteger(width) || !Number.isInteger(height)
+        const [box, width, height, ...paths]: [string, number, number, ...[string, string, string, number, string?, ('nonzero' | 'evenodd')?][]] = JSON.parse(raw);
+        if (paths.length > 24 || !Number.isInteger(width) || !Number.isInteger(height)
             || width < 8 || height < 8 || width > 128 || height > 128) return null;
         return <svg aria-hidden="true" focusable="false" style={{ flex: 'none', verticalAlign: 'middle', marginInlineEnd: 8 }}
             viewBox={box} width={width} height={height}>
-            {paths.map(([d, fill, stroke, weight], i) =>
-                [fill, stroke].every(c => typeof c === 'string' && /^(none|currentColor|#[a-fA-F0-9]{3,6})$/.test(c))
-                ? <path key={i} d={d} fill={fill} stroke={stroke} strokeWidth={weight / 10} strokeLinejoin="round"/> : null)}
+            {paths.map(([d, fill, stroke, weight, matrix = '', rule = 'nonzero'], i) => {
+                const solid = /^(none|currentColor|#[a-fA-F0-9]{3}(?:[a-fA-F0-9]{3})?)$/;
+                const percent = /^(100|\d{1,2}(?:\.\d)?)%$/;
+                if (!solid.test(stroke) || !['nonzero','evenodd'].includes(rule) || matrix.length > 192) return null;
+                const id = prefix + '-' + i;
+                let gradient;
+                if (!solid.test(fill)) {
+                    const parts: string[] = fill.split('|');
+                    const kind = parts.shift();
+                    if (kind !== 'linear' && kind !== 'radial') return null;
+                    const [x,y,r,end] = parts.splice(0, kind === 'linear' ? 4 : 3);
+                    if (![x,y,r,...(kind === 'linear' ? [end] : [])].every(v => percent.test(v)) || parts.length < 2 || parts.length > 6) return null;
+                    const stops = parts.map((item, j) => {
+                        const [offset,color,...rest] = item.split(':');
+                        if (!percent.test(offset) || !solid.test(color) || color === 'none' || rest.length) throw Error();
+                        return <stop key={j} offset={offset} stopColor={color}/>;
+                    });
+                    gradient = <defs>{kind === 'linear'
+                        ? <linearGradient id={id} x1={x} y1={y} x2={r} y2={end}>{stops}</linearGradient>
+                        : <radialGradient id={id} cx={x} cy={y} r={r}>{stops}</radialGradient>}</defs>;
+                }
+                return <g key={i}>{gradient}<path d={d} fill={gradient ? 'url(#'+id+')' : fill} stroke={stroke}
+                    transform={transform(matrix) || undefined} fillRule={rule} strokeWidth={weight / 10} strokeLinejoin="round"/></g>;
+            })}
         </svg>;
     } catch { return null; }
 }
