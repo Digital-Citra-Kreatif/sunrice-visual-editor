@@ -5,10 +5,15 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Models\User;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Schema;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
+use Sunrice\Cms\Models\EntryTranslation;
+use Sunrice\VisualEditor\Layout\Releases;
+use Sunrice\VisualEditor\Layout\Scope;
 use Sunrice\VisualEditor\Support\Access;
 use Tests\TestCase;
 
@@ -79,6 +84,47 @@ class InstalledTest extends TestCase
         }
 
         $this->assertFalse(config('sunrice-visual-editor.layout_activation'));
+    }
+
+    /** docs/safe-layout-publishing.md, "Publish on a live site", on the CMS's own page, template and people. */
+    public function test_layouts_are_published_on_a_live_site_only_when_it_is_set_up_and_asked_for(): void
+    {
+        $this->assertFalse(config('sunrice-visual-editor.layout_production'));
+        $this->assertSame(1, Artisan::call('visual-editor:preflight'));
+        $this->assertStringContainsString('No page is set up', Artisan::output());
+
+        $page = EntryTranslation::query()->where('slug', 'about')->where('locale', 'en')->firstOrFail();
+        $person = fn (string $part): string => (string) $this->someone($part.'@example.com', permissions: ['sunrice.access', 'cms.entries.view', 'visual-editor.layout-'.$part])->getKey();
+        config([
+            'app.url' => 'https://localhost', 'app.debug' => false, 'cache.limiter' => 'file',
+            'sunrice-visual-editor.layout_activation' => true,
+            'sunrice-visual-editor.layout' => [
+                'site' => 'installed', 'host' => 'localhost', 'verified_host' => 'localhost', 'path' => '/about', 'locale' => 'en',
+                'template' => 'cms.collections.show', 'translation' => $page->id, 'renderer_version' => '1', 'fields' => ['title' => 'text'], 'initial' => [],
+                'designers' => [$person('draft')], 'reviewers' => [$person('review')], 'publishers' => [$person('publish')],
+            ],
+        ]);
+        $this->assertSame(1, Artisan::call('visual-editor:preflight'));
+        $this->assertStringContainsString('add the slot', (string) preg_replace('/\s+/', ' ', Artisan::output()));
+
+        $template = resource_path('views/cms/collections/show.blade.php');
+        $before = (string) file_get_contents($template);
+        try {
+            file_put_contents($template, $before."\n{{ app(\\Sunrice\\VisualEditor\\Layout\\ActiveLayout::class)->render() }}\n");
+            // Asked for above already: within one process Laravel compiles a template once.
+            app('view.engine.resolver')->resolve('blade')->forgetCompiledOrNotExpired();
+            $code = Artisan::call('visual-editor:preflight');
+            $this->assertSame(0, $code, Artisan::output());
+        } finally {
+            file_put_contents($template, $before);
+        }
+
+        $scope = Scope::forPage(Request::create('https://localhost/about'));
+        $this->assertNotNull($scope);
+        $this->app->detectEnvironment(fn (): string => 'production');
+        $this->assertStringContainsString('not switched on for this live site', (string) Releases::obstacle($scope));
+        config(['sunrice-visual-editor.layout_production' => true]);
+        $this->assertNull(Releases::obstacle($scope));
     }
 
     public function test_a_super_admin_opens_the_editor_from_the_sidebar(): void

@@ -117,7 +117,8 @@ copy's URL to reopen it. Saved drafts survive application restart.
 
 Activation is off by default. The pilot accepts one explicitly named and
 verified local or staging host using SQLite, MySQL, MariaDB or PostgreSQL, with the
-CMS's page cache on or off. On production, or behind a proxy that keeps pages in spite of
+CMS's page cache on or off. For a live site, see
+[Publish on a live site](#publish-on-a-live-site). Behind a proxy that keeps pages in spite of
 `no-store`, use the Git deployment workflow. Keep `layout_activation` false.
 
 On the isolated staging host, run the two migrations and sync panel permissions.
@@ -234,6 +235,51 @@ php artisan visual-editor:clean-up --copies=90      # and private copies untouch
 sent for review or published, and never the draft a person worked on last. Nothing runs it
 by itself: back up the database first, and schedule it if you want it regularly. One
 person can keep 100 drafts of a page; past that a new copy is refused with a message saying so.
+
+## Publish on a live site
+
+Where `APP_ENV` is anything but local, testing or staging, publishing needs a second switch, off by
+default: `SUNRICE_VISUAL_EDITOR_LAYOUT_PRODUCTION=true`. Turn a site on in this order:
+
+1. Publish and restore a page on staging, on the same database and cache as the live site.
+2. Deploy with the migrations, the slot in each page's template and the permissions. Set
+   `SUNRICE_VISUAL_EDITOR=true`. Editing templates and importing HTML stay off on a live site
+   whatever else is set.
+3. Fill in the pages and people in the config and leave both switches off. Run the preflight:
+
+   ```bash
+   php artisan visual-editor:preflight
+   ```
+
+   It changes nothing. It checks the pages, people, database, rate limiter, page cache, content policy
+   and application settings, and asks for each page as a visitor to see that its template prints the
+   layout. It says what to do about each problem, and ends with an error code when there is one, so a
+   deployment can stop on it. Run it after `php artisan up`: in maintenance mode no page can be asked for.
+4. Take a backup of the database, the media library and `APP_KEY`, and try restoring it.
+5. Set `SUNRICE_VISUAL_EDITOR_LAYOUT_ACTIVATION=true` and
+   `SUNRICE_VISUAL_EDITOR_LAYOUT_PRODUCTION=true`, rebuild the config cache, and run the preflight again.
+6. Publish one page, run `php artisan visual-editor:status`, look at the page signed out, restore the
+   original page, and publish it again.
+
+The settings that can be checked at no cost are checked again at every publish. When one is wrong,
+publishing is refused with the reason, and what is live stays.
+
+**Monitoring.** Let the scheduler or a monitor run this, for example every five minutes:
+
+```bash
+php artisan visual-editor:status --json
+```
+
+It says for each page what visitors get: `shown`, `partial`, `outdated`, `original` or
+`not published`, and why. It ends with an error code when a published layout is not shown as it was
+published, when a page's settings are not complete, or when a page's template no longer prints its
+layout: it asks for each page as a visitor does. `lost` counts published layouts that belong to no page
+in the settings any more, which is an error only while a page there has none, or when the settings have a mistake. To take a page
+out for good, restore its original page first. It also catches up the
+page cache after an interrupted publish. Without `--json` it prints a table.
+
+**Upgrades.** Run the migrations before the new code serves requests. They only add, so the earlier code
+keeps working with them. An update changes nothing about what is live. Run the preflight afterwards.
 
 ## Recover a release
 

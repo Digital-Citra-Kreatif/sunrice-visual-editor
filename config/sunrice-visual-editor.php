@@ -29,6 +29,8 @@ return [
     // The pages and locales whose layout is edited, configured by a developer. See docs/safe-layout-publishing.md.
     'layout' => null,
     'layout_activation' => env('SUNRICE_VISUAL_EDITOR_LAYOUT_ACTIVATION', false),
+    // Also needed where APP_ENV is not local, testing or staging. Run `php artisan visual-editor:preflight` first.
+    'layout_production' => env('SUNRICE_VISUAL_EDITOR_LAYOUT_PRODUCTION', false),
 
     /*
     |--------------------------------------------------------------------------

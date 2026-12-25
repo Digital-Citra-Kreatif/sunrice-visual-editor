@@ -53,6 +53,16 @@ refused=$(APP_ENV=local SUNRICE_VISUAL_EDITOR=false routes)
 echo "routes: local $on, production $elsewhere, production and asked for $asked, local and turned off $refused"
 [ "$on" -gt 0 ] && [ "$elsewhere" -eq 0 ] && [ "$asked" -eq "$on" ] && [ "$refused" -eq 0 ]
 
+step "docs/installation.md: publishing layouts on a live site, off until asked for"
+publishes() { php artisan tinker --execute='echo "layouts:".json_encode(config("sunrice-visual-editor.layout_production"));' | grep -o 'layouts:[a-z]*'; }
+[ "$(APP_ENV=production publishes)" = layouts:false ]
+[ "$(APP_ENV=production SUNRICE_VISUAL_EDITOR_LAYOUT_PRODUCTION=true publishes)" = layouts:true ]
+# The preflight stops a deployment on a site that is not set up.
+if APP_ENV=production SUNRICE_VISUAL_EDITOR=true php artisan visual-editor:preflight --no-ansi; then
+    echo "The preflight passed a site that is not set up."
+    exit 1
+fi
+
 step "The site as installed"
 mkdir -p tests/Feature
 cp "$package/.github/install/InstalledTest.php" tests/Feature/InstalledTest.php

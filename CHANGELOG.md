@@ -5,6 +5,11 @@ minor version may change behaviour; what changes is said here.
 
 ## Unreleased
 
+- **Publishing layouts on a live site**, as an explicit choice for each site:
+  `SUNRICE_VISUAL_EDITOR_LAYOUT_PRODUCTION=true`, off by default. `php artisan visual-editor:preflight`
+  checks the setup and says what to do about each problem. `php artisan visual-editor:status` tells a
+  monitor what visitors get. Editing templates and importing HTML stay off there. See
+  [Publish on a live site](docs/safe-layout-publishing.md#publish-on-a-live-site).
 - **Layouts work with the CMS's page cache on.** Publishing and restoring show at once on kept pages, and
   switching publishing off works on them too. A publish that was interrupted before the cache heard
   of it is caught up when a publisher opens the screen. Needs `php artisan migrate` (one nullable

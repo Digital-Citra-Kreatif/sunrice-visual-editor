@@ -45,8 +45,10 @@ use Sunrice\Cms\Support\Templates;
 use Sunrice\VisualEditor\Layout\Bindings;
 use Sunrice\VisualEditor\Layout\LayoutRenderer;
 use Sunrice\VisualEditor\Layout\LibraryImage;
+use Sunrice\VisualEditor\Layout\Preflight;
 use Sunrice\VisualEditor\Layout\Releases;
 use Sunrice\VisualEditor\Layout\Scope;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Everything the editor needs from the CMS that the CMS does not publish
@@ -403,12 +405,13 @@ final class SunriceBridge
      * Pages with a layout are kept by the CMS's page cache like others:
      * publishing raises the content version they are kept under, and
      * PageCacheProfile keeps them apart by the settings. While publishing is
-     * off none is kept or served from there.
+     * off none is kept or served from there. Nor for the preflight, which has
+     * to see the template at work.
      */
     public static function guardLayoutCache(): void
     {
         app(PageCache::class)->skipWhen(static fn (Request $request): bool => ($scope = Scope::forPage($request)) !== null
-            && (! Access::enabled() || Releases::obstacle($scope) !== null));
+            && (! Access::enabled() || Releases::obstacle($scope) !== null || $request->attributes->has(Preflight::PROBE)));
         // Once the CMS has chosen its own, and not in place of the site's.
         app()->booted(static function (): void {
             if (config('responsecache.cache_profile') === CmsPageCacheProfile::class) {
@@ -448,10 +451,42 @@ final class SunriceBridge
             || ! is_a((string) config('responsecache.hasher'), PageCacheHasher::class, true));
     }
 
+    /** The CMS's cache store when each process has its own, so that no other hears of a published layout; null when they share it. */
+    public static function layoutCacheAlone(): ?string
+    {
+        $store = (string) (config('sunrice-cms.cache.store') ?: config('cache.default'));
+
+        return in_array(config('cache.stores.'.$store.'.driver'), ['array', 'null', null], true) ? $store : null;
+    }
+
     /** Whether browsers would refuse the layout's own `<style>`. */
     public static function layoutStylesBlocked(): bool
     {
         return SiteCsp::enabled() && ! SiteCsp::usesNonce();
+    }
+
+    /** The same of a page as it was sent: the policy may come from the site itself, or from another middleware. */
+    public static function layoutStylesRefused(Response $page): bool
+    {
+        $nonce = preg_match('/ nonce="([^"]+)"/', self::withLayoutNonce('<style>'), $match) === 1 ? "'nonce-".html_entity_decode($match[1])."'" : null;
+        foreach (explode(',', implode(',', $page->headers->all('Content-Security-Policy'))) as $policy) {
+            $directives = [];
+            foreach (explode(';', $policy) as $directive) {
+                $words = preg_split('/\s+/', trim($directive), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+                if ($words !== []) {
+                    $directives[strtolower($words[0])] ??= array_slice($words, 1);
+                }
+            }
+            $sources = $directives['style-src-elem'] ?? $directives['style-src'] ?? $directives['default-src'] ?? null;
+            // Next to a nonce or a hash, browsers ignore 'unsafe-inline'.
+            $inline = $sources !== null && in_array("'unsafe-inline'", array_map(strtolower(...), $sources), true)
+                && preg_grep("/^'(?:nonce|sha256|sha384|sha512)-/i", $sources) === [];
+            if ($sources !== null && ! $inline && ! ($nonce !== null && in_array($nonce, $sources, true))) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public static function withLayoutNonce(string $html): string

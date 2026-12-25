@@ -7,6 +7,7 @@ namespace Sunrice\VisualEditor\Layout;
 use Illuminate\Support\Facades\Cache;
 use RuntimeException;
 use stdClass;
+use Sunrice\VisualEditor\Support\SunriceBridge;
 use Throwable;
 
 /**
@@ -31,6 +32,18 @@ final readonly class LiveLayout
     public const ORIGINAL = 'original';
 
     public function __construct(private LayoutRenderer $renderer) {}
+
+    /**
+     * What visitors get of a release, asked for from the admin or the console.
+     *
+     * @return array{state: string, notes: list<string>, html: ?string, css: string}
+     */
+    public function now(Scope $scope, stdClass $release): array
+    {
+        $obstacle = Releases::obstacle($scope);
+
+        return $obstacle !== null ? self::original($obstacle) : $this->of($scope, $release, SunriceBridge::visitorLayoutFields($scope));
+    }
 
     /**
      * @param  array<string, mixed>|null  $fields  what visitors get of the page's content; null when it is not published

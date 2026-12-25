@@ -96,11 +96,11 @@ final readonly class Scope
         // What the developer built belongs to one page, and a page has either form of reviewers.
         $shared = array_diff_key($first, ['pages' => 0, 'initial' => 0, 'kit_pages' => 0]);
         $pages = [];
-        foreach (is_array($first['pages'] ?? null) ? $first['pages'] : [] as $page) {
-            if (is_array($page)) {
-                $reviewers = isset($page['reviewer']) || isset($page['reviewers']) ? ['reviewer' => 0, 'reviewers' => 0] : [];
-                $pages[] = $page + array_diff_key($shared, $reviewers);
-            }
+        $more = $first['pages'] ?? [];
+        foreach (is_array($more) ? $more : [null] as $page) {
+            $reviewers = isset($page['reviewer']) || isset($page['reviewers']) ? ['reviewer' => 0, 'reviewers' => 0] : [];
+            // What is no page keeps its place, for the preflight to name.
+            $pages[] = is_array($page) ? $page + array_diff_key($shared, $reviewers) : [];
         }
 
         return [$first, ...$pages];

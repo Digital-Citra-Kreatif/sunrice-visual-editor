@@ -95,7 +95,7 @@ final readonly class LayoutController
         $inline = config('sunrice-visual-editor.layout.inline') === true && $scope->designer($user) && Scope::writable();
         $images = config('sunrice-visual-editor.layout.inline') !== true || ($inline && SunriceBridge::mayPickMedia($user))
             ? $renderer->images($scope, $fields) : [];
-        $shown = $target || $active === null ? null : $this->live($live, $scope, $active);
+        $shown = $target || $active === null ? null : $live->now($scope, $active);
         $describe = static fn (?\stdClass $revision): array => ['tree' => $renderer->follow(Revisions::tree($revision, $scope), $fields)] + Revisions::describe($revision, $scope);
         // Stored in the site's time zone, shown in the reader's.
         $time = static fn (string $stored): string => Carbon::parse($stored)->toIso8601String();
@@ -443,7 +443,7 @@ final readonly class LayoutController
         if ($request->query('release') !== null) {
             // A published version as visitors get it, with the styles it was published with.
             $release = $this->previewRelease($scope, $user, $request->query('release'));
-            $shown = $this->live($live, $scope, $release);
+            $shown = $live->now($scope, $release);
             abort_if($shown['html'] === null, 409, implode(' ', $shown['notes']));
 
             return response()->json([
@@ -618,14 +618,6 @@ final readonly class LayoutController
             'path' => $page->path, 'locale' => $page->locale, 'title' => $titles[$page->key()],
             'current' => $page->key() === $current->key(), 'task' => $tasks[$page->key()] ?? null,
         ], $pages);
-    }
-
-    /** @return array{state: string, notes: list<string>, html: ?string, css: string} */
-    private function live(LiveLayout $live, Scope $scope, \stdClass $release): array
-    {
-        $obstacle = Releases::obstacle($scope);
-
-        return $obstacle !== null ? LiveLayout::original($obstacle) : $live->of($scope, $release, SunriceBridge::visitorLayoutFields($scope));
     }
 
     /** What is live is public. Earlier versions are for who may put them back. */
