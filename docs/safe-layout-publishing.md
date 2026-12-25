@@ -182,6 +182,24 @@ An imported live page can't be opened in a draft of sections, nor the other way 
 screen then opens a separate draft that starts from the live page. A new import counts as made to
 replace the page as it was at that moment.
 
+### What is kept, and for how long
+
+Autosave stores the whole page at every pause. A draft keeps its 30 latest autosaves; older
+ones are removed as it is saved. These always stay, whatever their age: each draft as it is
+now, and every version that was sent for review, approved or published. So whatever is live
+or can be restored is never touched, nor its review.
+
+```bash
+php artisan visual-editor:clean-up --dry-run        # says what would go
+php artisan visual-editor:clean-up                  # autosaves left by versions before this rule
+php artisan visual-editor:clean-up --copies=90      # and private copies untouched for 90 days
+```
+
+`--copies` removes a private copy with its imported projects only when nothing of it was ever
+sent for review or published, and never the draft a person worked on last. Nothing runs it
+by itself: back up the database first, and schedule it if you want it regularly. One
+person can keep 100 drafts of a page; past that a new copy is refused with a message saying so.
+
 ## Recover a release
 
 1. In **Layout drafts**, the publisher selects a previous compatible release or

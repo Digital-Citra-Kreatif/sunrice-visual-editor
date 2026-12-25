@@ -6,6 +6,7 @@ namespace Sunrice\VisualEditor;
 
 use Illuminate\Support\ServiceProvider;
 use Sunrice\Admin\Support\PackageConfig;
+use Sunrice\VisualEditor\Console\CleanUpLayouts;
 use Sunrice\VisualEditor\Fields\Catalog;
 use Sunrice\VisualEditor\Http\Middleware\EditorRender;
 use Sunrice\VisualEditor\Http\Middleware\UncachedLayoutPage;
@@ -62,6 +63,10 @@ class VisualEditorServiceProvider extends ServiceProvider
         // is on: the deployed site has what was written on a local copy.
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'sunrice-visual-editor');
         $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
+
+        if ($this->app->runningInConsole()) {
+            $this->commands([CleanUpLayouts::class]);
+        }
 
         SunriceBridge::bypassLayoutCache();
         CustomCss::register();
