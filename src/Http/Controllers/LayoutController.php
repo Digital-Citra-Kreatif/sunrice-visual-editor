@@ -17,6 +17,7 @@ use Inertia\Inertia;
 use Sunrice\VisualEditor\Actions\ActivateLayoutRelease;
 use Sunrice\VisualEditor\Actions\ApproveLayoutRevision;
 use Sunrice\VisualEditor\Actions\DuplicateCanvasProject;
+use Sunrice\VisualEditor\Actions\InstallLayoutFont;
 use Sunrice\VisualEditor\Actions\RemoveCanvasProject;
 use Sunrice\VisualEditor\Actions\RenameCanvasProject;
 use Sunrice\VisualEditor\Actions\RequestLayoutReview;
@@ -260,11 +261,10 @@ final readonly class LayoutController
         return response()->json((object) $pages);
     }
 
-    public function importFont(Request $request): Response
+    public function importFont(Request $request, InstallLayoutFont $install): Response
     {
         [$scope, $user] = $this->identity($request);
-        abort_unless(FragmentImport::enabled($request) && Scope::writable() && $scope->designer($user), 403);
-        $hash = FontImport::install($request);
+        $hash = $install->handle($request, $scope, $user);
         logger()->info('Visual editor installed approved font', ['scope' => $scope->key(), 'actor' => Scope::actor($user), 'sha256' => $hash]);
 
         return response()->json(['sha256' => $hash]);
