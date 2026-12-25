@@ -36,14 +36,17 @@ function screenHigh(look: string) {
         .replace(/\(\s*(min|max)-height\s*:\s*(\d{1,6}(?:\.\d{1,6})?)(px|em|rem)\s*\)/gi, (_, side, size, unit) => {
             const high = Number(size) * (unit.toLowerCase() === 'px' ? 1 : 16);
             return (side.toLowerCase() === 'min' ? high <= 900 : high >= 900) ? '(min-width:0px)' : '(max-width:0px)';
-        }).replace(/\(\s*orientation\s*:\s*(portrait|landscape)\s*\)/gi, (_, way) => way.toLowerCase() === 'portrait' ? '(max-width:900px)' : '(min-width:901px)'))
-        .replace(/data:[^"'()\s]*|(?<![\w.]|\w-)(\d{1,6}(?:\.\d{1,9})?|\.\d{1,9})(?:([sld]?vh)|(vmin)|(vmax))\b/g, (all, size, high, small) => {
+        }).replace(/\(\s*height\s*>=?\s*(\d{1,6})px\s*\)/gi, (_, size) => Number(size) <= 900 ? '(min-width:0px)' : '(max-width:0px)')
+        .replace(/\(\s*orientation\s*:\s*(portrait|landscape)\s*\)/gi, (_, way) => way.toLowerCase() === 'portrait' ? '(max-width:900px)' : '(min-width:901px)'))
+        .replace(/data:[^"'()\s]*|(?<![\w.]|\w-)(-?(?:\d{1,6}(?:\.\d{1,9})?|\.\d{1,9}))(?:([sld]?vh)|(vmin)|(vmax))\b/g, (all, size, high, small) => {
             const px = Number(size) * 9 + 'px';
-            return !size ? all : high ? px : (small ? 'min(' : 'max(') + size + 'vw,' + px + ')';
+            return !size ? all : high ? px : (!!small === Number(size) >= 0 ? 'min(' : 'max(') + size + 'vw,' + px + ')';
         });
 }
 /** Sites that only send fonts. Without them the letters differ, and nothing else. */
 const fontHosts = /^(?:https?:)?\/\/(?:fonts\.googleapis\.com|fonts\.bunny\.net|use\.typekit\.net|api\.fontshare\.com|rsms\.me)\//i;
+/** What stands before the policy in the page that is drawn. An attribute can't hold a “<”. */
+const guard = '<meta http-equiv="Content-Security-Policy" content="';
 const pathPattern = /^(?:[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\/)*[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/;
 // Resolve only inside the selected tree. Never fall back to browser URL resolution.
 function local(path: string, sheet = '') {
@@ -350,7 +353,7 @@ export async function localPage(files: File[]): Promise<LocalPage> {
             // In a frame as high as the page, a part “as high as the screen” would be as high as the page.
             const steady = opened.render(values, false, design).replace(/<style[^>]*>[^<]*|\sstyle="[^"]*"/g, screenHigh)
                 .replace(/^(<!doctype html><html[^>]*? class=")([^"]*)|(<\/head><body[^>]*? class=")([^"]*)/g, (_, html, a, body, b) => (html ?? body) + (a ?? b).split(/\s+/).filter((name: string) => !measured?.asleep.includes(name)).join(' '));
-            const full = styles.some(sheet => /(?:^|[},\s])html\b[^{}]{0,200}\{[^{}]*?(?<![\w-])height\s*:\s*100%/i.test(sheet)) ? 'html{height:900px!important}' : '';
+            const full = styles.some(sheet => /(?:^|[},\s])(?:html|:root)(?![\w-])[^{}]{0,200}\{[^{}]*?(?<![\w-])height\s*:\s*100%/i.test(sheet)) ? 'html{height:900px!important}' : '';
             // Scripts don't run in it, so what they would bring into sight is shown.
             const shown = Array.from(plan?.revealed ?? [], el => order.indexOf(el)).filter(n => n >= 0).map(n => '[data-sv-n="' + n + '"]{opacity:1!important;transform:none!important}').join('');
             return steady.replace('</head>', () => styleTag + '>' + (measured?.woken ?? '') + full + shown + '</style></head>');
@@ -392,7 +395,7 @@ export async function localPage(files: File[]): Promise<LocalPage> {
                     }
                     if (edit && i === 0)
                         chunk = chunk
-                            .replace('content="' + policy, 'content="' + policy.replace("script-src 'none'", "script-src 'nonce-" + nonce + "'"))
+                            .replace(guard + policy, guard + policy.replace("script-src 'none'", "script-src 'nonce-" + nonce + "'"))
                             .replace(
                                 '<meta name="viewport"',
                                 () =>

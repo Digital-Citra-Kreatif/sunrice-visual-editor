@@ -84,8 +84,12 @@ export type Measurement = {
     asleep: string[];
     /** What covers the whole screen until a script takes it away. */
     curtains: Set<Element>;
+    /** What is faded away until the pointer is on it. */
+    pointed: Set<Element>;
 };
 
+/** Classes that say that the page waits for its script. */
+const waiting = /^(?:no-?js|(?:[a-z]+[-_])*(?:pre-?load(?:ing|er)?|loading|unloaded|not[-_](?:loaded|ready))(?:[-_][a-z]+)*)$/i;
 /** What stands in a line of words. */
 const flowing = /^(a|abbr|b|bdi|bdo|br|cite|code|data|del|dfn|em|i|ins|kbd|mark|q|s|samp|small|span|strong|sub|sup|time|u|var|svg)$/;
 const none = (value: string) => value === 'none' || value === '';
@@ -188,20 +192,14 @@ export async function measure(html: string, order: Element[], widths: { phone: n
         ]);
         // On its way from one look to the next, a part would still have that of the wider screen.
         const still = new (view as unknown as typeof globalThis).CSSStyleSheet();
-        still.replaceSync('*,*::before,*::after{transition:none!important;animation:none!important}');
+        still.replaceSync('html{scrollbar-width:none!important}*,*::before,*::after{transition:none!important;animation:none!important}');
         inner.adoptedStyleSheets = [still];
         // A rule of the file can be just as strong. Nothing in it is stronger than this.
         for (const el of inner.querySelectorAll<HTMLElement>('*')) for (const name of ['transition', 'animation']) el.style.setProperty(name, 'none', 'important');
         // A page that hides itself until its script has run is shown as that script would.
         // “loading” or “no-js” on the page itself: a script takes it away, and nobody sees the page with it.
         const asleep: string[] = [];
-        const said = () => inner.body.innerText.length;
-        for (const el of [inner.documentElement, inner.body]) for (const name of Array.from(el.classList).slice(0, 12)) {
-            const before = name === 'no-js' ? 0 : said();
-            el.classList.remove(name);
-            if (name === 'no-js' || said() > 2 * before + 40) asleep.push(name);
-            else el.classList.add(name);
-        }
+        for (const el of [inner.documentElement, inner.body]) for (const name of Array.from(el.classList)) if (waiting.test(name)) { el.classList.remove(name); asleep.push(name); }
         let woken = '';
         for (const el of [inner.documentElement, inner.body]) {
             const style = view.getComputedStyle(el);
@@ -212,11 +210,14 @@ export async function measure(html: string, order: Element[], widths: { phone: n
             if (parseFloat(style.opacity) < 0.05) el.style.setProperty('opacity', '1', 'important');
         }
         const curtains = new Set<Element>();
-        // A curtain over the whole screen with next to nothing on it: a script takes that away as well.
+        // A curtain over the whole screen: a script takes that away as well.
         for (const el of inner.querySelectorAll<HTMLElement>('[data-sv-n]')) {
             const style = view.getComputedStyle(el), box = el.getBoundingClientRect();
             if (style.position !== 'fixed' || !(parseInt(style.zIndex) > 0) || style.pointerEvents === 'none' || style.visibility !== 'visible' || parseFloat(style.opacity) < 0.05) continue;
-            if (box.x > 0 || box.y > 0 || box.width < 1440 || box.height < 900 || el.innerText.length * 5 > said()) continue;
+            if (box.x > 0 || box.y > 0 || box.width < inner.documentElement.clientWidth || box.height < 900 || el.closest('svg')) continue;
+            // Named as one, or a plain sheet of colour. A photo or a first screen the page slides over stays.
+            const named = /load(er|ing)|splash|curtain|spinner/i.test(el.id + ' ' + el.className);
+            if (!named && (!/^rgb\(/.test(style.backgroundColor) || style.backgroundImage !== 'none' || (el.textContent ?? '').trim().length > 40 || el.querySelector('img,svg,a,button,h1,h2,h3'))) continue;
             el.style.setProperty('display', 'none', 'important');
             curtains.add(order[Number(el.dataset.svN)]);
             woken += '[data-sv-n="' + el.dataset.svN + '"]{display:none!important}';
@@ -231,6 +232,19 @@ export async function measure(html: string, order: Element[], widths: { phone: n
                 if (/^matrix\(1, 0, 0, 1,|^translate/.test(style.transform)) el.style.setProperty('transform', 'none', 'important');
             }
         }
+        // Faded until it scrolls into sight, or until the pointer is on it? The second has a rule for what is around it, or for the pointer.
+        const shows: string[] = [];
+        for (const sheet of inner.styleSheets) (function read(rules: CSSRuleList) {
+            for (const rule of rules) {
+                if ('selectorText' in rule && parseFloat((rule as CSSStyleRule).style.opacity) > 0.05) shows.push(...(rule as CSSStyleRule).selectorText.split(/,(?![^(]*\))/));
+                if ('cssRules' in rule) read((rule as CSSGroupingRule).cssRules);
+            }
+        })(sheet.cssRules);
+        const pointed = new Set<Element>();
+        for (const el of faint) if (!el.matches('section,article,header,footer,h1,h2,h3') && !el.querySelector('h1,h2,h3,img') && shows.some(rule => {
+            const last = rule.trim().split(/[\s>+~]+(?![^(]*\))/).pop()!.replace(/:(hover|focus|focus-within|focus-visible|active)/g, '');
+            try { return (!last || el.matches(last)) && !el.matches(rule); } catch { return true; }
+        })) pointed.add(order[Number((el as HTMLElement).dataset.svN)]);
         function take(at: number, into: Map<Element, Looks>, wanted: (el: Element) => boolean) {
             const width = screens[at];
             const css = (el: Element, side?: string) => view.getComputedStyle(el, side);
@@ -442,7 +456,7 @@ export async function measure(html: string, order: Element[], widths: { phone: n
             if (left.size === closed.size) break;
             closed = left;
         }
-        return { looks, page, opened, deep, spoken, woken, asleep, curtains };
+        return { looks, page, opened, deep, spoken, woken, asleep, curtains, pointed };
     } finally {
         frame.remove();
     }

@@ -47,7 +47,7 @@ export function structure(frame: HTMLElement, from: Map<Element, Element>, words
         const all = source && (measured.looks.get(source) ?? measured.opened.get(source));
         if (all) {
             // Shown for good on one screen and only under the pointer on another: there it stays away.
-            const mixed = all.some(look => look && !look.faint) && all.some(look => look?.faint);
+            const mixed = measured.pointed.has(source) && all.some(look => look && !look.faint) && all.some(look => look?.faint);
             boxes.set(el, all.map(look => mixed && look?.faint ? undefined : look) as Looks);
             if (!measured.looks.has(source)) closed.add(el);
         } else if (text) {

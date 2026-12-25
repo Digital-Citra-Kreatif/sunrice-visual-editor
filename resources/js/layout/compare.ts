@@ -81,7 +81,7 @@ export function outline(root: DocumentFragment, frame: Element, from: Map<Elemen
         // What can be opened, or slid into sight, isn't where the file had it.
         if (el.matches('[data-menu],[data-shape],[data-spare]')) return;
         // What lies over something else and is faded away waits for the pointer, or for its turn.
-        for (let up = from.get(el); up && !revealed.has(up); up = up.parentElement ?? undefined) if (looks(up)?.some(Boolean) && looks(up)!.every(look => !look || (look.faint && !look.loose))) revealed.add(up);
+        for (let up = from.get(el); up && !revealed.has(up); up = up.parentElement ?? undefined) if (looks(up)?.some(Boolean) && looks(up)!.some(look => look?.faint) && !measured.pointed.has(up) && looks(up)!.every(look => !look?.loose)) revealed.add(up);
         const photo = el.localName === 'img';
         // Words that stood loose in a part of the file have no part of their own there.
         const source = from.get(el) ?? above;
@@ -94,7 +94,7 @@ export function outline(root: DocumentFragment, frame: Element, from: Map<Elemen
         Array.from(el.children).forEach((child, n) => walk(child, [...path, n], source));
     })(frame, []);
     // Whatever the reason: not in the folder, no photo chosen, or left out here.
-    const kept = new Set(Array.from(frame.querySelectorAll('img,[data-emblem]'), at => from.get(at)?.getAttribute('src')));
+    const kept = new Set(Array.from(frame.querySelectorAll('img,[data-emblem]')).flatMap(at => { const own = from.get(at); return own ? [own, ...own.querySelectorAll('img')].map(img => img.getAttribute('src')) : []; }));
     const without = sources.map(top => { const gone = Array.from(top.querySelectorAll('img')).concat(top.matches('img') ? [top as HTMLImageElement] : [])
         .filter(img => { const own = looks(img); return own?.some(look => look && area(look) >= 1600) && !kept.has(img.getAttribute('src')) && !shy(img, own); }), drawn = gone.filter(img => /\.svg$|^data:image\/svg/i.test(img.getAttribute('src') ?? '')).length; return [gone.length - drawn, drawn] as [number, number]; });
     return { lengths: measured.page.map(look => look?.height), bands, spots, without, revealed: Array.from(revealed) };

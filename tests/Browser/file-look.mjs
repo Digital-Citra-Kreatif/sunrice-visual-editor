@@ -26,10 +26,17 @@ const cases = {
     asleep: page('.loading main,.no-js .late{display:none}.still h1{color:#c00}', '<main><section><h1>Under a curtain</h1><p>Some words that a script brings into sight.</p></section><section class="late"><h2>Late</h2><p>Only without a script it is away.</p></section></main><footer>Harbour road</footer>', '', ' class="no-js"', ' class="loading still"'),
     curtain: page('#pre{position:fixed;inset:0;z-index:999;background:#0a0}.top{position:fixed;top:0;left:0;right:0;height:60px;z-index:5;background:#eee}', '<div id="pre"><p>Loading</p></div><header class="top"><a href="/">Home</a></header><section><h1>By the sea</h1></section>' + more),
     high: page('.hero{height:100vh;background:#123;color:#fff}.low{height:900px;display:flex;align-items:flex-end}', '<section class="hero"><h1>By the sea</h1><p>Rooms and boats.</p></section><section class="low"><h2>At the bottom</h2></section>' + more),
+    both: page('.loading main{display:none}', '<main><section><h1>Under two curtains</h1></section></main><footer>' + '<p>A long foot of the page.</p>'.repeat(20) + '</footer>', '', ' class="loading"', ' class="is-loading loading"'),
+    tongues: page('.lang-id .en{display:none}', '<section><h1>Selamat datang</h1></section><section class="en"><h2>Welcome to our long page</h2><p>Many more words than the rest of the page has altogether.</p></section>', '', '', ' class="lang-id"'),
+    covers: page('.grain{position:fixed;inset:0;width:100%;height:100%;z-index:3}.first{position:fixed;inset:0;z-index:1;background:#123;color:#fff}main{position:relative;z-index:2;margin-top:100vh;background:#fff}', '<svg class="grain" viewBox="0 0 9 9"><path d="M0 0h1v1z"/></svg><div class="first"><h1>First screen</h1></div><main>' + more + '</main>'),
+    computers: page('.up{opacity:0;transform:translateY(30px)}.up.in{opacity:1}.tip{opacity:0}.card:hover .tip{opacity:1}@media(max-width:767px){.up,.tip{opacity:1;transform:none}}', '<section><h1>Hello</h1><p class="up">Comes up on a computer</p><div class="card"><h3>Card</h3><p class="tip">Under the pointer</p></div></section>' + more),
+    logo: page('header img{width:120px;height:40px}', '<header><a href="/"><img src="logo.svg" alt="Harbour"></a><a href="/a">Rooms</a></header><section><h1>Hello</h1></section>' + more),
+    apart: page('.tall{height:900px;display:flex;flex-direction:column;justify-content:space-between}', '<section class="tall"><h1>At the top</h1><p>At the bottom</p></section>' + more),
+    units: page(':root,body{height:100%}.hero{height:100%}@media (height >= 1000px){.hero{height:3000px}}h1{margin-left:-1vmin}', '<section class="hero"><h1>Hello</h1></section>' + more),
     full: page('html,body{height:100%}.hero{height:100%;background:#123;color:#fff}.small{height:50vmin}@media (min-height:1000px){.small{height:2000px}}@media (orientation:portrait){.wide{height:900px}}', '<section class="hero"><h1>Hello</h1></section><section class="small wide"><p>Half a screen</p></section>' + more),
     icons: page('.a{color:#111}.b{color:#222}', '<section class="a"><h1 class="b">Hello</h1>' + '<p class="b"><i class="fa fa-star"></i><i class="fa-solid fa-user"></i> Words</p>'.repeat(5) + '</section>' + more, '<link rel="stylesheet" href="https://cdn.example/icons.css">'),
     menu: page('.phone{display:none}', '<header><a href="/">Home</a><nav><a href="/book">Book</a></nav></header><section><h1>Hello</h1></section>' + more + '<div class="phone" aria-hidden="true"><a href="/book/">Book</a></div>'),
-    phone: page('.h{opacity:0}@media(max-width:767px){.h{opacity:1}}', '<section><h1 class="h">Under the pointer</h1><p>Words</p></section>' + more),
+    phone: page('.h{opacity:0}.card:hover .h{opacity:1}@media(max-width:767px){.h{opacity:1}}', '<section><div class="card"><p class="h">Under the pointer</p></div></section>' + more),
     digits: page(':root{--n:' + '9'.repeat(150000) + '}', '<section><h1>Hello</h1></section>' + more),
     sold: page('.card{position:relative;height:200px;width:300px;background:#eee}.card p{position:absolute;inset:0}.card svg{position:absolute;right:20px;top:20px;width:60px;height:60px;opacity:0}', '<section><div class="card"><p>Rowing boat words</p><svg viewBox="0 0 24 24" aria-label="Sold out"><path d="M0 0L24 24L0 24Z" fill="#f00"/></svg></div></section>' + more),
 };
@@ -50,6 +57,7 @@ try {
         const all = {};
         for (const [name, source] of Object.entries(cases)) {
             const files = [new File([source], 'index.html')];
+            files.push(new File(['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 40"><path d="M0 0h60v40H0z" fill="#a33"/></svg>'], 'logo.svg'));
             for (const [i, photo] of ['a', 'b', 'c'].entries()) {
                 canvas.getContext('2d').fillStyle = ['#a33', '#3a3', '#33a'][i];
                 canvas.getContext('2d').fillRect(0, 0, 60, 40);
@@ -69,11 +77,12 @@ try {
             const page = JSON.parse(body);
             const made = new DOMParser().parseFromString(page.html, 'text/html');
             all[name] = {
+                html: page.html, hidden: Array.from(made.querySelectorAll('p,h3')).filter(el => Array.from(el.classList).some(name => new RegExp('\\.' + name + '\\{[^}]*display:none').test(page.files[0].css))).map(el => el.textContent),
                 took, made: made.body.textContent, unread: plan.unread, without: plan.without, counts, report: report.map(line => line.status + ' ' + line.kind + ' ' + line.what), css: page.files[0].css,
                 links: Array.from(made.querySelectorAll('a'), a => a.getAttribute('href')), sections: made.body.firstElementChild.className,
                 lengths: [plan.lengths[0], inner.documentElement.scrollHeight], title: document.title, on: [inner.documentElement, inner.body].flatMap(el => el.getAttributeNames()).filter(name => name.startsWith('on')),
                 h1: inner.querySelector('h1') && view.getComputedStyle(inner.querySelector('h1')).fontSize, ground: view.getComputedStyle(inner.body).backgroundColor,
-                over: inner.elementFromPoint(700, 100)?.closest('#pre')?.id ?? '', note: inner.querySelector('[data-note]')?.dataset.note, words: inner.body.textContent,
+                left: inner.querySelector('h1') && view.getComputedStyle(inner.querySelector('h1')).marginLeft, over: inner.elementFromPoint(700, 100)?.closest('#pre')?.id ?? '', note: inner.querySelector('[data-note]')?.dataset.note, words: inner.body.textContent,
                 sight: Array.from(inner.querySelectorAll('h1,.card p'), el => { let on = view.getComputedStyle(el).visibility === 'visible'; for (let at = el; at; at = at.parentElement) if (view.getComputedStyle(at).opacity === '0') on = false; return on; }),
             };
             frame.remove();
@@ -100,6 +109,13 @@ try {
     assert.ok(seen.curtain.over === '' && !seen.curtain.made.includes('Loading') && seen.curtain.report.some(line => line.includes('Loading')), 'A curtain is taken away, and listed: ' + JSON.stringify([seen.curtain.over, seen.curtain.report]));
     // 900 px each: a padding of 60 px, the words, and what is left.
     assert.ok(/grid-template-rows:60px [^;]*74\dpx/.test(seen.high.css) && /grid-template-rows:80\dpx [^;]*60px/.test(seen.high.css), 'A section as high as the screen stays that high: ' + seen.high.css.match(/grid-template-rows:[^;]*/g));
+    assert.ok(seen.both.made.includes('Under two curtains'), 'A class on both, and a long footer: ' + seen.both.made);
+    assert.ok(!seen.tongues.html.includes('Welcome to our') && seen.tongues.report.some(line => line.includes('Welcome to our')), 'A class for a language stays, and what it hides is in the list: ' + seen.tongues.report);
+    assert.ok(seen.covers.made.includes('First screen'), 'A first screen that stands still is no curtain: ' + seen.covers.made);
+    assert.ok(!seen.computers.hidden.includes('Comes up on a computer') && seen.computers.hidden.includes('Under the pointer'), 'Waits for scrolling, or for the pointer: ' + seen.computers.hidden);
+    assert.ok(seen.logo.without.every(([a, b]) => a + b === 0), 'A logo that became the drawing of its link is there: ' + seen.logo.without);
+    assert.match(seen.apart.css, /grid-template-rows:60px [^;]*6\d\dpx/, 'One at the top, one at the bottom: ' + seen.apart.css.match(/grid-template-rows:[^;]*/g));
+    assert.equal(seen.units.left, '-9px');
     assert.equal(seen.icons.unread, 'some', 'Icons of another site are not most of the look.');
     assert.deepEqual(seen.menu.report.filter(line => line.includes('Book')).filter(line => !line.startsWith('repeat')), [], 'The same address written in another way.');
     assert.deepEqual(seen.phone.sight, [false], 'What only a phone shows is not in the picture of the computer.');
