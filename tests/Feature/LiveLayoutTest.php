@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Sunrice\Admin\Actions\Media\TrashMedia;
+use Sunrice\VisualEditor\Layout\ActiveLayout;
 use Sunrice\VisualEditor\Tests\Support\WithEveryField;
 use Sunrice\VisualEditor\Tests\Support\WithPublishedLayout;
 use Sunrice\VisualEditor\Tests\Support\WithStarterSite;
@@ -43,7 +44,7 @@ it('leaves out only the photo the CMS edit form removed', function () {
 });
 
 it('changes nothing about a heading left empty on purpose', function () {
-    ($this->publish)(liveSection(['caption' => 'No heading']));
+    ($this->publish)($this->liveSection(['caption' => 'No heading']));
     ($this->page)()->assertSee('<h1></h1>', false);
 });
 
@@ -164,7 +165,7 @@ it('keeps a photo from the library out of the page while it is in the trash', fu
 });
 
 it('says so when the CMS draws the page with another template', function () {
-    ($this->publish)(liveSection(['title' => 'Reviewed']));
+    ($this->publish)($this->liveSection(['title' => 'Reviewed']));
     expect(($this->live)()['state'])->toBe('shown');
     $own = $this->templates.'/collections/'.$this->everything->collection->handle;
     File::ensureDirectoryExists($own);

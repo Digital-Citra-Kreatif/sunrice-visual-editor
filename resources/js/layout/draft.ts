@@ -31,9 +31,9 @@ export function useDraft(key: string, editable: boolean, url: string, workspace:
     const [edits, setEdits] = useState(0);
     const saving = useRef(false);
     const leaving = useRef(false);
-    const dirty = useMemo(() => editable && (base !== head.id || pending !== null
+    const dirty = useMemo(() => editable && (base !== head.id || pending !== null || (from !== undefined && from !== (head.release ?? null))
         || (tree !== head.tree && JSON.stringify(tree) !== JSON.stringify(head.tree))),
-    [editable, base, head, pending, tree]);
+    [editable, base, from, head, pending, tree]);
     const [recoveryUnavailable, setRecoveryUnavailable] = useState(false);
 
     useEffect(() => {

@@ -95,10 +95,12 @@ final readonly class LayoutController
         $base = $describe(Revisions::get($scope, $active->revision ?? null));
         $draft = Revisions::get($scope, $head);
         $newer = null;
+        // Imported pages and layouts of sections don't mix in one draft.
+        $imported = $active !== null && str_starts_with((string) $active->workspace, 'f5ed1700-');
+        $mixes = $imported === str_starts_with($workspace, 'f5ed1700-') && (! $imported || ImportRelease::enabled());
         if ($draft !== null && ! $target && Releases::overtaken($draft, $active)) {
-            $mixes = str_starts_with((string) $active->workspace, 'f5ed1700-') === str_starts_with($workspace, 'f5ed1700-');
             $newer = ['at' => $time($active->created_at), 'url' => $mixes ? null : route('sunrice.admin.visual-editor.layout.show', [
-                'copy' => str_starts_with((string) $active->workspace, 'f5ed1700-') || Revisions::head($scope, $actor, 'main')->exists()
+                'copy' => $imported || Revisions::head($scope, $actor, 'main')->exists()
                     ? Revisions::workspace($scope, $actor, $active) : 'main',
             ], absolute: false)];
         }
@@ -123,7 +125,7 @@ final readonly class LayoutController
                 'audit' => $publish ? Releases::audit($scope)->latest('id')->limit(25)->get(['action', 'actor', 'revision', 'from_release', 'to_release', 'occurred_at'])->each(fn (\stdClass $item) => $item->occurred_at = $time($item->occurred_at)) : [],
             ],
             // Without a draft of their own, people start from what visitors see.
-            'head' => $draft === null ? ['id' => null, 'parent' => null, 'savedAt' => null, 'release' => $active?->id, 'tree' => $base['tree']]
+            'head' => $draft === null ? ['id' => null, 'parent' => null, 'savedAt' => null, 'release' => $mixes ? $active?->id : null, 'tree' => $mixes ? $base['tree'] : $scope->initial]
                 : ['release' => $newer === null ? $active?->id : $draft->release] + $describe($draft),
             // Someone published after this draft was started.
             'newer' => $newer,

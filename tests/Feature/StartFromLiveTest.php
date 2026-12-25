@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Sunrice\VisualEditor\Support\Access;
 use Sunrice\VisualEditor\Tests\Support\WithEveryField;
 use Sunrice\VisualEditor\Tests\Support\WithPublishedLayout;
 use Sunrice\VisualEditor\Tests\Support\WithStarterSite;
@@ -108,6 +109,15 @@ it('goes on from an imported live page in a draft that can hold it', function ()
     expect($props['head']['id'])->toBeNull()->and($props['head']['tree'][0]['title'])->toBe('Imported page');
     $new = ($this->draft)($this->second, null, $props['head']['tree'], ['workspace' => $props['workspace'], 'release' => $live['release']])->assertOk()->json('revision.id');
     expect(($this->approve)($new)['overtakes'])->toBeNull();
+
+    // Where it can't be opened, a draft of sections starts from what visitors get then: the original page.
+    foreach (['?copy=main' => true, '' => false] as $query => $enabled) {
+        config(['sunrice-visual-editor.layout.import_release' => $enabled]);
+        $first = $this->livePerson('third'.(int) $enabled.'@example.com', Access::DRAFT);
+        config(['sunrice-visual-editor.layout.designers' => [(string) $first->id, (string) $this->designer->id, (string) $this->second->id]]);
+        expect(($this->props)($first, $query)['head'])->toMatchArray(['release' => null, 'tree' => []]);
+    }
+    config(['sunrice-visual-editor.layout.import_release' => true]);
 
     // A new import is made to replace the page as it is.
     $import = ($this->draft)($this->designer, null, $tree, ['workspace' => 'f5ed1700-'.substr((string) Str::uuid(), 9)])->assertOk();
