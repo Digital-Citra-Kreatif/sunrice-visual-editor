@@ -95,7 +95,12 @@ final readonly class LayoutController
             ($active->revision ?? null) === $head => 'Active',
             Releases::approvals($scope)->where('revision', $head)
                 ->where('expected_epoch', $state->epoch ?? null)->where('expires_at', '>', now())->exists() => 'Approved',
-            ($review = Revisions::reviews($scope)->where('revision', $head)->first(['returned_at'])) !== null => $review->returned_at === null ? 'In review' : 'Changes asked for',
+            ($review = Revisions::reviews($scope)->where('revision', $head)->first(['returned_at', 'requested_at'])) !== null => match (true) {
+                $review->returned_at !== null => 'Changes asked for',
+                // Published since it was asked for, and then taken back: it can be asked for again.
+                Releases::all($scope)->where('revision', $head)->where('created_at', '>=', $review->requested_at)->exists() => 'Draft',
+                default => 'In review',
+            },
             default => 'Draft',
         };
 
@@ -552,7 +557,10 @@ final readonly class LayoutController
     {
         [$scope, $user] = $this->identity($request);
         $fields = SunriceBridge::layoutFields($scope, $user);
-        if ($fields === null && $scope->kitParent === null && ! $request->query->has('page')) {
+        $copy = $request->query('copy');
+        if ($fields === null && $scope->kitParent === null && ! $request->query->has('page')
+            // The address of a private copy is about its own page, and no other.
+            && ! (Str::isUuid($copy) && Revisions::head($scope, Scope::actor($user), $copy)->exists())) {
             // Opened without naming a page: one that is not published is no reason to hide the others.
             foreach (Scope::of($request, $user) as $other) {
                 if (($fields = SunriceBridge::layoutFields($other, $user)) !== null) {

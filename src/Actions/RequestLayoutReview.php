@@ -8,6 +8,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
+use Sunrice\VisualEditor\Layout\Releases;
 use Sunrice\VisualEditor\Layout\Revisions;
 use Sunrice\VisualEditor\Layout\Scope;
 use Sunrice\VisualEditor\Layout\Versions;
@@ -37,11 +38,13 @@ final class RequestLayoutReview
                 'scope' => $scope->key(), 'revision' => $revision, 'reviewer' => $reviewers[0], 'requested_at' => $now, 'name' => $name,
             ]);
             if ($inserted === 0) {
-                // One that was sent back, or published before, is asked for again.
-                Revisions::reviews($scope)->where('revision', $revision)
-                    ->where(static fn (Builder $done) => $done->whereNotNull('returned_at')
-                        ->orWhereExists(static fn (Builder $release) => $release->selectRaw('1')->from('sve_layout_releases')->whereColumn('sve_layout_releases.revision', 'sve_layout_reviews.revision')))
-                    ->update(['requested_at' => $now, 'returned_at' => null]);
+                // One that was sent back, or published before, is asked for again. What visitors see now is not.
+                if (Releases::selected($scope)?->revision !== $revision) {
+                    Revisions::reviews($scope)->where('revision', $revision)
+                        ->where(static fn (Builder $done) => $done->whereNotNull('returned_at')
+                            ->orWhereExists(static fn (Builder $release) => $release->selectRaw('1')->from('sve_layout_releases')->whereColumn('sve_layout_releases.revision', 'sve_layout_reviews.revision')))
+                        ->update(['requested_at' => $now, 'returned_at' => null]);
+                }
                 if ($name !== null) {
                     Revisions::mark($scope, $revision, ['name' => $name]);
                 }

@@ -149,8 +149,10 @@ it('names what waits on each page', function () {
     expect($tasks($this->reviewer)['/id/things/semuanya'])->toBeNull()->and($tasks($this->publisher)['/id/things/semuanya'])->toBe('publish');
     // A damaged one hides no page, and is not offered.
     $tree = DB::table('sve_layout_revisions')->where('id', $id)->value('tree');
-    DB::table('sve_layout_revisions')->where('id', $id)->update(['tree' => '{damaged']);
-    expect($tasks($this->publisher)['/id/things/semuanya'])->toBeNull();
+    foreach (['{damaged', '["changed"]', '[]'] as $damaged) {
+        DB::table('sve_layout_revisions')->where('id', $id)->update(['tree' => $damaged]);
+        expect($tasks($this->publisher)['/id/things/semuanya'])->toBeNull();
+    }
     DB::table('sve_layout_revisions')->where('id', $id)->update(['tree' => $tree]);
     ($this->to)($this->publisher, 'activate', 1, ['target' => $id, 'expected' => null, 'rollback' => false])->assertOk();
     expect(array_filter($tasks($this->publisher)))->toBe([]);
@@ -222,10 +224,19 @@ it('offers a version that was approved again after going back', function () {
     $path = '/id/things/semuanya';
     $a = DB::table('sve_layout_active')->where('scope', $this->keys[1])->sole();
     $id = DB::table('sve_layout_releases')->value('revision');
-    $epoch = ($this->to)($this->publisher, 'activate', 1, ['target' => null, 'expected' => $a->epoch, 'rollback' => true])->assertOk()->json('epoch');
+    // What is live now is not asked for again, by a page that was open since before.
+    $asked = DB::table('sve_layout_reviews')->value('requested_at');
     $this->travel(1)->minutes();
     ($this->to)($this->designer, 'review', 1, ['revision' => $id])->assertOk();
-    expect($tasks($this->reviewer)[$path])->toBe('review');
+    expect($tasks($this->reviewer)[$path])->toBeNull()->and(DB::table('sve_layout_reviews')->value('requested_at'))->toBe($asked);
+    $stage = fn (): ?string => ($this->props)($this->designer, '?page='.$this->keys[1])['stage'];
+    expect($stage())->toBe('Active');
+    $epoch = ($this->to)($this->publisher, 'activate', 1, ['target' => null, 'expected' => $a->epoch, 'rollback' => true])->assertOk()->json('epoch');
+    // The button that asks for a review is only there for a draft.
+    expect($stage())->toBe('Draft');
+    $this->travel(1)->minutes();
+    ($this->to)($this->designer, 'review', 1, ['revision' => $id])->assertOk();
+    expect($tasks($this->reviewer)[$path])->toBe('review')->and($stage())->toBe('In review');
     $link = $this->actingAs($this->reviewer)->getJson($this->url.'/preview-link?page='.$this->keys[1].'&revision='.$id)->json('url');
     ($this->to)($this->reviewer, 'approve', 1, ['revision' => $id, 'expected' => $epoch, 'receipt' => $this->getJson($link)->json('approvalReceipt')])->assertOk();
     expect($tasks($this->publisher)[$path])->toBe('publish');
@@ -239,6 +250,14 @@ it('keeps an address on its page when someone gets a part in an earlier one', fu
     config(['sunrice-visual-editor.layout.designers' => [(string) $this->designer->id, (string) $this->other->id]]);
     $props = ($this->props)($this->other, '?copy='.$copy);
     expect($props['page'])->toBe('/about');
+});
+
+it('opens no other page for a private copy whose page is unpublished', function () {
+    $copy = (string) Str::uuid();
+    ($this->to)($this->designer, 'save', 0, ['workspace' => $copy, 'base' => null, 'operation' => $copy, 'tree' => [$this->liveSection(['title' => 'Mine'])]])->assertOk();
+    app(UnpublishEntry::class)->handle($this->translation->refresh());
+    $this->actingAs($this->designer)->getJson($this->url.'?copy='.$copy)->assertNotFound();
+    expect(($this->props)($this->designer)['page'])->toBe('/id/things/semuanya');
 });
 
 it('gives the pages of a site kit to people of the first page only', function () {

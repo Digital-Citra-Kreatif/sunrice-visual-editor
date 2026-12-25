@@ -78,12 +78,13 @@ final class Revisions
             ->distinct()->get(['task.scope', 'task.revision', 'task.reviewer']);
         // As on publishing: of someone who may still review this layout.
         $pages = array_combine(array_map(static fn (Scope $scope): string => $scope->key(), $scopes), $scopes);
-        $trees = DB::table('sve_layout_revisions')->whereIn('id', $approvals->pluck('revision'))->pluck('tree', 'id');
+        $trees = DB::table('sve_layout_revisions')->whereIn('id', $approvals->pluck('revision'))->get(['id', 'tree', 'digest'])->keyBy('id');
         $approvals = $approvals->filter(static function (stdClass $approval) use ($pages, $trees): bool {
             // One that is damaged can't be published either, and is no reason to hide the pages.
-            $tree = json_decode((string) ($trees[$approval->revision] ?? ''), true);
+            $stored = $trees[$approval->revision] ?? null;
 
-            return is_array($tree) && Releases::mayApprove($pages[$approval->scope], $approval->reviewer, $tree);
+            return $stored !== null && $stored->digest === hash('sha256', $stored->tree)
+                && Releases::mayApprove($pages[$approval->scope], $approval->reviewer, self::tree($stored, $pages[$approval->scope]));
         });
         $review = $latest('sve_layout_reviews', $review)->whereNull('task.returned_at')->where('head.actor', '<>', Scope::actor($user))
             // Published since it was asked for. After going back it can be asked for again.
