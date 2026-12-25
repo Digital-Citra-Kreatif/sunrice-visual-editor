@@ -12,7 +12,7 @@ final class FragmentStyle
         'logos' => 'div', 'stories' => 'div', 'products' => 'div', 'slides' => 'div',
         'steps' => 'div', 'metrics' => 'div', 'records' => 'div', 'facts' => 'div',
         'feature' => 'div', 'stage' => 'div', 'services' => 'section', 'banner' => 'section',
-        'directory' => 'footer',
+        'directory' => 'footer', 'flush' => 'section',
     ];
 
     public const RAILS = ['logos', 'stories', 'products', 'slides', 'steps'];

@@ -25,6 +25,7 @@ export class SectionFlow {
         if (!/^(footer|dl|ul|ol|div|section)$/.test(tag)) return;
         const children = Array.from(next.children);
         if (!children.length || next.dataset.cover) return;
+        if (tag === 'section' && children.length === 1 && children[0].matches('[data-flow="slides"],[data-flow="metrics"]')) return 'flush';
         if (tag === 'footer' && next.querySelector('nav')) return 'directory';
         if (tag === 'dl' && children.length > 1) {
             if (children.every((c) => c.localName === 'div')) return 'metrics';

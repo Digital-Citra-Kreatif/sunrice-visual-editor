@@ -127,3 +127,11 @@
         & .sv-flow-directory > div:first-child { grid-template-columns:repeat(2,minmax(0,1fr)); gap:32px 16px; }
     }
 }
+
+/* A single collection supplies its own vertical space. Avoid stacking the
+   generic stage, section and track gutters around the same content. */
+.sve-layout.sve-inline-page .sve-sheet section.sv-flow-flush {
+    padding-block:0 !important;
+    & > :is(.sv-flow-slides,.sv-flow-metrics) { padding-block:0; }
+    & > .sv-flow-slides > div { grid-template-rows:minmax(clamp(600px,48cqw,660px),auto); }
+}
