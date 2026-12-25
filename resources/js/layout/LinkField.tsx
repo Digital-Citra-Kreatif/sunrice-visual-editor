@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { describeLink, linkHelp, readLink } from './links';
+import { describeLink, linkHelp, readLink, storedLink } from './links';
 
 type Props = {
     href: string;
@@ -31,6 +31,7 @@ export function LinkField({ href, places = [], optional, apply }: Props) {
         if (link.href !== href) apply(link.href);
     }
     const place = href.startsWith('#');
+    const problem = error ? error + ' The page keeps the link it had.' : href && !storedLink(href) ? 'This address can’t be used any more. ' + linkHelp : '';
     return <>
         {places.length > 0 && <label>Leads to<select value={place ? href : ''} onChange={event => { setError(''); apply(event.target.value); }}>
             <option value="">An address</option>
@@ -41,6 +42,6 @@ export function LinkField({ href, places = [], optional, apply }: Props) {
             placeholder="/visit, https://…, email or phone" aria-invalid={!!error} aria-describedby={id} value={draft.text}
             onChange={event => setDraft({ ...draft, text: event.target.value })} onBlur={commit}
             onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); commit(); } }}/></label>}
-        <p id={id} role={error ? 'alert' : undefined}>{error ? error + ' The page keeps the link it had.' : describeLink(href)}</p>
+        <p id={id} role={problem ? 'alert' : undefined}>{problem || describeLink(href)}</p>
     </>;
 }

@@ -17,13 +17,14 @@
         ["wa.me/628001000420", "https://wa.me/628001000420"],
         ["www.example.com", "https://www.example.com/"],
         ["HTTPS://Example.COM/Karier?a='b'", "https://example.com/Karier?a=%27b%27"],
+        ["https://example.com:65535/", "https://example.com:65535/"],
         ["https://bücher.example/ä", "https://xn--bcher-kva.example/%C3%A4"]
     ],
     "refused": [
         "javascript:alert(1)", "JaVaScRiPt:alert(1)", "java\nscript:alert(1)", "java\tscript:alert(1)", "\u0001javascript:alert(1)", "javascript&colon;alert(1)",
         "data:text/html,x", "vbscript:x", "blob:https://example.com/1", "file:///etc/passwd", "ftp://example.com", "intent://x#Intent;end",
         "//example.com", "/\\example.com", "\\\\example.com", "/a/../b", "/%2fexample.com", "http://example.com", "https:example.com", "https:///example.com",
-        "https://user@example.com", "https://user:pass@example.com", "https://example.com\\@evil.test", "https://127.0.0.1/", "https://2130706433/", "https://[::1]/", "https://localhost/",
+        "https://user@example.com", "https://user:pass@example.com", "https://example.com\\@evil.test", "https://127.0.0.1/", "https://2130706433/", "https://[::1]/", "https://localhost/", "https://example.com:65536/", "https://example.com:99999",
         "mailto:", "mailto:a@b.example,c@d.example", "a@b", "tel:12", "tel:*#06#", "tel:javascript", "kontak.html", "visit", "#", "#top"
     ]
 }

@@ -42,3 +42,15 @@ it('preserves asymmetric tracks and directional gradients with alpha through typ
         expect(FragmentStyle::valid(['grid-template-columns' => $bad]))->toBeFalse();
     }
 });
+
+it('takes the space a browser puts around a line, and no other font-relative margin', function () {
+    foreach (['margin-top', 'margin-bottom'] as $name) {
+        expect(FragmentStyle::parse($name, '1em'))->toBe(['em', 1])
+            ->and(FragmentStyle::validCascade([[0, null, [$name => ['em', 1]]]]))->toBeTrue();
+        foreach ([['em', 2], ['em', -1], ['em', 1.0], ['em', '1'], ['em', 1, 1]] as $bad) {
+            expect(FragmentStyle::valid([$name => $bad]))->toBeFalse();
+        }
+    }
+    expect(FragmentStyle::valid(['margin-left' => ['em', 1]]))->toBeFalse()
+        ->and(FragmentStyle::valid(['padding-top' => ['em', 1]]))->toBeFalse();
+});

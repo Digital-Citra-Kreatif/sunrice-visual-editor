@@ -71,7 +71,7 @@ await bar.getByText('Opens maps.example.com in a new tab.').waitFor();
 
 // Plain text becomes a link, stays where it was, and turns back.
 const line = stage.getByText('Telepon kami');
-const place = () => line.evaluate(element => { const { left, top, height } = element.getBoundingClientRect(); return [left, top, height].map(Math.round); });
+const place = () => line.evaluate(element => [element, element.nextElementSibling].flatMap(item => { const { left, top, height } = item.getBoundingClientRect(); return [left, top, height].map(Math.round); }));
 await line.click();
 const before = await place();
 if (!await field.count()) await button('Link', bar).click();
@@ -84,6 +84,7 @@ await saved();
 await shot('link-phone');
 await button('Turn into plain text', bar).click();
 assert.equal(await line.evaluate(element => element.localName), 'p');
+assert.deepEqual(await place(), before);
 await button('Undo').click();
 assert.equal(await line.evaluate(element => element.localName), 'a');
 await saved();

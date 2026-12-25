@@ -32,4 +32,5 @@ test('says what a link does', () => {
     assert.match(describeLink('https://wa.me/628001000420?text=x'), /WhatsApp chat with 628001000420/);
     assert.match(describeLink('https://example.com/a'), /example\.com in a new tab/);
     assert.match(describeLink(''), /No link yet/);
+    assert.match(describeLink('https://xn--a.example:65536/'), /xn--a\.example/);
 });
