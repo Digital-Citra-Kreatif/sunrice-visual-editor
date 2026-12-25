@@ -55,6 +55,29 @@ const read = ['color', 'background-color', 'background-image', 'background-clip'
     ...['top', 'right', 'bottom', 'left'].flatMap(side => ['padding-' + side, 'border-' + side + '-width', 'border-' + side + '-style', 'border-' + side + '-color']),
     'border-top-left-radius', 'border-top-right-radius', 'border-bottom-right-radius', 'border-bottom-left-radius'] as const;
 
+const full = (sheet: string) => /^(?:linear|radial|conic)-gradient\(/.test(sheet) && /rgb\(/.test(sheet) && !/rgba\(|transparent/.test(sheet);
+/** The colour halfway between those of a gradient. */
+const middle = (sheet: string) => {
+    const all = [...sheet.matchAll(/rgb\((\d+), (\d+), (\d+)\)/g)];
+    return 'rgb(' + [1, 2, 3].map(n => Math.round(all.reduce((sum, one) => sum + Number(one[n]), 0) / (all.length || 1))).join(', ') + ')';
+};
+/** A round gradient that fills its box, as the straight one from the same corner or side, or as its middle colour. */
+function straightened(style: Record<string, string>, box: { width: number; height: number }) {
+    const sheets = layers(style['background-image']).map(sheet => sheet.trim());
+    const under = sheets.at(-1)!;
+    // Only the first straight one is drawn: what lies under it stays as a colour.
+    const clear = /^rgba\(.*, 0\)$|^transparent$/.test(style['background-color']);
+    if (full(under) && clear && (sheets.length > 1 || !under.startsWith('linear'))) style['background-color'] = middle(under);
+    style['background-image'] = sheets.flatMap(sheet => {
+        if (!full(sheet) || sheet.startsWith('linear')) return [sheet];
+        const at = /^radial-gradient\([^,(]*?\bat (-?[\d.]+)(px|%) (-?[\d.]+)(px|%), /.exec(sheet);
+        const [x, y] = at ? [Number(at[1]) / (at[2] === '%' ? 100 : box.width || 1), Number(at[3]) / (at[4] === '%' ? 100 : box.height || 1)] : [0.5, 0.5];
+        if (!at || Math.max(Math.abs(x - 0.5), Math.abs(y - 0.5)) < 0.3) return [];
+        const angle = Math.round(Math.atan2((0.5 - x) * box.width, (y - 0.5) * box.height) * 180 / Math.PI);
+        return ['linear-gradient(' + (angle + 360) % 360 + 'deg, ' + sheet.slice(at[0].length)];
+    }).join(', ') || 'none';
+}
+
 let pixel: CanvasRenderingContext2D | null | undefined;
 /** Colours in the newer ways of writing them, as the red, green and blue they come to. */
 function plain(value: string): string {
@@ -289,6 +312,7 @@ export async function measure(html: string, order: Element[], widths: { phone: n
                     own['background-image'] = layers(own['background-image']).filter((sheet, n) => !sheet.includes('gradient(') || !sizes[n % sizes.length].trim().split(' ')
                         .some((size, side) => /^[\d.]+(px|%)$/.test(size) && parseFloat(size) / (size.endsWith('%') ? 100 : (side ? box.height : box.width) || 1) < 0.6)).join(',') || 'none';
                 }
+                if (own['background-image'].includes('gradient(')) straightened(own, box);
                 return { x: box.x, y: box.y, width: box.width, height: box.height, loose, z,
                     ...(parseFloat(style.opacity) < 1 ? { opacity: parseFloat(style.opacity) } : {}), style: ringed(own) };
             };
