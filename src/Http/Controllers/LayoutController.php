@@ -487,7 +487,7 @@ final readonly class LayoutController
         // Readiness is advisory. Activation repeats the checks under the release lock.
         $publishable = false;
         if ($draft !== null && $scope->publisher($user) && Scope::writable()
-            && Releases::available($scope) && ImportRelease::permits($draft->workspace, $tree)) {
+            && Releases::available($scope) && ImportRelease::publishable($draft->workspace, $tree)) {
             $publishable = Releases::approvals($scope)->where('revision', $draft->id)
                 ->where('expected_epoch', Releases::state($scope)->value('epoch'))
                 ->where('expires_at', '>', now())->where('fingerprint', Releases::fingerprint($draft, $rendered))->exists()
@@ -509,7 +509,7 @@ final readonly class LayoutController
 
         return response()->json([
             ...$previous,
-            'releaseEligible' => $scope->kitParent === null && $draft !== null && ImportRelease::permits($draft->workspace, $tree),
+            'releaseEligible' => $scope->kitParent === null && $draft !== null && ImportRelease::publishable($draft->workspace, $tree),
             'approvalReceipt' => $receipt, 'publishable' => $publishable,
             // The live release this version would undo, for who approves or publishes it.
             'overtakes' => $draft !== null && $scope->kitParent === null && Releases::overtaken($draft, $active = Releases::selected($scope))

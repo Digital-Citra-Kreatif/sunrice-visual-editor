@@ -22,8 +22,7 @@ final class ImportRelease
     public static function permits(string $workspace, array $tree): bool
     {
         $import = str_starts_with($workspace, 'f5ed1700-');
-        // Also a draft from before such a page was refused.
-        if (! Editions::single($tree) || ($import && (! self::enabled() || $tree === []))) {
+        if ($import && (! self::enabled() || $tree === [])) {
             return false;
         }
 
@@ -31,6 +30,17 @@ final class ImportRelease
 
         return self::compatible($tree, $import, $import && self::pages(), $targets, $links)
             && ! array_diff_key($links, $targets);
+    }
+
+    /**
+     * Whether a draft may be published. What is live already is asked `permits()` alone: a page someone published
+     * by hand with frames of two editions stays as visitors know it.
+     *
+     * @param  list<array<string,mixed>>  $tree
+     */
+    public static function publishable(string $workspace, array $tree): bool
+    {
+        return Editions::single($tree) && self::permits($workspace, $tree);
     }
 
     /**

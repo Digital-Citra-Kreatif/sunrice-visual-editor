@@ -8,6 +8,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Sunrice\VisualEditor\Layout\Editions;
 use Sunrice\VisualEditor\Layout\ImportRelease;
 use Sunrice\VisualEditor\Layout\LayoutRenderer;
 use Sunrice\VisualEditor\Layout\LibraryImage;
@@ -48,6 +49,7 @@ final readonly class ActivateLayoutRelease
         if (! $rollback) {
             $fields['@content'] = LayoutRenderer::FOLLOW;
             $rendered = $this->renderer->render($scope, $tree, $fields);
+            abort_unless(Editions::single($tree), 409, SaveLayoutDraft::MIXED);
             abort_unless(ImportRelease::permits($draft->workspace, $tree), 409, 'This layout is draft-only. Check local import settings and remove unsupported bindings or presets.');
             abort_if($draft->schema_version !== SectionRegistry::VERSION, 409, 'This layout requires a schema migration.');
         } elseif ($prior !== null) {

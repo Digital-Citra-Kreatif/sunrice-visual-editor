@@ -18,7 +18,6 @@ use Sunrice\Admin\Media\Jobs\GenerateImageSizes;
 use Sunrice\Admin\Media\Media;
 use Sunrice\VisualEditor\Actions\SaveLayoutDraft;
 use Sunrice\VisualEditor\Layout\ActiveLayout;
-use Sunrice\VisualEditor\Layout\ImportRelease;
 use Sunrice\VisualEditor\Layout\LiveLayout;
 use Sunrice\VisualEditor\Layout\Preflight;
 use Sunrice\VisualEditor\Layout\Releases;
@@ -137,8 +136,14 @@ it('refuses a page with frames of two editions, and leaves what is there as it i
     $mixed = json_encode([$newer['tree'][0], $frame(2, 'Over it')]);
     DB::table('sve_layout_revisions')->where('id', $back)->update(['tree' => $mixed, 'digest' => hash('sha256', $mixed)]);
     $this->getJson($this->getJson($this->url.'/preview-link?compact=1&revision='.$back)->assertOk()->json('url'))->assertOk()->assertJsonPath('publishable', false);
-    expect(ImportRelease::permits($workspace, json_decode($mixed, true)))->toBeFalse()
-        ->and(ImportRelease::permits($workspace, $older['tree']))->toBeTrue();
+    $this->postJson($this->url.'/review', ['revision' => $back])->assertUnprocessable()->assertJsonPath('message', SaveLayoutDraft::MIXED);
+    // One that was published by hand before stays as visitors know it.
+    $live = DB::table('sve_layout_revisions')->where('id', $older['id']);
+    $before = $live->first(['tree', 'digest']);
+    $live->update(['tree' => $mixed, 'digest' => hash('sha256', $mixed)]);
+    expect(($this->page)()->getContent())->toBe($page);
+    $live->update((array) $before);
+    $this->actingAs($this->designer);
     // It is left by going back to a version from before.
     $save($older['tree'], $back)->assertOk();
 

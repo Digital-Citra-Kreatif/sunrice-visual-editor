@@ -9,11 +9,12 @@ import { chromium } from 'playwright-core';
 
 const base = '*{box-sizing:border-box;margin:0}body{font:16px/1.5 Arial,sans-serif;color:#223344}img,svg{display:block}ul{list-style:none;padding:0}';
 const pages = {
-    // A drawing beside one that is hidden: the hidden one has no className to write.
+    // A drawing beside one that is hidden, like a menu sign and a cross: only the one that shows comes along.
     drawings: {
         css: '.off{display:none}section{padding:60px;background:#ffeedd;color:#660022}h1{font-size:60px}.row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:20px}.row div{background:#660022;color:#ffffff;padding:40px}',
-        body: '<section><h1>Prices</h1><div class="row"><div><p>First</p></div><div><p>Second</p></div><div><p>Third</p></div></div><p><svg class="turn on" viewBox="0 0 200 40" width="200"><text y="30">Daily</text></svg><svg class="turn off" viewBox="0 0 200 40" width="200"><text y="30">Monthly</text></svg></p></section>',
-        check({ same, now }) {
+        body: '<section><h1>Prices</h1><div class="row"><div><p>First</p></div><div><p>Second</p></div><div><p>Third</p></div></div><div><svg class="turn on" viewBox="0 0 40 40" width="40"><path d="M4 10h32v4H4zM4 26h32v4H4z"/></svg><svg class="turn off" viewBox="0 0 40 40" width="40"><path d="M4 4h6l26 32h-6z"/></svg></div></section>',
+        check({ same, now, drawings }) {
+            assert.equal(drawings, 1, 'The hidden drawing stays hidden');
             same(['Prices', 'First', 'Second', 'Third']);
             assert.ok(now.Second.x > now.First.x, 'Cards beside each other');
         },
@@ -82,7 +83,7 @@ try {
             for (const width of widths) {
                 const [one, two] = [await draw(html, width), await draw('<!doctype html><style>' + styles + '</style>' + out.replace(/<link[^>]*>/, ''), width)];
                 const view = two.contentDocument;
-                result.on[width] = { was: looks(one), now: looks(two), long: [one, two].map(frame => frame.contentDocument.documentElement.scrollHeight), wide: view.documentElement.scrollWidth,
+                result.on[width] = { was: looks(one), now: looks(two), long: [one, two].map(frame => frame.contentDocument.documentElement.scrollHeight), wide: view.documentElement.scrollWidth, drawings: view.querySelectorAll('[data-emblem]').length,
                     menu: Array.from(view.querySelectorAll('[data-menu]')).filter(el => el.offsetWidth).map(el => { const { x, y, width, height } = el.getBoundingClientRect(); return { x, y, width, height }; }) };
                 one.remove(); two.remove();
             }

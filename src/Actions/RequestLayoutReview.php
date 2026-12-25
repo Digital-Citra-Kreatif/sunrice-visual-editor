@@ -8,6 +8,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
+use Sunrice\VisualEditor\Layout\Editions;
 use Sunrice\VisualEditor\Layout\LiveLayout;
 use Sunrice\VisualEditor\Layout\Releases;
 use Sunrice\VisualEditor\Layout\Revisions;
@@ -23,6 +24,8 @@ final readonly class RequestLayoutReview
         abort_unless(Scope::writable() && $scope->designer($user), 403);
         $draft = Revisions::get($scope, $revision);
         abort_unless($draft !== null && $draft->actor === Scope::actor($user), 404);
+        // A draft from before such a page was refused.
+        abort_unless(Editions::single(Revisions::tree($draft, $scope)), 422, SaveLayoutDraft::MIXED);
         $reviewers = array_values(array_diff($scope->reviewers, [$draft->actor]));
         abort_if($reviewers === [], 422, 'Nobody else can review this page yet. Ask your developer to add another reviewer.');
         $active = Releases::selected($scope);
