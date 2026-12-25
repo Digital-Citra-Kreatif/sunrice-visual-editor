@@ -70,21 +70,21 @@ function straightened(style: Record<string, string>, css: CSSStyleDeclaration, b
     const top = (list: string) => layers(list.replace(/url\("data:[^"]*"\)/g, 'url("data:")')).reverse().map(one => one.trim());
     const sizes = top(css.backgroundSize), repeats = top(css.backgroundRepeat);
     const kept: string[] = [];
-    let color = '';
+    let color = '', band = '';
     for (const [n, sheet] of top(style['background-image']).entries()) {
         if (!sheet.includes('gradient(')) { kept.push(sheet); continue; }
         const part = sizes[n % sizes.length].split(' ').map((size, side) => /^[\d.]+(px|%)$/.test(size) ? parseFloat(size) / (size.endsWith('%') ? 100 : (side ? box.height : box.width) || 1) : 1);
+        if (part.includes(0)) continue;
         const [across, down = across] = repeats[n % repeats.length].split(' ');
         const tiled = (side: number) => (part[side] ?? 1) >= 0.95 || (side ? down === 'repeat' && across !== 'repeat-x' : across === 'repeat' || across === 'repeat-x') || (side === 1 && across === 'repeat-y');
         if (part.some(size => size < 0.6)) {
             if (!full(sheet)) continue;
             // A pattern of tiles is a ground, and so is one half beside another.
-            if (tiled(0) && tiled(1)) { color ||= middle(sheet); break; }
-            if ((part[0] ?? 1) * (part[1] ?? 1) >= 0.4) color ||= middle(sheet);
+            if (tiled(0) && tiled(1)) { color = middle(sheet.startsWith('radial') ? sheet.slice(sheet.lastIndexOf('rgb(')) : sheet); break; }
+            if ((part[0] ?? 1) * (part[1] ?? 1) >= 0.4) band ||= middle(sheet);
             continue;
         }
         if (!full(sheet)) { kept.push(sheet); continue; }
-        if (color) break;
         const at = /^radial-gradient\([^,(]*?\bat (-?[\d.]+)(px|%) (-?[\d.]+)(px|%), /.exec(sheet);
         const [x, y] = at ? [Number(at[1]) / (at[2] === '%' ? 100 : box.width || 1), Number(at[3]) / (at[4] === '%' ? 100 : box.height || 1)] : [0.5, 0.5];
         const aside = at && Math.max(Math.abs(x - 0.5), Math.abs(y - 0.5)) >= 0.3;
@@ -93,6 +93,7 @@ function straightened(style: Record<string, string>, css: CSSStyleDeclaration, b
         else kept.push(aside ? 'linear-gradient(' + (Math.round(Math.atan2((0.5 - x) * box.width, (y - 0.5) * box.height) * 180 / Math.PI) + 360) % 360 + 'deg, ' + sheet.slice(at[0].length) : sheet);
         break;
     }
+    if (!color && !kept.length && /^rgba\(.*, 0\)$|^transparent$/.test(style['background-color'])) color = band;
     if (color) style['background-color'] = color;
     style['background-image'] = kept.join(', ') || 'none';
 }
