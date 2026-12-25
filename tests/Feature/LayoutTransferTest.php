@@ -17,6 +17,7 @@ use Sunrice\VisualEditor\Actions\SaveLayoutDraft;
 use Sunrice\VisualEditor\Layout\FragmentImport;
 use Sunrice\VisualEditor\Layout\LayoutFile;
 use Sunrice\VisualEditor\Layout\Scope;
+use Sunrice\VisualEditor\Support\Access;
 use Sunrice\VisualEditor\Tests\Support\WithEveryField;
 use Sunrice\VisualEditor\Tests\Support\WithPageCache;
 use Sunrice\VisualEditor\Tests\Support\WithPublishedLayout;
@@ -112,6 +113,17 @@ it('takes an imported page to a live site, where it is reviewed and published ag
     $props = ($this->props)($this->designer, '?copy='.$revision->workspace);
     expect($props['editable'])->toBeFalse()->and($props['received'])->toBeTrue()->and($props['inline'])->toBeNull()->and($props['head']['id'])->toBe($revision->id);
     ($this->draft)($this->designer, $revision->id, json_decode($revision->tree, true), ['workspace' => $revision->workspace])->assertForbidden();
+    // Without a copy of their own too: the live page, and not an empty one to start on.
+    $second = $this->livePerson('second-designer@example.com', Access::DRAFT);
+    config(['sunrice-visual-editor.layout.designers' => [(string) $this->designer->id, (string) $second->id]]);
+    foreach ([$this->designer, $second] as $person) {
+        $props = ($this->props)($person);
+        expect($props)->toMatchArray(['editable' => false, 'received' => true, 'inline' => null, 'newer' => null])
+            ->and($props['head']['id'])->toBeNull()->and($props['head']['tree'])->toBe($props['base']['tree'])->and($props['base']['id'])->toBe($revision->id);
+        $this->actingAs($person)->getJson($this->url.'/preview-link?release='.$props['release']['active'])->assertOk();
+    }
+    // Once the original page is back, they can start here.
+    $this->actingAs($this->publisher)->postJson($this->url.'/activate', ['target' => null, 'expected' => $props['release']['epoch'], 'rollback' => true])->assertOk();
     expect(($this->props)($this->designer))->toMatchArray(['editable' => true, 'received' => false]);
 });
 

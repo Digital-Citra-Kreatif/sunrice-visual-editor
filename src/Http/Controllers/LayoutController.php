@@ -89,6 +89,10 @@ final readonly class LayoutController
 
             return redirect()->route('sunrice.admin.visual-editor.layout.show', $query + ['copy' => $copy ?? Revisions::workspace($scope, $actor, $active)]);
         }
+        // The live page was made on another copy of the site, and they have no draft here: they see it, and change it there.
+        $foreign = ! $target && $head === null && $active !== null && ImportRelease::enabled() && ! $importing && $scope->designer($user)
+            && str_starts_with((string) $active->workspace, 'f5ed1700-');
+        $editable = $editable && ! $foreign;
         $inbox = $publish ? array_values(array_unique([...$inbox, ...Releases::approvals($scope)->latest('expires_at')->limit(50)->pluck('revision')->all()])) : $inbox;
         $stage = match (true) {
             $head === null => null,
@@ -138,7 +142,7 @@ final readonly class LayoutController
             'locale' => $scope->locale,
             'workspace' => $workspace,
             'editable' => $editable,
-            'received' => $head !== null && Scope::writable() && ! $editable,
+            'received' => $foreign || ($head !== null && Scope::writable() && ! $editable),
             'locked' => $legacy->locked($scope),
             'base' => $base,
             'release' => [
@@ -161,7 +165,7 @@ final readonly class LayoutController
                 ])->all(),
             ],
             // Without a draft of their own, designers start from what visitors see.
-            'head' => $draft === null ? ['id' => null, 'parent' => null, 'savedAt' => null, 'release' => $mixes ? $active?->id : null, 'tree' => $mixes && $scope->designer($user) ? $base['tree'] : $scope->initial]
+            'head' => $draft === null ? ['id' => null, 'parent' => null, 'savedAt' => null, 'release' => $mixes ? $active?->id : null, 'tree' => ($mixes || $foreign) && $scope->designer($user) ? $base['tree'] : $scope->initial]
                 : ['release' => $newer === null ? $active?->id : $draft->release] + $describe($draft),
             // Someone published after this draft was started.
             'newer' => $newer,
