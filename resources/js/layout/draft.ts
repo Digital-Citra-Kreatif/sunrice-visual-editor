@@ -104,8 +104,12 @@ export function useDraft(key: string, editable: boolean, url: string, workspace:
         return () => window.clearTimeout(timer);
     }, [dirty, busy, error, conflict, tree, base, pending]);
 
-    function update(next: Section[]) {
-        setUndo(previous => [...previous.slice(-29), tree]);
+    /** Quick changes to one value (a color being picked, a number stepped) share a name, and one Undo takes them back. */
+    const last = useRef({ step: '', at: 0 });
+    function update(next: Section[], step = '') {
+        const more = step !== '' && step === last.current.step && Date.now() - last.current.at < 800;
+        last.current = { step, at: Date.now() };
+        if (!more) setUndo(previous => [...previous.slice(-29), tree]);
         setRedo([]);
         setTree(next);
         if (!pending) setError('');
@@ -114,6 +118,7 @@ export function useDraft(key: string, editable: boolean, url: string, workspace:
     function undoEdit() {
         const previous = undo.at(-1);
         if (!previous) return;
+        last.current.step = '';
         setRedo([...redo, tree]);
         setUndo(undo.slice(0, -1));
         setTree(previous);
@@ -122,6 +127,7 @@ export function useDraft(key: string, editable: boolean, url: string, workspace:
     function redoEdit() {
         const next = redo.at(-1);
         if (!next) return;
+        last.current.step = '';
         setUndo([...undo, tree]);
         setRedo(redo.slice(0, -1));
         setTree(next);

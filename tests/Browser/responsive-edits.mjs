@@ -36,7 +36,7 @@ export async function responsiveEdits(page, shot) {
     await click('Undo');
     assert.deepEqual(await read(title), before.get(390));
     await click('Redo');
-    await page.getByLabel('Text color',{exact:true}).fill('#923318');
+    await page.getByLabel('Inspector', { exact: true }).getByLabel('Text color',{exact:true}).fill('#923318');
     await saved();
     await shot('phone-edited');
     const viewport = page.viewportSize();

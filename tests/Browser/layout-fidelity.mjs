@@ -68,7 +68,7 @@ try {
                 await page.getByText(/Missing tideline.css/).waitFor();
                 await shot('missing-css');
                 const file = { name:'tideline.css', mimeType:'text/css', buffer:Buffer.from('p{color:red}') };
-                const picker = page.locator('.sv-import input[type=file]');
+                const picker = page.locator('.sv-import input[accept=".css"]');
                 await picker.setInputFiles([file,file]);
                 await paste(html,422);
                 await page.getByText(/Ambiguous filename/).waitFor();
@@ -78,7 +78,7 @@ try {
                 await page.getByText(/remove unsafe CSS/).waitFor();
                 await shot('blocked-css');
             }
-            await page.locator('.sv-import input[type=file]').setInputFiles(files);
+            await page.locator('.sv-import input[accept=".css"]').setInputFiles(files);
             await shot(name+'-files');
         }
         if (mode === 'stripped') {
@@ -177,7 +177,7 @@ try {
             await page.keyboard.press('Enter');
             await stage.locator('h1').click();
             await page.getByLabel('Edit scope').selectOption('all');
-            await page.getByLabel('Text color',{exact:true}).fill('#bc3679');
+            await page.getByLabel('Inspector', { exact: true }).getByLabel('Text color',{exact:true}).fill('#bc3679');
             await stage.locator('img').click();
             const saving=page.waitForResponse(r=>r.url().endsWith('/layout/save'));
             await page.locator('.sve-layout-picker').getByRole('button',{name:/cover/}).first().click();
@@ -217,7 +217,7 @@ try {
                 await stage.locator('h1').click();
                 for (let i=0;i<5;i++) {
                     const saved = page.waitForResponse(r=>r.url().endsWith('/layout/save'));
-                    await page.getByLabel('Text color',{exact:true}).fill('#12345'+i);
+                    await page.getByLabel('Inspector', { exact: true }).getByLabel('Text color',{exact:true}).fill('#12345'+i);
                     const result = await saved;
                     assert.equal(result.status(),200);
                     await result.finished();

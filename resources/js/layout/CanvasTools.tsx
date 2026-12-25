@@ -1,7 +1,10 @@
 import { edgeSpeed } from './appearance';
-import { useLayoutEffect, useRef, useState, type PointerEvent, type RefObject } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type PointerEvent, type RefObject } from 'react';
 import { editPaint, fluidWidth } from './paint';
-import type { PaintScope, Section } from './model';
+import type { Inline, PaintScope, Section, Size } from './model';
+import { sides } from './paint';
+import { CanvasStyle, type Row } from './CanvasStyle';
+import { nearestSpacing, setPaint, setToken, settable, tokenAt, tokens } from './styleEdit';
 
 type Props = {
     stage: RefObject<HTMLDivElement | null>;
@@ -10,13 +13,20 @@ type Props = {
     scope: PaintScope;
     scale: number;
     move(slot: number): void;
-    patch(id: string, data: Partial<Section>): void;
+    patch(id: string, data: Partial<Section>, step?: string): void;
+    tree: Section[];
+    inline: Inline;
+    width: number;
+    size: Size;
     focus(): void;
     inspect(): void;
 };
+// The toolbar needs the page for its colors only. Without them, a reorder leaves it alone.
+const none: Section[] = [];
+const controls = ':is(button,input,select):not(:disabled)';
 type Box = { left: number; top: number; width: number; height: number };
 type Pointer = Pick<PointerEvent, 'pointerId' | 'clientX' | 'clientY'>;
-type Guide = { box: Box; text: string; slot?: number; percent?: number };
+type Guide = { box: Box; text: string; slot?: number; percent?: number; space?: number };
 
 // Work in viewport pixels. Only the overlay's origin is subtracted, so
 // neither CSS zoom nor scrolling is applied twice.
@@ -35,7 +45,7 @@ function measure(element: HTMLElement, scale: number) {
     if ((css.display === 'inline' && element.tagName !== 'IMG') || extra > 1
         || parseFloat(css.marginLeft) || parseFloat(css.marginRight)
         || parseFloat(css.minWidth) > 0 || parseFloat(css.maxWidth) < basis && css.maxWidth !== '100%') basis = 0;
-    return { rect, basis: basis * scale };
+    return { rect, basis: basis * scale, space: sides.map(side => parseFloat(css.getPropertyValue('padding-' + side)) || 0) };
 }
 
 function destination(element: HTMLElement, siblings: Section[], source: number, x: number, y: number): Guide | undefined {
@@ -69,11 +79,15 @@ function destination(element: HTMLElement, siblings: Section[], source: number, 
     return guide;
 }
 
-export function CanvasTools({ stage, node, siblings, scope, scale, move, patch, focus, inspect }: Props) {
+export function CanvasTools({ stage, node, siblings, scope, scale, move, patch, focus, inspect, tree, inline, width, size }: Props) {
     const overlay = useRef<HTMLDivElement>(null);
-    const [box, setBox] = useState<{ rect: DOMRect; basis: number; origin: DOMRect }>();
+    const [box, setBox] = useState<{ rect: DOMRect; basis: number; space: number[]; origin: DOMRect; bar: { width: number; height: number; docked: boolean } }>();
+    const bar = useRef<HTMLDivElement>(null);
+    const [opened, setOpened] = useState<{ id: string; row: Row }>();
+    const open = opened?.id === node.id ? opened.row : '';
+    const setOpen = useCallback((row: Row) => setOpened({ id: node.id, row }), [node.id]);
     const [guide, setGuide] = useState<Guide>();
-    const drag = useRef<{ id: number; start: number; startY: number; resize: boolean; target: HTMLElement; pointer?: Pointer } | undefined>(undefined);
+    const drag = useRef<{ id: number; start: number; startY: number; resize: boolean; side?: number; space: number; target: HTMLElement; pointer?: Pointer } | undefined>(undefined);
     const index = siblings.indexOf(node);
     const local = node.edits?.[scope];
     const resizable = node.element && box?.basis && (local?.width || Object.keys(local ?? {}).length < 32);
@@ -81,6 +95,8 @@ export function CanvasTools({ stage, node, siblings, scope, scale, move, patch, 
     const origin = box?.origin;
     const position = (r: Box) => ({ left: r.left - origin!.left, top: r.top - origin!.top });
     const frame = useRef<number | undefined>(undefined);
+    const side = useRef<'above' | 'below'>('above');
+    const floated = useRef({ state: '', height: 0 });
     function stopScroll() {
         if (frame.current !== undefined) cancelAnimationFrame(frame.current);
         frame.current = undefined;
@@ -90,7 +106,7 @@ export function CanvasTools({ stage, node, siblings, scope, scale, move, patch, 
         if (!active || active.id !== e.pointerId) return;
         active.pointer = { pointerId: e.pointerId, clientX: e.clientX, clientY: e.clientY };
         setGuide(preview(e));
-        if (active.resize || frame.current !== undefined) return;
+        if (active.resize || active.side !== undefined || frame.current !== undefined) return;
         let last = performance.now();
         const tick = (now: number) => {
             frame.current = undefined;
@@ -129,7 +145,10 @@ export function CanvasTools({ stage, node, siblings, scope, scale, move, patch, 
         if (!el) { setBox(undefined); return; }
         const update = () => {
             const origin = overlay.current?.getBoundingClientRect();
-            if (origin) setBox({ ...measure(el, scale), origin });
+            if (origin) {
+                const next = { ...measure(el, scale), origin, bar: { width: bar.current!.offsetWidth, height: bar.current!.offsetHeight, docked: bar.current!.dataset.docked === 'true' } };
+                setBox(previous => previous && JSON.stringify(previous) === JSON.stringify(next) ? previous : next);
+            }
             if (drag.current?.pointer) setGuide(preview(drag.current.pointer));
         };
         update();
@@ -137,9 +156,24 @@ export function CanvasTools({ stage, node, siblings, scope, scale, move, patch, 
         observer.observe(area);
         observer.observe(el);
         observer.observe(area.firstElementChild!);
+        observer.observe(overlay.current!);
+        observer.observe(bar.current!);
         area.addEventListener('scroll', update);
         area.addEventListener('load', update, true);
+        const pictures = () => {
+            setOpen('image');
+            requestAnimationFrame(() => bar.current?.querySelector<HTMLElement>('.sv-pictures button')?.focus());
+        };
+        const picture = (e: Event) => { if (e.target instanceof HTMLImageElement && el.contains(e.target)) pictures(); };
+        area.addEventListener('dblclick', picture);
         const escape = (e: KeyboardEvent) => {
+            if (area.contains(e.target as Node) && e.altKey && e.key === 'F10') {
+                e.preventDefault();
+                bar.current?.querySelector<HTMLElement>(controls)?.focus();
+            } else if (e.key === 'Enter' && !e.altKey && e.target instanceof HTMLImageElement && el.contains(e.target)) {
+                e.preventDefault();
+                pictures();
+            }
             if (drag.current && e.key === 'Escape') {
                 e.preventDefault();
                 cancel();
@@ -152,6 +186,7 @@ export function CanvasTools({ stage, node, siblings, scope, scale, move, patch, 
             observer.disconnect();
             area.removeEventListener('scroll', update);
             area.removeEventListener('load', update, true);
+            area.removeEventListener('dblclick', picture);
             window.removeEventListener('keydown', escape, true);
             window.removeEventListener('blur', cancel);
         };
@@ -160,13 +195,25 @@ export function CanvasTools({ stage, node, siblings, scope, scale, move, patch, 
         if (percent !== undefined && local?.width?.[0] === '%' && local.width[1] === percent) return;
         patch(node.id, { edits: editPaint(node, scope, 'width', percent === undefined ? undefined : ['%',percent]) });
     }
-    function begin(e: PointerEvent<HTMLButtonElement>, resize: boolean) {
+    // An imported element takes any space on each side. A section has three choices, for all of them at once.
+    function space(side: number, value: number) {
+        const next = Math.max(0, Math.min(320, Math.round(value)));
+        if (node.element) {
+            if (next !== Math.round(box!.space[side])) patch(node.id, setPaint(node, scope, 'padding-' + sides[side], ['px', next]), scope + 'padding-' + side);
+        } else if (nearestSpacing(next) !== tokenAt(node, size, 'spacing').shown) patch(node.id, setToken(node, size, 'spacing', nearestSpacing(next)));
+    }
+    function nudge(side: number, by: number) {
+        if (node.element) return space(side, box!.space[side] + by);
+        const next = tokens.spacing[tokens.spacing.indexOf(tokenAt(node, size, 'spacing').shown) + Math.sign(by)];
+        if (next) patch(node.id, setToken(node, size, 'spacing', next));
+    }
+    function begin(e: PointerEvent<HTMLButtonElement>, resize: boolean, side?: number) {
         if (e.button || !e.isPrimary || drag.current) return;
         e.currentTarget.setPointerCapture(e.pointerId);
         const area = stage.current!;
         const bounds = area.getBoundingClientRect();
         drag.current = {
-            id: e.pointerId, resize, target: e.currentTarget,
+            id: e.pointerId, resize, side, space: side === undefined ? 0 : box!.space[side], target: e.currentTarget,
             start: e.clientX - bounds.left + area.scrollLeft,
             startY: e.clientY - bounds.top + area.scrollTop,
         };
@@ -180,8 +227,9 @@ export function CanvasTools({ stage, node, siblings, scope, scale, move, patch, 
             || e.clientX < bounds.left || e.clientX > bounds.right) return;
         active.pointer = { pointerId: e.pointerId, clientX: e.clientX, clientY: e.clientY };
         const dx = e.clientX - bounds.left + area.scrollLeft - active.start;
+        const dy = e.clientY - bounds.top + area.scrollTop - active.startY;
+        if (active.side !== undefined) return spaceGuide(el.getBoundingClientRect(), active.side, active.space + [dy, -dx, -dy, dx][active.side] / scale);
         if (!active.resize) {
-            const dy = e.clientY - bounds.top + area.scrollTop - active.startY;
             return Math.hypot(dx, dy) < 4 ? undefined : destination(el, siblings, index, e.clientX, e.clientY);
         }
         const { rect, basis } = measure(el, scale);
@@ -190,10 +238,32 @@ export function CanvasTools({ stage, node, siblings, scope, scale, move, patch, 
         if (Math.abs(rect.width - basis * percent / 100) < 0.5) return;
         return { percent, text: percent+'% · '+scope, box: { left: rect.left, top: rect.top, height: rect.height, width: basis * percent / 100 } };
     }
+    function spaceGuide(rect: DOMRect, side: number, wanted: number): Guide {
+        const value = Math.max(0, Math.min(320, Math.round(wanted)));
+        const choice = nearestSpacing(value);
+        const size = (node.element ? value : { compact: 12, normal: 24, roomy: 48 }[choice]) * scale;
+        return { space: value, text: node.element ? sides[side] + ' ' + value + ' px · ' + scope : choice, box: side % 2
+            ? { left: side === 1 ? rect.right - size : rect.left, top: rect.top, width: size, height: rect.height }
+            : { left: rect.left, top: side ? rect.bottom - size : rect.top, width: rect.width, height: size } };
+    }
     const value = box && box.basis ? fluidWidth(100 * box.rect.width / box.basis) : 100;
     const point = box && origin && position(box.rect);
     const visible = !!drag.current || box && origin && box.rect.bottom > origin.top && box.rect.top < origin.bottom
         && box.rect.right > origin.left && box.rect.left < origin.right;
+    // Beside the layer and never over it: above, below, or else in a row of its own under the canvas.
+    const place = (() => {
+        if (!box || !origin || !visible || origin.width < 520) return;
+        const { rect } = box;
+        // Floating is narrower, so it can be taller. Docked, remember how tall, or the two would take turns.
+        const state = [node.id, open, scope, origin.width].join();
+        if (!box.bar.docked) floated.current = { state, height: box.bar.height };
+        const height = Math.max(box.bar.height, floated.current.state === state ? floated.current.height : 0);
+        const above = rect.top - origin.top - (siblings.length > 1 ? 30 : 8) - height;
+        const below = rect.bottom - origin.top + 8;
+        const fits = { above: above >= 0, below: below + height <= origin.height };
+        side.current = fits[side.current] ? side.current : fits.above ? 'above' : 'below';
+        return fits[side.current] ? { top: side.current === 'above' ? above : below, left: Math.max(4, Math.min(rect.left - origin.left, origin.width - box.bar.width - 4)) } : undefined;
+    })();
     return <>
         <div className="sv-context" role="group" aria-label="Layer actions">
             <strong>{node.element || node.type}</strong>
@@ -209,21 +279,33 @@ export function CanvasTools({ stage, node, siblings, scope, scale, move, patch, 
                 title={'Reset '+scope+' width'} onClick={() => { apply(); focus(); }}>↶<span>Reset width</span></button>}
             <button type="button" onClick={inspect} title="Alt + Enter">Inspect</button>
         </div>
-        <div className="sv-overlay" ref={overlay}
+        <div className="sv-style" ref={bar} role="group" aria-label="Style on the canvas" aria-keyshortcuts="Alt+F10"
+            data-docked={!place} data-dragging={!!guide} style={place && { top: place.top + 44, left: place.left }}
+            onKeyDown={e => {
+                if (e.key !== 'Escape' || !open) return;
+                e.stopPropagation();
+                bar.current?.querySelector<HTMLElement>('[data-row="' + open + '"]')?.focus();
+                setOpen('');
+            }}>
+            <CanvasStyle tree={open === 'color' || open === 'background-color' ? tree : none} {...{ node, inline, width, scope, size, open, setOpen, patch }}/>
+        </div>
+        <div className="sv-overlay" ref={overlay} style={place || !box ? undefined : { bottom: box.bar.height }}
             onLostPointerCapture={cancel} onPointerCancel={cancel}
             onPointerMove={follow}
             onPointerUp={e => {
                 if (drag.current?.id !== e.pointerId) return;
                 const result = preview(e);
+                const { side } = drag.current;
                 cancel();
                 if (result?.slot !== undefined) move(result.slot);
                 else if (result?.percent) apply(result.percent);
+                else if (result?.space !== undefined && side !== undefined) space(side, result.space);
                 focus();
             }}>
             {visible && point && siblings.length > 1 && <button type="button" style={{ left: Math.max(0,point.left), top: Math.max(0,point.top-26) }}
                 aria-label="Drag to reorder" title="Drag among siblings · all widths · Alt + ↑ or ↓"
                 onPointerDown={e => begin(e,false)} onClick={e => { if (!e.detail) focus(); }}>⠿</button>}
-            {visible && point && (point.left+box!.rect.width <= origin!.width+1 || drag.current?.resize) && !!resizable && <button type="button" className="sv-resize"
+            {visible && point && (point.left+box!.rect.width <= origin!.width+1 || drag.current?.resize) && !!resizable && open !== 'spacing' && <button type="button" className="sv-resize"
                 style={{ left: Math.min(point.left+box!.rect.width,origin!.width-22), top: point.top+box!.rect.height/2-14 }}
                 aria-label={'Resize '+scope+' width'} title="Drag or use ← and → · Shift for 10%"
                 onPointerDown={e => begin(e,true)} onKeyDown={e => {
@@ -232,7 +314,18 @@ export function CanvasTools({ stage, node, siblings, scope, scale, move, patch, 
                         apply(fluidWidth(value+(e.key === 'ArrowLeft' ? -1 : 1)*(e.shiftKey ? 10 : 1)));
                     }
                 }}>↔</button>}
-            {guide && origin && <div className="sv-guide" data-resize={!!guide.percent}
+            {visible && point && open === 'spacing' && sides.map((name, side) => (node.element ? settable(node, scope, 'padding-' + name) : side % 2 === 0) &&
+                <button key={name} type="button" className="sv-space" data-side={name} style={side % 2
+                    ? { top: point.top + box!.rect.height / 2 - 12, left: point.left + (side === 1 ? box!.rect.width - box!.space[1] * scale : box!.space[3] * scale) - 12 }
+                    : { left: point.left + box!.rect.width / 2 - 12, top: point.top + (side ? box!.rect.height - box!.space[2] * scale : box!.space[0] * scale) - 12 }}
+                    aria-label={'Space inside, ' + name + ' handle'} title="Drag or use the arrow keys · Shift for 10"
+                    onPointerDown={e => begin(e, false, side)} onKeyDown={e => {
+                        const by = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key];
+                        if (!by || e.altKey) return;
+                        e.preventDefault();
+                        nudge(side, by * (e.shiftKey ? 10 : 1));
+                    }}/>)}
+            {guide && origin && <div className="sv-guide" data-resize={guide.slot === undefined}
                 style={{ ...guide.box, ...position(guide.box) }}><span>{guide.text}</span></div>}
         </div>
     </>;

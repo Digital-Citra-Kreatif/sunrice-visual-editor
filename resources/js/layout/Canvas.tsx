@@ -15,7 +15,7 @@ type Props = {
     inline: Inline;
     selected: string;
     select(id: string): void;
-    patch(id: string, data: Partial<Section>): void;
+    patch(id: string, data: Partial<Section>, step?: string): void;
     size: Size;
     width: number;
     zoom: number;
@@ -261,7 +261,7 @@ export function Canvas(props: Props) {
         }
     }}>
         {current && !props.active && <CanvasTools node={current} scope={deviceAt(width, inline.widths)}
-            {...{ stage, siblings, focus, inspect, scale, move, patch }} />}
+            {...{ stage, siblings, focus, inspect, scale, move, patch, tree, inline, width, size }} />}
         <div className="sv-stage" ref={stage} aria-label="Editable canvas">
             <div style={{ width, zoom: scale, margin: 'auto' }}>
                 <div className="sve-layout sve-inline-page"><div className="sve-sheet">{tree.map(render)}</div></div>

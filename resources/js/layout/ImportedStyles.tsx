@@ -1,18 +1,30 @@
 import { useState, type ReactNode } from 'react';
-import { activePaint, cssValue, deviceAt, editPaint, expandSpacing, sides } from './paint';
+import { cssValue, deviceAt, sides } from './paint';
+import { full as sixDigits, limit, paintAt, projectStyle, setPaint, settable } from './styleEdit';
+import { useMeasured } from './measured';
 import type { Inline, Paint, PaintScope, Section } from './model';
 
 type Props = { styles?: Inline['projectStyles']; widths: Inline['widths']; width?: number; node: Section; patch(data: Partial<Section>): void };
 
 const labels = { phone: 'Phone', tablet: 'Tablet', desktop: 'Desktop', all: 'All widths' };
-function Numeric({ value, set, ...props }: { value?: number; step: number; set(n: number): void; min: number; max: number; 'aria-label': string; disabled: boolean }) {
+export function Numeric({ value, set, shown, ...props }: { value?: number; shown?: number; step: number; set(n: number): void; min: number; max: number; 'aria-label': string; disabled: boolean }) {
     const [partial, setPartial] = useState<string>();
-    return <input type="number" {...props} value={partial ?? value ?? ''} placeholder="—"
+    return <input type="number" {...props} value={partial ?? value ?? ''} placeholder={shown === undefined ? '—' : String(shown)}
         onBlur={() => setPartial(undefined)} onChange={({ target }) => {
             if (!target.value || !target.validity.valid) return setPartial(target.value);
             setPartial(undefined);
             set(target.valueAsNumber);
         }}/>;
+}
+
+const rows = ['top', 'middle', 'bottom'];
+const columns = ['left', 'center', 'right'];
+/** The part of an image that stays in view when its frame cuts some off: one of nine places. Without a value, the middle. */
+export function Focus({ value, disabled, set }: { value?: Paint[string]; disabled: boolean; set(value: Paint[string]): void }) {
+    const [x, y] = value?.[0] === 'focus' ? value.slice(1) : [50, 50];
+    return <span className="sv-focus" role="group" aria-label="Focus">{rows.flatMap((row, j) => columns.map((column, i) =>
+        <button key={row + column} type="button" disabled={disabled} aria-pressed={x === i * 50 && y === j * 50}
+            aria-label={'Focus ' + row + ' ' + column} title={row + ' ' + column} onClick={() => set(['focus', i * 50, j * 50])}/>))}</span>;
 }
 
 export function ImportedStyles({ node, patch, width = 1024, widths, styles = [] }: Props) {
@@ -22,11 +34,12 @@ export function ImportedStyles({ node, patch, width = 1024, widths, styles = [] 
     const [all, setAll] = useState(false);
     const scope: PaintScope = all ? 'all' : device;
     const ranges = { phone: '≤ '+widths.phone, tablet: (widths.phone!+1)+'–'+widths.tablet, desktop: '≥ '+(widths.tablet!+1), all: '' };
-    const paint = expandSpacing(activePaint(node, width, scope));
+    const paint = paintAt(node, width, scope);
+    const measured = useMeasured(node, width);
     const local = node.edits?.[scope] ?? {};
     const global = node.edits?.all ?? {};
-    const full = Object.keys(local).length >= 32;
-    const set = (key?: string, value?: Paint[string]) => patch({ edits: editPaint(node, scope, key, value) });
+    const full = Object.keys(local).length >= limit;
+    const set = (key?: string, value?: Paint[string]) => patch(setPaint(node, scope, key, value));
     const row = (key: string, name: string, control: ReactNode, detail?: string) => {
         const source = local[key] ? 'Overridden' : global[key] ? 'From all widths' : paint[key] ? 'Imported'
             : /^(color|font-|text-|line-height|letter-spacing)/.test(key) ? 'Inherited / default' : 'Default';
@@ -37,10 +50,10 @@ export function ImportedStyles({ node, patch, width = 1024, widths, styles = [] 
             {local[key] && <button type="button" aria-label={'Reset '+name} title={'Reset '+name} onClick={() => set(key)}>↶</button>}
         </div>;
     };
-    const disabled = (key: string) => full && !local[key];
+    const disabled = (key: string) => !settable(node, scope, key);
     function color(key: string, name: string) {
         const hex = String(paint[key]?.[1] ?? '000000');
-        const rgb = hex.length === 3 ? hex.split('').map(c => c+c).join('') : hex.slice(0,6);
+        const rgb = sixDigits(hex).slice(0,6);
         return row(key, name, <input type="color" data-empty={!paint[key] || hex.endsWith('00') && hex.length === 8} aria-label={name} disabled={disabled(key)} value={'#'+rgb}
             onChange={e => set(key, ['hex', e.target.value.slice(1)])}/>, paint[key] ? '#'+hex : undefined);
     }
@@ -49,7 +62,7 @@ export function ImportedStyles({ node, patch, width = 1024, widths, styles = [] 
         const raw = token && (token[0] !== kind || token.length > 2 || token[1] === 'auto') ? cssValue(token)?.replaceAll('cqw','vw') : undefined;
         return row(key, name+(kind === 'px' ? ' · px' : ''), <Numeric aria-label={key+(kind === 'px' ? ' · px' : '')}
             min={min} max={max} step={key === 'letter-spacing' ? 0.01 : 1} disabled={disabled(key)} value={!raw && token?.[0] === kind && typeof token[1] === 'number' ? token[1] : undefined}
-            set={n => set(key, [kind,n])} key={scope+key}/>, raw);
+            shown={measured[key]} set={n => set(key, [kind,n])} key={scope+key}/>, raw);
     }
     function percent(key: string, name: string) {
         const value = paint[key];
@@ -64,11 +77,7 @@ export function ImportedStyles({ node, patch, width = 1024, widths, styles = [] 
             {options.map(value => <option key={value}>{value}</option>)}
         </select>);
     }
-    const merged = { ...local };
-    for (const [key, value] of Object.entries(chosen?.paint ?? {})) {
-        delete merged[key];
-        merged[key] = value;
-    }
+    const styled = chosen && projectStyle(node, scope, chosen.paint);
     const text = !['img','figure'].includes(node.element ?? '');
     return <fieldset className="sv-import-styles">
         <legend>Imported styles</legend>
@@ -84,9 +93,9 @@ export function ImportedStyles({ node, patch, width = 1024, widths, styles = [] 
             </select></label>
             {chosen && <>
                 <p>{Object.entries(chosen.paint).map(([name, token]) => name + ' ' + cssValue(token)?.replaceAll('cqw','vw')).join(' · ')}</p>
-                <button type="button" disabled={Object.keys(merged).length > 32}
-                    onClick={() => patch({ edits: { ...node.edits, [scope]: merged } })}>Apply to {labels[scope]}</button>
-                {Object.keys(merged).length > 32 && <p role="alert">Reset some overrides before applying this style.</p>}
+                <button type="button" disabled={!styled}
+                    onClick={() => styled && patch(styled)}>Apply to {labels[scope]}</button>
+                {!styled && <p role="alert">Reset some overrides before applying this style.</p>}
             </>}
         </>}
         {node.edits && <p>Edited for {(Object.keys(labels) as PaintScope[]).filter(key => node.edits?.[key]).map(key => labels[key].toLowerCase()).join(', ')}.</p>}
@@ -101,6 +110,7 @@ export function ImportedStyles({ node, patch, width = 1024, widths, styles = [] 
                 onClick={() => set('background-image', ['choice','none'])}>Hide</button>)}
         {local['background-image']?.[1] === 'none' && row('background-image','Gradient', <span>Hidden</span>)}
         {node.type === 'image' && choice('object-fit','Image fit',['fill','contain','cover'])}
+        {node.type === 'image' && row('object-position','Focus', <Focus value={paint['object-position']} disabled={disabled('object-position')} set={value => set('object-position', value)}/>)}
         {text && <>
             {number('font-size','Font size',8,160)}
             {number('font-weight','Weight',100,999,'number')}

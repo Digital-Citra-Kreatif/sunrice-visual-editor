@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { inherited, override, type Section, type Size } from './model';
+import { inherited, type Section, type Size } from './model';
+import { hasToken, setToken, tokenAt, tokens, type Token } from './styleEdit';
 
 type TextProps = { label: string; value: string; limit: number; cms?: boolean; apply(value: string): Promise<void> | void };
 
@@ -59,22 +60,16 @@ export function Text({ label, value, limit, apply, cms }: TextProps) {
     </div>;
 }
 
-const tokens = {
-    spacing: ['compact', 'normal', 'roomy'], align: ['start', 'center', 'end'], scale: ['small', 'medium', 'large'],
-    columns: ['one', 'two', 'three'], gap: ['small', 'medium', 'large'], fit: ['cover', 'contain'],
-};
-
 export function Styles({ node, widths, patch, current }: { current?: Size; node: Section; widths: Record<Size, number | null>; patch(data: Partial<Section>): void }) {
     const size = current ?? 'base';
     return <fieldset>
         <legend>Styles · {size === 'base' ? 'Desktop' : size === 'phone' ? 'Phone' : 'Tablet'}</legend>
         <p>{widths[size] ? 'Up to ' + widths[size] + ' px' : 'All widths'} · Reset to inherit</p>
-        {Object.entries(tokens).map(([key, choices]) => {
-            if ((key === 'fit' && node.type !== 'image') || (key === 'scale' && node.type === 'image')
-                || (['gap', 'columns'].includes(key) && node.type !== 'card-group')) return null;
+        {(Object.entries(tokens) as [Token, string[]][]).map(([key, choices]) => {
+            if (!hasToken(node, key)) return null;
             const baseSpacing = key === 'spacing' && size === 'base';
-            const value = baseSpacing ? node.spacing : node.styles?.[size]?.[key] ?? '';
-            const change = (next: string) => patch(baseSpacing ? { spacing: (next || 'normal') as Section['spacing'] } : { styles: override(node.styles, size, key, next) });
+            const value = tokenAt(node, size, key).own;
+            const change = (next: string) => patch(setToken(node, size, key, next));
             return <div key={key} className="sve-layout-actions">
                 <label>{key}<select aria-label={size + ' ' + key} value={value} onChange={event => change(event.target.value)}>
                     {!baseSpacing && <option value="">Inherited · {inherited(node, size, key)}</option>}

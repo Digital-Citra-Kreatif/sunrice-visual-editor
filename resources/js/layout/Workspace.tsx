@@ -116,10 +116,10 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
     // against the latest committed draft, including its current undo history.
     const latest = useRef(draft);
     useLayoutEffect(() => { latest.current = draft; });
-    const patch = useCallback((target: string, data: Partial<Section>) => {
+    const patch = useCallback((target: string, data: Partial<Section>, step?: string) => {
         const update = (node: Section): Section => node.id === target ? { ...node, ...data }
             : node.children.length ? { ...node, children: node.children.map(update) } : node;
-        latest.current.update(latest.current.tree.map(update));
+        latest.current.update(latest.current.tree.map(update), step && target + step);
     }, []);
     // The pre-order walk visits every parent before its children.
     const depth = new Map<string, number>();
