@@ -3,7 +3,7 @@ export type PageLink = { url: string; path: string; locale: string; title: strin
 const tasks = { review: 'to review', publish: 'to publish' };
 
 /** A title on one line, without the signs nobody sees: some of them turn the words after them around. Those that join letters stay. */
-const clean = (title: string | null) => title?.replace(/(?:[^\P{C}\u200c\u200d]|\s)+/gu, ' ').trim() || null;
+const clean = (title: string | null) => title?.replace(/[^\P{Cf}\u200c\u200d]/gu, '').replace(/[\p{Cc}\s]+/gu, ' ').trim() || null;
 
 /** What to call a page in a question about it: its title in the CMS, with the address that tells two of them apart. */
 export function pageTitle(page: { title: string | null; page: string }): string {

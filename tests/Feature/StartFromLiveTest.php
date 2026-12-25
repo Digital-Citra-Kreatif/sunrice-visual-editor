@@ -30,8 +30,9 @@ it('starts a second designer from the live page', function () {
     $other = ($this->props)($this->publisher);
     expect($other['base']['tree'][0]['title'])->toBe('Work of the first')->and($other['head']['tree'])->toBe([]);
 
+    $id = ($this->draft)($this->second, null, $props['head']['tree'], ['release' => $props['head']['release']])->assertOk()->json('revision.id');
     $tree = [...$props['head']['tree'], $this->liveSection(['title' => 'Added by the second'])];
-    $id = ($this->draft)($this->second, null, $tree, ['release' => $props['head']['release']])->assertOk()->json('revision.id');
+    $id = ($this->draft)($this->second, $id, $tree, ['release' => $props['head']['release']])->assertOk()->json('revision.id');
     expect(($this->approve)($id)['overtakes'])->toBeNull();
     ($this->activate)($id)->assertOk();
     ($this->page)()->assertSee('Work of the first')->assertSee('Added by the second');
@@ -82,7 +83,8 @@ it('does not ask a designer about their own published work', function () {
     expect(($this->props)($this->designer)['newer'])->toBeNull();
     // Published by the other in between.
     $props = ($this->props)($this->second);
-    $id = ($this->draft)($this->second, null, [$this->liveSection(['title' => 'Three'])], ['release' => $props['head']['release']])->assertOk()->json('revision.id');
+    $id = ($this->draft)($this->second, null, $props['head']['tree'], ['release' => $props['head']['release']])->assertOk()->json('revision.id');
+    $id = ($this->draft)($this->second, $id, [$this->liveSection(['title' => 'Three'])], ['release' => $props['head']['release']])->assertOk()->json('revision.id');
     ($this->approve)($id);
     $this->epoch = ($this->activate)($id)->assertOk()->json('epoch');
     expect(($this->props)($this->designer)['newer'])->not->toBeNull();
@@ -137,24 +139,38 @@ it('keeps warning when a request only says that old work starts from the live pa
     // The live page goes on: another price, and a section more.
     $live = ($this->publish)($page[0], ['title' => 'Prices of July'] + $page[1], $page[2], $part('Opening hours'))['release'];
     $liveTree = ($this->props)($this->second)['base']['tree'];
+    $fresh = fn (array $tree): array => array_map(fn (array $node): array => ['id' => (string) Str::uuid()] + $node, $tree);
     $save = fn (?string $base, array $tree, array $more = []): array => ($this->draft)($this->second, $base, $tree, $more + ['release' => $live])->assertOk()->json('revision');
 
-    $saved = $change($save, $old, $page, $liveTree, $part);
-    expect($saved['release'])->toBe($first);
+    $saved = $change($save, $old, $page, $liveTree, $fresh);
+    expect($saved['release'])->toBe(str_contains($saved['copy'] ?? '', 'f5ed1700') ? null : $first);
     // Who made it, who reviews it and who publishes it.
     expect(($this->props)($this->second, $saved['copy'] ?? '')['newer'])->not->toBeNull();
     $this->actingAs($this->second);
     expect(($this->approve)($saved['id'])['overtakes']['release'])->toBe($live);
-    ($this->activate)($saved['id'])->assertConflict()->assertSee('newer than the start of this version');
-    ($this->activate)($saved['id'], ['replace' => $live])->assertOk();
+    // A copy that only looks like an import can't be published at all.
+    ($this->activate)($saved['id'])->assertConflict()->assertSee(str_contains($saved['copy'] ?? '', 'f5ed1700') ? 'draft-only' : 'newer than the start of this version');
+    str_contains($saved['copy'] ?? '', 'f5ed1700') || ($this->activate)($saved['id'], ['replace' => $live])->assertOk();
 })->with([
     'the same page again' => [fn (Closure $save, string $old, array $page): array => $save($old, $page)],
     'with a word more' => [fn (Closure $save, string $old, array $page): array => $save($old, [['title' => 'Welcome!'] + $page[0], $page[1], $page[2]])],
-    'with new names for its sections' => [fn (Closure $save, string $old, array $page): array => $save($old, array_map(fn (array $node): array => ['id' => (string) Str::uuid()] + $node, $page))],
+    'with another text where the live page changed' => [fn (Closure $save, string $old, array $page): array => $save($old, [$page[0], ['title' => 'Prices of June.'] + $page[1], $page[2]])],
+    'with new names for its sections' => [fn (Closure $save, string $old, array $page, array $live, Closure $fresh): array => $save($old, $fresh($page))],
+    'with the new section of the live page' => [fn (Closure $save, string $old, array $page, array $live): array => $save($old, [...$page, $live[3]])],
+    'with new names and a section of the live page' => [fn (Closure $save, string $old, array $page, array $live, Closure $fresh): array => $save($old, [...$fresh($page), $live[0]])],
     'after the live page was saved in between' => [fn (Closure $save, string $old, array $page, array $live): array => $save($save($old, $live)['id'], $page)],
-    'the same, with new names' => [fn (Closure $save, string $old, array $page, array $live): array => $save($save($old, $live)['id'], array_map(fn (array $node): array => ['id' => (string) Str::uuid()] + $node, $page))],
-    'as a new copy' => [function (Closure $save, string $old, array $page): array {
+    'the same, with new names' => [fn (Closure $save, string $old, array $page, array $live, Closure $fresh): array => $save($save($old, $live)['id'], $fresh($page))],
+    ...array_map(fn (Closure $tree): array => [function (Closure $save, string $old, array $page, array $live, Closure $fresh) use ($tree): array {
         $copy = (string) Str::uuid();
+
+        return $save(null, $tree($page, $fresh), ['workspace' => $copy, 'source' => $old]) + ['copy' => '?copy='.$copy];
+    }], [
+        'as a new copy' => fn (array $page): array => $page,
+        'as a new copy with new names' => fn (array $page, Closure $fresh): array => $fresh($page),
+        'as a new copy with another text' => fn (array $page): array => [$page[0], ['title' => 'Prices of June.'] + $page[1], $page[2]],
+    ]),
+    'as a copy that is said to be an import' => [function (Closure $save, string $old, array $page): array {
+        $copy = 'f5ed1700-'.substr((string) Str::uuid(), 9);
 
         return $save(null, $page, ['workspace' => $copy]) + ['copy' => '?copy='.$copy];
     }],
@@ -167,11 +183,13 @@ it('believes a draft that was started again from the live page, whatever is chan
     $old = ($this->draft)($this->second, null, [...$page, $part('Mine')], ['release' => $first])->assertOk()->json('revision.id');
     $live = ($this->publish)($page[0], ['title' => 'Prices of July'] + $page[1], $page[2], $part('Opening hours'), $part('Parking'))['release'];
     $liveTree = ($this->props)($this->second)['base']['tree'];
-    // Its first save may already hold a change, and what follows is saved on top.
-    foreach ([$edit($liveTree, $part), [...$edit($liveTree, $part), $part('And more')]] as $tree) {
+    // The editor saves the live page first, and then what was made of it.
+    foreach ([$liveTree, $edit($liveTree, $part), [...$edit($liveTree, $part), $part('And more')]] as $tree) {
         $old = ($this->draft)($this->second, $old, $tree, ['release' => $live])->assertOk()->assertJsonPath('revision.release', $live)->json('revision.id');
     }
     expect(($this->props)($this->second)['newer'])->toBeNull()->and(($this->approve)($old)['overtakes'])->toBeNull();
+    // A copy of it is of the same start, whatever is in it.
+    ($this->draft)($this->second, null, [$part('In a copy')], ['workspace' => (string) Str::uuid(), 'release' => $live, 'source' => $old])->assertOk()->assertJsonPath('revision.release', $live);
     // Undo brings the old draft back, with the version it was started from.
     ($this->draft)($this->second, $old, [...$page, $part('Mine')], ['release' => $first])->assertOk()->assertJsonPath('revision.release', $first);
     expect(($this->props)($this->second)['newer'])->not->toBeNull();
@@ -180,6 +198,8 @@ it('believes a draft that was started again from the live page, whatever is chan
     'a new text where the live page changed' => [fn (array $live): array => [$live[0], ['title' => 'Prices of August'] + $live[1], ...array_slice($live, 2)]],
     'a section less' => [fn (array $live): array => array_slice($live, 1)],
     'one of the new sections less' => [fn (array $live): array => array_slice($live, 0, 4)],
+    'all of it' => [fn (array $live): array => []],
+    'another section for a new one, and a new text' => [fn (array $live, Closure $part): array => [$live[0], ['title' => 'August'] + $live[1], $live[2], $part('Hours'), $part('Cars')]],
     'another order' => [fn (array $live): array => array_reverse($live)],
 ]);
 
@@ -190,6 +210,8 @@ it('has nothing to ask about a draft whose own version is live', function () {
     $two = ($this->publish)(['title' => 'Two'] + $tree[0])['release'];
     // The words of before, typed again.
     ($this->draft)($this->designer, $this->head, $tree, ['release' => $two])->assertOk()->assertJsonPath('revision.release', $two);
+    // Nor about a copy of it.
+    ($this->draft)($this->designer, null, $tree, ['workspace' => (string) Str::uuid(), 'release' => $two, 'source' => $this->head])->assertOk()->assertJsonPath('revision.release', $two);
     expect(($this->props)($this->designer)['newer'])->toBeNull()->and($one)->not->toBe($two)->and($id)->not->toBeNull();
 });
 
@@ -200,3 +222,17 @@ it('saves new work beside an earlier version that is damaged', function () {
     DB::table('sve_layout_revisions')->where('id', $old)->update(['digest' => str_repeat('0', 64)]);
     ($this->draft)($this->second, null, $page, ['workspace' => (string) Str::uuid(), 'release' => $live])->assertOk();
 });
+
+it('keeps warning when the live page only lost or moved a section', function (Closure $live) {
+    $page = [$this->liveSection(['title' => 'One']), $this->liveSection(['title' => 'Two']), $this->liveSection(['title' => 'Three'])];
+    $first = ($this->publish)(...$page)['release'];
+    $old = ($this->draft)($this->second, null, $page, ['release' => $first])->assertOk()->json('revision.id');
+    $now = ($this->publish)(...$live($page))['release'];
+    $old = ($this->draft)($this->second, $old, $page, ['release' => $now])->assertOk()->assertJsonPath('revision.release', $first)->json('revision.id');
+    // Saved in between, and put back.
+    $new = ($this->draft)($this->second, $old, $live($page), ['release' => $now])->assertOk()->assertJsonPath('revision.release', $now)->json('revision.id');
+    ($this->draft)($this->second, $new, $page, ['release' => $now])->assertOk()->assertJsonPath('revision.release', $first);
+})->with([
+    'lost' => [fn (array $page): array => [$page[0], $page[2]]],
+    'moved' => [fn (array $page): array => [$page[1], $page[0], $page[2]]],
+]);

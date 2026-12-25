@@ -50,7 +50,7 @@ export type Section = {
 export type Revision = { id: string | null; parent: string | null; savedAt: string | null; tree: Section[];
     /** The published version this was started from; null for the original page. */
     release?: string | null };
-export type PendingSave = { workspace: string; base: string | null; operation: string; tree: Section[]; release?: string | null };
+export type PendingSave = { workspace: string; base: string | null; /** What a new copy is a copy of. */ source?: string | null; operation: string; tree: Section[]; release?: string | null };
 
 // Imported trees contain thousands of literal CSS tokens. Transport the same
 // JSON bytes as an opaque body so generic form middleware need not rewrite each leaf.

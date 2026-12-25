@@ -130,7 +130,7 @@ export function Layouts(props: Props) {
         setEntry(saved);
         setEntryNotice('CMS draft saved. Preview uses published content until CMS review and publication.');
     }
-    const draft = useDraft('sunrice-layout:' + recoveryKey, editable, endpoints.save, workspace, head, props.inline?.scope);
+    const draft = useDraft('sunrice-layout:' + recoveryKey, editable, endpoints.save, workspace, head, { release: release.active, tree: base.tree }, props.inline?.scope);
     const { pictures, keep } = usePictures(props.inline?.mediaLibrary, locale, draft.tree);
     const [requestedRevision, setRequestedRevision] = useState<string | null>(null);
     const [selected, setSelected] = useState<string | null>(props.inline ? null : waiting(props));
@@ -180,7 +180,7 @@ export function Layouts(props: Props) {
     }, [restore]);
     const restoring = !!restore && restore !== ORIGINAL && !proposed && waited !== restore;
     const large = selected && !restore && proposed?.data?.uncopied ? largePhotos(proposed.data.uncopied) : null;
-    const after = selected || restore ? proposed?.model?.tree : draft.tree;
+    const after = selected || restore ? proposed?.model?.tree : editable || draft.head.id ? draft.tree : base.tree;
     const diff = (!studio || compare) && after ? changes(base.tree, after) : [];
 
     /** Answers why it did not work, for the dialog that is still open then. */

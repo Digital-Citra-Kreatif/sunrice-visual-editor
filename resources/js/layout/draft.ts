@@ -1,5 +1,6 @@
 import { useMemo, useEffect, useRef, useState } from 'react';
 import { copyIdentity, draftPayload, LayoutRequestError, layoutRequest, type PendingSave, type Revision, type Section } from './model';
+import { proof, type LivePage } from './proof';
 
 type Recovery = { base: string | null; tree: Section[]; pending: PendingSave | null; from?: string | null };
 /** A page, and the published version it was started from. */
@@ -16,7 +17,7 @@ function recover(key: string, editable: boolean): Recovery | null {
     }
 }
 
-export function useDraft(key: string, editable: boolean, url: string, workspace: string, initial: Revision, scope?: string) {
+export function useDraft(key: string, editable: boolean, url: string, workspace: string, initial: Revision, live: LivePage, scope?: string) {
     const [recovery] = useState(() => recover(key, editable));
     const [head, setHead] = useState(initial);
     const [base, setBase] = useState(() => recovery ? recovery.base : initial.id);
@@ -58,7 +59,10 @@ export function useDraft(key: string, editable: boolean, url: string, workspace:
     async function save(copy?: string) {
         if (!editable || saving.current || !dirty) return;
         if (copy) copy = copyIdentity(workspace, copy);
-        const body = pending ?? (copy ? { workspace: copy, operation: copy, base: null, tree, release: from } : { workspace, base, operation: crypto.randomUUID(), tree, release: from });
+        // The live page goes first where this work was started from it since the last save. What was made of it stays here, and is saved next.
+        // A copy is opened in a page of its own, which needs this browser's storage to find the rest.
+        const first = copy && recoveryUnavailable ? null : proof(from, head, tree, live);
+        const body = pending ?? { ...(copy ? { workspace: copy, operation: copy, base: null, source: base } : { workspace, base, operation: crypto.randomUUID() }), tree: first ?? tree, release: from };
         saving.current = true;
         setBusy(true);
         setError('');

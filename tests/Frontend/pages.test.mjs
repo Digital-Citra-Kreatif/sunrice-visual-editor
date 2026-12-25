@@ -36,6 +36,7 @@ test('a title can’t turn a question around with signs nobody sees', () => {
     assert.equal(pageName({ ...page, title: bait.title }), 'edoc ruoY Publish nothing · EN');
     assert.equal(pageTitle({ title: '\u200b\u202e', page: '/x' }), '/x');
     assert.equal(pageName({ ...page, title: '\u202e' }), '/about · EN');
+    assert.equal(pageTitle({ title: 'Donau\u00addampf\u200bschiff', page: '/x' }), 'Donaudampfschiff');
     // Persian and emoji are written with some.
     assert.equal(pageTitle({ title: 'می\u200cخواهم 👩\u200d🌾', page: '/x' }), 'می\u200cخواهم 👩\u200d🌾');
 });

@@ -206,12 +206,12 @@ Someone without a draft of their own starts from the live page, not from the con
 original. A draft remembers which release it was started from (`release` on the saved
 revision; a client that doesn't send it keeps what the draft had).
 
-The browser says so, and the server checks it. When a draft is said to start from the live page while the
-same designer has earlier work of this page that started from another version, the sections are compared: a
-draft that still has the earlier sections, and not what the live page changed, keeps its earlier start. The
-reviewer and the publisher are then warned as below. Starting again from the live page and changing it
-afterwards is not affected, unless everything the live page added or changed is taken out again: publishing
-that does undo it, so it warns. Texts that were written anew in every place where the two differ can't be told from new work.
+The browser says so, and the server checks it. A draft counts as started from the live page only when
+that page was saved in it: a save has to be the live page exactly, or follow one that was (`source` names the version a new copy was made from). The editor therefore saves the live page first
+when a draft goes on from it. Otherwise the draft keeps the start it had, and the reviewer and the publisher
+are warned as below. They are warned too when such a draft is put back to the earlier work afterwards. A draft
+that starts from the live page and then brings back only some of the older texts is not told apart from new
+work: that is what the comparison is for.
 
 When someone else publishes after a draft was started, its designer sees **The live page is
 newer than your draft** and can start again from the live page (Undo brings the draft back) or

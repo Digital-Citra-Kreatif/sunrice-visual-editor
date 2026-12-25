@@ -19,8 +19,8 @@ minor version may change behaviour; what changes is said here.
 - **Compare and the review previews use the site's own fonts.** The browser kept them out of the preview, so text
   was a little narrower or wider there than on the page. They also keep the page's style attributes, which left
   small logos and menus 8 px too narrow.
-- **The warning that a newer page is live can't be switched off by a request.** A draft that only says it starts from
-  the live page, and still has the older sections, keeps warning its reviewer and publisher.
+- **The warning that a newer page is live can't be switched off by a request.** A draft counts as started from
+  the live page only when that page was saved in it. Otherwise its reviewer and publisher are still warned.
 - **One preview when nothing is proposed**, and a designer without a draft can start a layout of this site's own beside
   a page that came from another copy of the site.
 - **Updating: run `php artisan migrate` in the same step as `composer update`.** In between, the editor's layout
