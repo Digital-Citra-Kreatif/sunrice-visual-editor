@@ -61,21 +61,40 @@ const middle = (sheet: string) => {
     const all = [...sheet.matchAll(/rgb\((\d+), (\d+), (\d+)\)/g)];
     return 'rgb(' + [1, 2, 3].map(n => Math.round(all.reduce((sum, one) => sum + Number(one[n]), 0) / (all.length || 1))).join(', ') + ')';
 };
-/** A round gradient that fills its box, as the straight one from the same corner or side, or as its middle colour. */
-function straightened(style: Record<string, string>, box: { width: number; height: number }) {
-    const sheets = layers(style['background-image']).map(sheet => sheet.trim());
-    const under = sheets.at(-1)!;
-    // Only the first straight one is drawn: what lies under it stays as a colour.
-    const clear = /^rgba\(.*, 0\)$|^transparent$/.test(style['background-color']);
-    if (full(under) && clear && (sheets.length > 1 || !under.startsWith('linear'))) style['background-color'] = middle(under);
-    style['background-image'] = sheets.flatMap(sheet => {
-        if (!full(sheet) || sheet.startsWith('linear')) return [sheet];
+/**
+ * The ground of a part, from its topmost drawing down to the first that covers all: one straight gradient, or a colour.
+ * A line under words or a mark drawn as a small gradient is no ground. A round one becomes the straight one from its corner, or its middle colour.
+ */
+function straightened(style: Record<string, string>, css: CSSStyleDeclaration, box: { width: number; height: number }) {
+    if (style['background-clip'].includes('text')) return;
+    const top = (list: string) => layers(list.replace(/url\("data:[^"]*"\)/g, 'url("data:")')).reverse().map(one => one.trim());
+    const sizes = top(css.backgroundSize), repeats = top(css.backgroundRepeat);
+    const kept: string[] = [];
+    let color = '';
+    for (const [n, sheet] of top(style['background-image']).entries()) {
+        if (!sheet.includes('gradient(')) { kept.push(sheet); continue; }
+        const part = sizes[n % sizes.length].split(' ').map((size, side) => /^[\d.]+(px|%)$/.test(size) ? parseFloat(size) / (size.endsWith('%') ? 100 : (side ? box.height : box.width) || 1) : 1);
+        const [across, down = across] = repeats[n % repeats.length].split(' ');
+        const tiled = (side: number) => (part[side] ?? 1) >= 0.95 || (side ? down === 'repeat' && across !== 'repeat-x' : across === 'repeat' || across === 'repeat-x') || (side === 1 && across === 'repeat-y');
+        if (part.some(size => size < 0.6)) {
+            if (!full(sheet)) continue;
+            // A pattern of tiles is a ground, and so is one half beside another.
+            if (tiled(0) && tiled(1)) { color ||= middle(sheet); break; }
+            if ((part[0] ?? 1) * (part[1] ?? 1) >= 0.4) color ||= middle(sheet);
+            continue;
+        }
+        if (!full(sheet)) { kept.push(sheet); continue; }
+        if (color) break;
         const at = /^radial-gradient\([^,(]*?\bat (-?[\d.]+)(px|%) (-?[\d.]+)(px|%), /.exec(sheet);
         const [x, y] = at ? [Number(at[1]) / (at[2] === '%' ? 100 : box.width || 1), Number(at[3]) / (at[4] === '%' ? 100 : box.height || 1)] : [0.5, 0.5];
-        if (!at || Math.max(Math.abs(x - 0.5), Math.abs(y - 0.5)) < 0.3) return [];
-        const angle = Math.round(Math.atan2((0.5 - x) * box.width, (y - 0.5) * box.height) * 180 / Math.PI);
-        return ['linear-gradient(' + (angle + 360) % 360 + 'deg, ' + sheet.slice(at[0].length)];
-    }).join(', ') || 'none';
+        const aside = at && Math.max(Math.abs(x - 0.5), Math.abs(y - 0.5)) >= 0.3;
+        // Only the first straight one is drawn: what lies under it stays as a colour.
+        if (kept.some(one => one.startsWith('linear')) || !(aside || sheet.startsWith('linear'))) color = middle(sheet);
+        else kept.push(aside ? 'linear-gradient(' + (Math.round(Math.atan2((0.5 - x) * box.width, (y - 0.5) * box.height) * 180 / Math.PI) + 360) % 360 + 'deg, ' + sheet.slice(at[0].length) : sheet);
+        break;
+    }
+    if (color) style['background-color'] = color;
+    style['background-image'] = kept.join(', ') || 'none';
 }
 
 let pixel: CanvasRenderingContext2D | null | undefined;
@@ -306,13 +325,7 @@ export async function measure(html: string, order: Element[], widths: { phone: n
             const css = (el: Element, side?: string) => view.getComputedStyle(el, side);
             const drawn = (style: CSSStyleDeclaration, box: Box, loose: boolean, z: number): Look => {
                 const own = Object.fromEntries(read.map(name => [name, plain(style.getPropertyValue(name))]));
-                // A line under words, or a pattern, drawn as a small gradient: over the whole box it would be a ground.
-                if (own['background-image'].includes('gradient(') && /\d/.test(style.backgroundSize)) {
-                    const sizes = layers(style.backgroundSize);
-                    own['background-image'] = layers(own['background-image']).filter((sheet, n) => !sheet.includes('gradient(') || !sizes[n % sizes.length].trim().split(' ')
-                        .some((size, side) => /^[\d.]+(px|%)$/.test(size) && parseFloat(size) / (size.endsWith('%') ? 100 : (side ? box.height : box.width) || 1) < 0.6)).join(',') || 'none';
-                }
-                if (own['background-image'].includes('gradient(')) straightened(own, box);
+                if (own['background-image'].includes('gradient(')) straightened(own, style, box);
                 return { x: box.x, y: box.y, width: box.width, height: box.height, loose, z,
                     ...(parseFloat(style.opacity) < 1 ? { opacity: parseFloat(style.opacity) } : {}), style: ringed(own) };
             };
