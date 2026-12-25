@@ -116,8 +116,8 @@ copy's URL to reopen it. Saved drafts survive application restart.
 ## Rehearse an internal release
 
 Activation is off by default. The pilot accepts one explicitly named and
-verified local or staging host using SQLite and with the CMS full-page cache
-disabled. On production, other databases, or any infrastructure where the
+verified local or staging host using SQLite, MySQL, MariaDB or PostgreSQL and with the
+CMS full-page cache disabled. On production, or any infrastructure where the
 release owner has no verified bypass for the managed route and preview
 endpoints, use the Git deployment workflow. Keep `layout_activation` false.
 

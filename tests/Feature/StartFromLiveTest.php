@@ -14,6 +14,8 @@ use Sunrice\VisualEditor\Tests\Support\WithStarterSite;
  * and nobody undoes published work without having been told.
  */
 
+pest()->group('databases');
+
 uses(WithStarterSite::class, WithEveryField::class, WithPublishedLayout::class);
 
 beforeEach(fn () => $this->setUpPublishedLayout());
