@@ -144,3 +144,9 @@ it('adds the rules of an edition only to the pages made with it', function () {
     // Out since the first release with editions: what it draws never changes.
     expect(sha1_file(__DIR__.'/../../resources/css/edition-2.css'))->toBe('0aea38f0d4f034b2d55d4b9a68bc5efcd02b32c1');
 });
+
+it('draws a wave as wide and as low as its place, and any other drawing in its own proportions', function () {
+    $draw = fn (string $box) => ($this->draw)('<div data-edition="3"><section><div data-shape="true" data-emblem="'.e((string) json_encode([$box, 128, 13, ['M0 60V120H1200Z', '#003366', 'none', 0]])).'"></div><p>Text</p></section></div>')['html'];
+    expect($draw('0 0 1200 120 none'))->toContain('viewBox="0 0 1200 120" preserveAspectRatio="none" width="128"')
+        ->and($draw('0 0 1200 120'))->toContain('viewBox="0 0 1200 120" width="128"')->not->toContain('preserveAspectRatio');
+});

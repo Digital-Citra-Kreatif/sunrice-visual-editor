@@ -310,7 +310,7 @@ export function structure(frame: HTMLElement, from: Map<Element, Element>, words
         if (!all || el.closest('[data-flow],[data-fold]') || !el.closest('section,header,footer,main > *,[data-edition] > *')) continue;
         const out = all.map((look, i) => {
             if (!look) return false;
-            for (let at = el.parentElement; at && at !== frame; at = at.parentElement) { const own = boxes.get(at)?.[i]; if (own?.clip) return look.x >= right(own) - 1 || right(look) <= own.x + 1; }
+            for (let at = el.parentElement; at && at !== frame; at = at.parentElement) { const own = boxes.get(at)?.[i]; if (own?.slides) return false; if (own?.clip) return look.x >= right(own) - 1 || right(look) <= own.x + 1; }
             return false;
         });
         if (out.some(Boolean) && all.some((look, i) => look && !out[i])) boxes.set(el, all.map((look, i) => out[i] ? undefined : look) as Looks);
@@ -457,19 +457,20 @@ export function structure(frame: HTMLElement, from: Map<Element, Element>, words
     /** A free place for the button of the menu, in the line of the logo: at the right, or else left of what stands there. */
     const room = (top: Element, links: Element[], i: Turn): Box => {
         const page = measured.page[i]!.width, own = boxes.get(top)![i]!, end = Math.min(right(own), page);
-        const parts = Array.from(frame.querySelectorAll('p,a,h1,h2,h3,h4,h5,h6,img,[data-shape],[data-menu]')).flatMap(part => { const look = boxes.get(part)?.[i]; return look && !part.querySelector('p,a,img,h1,h2,h3') && look.width < page * 0.6 && look.opacity !== 0 ? [{ part, look: look.ink && !drawn(look) ? { ...look, ...look.ink } : look }] : []; });
+        const parts = Array.from(frame.querySelectorAll('p,a,h1,h2,h3,h4,h5,h6,img,[data-shape],[data-menu]')).flatMap(part => { const look = boxes.get(part)?.[i]; return look && !part.querySelector('p,a,img,h1,h2,h3') && (look.width < page * 0.6 || look.ink) && look.opacity !== 0 ? [{ part, look: look.ink && !drawn(look) ? { ...look, ...look.ink } : look }] : []; });
         const lead = parts.filter(({ part, look }) => top.contains(part) && look.y < own.y + 160 && look.height >= 10).sort((a, b) => a.look.y - b.look.y)[0]?.look;
         const middle = lead ? lead.y + Math.min(lead.height, 120) / 2 : own.y + Math.min(own.height, 60) / 2;
         const place = (x: number): Box => ({ x, y: Math.max(own.y, middle - 22), width: 44, height: 44 });
         const free = (box: Box) => box.x >= 8 && !parts.some(({ look }) => area(shared({ ...box, x: box.x - 4, width: 52 }, look)) > 0);
         const edge = place(end - 60);
         const spots = [edge, ...parts.map(({ look }) => place(look.x - 52)).filter(box => box.x < edge.x).sort((a, b) => b.x - a.x)];
+        const under = lead && { ...edge, y: lead.y + lead.height + 8 };
         const found = spots.find(free);
         if (found) return found;
-        // No room at all: a link that the menu has too makes some.
-        const last = links.filter(link => boxes.get(link)?.[i] && area(shared(edge, boxes.get(link)![i]!)) > 0)[0];
+        // No room at all: a link that the menu has too makes some, and never the name of the site.
+        const last = links.filter(link => !link.querySelector('img,svg') && !/^(|\/|#|#top|\.\/|(\.\/)?index\.html)$/.test(address(link).split('|').pop()!.trim()) && boxes.get(link)?.[i] && area(shared(edge, boxes.get(link)![i]!)) > 0)[0];
         if (last) boxes.set(last, boxes.get(last)!.map((look, n) => n === i ? undefined : look) as Looks);
-        return edge;
+        return !last && under && free(under) ? under : edge;
     };
     // A header without its links on a small screen has them in a menu.
     for (const top of frame.querySelectorAll<HTMLElement>('header,nav')) {

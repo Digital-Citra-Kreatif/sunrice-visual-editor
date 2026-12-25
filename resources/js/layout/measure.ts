@@ -13,6 +13,8 @@ export type Look = {
     z: number;
     /** Nothing in it shows outside it. */
     clip?: true;
+    /** But visitors can scroll sideways to it. */
+    slides?: true;
     /** Not to be seen until a script brings it in. */
     faint?: true;
     opacity?: number;
@@ -505,7 +507,7 @@ export async function measure(html: string, order: Element[], widths: { phone: n
                 const unseen = faint.has(el) && parseFloat(style.opacity) < 0.05;
                 const result: Look = { ...drawn(style, own, loose, depth(style, parent)),
                     ...(image?.naturalWidth ? { ratio: image.naturalHeight / image.naturalWidth } : {}),
-                    ...(style.overflow !== 'visible' ? { clip: true } : {}), ...(unseen ? { faint: true } : {}) };
+                    ...(style.overflow !== 'visible' ? { clip: true } : {}), ...(/auto|scroll/.test(style.overflowX) ? { slides: true } : {}), ...(unseen ? { faint: true } : {}) };
                 if (unseen) delete result.opacity;
                 const dark = image && /brightness\(([\d.]+)\)/.exec(style.filter);
                 if (dark && +dark[1] < 0.95) result.dim = 1 - +dark[1];

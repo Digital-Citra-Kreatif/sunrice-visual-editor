@@ -87,9 +87,10 @@ final class BrandAssets
         if (! is_array($data) || count($data) < 4 || count($data) > 27) {
             return null;
         }
+        // “none” after it: the drawing is pulled as wide and as high as its place, like a wave along a section.
         [$box, $width, $height] = $data;
         $paths = array_slice($data, 3);
-        if (! is_string($box) || ! preg_match('/^-?\d{1,4}(?:\.\d{1,2})? -?\d{1,4}(?:\.\d{1,2})? [1-9]\d{0,3}(?:\.\d{1,2})? [1-9]\d{0,3}(?:\.\d{1,2})?$/D', $box)
+        if (! is_string($box) || ! preg_match('/^-?\d{1,4}(?:\.\d{1,2})? -?\d{1,4}(?:\.\d{1,2})? [1-9]\d{0,3}(?:\.\d{1,2})? [1-9]\d{0,3}(?:\.\d{1,2})?(?: none)?$/D', $box)
             || ! is_int($width) || ! is_int($height) || min($width, $height) < 8 || max($width, $height) > 128
         ) {
             return null;

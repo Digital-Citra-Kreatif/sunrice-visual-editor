@@ -22,9 +22,9 @@ export function formed(el: Element): boolean {
     const form = el.closest('form');
     if (!form) return false;
     if (!form.querySelector('h1,h2,h3,h4,h5,h6')) return true;
-    const label = el.closest('label,legend,fieldset');
-    // One that opens the files of a visitor is drawn as a button.
-    return !!label && !(label.localName === 'label' && label.querySelector('input[type=file]'));
+    const label = el.closest('label,legend');
+    // One that opens the files of a visitor is drawn as a button. A heading is no name of a field.
+    return !!label && !(label.localName === 'label' ? label.querySelector('input[type=file]') : label.querySelector('h1,h2,h3,h4,h5,h6'));
 }
 /** What an import never takes along. */
 export const barred = (el: Element) => !!el.closest(hard) || formed(el);
@@ -39,12 +39,12 @@ const goal = (el: Element) => {
     const to = el.localName === 'a' ? straight(el.getAttribute('href') ?? '') : '';
     return to && to !== '#' ? 'to:' + to : '';
 };
-/** The links in a form, wherever they stand in it. */
-export const ways = (form: Element) => Array.from(form.querySelectorAll('a[href]')).filter(link => !link.closest('svg,template,dialog,[role=dialog]') && (tidy(link.textContent) || link.getAttribute('aria-label')));
-/** The words that stand between the fields of a form. */
+/** The links that stay behind with a form, wherever they stand in it. */
+export const ways = (form: Element) => Array.from(form.querySelectorAll('a[href]')).filter(link => formed(link) && !link.closest('svg,template,dialog,[role=dialog]') && (tidy(link.textContent) || link.getAttribute('aria-label')));
+/** The words that stand between the fields of a form, and stay behind with it. */
 export function between(form: Element): Text[] {
     const texts = document.createTreeWalker(form, NodeFilter.SHOW_TEXT), found: Text[] = [];
-    while (texts.nextNode()) if (/[\p{L}\p{N}]/u.test(texts.currentNode.textContent ?? '') && !texts.currentNode.parentElement!.closest('a[href],label,button,select,textarea,script,style,svg,template,dialog,[role=button],[role=dialog]')) found.push(texts.currentNode as Text);
+    while (texts.nextNode()) if (/[\p{L}\p{N}]/u.test(texts.currentNode.textContent ?? '') && formed(texts.currentNode.parentElement!) && !texts.currentNode.parentElement!.closest('a[href],label,button,select,textarea,script,style,svg,template,dialog,[role=button],[role=dialog]')) found.push(texts.currentNode as Text);
     return found;
 }
 
@@ -136,6 +136,7 @@ export function lossReport(root: DocumentFragment, indices: WeakMap<Node, number
         if (lost && arrived.has(plain(text))) add('missing', 'link', short(text) + ' → ' + short(lost, 60), el, 'These words are on the page, but this link leads elsewhere. Add it on the canvas.', link);
         else if (arrived.has(plain(text))) add('repeat', 'text', text, el, 'It was in the file twice, so it is on the page once.', cause ?? el);
         else if (cause) add('missing', 'text', text, el, 'The file hides this text. If visitors should read it, add it on the canvas.', cause);
+        else if (link && tidy(link.textContent) === text && /^(?!#$|javascript:)./i.test(link.getAttribute('href')!.trim())) add('missing', 'link', short(text) + ' → ' + short(link.getAttribute('href')!, 60), el, 'Add this link on the canvas.', link);
         else add('missing', 'text', text, el, 'Add this text on the canvas.', el.closest('button,a,p,li') ?? el);
     }
     // What waits for the pointer on a computer and stands there on a phone.
@@ -192,7 +193,6 @@ export function lossReport(root: DocumentFragment, indices: WeakMap<Node, number
         const fields = Array.from(el.querySelectorAll('label,[placeholder],[aria-label]'), item => tidy(item.textContent) || item.getAttribute('placeholder') || item.getAttribute('aria-label') || '').filter(Boolean);
         add('missing', 'form', short(fields.join(', ') || 'Form', 140), el, 'Forms can’t be imported. Link to a page with a form, to WhatsApp or to an email address instead.');
         const todo = 'It stood in a form, and forms can’t be imported. Add it on the canvas if visitors still need it.';
-        if (!formed(el)) continue;
         for (const text of between(el)) add('missing', 'text', tidy(text.textContent), el, todo, el);
         for (const link of ways(el)) add('missing', 'link', short(tidy(link.textContent) || link.getAttribute('aria-label')!) + ' → ' + short(link.getAttribute('href')!, 60), el, todo, el);
     }

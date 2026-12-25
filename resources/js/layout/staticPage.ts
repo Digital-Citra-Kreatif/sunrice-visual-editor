@@ -826,7 +826,7 @@ export function staticPage(
         const text = document.createTreeWalker(link, NodeFilter.SHOW_TEXT).nextNode();
         if (text) origins.set(text, [...sources(link), ...sources(gone)]);
     }
-    for (const gone of shaped?.dropped ?? []) sketched.delete(from.get(gone)!);
+    for (const gone of shaped?.dropped ?? []) for (const part of [gone, ...gone.querySelectorAll('*')]) sketched.delete(from.get(part)!);
     for (const [label] of shaped?.gathered ?? []) keep.add(label.firstChild!);
     const mast = frame.querySelector<HTMLElement>('header[data-masthead]');
     let serial = 0;
@@ -927,7 +927,7 @@ export function staticPage(
     const texts = selection.values.map((value, i) => [value, i] as const).filter(([value]) => /[\p{L}\p{N}]/u.test(value));
     const pressed = Array.from(root.querySelectorAll('a,button')).filter(el => label(el) && !barred(el) && sources(el).length > 0);
     // What stands between the fields of a form stays behind with it, and counts.
-    const forms = Array.from(root.querySelectorAll('form')).filter(formed);
+    const forms = Array.from(root.querySelectorAll('form'));
     const inForms = forms.flatMap(between), offered = forms.flatMap(ways);
     const counts: Record<'texts' | 'photos' | 'links', [number, number]> = {
         texts: [texts.filter(([, i]) => used.text.has(i)).length, texts.length + inForms.length + offered.filter(link => plain(link.textContent)).length],

@@ -26,9 +26,7 @@ const pages = {
         body: '<section><h1>Along the water</h1><svg class="wave" viewBox="0 0 1200 120" preserveAspectRatio="none"><path fill="#003366" d="M0 60C300 0 900 120 1200 60V120H0Z"/></svg></section><section><p>After it</p></section>',
         check({ same, emblems }) {
             same(['Along the water', 'After it']);
-            const [box, , , path] = emblems[0], [x, y, width, height] = box.split(' ').map(Number);
-            assert.deepEqual([x, y, width, height], [0, 0, 1200, 50], 'As flat as it was drawn');
-            assert.equal(path[4], 'scale(1 0.4167)');
+            assert.equal(emblems[0][0], '0 0 1200 120 none', 'Pulled as wide and as low as its place, on every screen');
         },
         widths: [1440],
     },
@@ -60,6 +58,30 @@ const pages = {
             const words = Object.keys(now).find(text => text.startsWith('Kinds of'));
             assert.ok(now[words].x >= now['20+'].x + now['20+'].width && Math.abs(now[words].y - now['20+'].y) < 30, at + 'the words stand beside their number');
             assert.ok(!now.product || Math.abs(now.product.x - now['Kinds of'].x) < 3, at + 'and under each other');
+        },
+    },
+    // A form in a frame of its own, with a heading for a legend.
+    frame: {
+        css: 'form{padding:40px}h2{font-size:30px}fieldset{border:0;padding:0}',
+        body: '<section><h1>Us</h1></section><form><fieldset><legend><h2>Contact our office</h2></legend><p>We answer within one day</p><a href="/hours">Opening hours</a><label>Name <input></label><label><input type="checkbox"> I agree to the <a href="/privacy">privacy policy</a></label></fieldset></form>',
+        check({ now, report, at }) {
+            for (const text of ['Contact our office', 'We answer within one day', 'Opening hours']) assert.ok(now[text], at + '“' + text + '” is there');
+            assert.ok(report.some(line => line.kind === 'link' && line.what === 'privacy policy → /privacy'), at + 'the link beside a field is listed');
+        },
+    },
+    // Cards visitors can push sideways to are no cards out of sight.
+    pushed: {
+        css: '.wrap{overflow-x:auto;padding:20px}.cards{display:grid;grid-template-columns:repeat(4,220px);gap:20px}.cards div{padding:20px;background:#ffeedd}@media(min-width:1100px){.wrap{overflow:visible}}',
+        body: '<section><h1>Cards</h1><div class="wrap"><div class="cards">' + [1, 2, 3, 4, 5, 6, 7, 8].map(n => '<div><h3>Card ' + n + '</h3><p>Words of ' + n + '</p></div>').join('') + '</div></div></section>',
+        check({ now, at }) { for (let n = 1; n < 9; n++) assert.ok(now['Card ' + n], at + 'card ' + n + ' is there'); },
+    },
+    // The name of the site is never taken away for the button of the menu.
+    name: {
+        css: 'header{display:flex;justify-content:space-between;align-items:center;padding:16px}nav{display:flex;gap:20px}.logo{font-size:20px;font-weight:700}@media(max-width:767px){nav{display:none}.logo{width:220px}.book{width:130px}}',
+        body: '<header><a class="book" href="/book">Book now here</a><nav><a href="/a">One</a><a href="/b">Two</a><a href="/c">Three</a></nav><a class="logo" href="/">The Long Company of Us All</a></header><section><h1>Hello</h1></section>',
+        check({ now, at, width, menu }) {
+            assert.ok(now['The Long Company of Us All'], at + 'the name is there');
+            if (width === 390) assert.equal(menu.length, 1);
         },
     },
     // A header that keeps a button on a phone, and one that has the first screen in it.
