@@ -39,7 +39,7 @@ final readonly class LiveLayout
     public function of(Scope $scope, stdClass $release, ?array $fields): array
     {
         if ($fields === null) {
-            return self::original('The page is not published in the CMS.');
+            return self::original('The page is not published in the CMS, or it uses another template now.');
         }
         if (str_starts_with((string) $release->workspace, 'f5ed1700-') && ! self::imported($scope, $release)) {
             return self::original('This version is an imported page, and imported pages are switched off for this site.');

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -242,4 +243,15 @@ it('keeps a photo from the library out of the page while it is in the trash', fu
     app(TrashMedia::class)->restore($this->replacement->refresh());
     ($this->page)()->assertSee('media/new.jpg', false);
     expect(($this->live)()['state'])->toBe('shown');
+});
+
+it('says so when the CMS draws the page with another template', function () {
+    ($this->publish)(liveSection(['title' => 'Reviewed']));
+    expect(($this->live)()['state'])->toBe('shown');
+    $own = $this->templates.'/collections/'.$this->everything->collection->handle;
+    File::ensureDirectoryExists($own);
+    file_put_contents($own.'/show.blade.php', '<body>{{ app(\\'.ActiveLayout::class.'::class)->render() ?? "Original page" }}</body>');
+    ($this->page)()->assertSee('Original page')->assertDontSee('Reviewed');
+    $live = ($this->live)();
+    expect($live['state'])->toBe('original')->and($live['notes'][0])->toContain('another template');
 });

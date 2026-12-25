@@ -32,6 +32,7 @@ use Sunrice\Cms\Models\Taxonomy;
 use Sunrice\Cms\Site\EntryVisibility;
 use Sunrice\Cms\Site\PageCache;
 use Sunrice\Cms\Site\SiteCsp;
+use Sunrice\Cms\Site\TemplateLookup;
 use Sunrice\Cms\Support\Access as CmsAccess;
 use Sunrice\Cms\Support\SiteCache;
 use Sunrice\Cms\Support\Templates;
@@ -43,9 +44,9 @@ use Sunrice\VisualEditor\Layout\Scope;
 /**
  * Everything the editor needs from the CMS that the CMS does not publish
  * as API: where its templates are and which one each page uses
- * (Sunrice\Cms\Support\Templates, @internal there). This is the only file
- * allowed to touch the CMS's internals: when the CMS makes these public,
- * only this file changes. Its @api classes (models, Schema, FieldTypes,
+ * (Sunrice\Cms\Support\Templates and Site\TemplateLookup, @internal
+ * there). This is the only file allowed to touch the CMS's internals: when
+ * the CMS makes these public, only this file changes. Its @api classes (models, Schema, FieldTypes,
  * SiteCache) are used here too, so the editor reads the CMS in one place.
  */
 final class SunriceBridge
@@ -337,8 +338,15 @@ final class SunriceBridge
     public static function visitorLayoutFields(Scope $scope): ?array
     {
         $fields = self::layoutFields($scope);
+        if ($fields === null) {
+            return null;
+        }
+        // As the CMS's own site does: the entry's template can change without its address changing.
+        $translation = EntryTranslation::query()->with('entry.collection')->find($scope->translation);
+        $view = $translation === null ? null : (new TemplateLookup)->first(
+            TemplateLookup::entry($translation->entry->collection, TemplateLookup::entrySlug($translation), $translation->entry->template), TemplateLookup::ENTRY);
 
-        return $fields === null ? null : self::live($fields);
+        return $view === $scope->template ? self::live($fields) : null;
     }
 
     /** @param array<string, mixed> $fields
