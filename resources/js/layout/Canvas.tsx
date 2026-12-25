@@ -269,7 +269,7 @@ export function Canvas(props: Props) {
             move(siblings.indexOf(current)+(event.key === 'ArrowUp' ? -1 : 2));
         }
     }}>
-        {current && !props.active && <CanvasTools node={current} scope={deviceAt(width, inline.widths)}
+        {current && !props.active && <CanvasTools node={current} device={deviceAt(width, inline.widths)}
             {...{ stage, siblings, focus, inspect, scale, move, patch, tree, inline, width, size }} />}
         <div className="sv-stage" ref={stage} aria-label="Editable canvas">
             <div style={{ width, zoom: scale, margin: 'auto' }}>

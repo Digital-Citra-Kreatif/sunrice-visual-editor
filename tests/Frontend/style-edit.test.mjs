@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { clearPaint, describeImage, hasToken, nearestSpacing, overruled, paintAt, palette, perDevice, projectStyle, setImage, setPaint, setSource, setToken, settable, tokenAt } from '../../resources/js/layout/styleEdit.ts';
+import { clearPaint, describeImage, hasToken, nearestSpacing, keeps, overruled, paintAt, palette, perDevice, projectStyle, setFontSize, setImage, setPaint, setSource, setToken, settable, tokenAt } from '../../resources/js/layout/styleEdit.ts';
 
 const node = (data = {}) => ({ id: 'n', type: 'fragment', element: 'h1', title: 'Seeds', caption: '', field: null, media: null, spacing: 'normal', children: [], ...data });
 const inline = (data = {}) => ({ published: {}, images: { cover: { id: 1 }, garden: { id: 2 } }, ...data });
@@ -70,4 +70,64 @@ test('notices a value a page layout sets over', () => {
     assert.equal(overruled({ 'padding-top': ['px', 70], color: ['hex', 'a30'] }, { 'padding-top': 70, color: 0xaa3300 }), false);
     assert.equal(overruled({ color: ['hex', 'aa3300'] }, { color: 0xffffff }), true);
     assert.equal(overruled({ 'text-align': ['choice', 'center'], padding: ['px', 1, 2] }, { 'padding-top': 9 }), false);
+});
+
+test('a value for all screens shows on the device at hand, and says where another one stays', () => {
+    const node = { id: 'a', type: 'fragment', element: 'h1', children: [], edits: { desktop: { color: ['hex', '111111'], width: ['%', 50] }, phone: { color: ['hex', '222222'] } } };
+    const after = { ...node, ...setPaint(node, 'all', 'color', ['hex', 'aa0000'], 'desktop') };
+    assert.deepEqual(after.edits, { desktop: { width: ['%', 50] }, phone: { color: ['hex', '222222'] }, all: { color: ['hex', 'aa0000'] } });
+    assert.deepEqual(keeps(after, 'desktop'), ['phone']);
+    assert.deepEqual(keeps(node, 'desktop'), []);
+});
+
+test('a fixed line height grows with the text and goes back with it', () => {
+    const node = { id: 'a', type: 'fragment', element: 'h1', children: [], cascade: [[0, null, { 'font-size': ['px', 52], 'line-height': ['px', 63] }]] };
+    const larger = { ...node, ...setFontSize(node, 'desktop', 1440, 'desktop', 52, 70) };
+    assert.deepEqual(larger.edits, { desktop: { 'font-size': ['px', 70], 'line-height': ['number', 1.21] } });
+    // Once it is a proportion, only the size changes.
+    assert.deepEqual({ ...larger, ...setFontSize(larger, 'desktop', 1440, 'desktop', 70, 71) }.edits.desktop, { 'line-height': ['number', 1.21], 'font-size': ['px', 71] });
+    assert.equal(setFontSize(larger, 'desktop', 1440, 'desktop', 70).edits, undefined);
+    const own = { ...node, cascade: [[0, null, { 'line-height': ['number', 1.4] }]] };
+    assert.deepEqual(setFontSize(own, 'all', 1440, 'desktop', 16, 20).edits, { all: { 'font-size': ['px', 20] } });
+});
+
+test('a line height only one device has grows there, and nowhere else', () => {
+    const node = { id: 'a', type: 'fragment', element: 'h1', children: [], paint: { 'font-size': ['px', 20] }, edits: { desktop: { 'font-size': ['px', 40], 'line-height': ['px', 48] } } };
+    assert.deepEqual(setFontSize(node, 'all', 1440, 'desktop', undefined, 50).edits, { all: { 'font-size': ['px', 50] }, desktop: { 'line-height': ['number', 1.2] } });
+    // The page's own line height goes with the size and comes back with a reset, whatever one device has.
+    const both = { ...node, paint: { 'font-size': ['px', 50], 'line-height': ['px', 55] }, edits: { desktop: { 'line-height': ['px', 100] } } };
+    const larger = { ...both, ...setFontSize(both, 'all', 1440, 'desktop', undefined, 60) };
+    assert.deepEqual(larger.edits, { all: { 'font-size': ['px', 60], 'line-height': ['number', 1.1] }, desktop: { 'line-height': ['number', 2] } });
+    assert.deepEqual(setFontSize(larger, 'all', 1440, 'desktop', undefined).edits, { desktop: { 'line-height': ['number', 2] } });
+});
+
+test('resetting the text size leaves a line height of its own alone', () => {
+    const line = { 'font-size': ['px', 70], 'line-height': ['number', 1.4] };
+    const styled = { id: 'a', type: 'fragment', element: 'h1', children: [], cascade: [[0, null, { 'font-size': ['px', 52], 'line-height': ['px', 63] }]], edits: { desktop: line } };
+    assert.deepEqual(setFontSize(styled, 'desktop', 1440, 'desktop', 70).edits, { desktop: { 'line-height': ['number', 1.4] } });
+    assert.deepEqual(setFontSize({ ...styled, cascade: undefined }, 'desktop', 1440, 'desktop', 70).edits, { desktop: { 'line-height': ['number', 1.4] } });
+});
+
+test('a value for all screens also takes the place of one side of a shorthand', () => {
+    const node = { id: 'a', type: 'fragment', element: 'h1', children: [], edits: { desktop: { padding: ['px', 24], 'padding-top': ['px', 5] }, phone: { gap: ['px', 8, 9] } } };
+    const after = { ...node, ...setPaint(node, 'all', 'padding-left', ['px', 48], 'desktop') };
+    const seen = paintAt(after, 1440, 'desktop');
+    assert.deepEqual(['top', 'right', 'bottom', 'left'].map(side => seen['padding-' + side][1]), [5, 24, 24, 48]);
+    assert.deepEqual(keeps({ ...node, ...setPaint(node, 'all', 'column-gap', ['px', 30], 'desktop') }, 'desktop'), ['phone']);
+    // No more values than the server takes: then the device keeps its own.
+    const many = Object.fromEntries(Array.from({ length: 31 }, (_, i) => ['k' + i, ['px', 1]]));
+    const full = { ...node, edits: { desktop: { ...many, padding: ['px', 24] } } };
+    assert.deepEqual({ ...full, ...setPaint(full, 'all', 'padding-left', ['px', 48], 'desktop') }.edits.desktop, full.edits.desktop);
+});
+
+test('a project style for all screens shows on the device at hand', () => {
+    const node = { id: 'a', type: 'fragment', element: 'h1', children: [], edits: { desktop: { color: ['hex', '111111'], 'padding-left': ['px', 9], width: ['%', 50] } } };
+    const after = projectStyle(node, 'all', { color: ['hex', 'aa0000'], padding: ['px', 24] }, 'desktop');
+    assert.deepEqual(after.edits, { desktop: { width: ['%', 50] }, all: { color: ['hex', 'aa0000'], padding: ['px', 24] } });
+    assert.deepEqual(projectStyle(node, 'desktop', { width: ['%', 60] }, 'desktop').edits.desktop.color, ['hex', '111111']);
+});
+
+test('a line height for all screens is never low because one device has large text', () => {
+    const node = { id: 'a', type: 'fragment', element: 'h1', children: [], paint: { 'line-height': ['px', 30] }, edits: { desktop: { 'font-size': ['px', 40] } } };
+    assert.deepEqual(setFontSize(node, 'all', 1440, 'desktop', 40, 50).edits, { all: { 'font-size': ['px', 50], 'line-height': ['number', 1.2] } });
 });

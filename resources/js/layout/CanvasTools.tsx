@@ -1,17 +1,18 @@
 import { edgeSpeed } from './appearance';
 import { useCallback, useLayoutEffect, useRef, useState, type PointerEvent, type RefObject } from 'react';
-import { editPaint, fluidWidth } from './paint';
+import { fluidWidth } from './paint';
 import type { Change, Inline, PaintScope, Section, Size } from './model';
 import { sides } from './paint';
 import { CanvasStyle, type Row } from './CanvasStyle';
 import { nearestSpacing, setPaint, setToken, settable, tokenAt, tokens } from './styleEdit';
 import { kind } from './names';
+import { useEverywhere } from './reach';
 
 type Props = {
     stage: RefObject<HTMLDivElement | null>;
     node: Section;
     siblings: Section[];
-    scope: PaintScope;
+    device: PaintScope;
     scale: number;
     move(slot: number): void;
     patch(id: string, data: Change, step?: string): void;
@@ -80,7 +81,9 @@ function destination(element: HTMLElement, siblings: Section[], source: number, 
     return guide;
 }
 
-export function CanvasTools({ stage, node, siblings, scope, scale, move, patch, focus, inspect, tree, inline, width, size }: Props) {
+export function CanvasTools({ stage, node, siblings, device, scale, move, patch, focus, inspect, tree, inline, width, size }: Props) {
+    const everywhere = useEverywhere();
+    const scope: PaintScope = everywhere && node.element ? 'all' : device;
     const overlay = useRef<HTMLDivElement>(null);
     const [box, setBox] = useState<{ rect: DOMRect; basis: number; space: number[]; origin: DOMRect; bar: { width: number; height: number; docked: boolean } }>();
     const bar = useRef<HTMLDivElement>(null);
@@ -193,14 +196,15 @@ export function CanvasTools({ stage, node, siblings, scope, scale, move, patch, 
         };
     }, [siblings, node, scale, scope]);
     function apply(percent?: number) {
-        if (percent !== undefined && local?.width?.[0] === '%' && local.width[1] === percent) return;
-        patch(node.id, { edits: editPaint(node, scope, 'width', percent === undefined ? undefined : ['%',percent]) });
+        if (percent !== undefined && local?.width?.[0] === '%' && local.width[1] === percent
+            && !(scope === 'all' && node.edits?.[device]?.width)) return;
+        patch(node.id, setPaint(node, scope, 'width', percent === undefined ? undefined : ['%',percent], device));
     }
     // An imported element takes any space on each side. A section has three choices, for all of them at once.
     function space(side: number, value: number) {
         const next = Math.max(0, Math.min(320, Math.round(value)));
         if (node.element) {
-            if (next !== Math.round(box!.space[side])) patch(node.id, setPaint(node, scope, 'padding-' + sides[side], ['px', next]), scope + 'padding-' + side);
+            if (next !== Math.round(box!.space[side])) patch(node.id, setPaint(node, scope, 'padding-' + sides[side], ['px', next], device), scope + 'padding-' + side);
         } else if (nearestSpacing(next) !== tokenAt(node, size, 'spacing').shown) patch(node.id, setToken(node, size, 'spacing', nearestSpacing(next)));
     }
     function nudge(side: number, by: number) {
@@ -237,13 +241,13 @@ export function CanvasTools({ stage, node, siblings, scope, scale, move, patch, 
         if (!basis || Math.abs(dx) < 2) return;
         const percent = fluidWidth(100 * (rect.width + dx) / basis);
         if (Math.abs(rect.width - basis * percent / 100) < 0.5) return;
-        return { percent, text: percent+'% · '+scope, box: { left: rect.left, top: rect.top, height: rect.height, width: basis * percent / 100 } };
+        return { percent, text: percent+'% · '+(everywhere ? 'all screens' : device), box: { left: rect.left, top: rect.top, height: rect.height, width: basis * percent / 100 } };
     }
     function spaceGuide(rect: DOMRect, side: number, wanted: number): Guide {
         const value = Math.max(0, Math.min(320, Math.round(wanted)));
         const choice = nearestSpacing(value);
         const size = (node.element ? value : { compact: 12, normal: 24, roomy: 48 }[choice]) * scale;
-        return { space: value, text: node.element ? sides[side] + ' ' + value + ' px · ' + scope : choice, box: side % 2
+        return { space: value, text: node.element ? sides[side] + ' ' + value + ' px · ' + (everywhere ? 'all screens' : device) : choice, box: side % 2
             ? { left: side === 1 ? rect.right - size : rect.left, top: rect.top, width: size, height: rect.height }
             : { left: rect.left, top: side ? rect.bottom - size : rect.top, width: rect.width, height: size } };
     }
@@ -288,7 +292,7 @@ export function CanvasTools({ stage, node, siblings, scope, scale, move, patch, 
                 bar.current?.querySelector<HTMLElement>('[data-row="' + open + '"]')?.focus();
                 setOpen('');
             }}>
-            <CanvasStyle tree={open === 'link' || open === 'color' || open === 'background-color' ? tree : none} {...{ node, inline, width, scope, size, open, setOpen, patch }}/>
+            <CanvasStyle tree={open === 'link' || open === 'color' || open === 'background-color' ? tree : none} {...{ node, inline, width, scope, device, size, open, setOpen, patch }}/>
         </div>
         <div className="sv-overlay" ref={overlay} style={place || !box ? undefined : { bottom: box.bar.height }}
             onLostPointerCapture={cancel} onPointerCancel={cancel}

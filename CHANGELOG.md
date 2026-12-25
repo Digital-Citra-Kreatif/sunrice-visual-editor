@@ -42,6 +42,14 @@ minor version may change behaviour; what changes is said here.
 
   Links to pages, files, link fields and menu items work as before, and so does rich text.
   See `docs/permissions.md`.
+- **One way in.** *Visual editor* in the panel's menu opens the canvas for those who work on a
+  page's layout. Those of them who may open the template editor find it as *Template code*. For
+  everyone else nothing changes.
+- **Layout canvas: easier to work on.** The toolbar says and lets you choose whether a change is for
+  one device or for all screens. A fixed line height follows the text size. In a small window or at
+  200% zoom the canvas gets the room. Work that could not be saved offline is saved when the
+  connection is back, and signed out, the message says so and what to do. Nobody can approve or
+  publish a version before its preview has been drawn. Someone without access gets a page, not JSON.
 - **Layout canvas: photos on imported pages in the right size.** They carry their dimensions and
   the media library's smaller copies, and those further down load when they come near: a phone
   gets about a third of the bytes. Words on a photo keep a colour that can be read there, and a

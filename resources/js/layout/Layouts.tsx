@@ -74,7 +74,7 @@ function usePreview(endpoint: string, revision: string | null, generation: numbe
     return result?.request === request ? result : null;
 }
 
-function Preview({ label, name, data, width }: { label: string; name: string; data?: FrameData; width: number }) {
+function Preview({ label, name, data, width, shown }: { label: string; name: string; data?: FrameData; width: number; shown?(data?: FrameData): void }) {
     const container = useRef<HTMLDivElement>(null);
     const [scale, setScale] = useState(1);
     useEffect(() => {
@@ -84,6 +84,9 @@ function Preview({ label, name, data, width }: { label: string; name: string; da
     }, [width]);
     const [loaded, setLoaded] = useState<string | null>(null);
     const version = data ? data.revision ?? 'original' : null;
+    // Each answer is drawn in a frame of its own. The same page again would not load again, and never count as drawn.
+    const drawing = useRef({ data, turn: 0 });
+    if (drawing.current.data !== data) drawing.current = { data, turn: drawing.current.turn + 1 };
     const panelNonce = window.document.querySelector<HTMLMetaElement>('meta[property="csp-nonce"]')?.nonce ?? '';
     const nonce = /^[a-zA-Z0-9+/_=-]+$/.test(panelNonce) ? panelNonce : '';
     const styleSource = nonce ? "'nonce-" + nonce + "'" : "'unsafe-inline'";
@@ -94,7 +97,7 @@ function Preview({ label, name, data, width }: { label: string; name: string; da
         <figure className="sve-layout-preview">
             <figcaption>{label === 'Previous' ? 'Live now' : label} · {version && loaded === version ? name : 'Loading preview…'}</figcaption>
             <div className="sve-layout-viewport" ref={container}>
-                {document && <iframe key={version} title={label} sandbox="" referrerPolicy="no-referrer" onLoad={() => setLoaded(version)} srcDoc={document} style={{ width, height: (100 / scale) + '%', transform: 'scale(' + scale + ')' }} />}
+                {document && <iframe key={drawing.current.turn} title={label} sandbox="" referrerPolicy="no-referrer" onLoad={() => { setLoaded(version); shown?.(data); }} srcDoc={document} style={{ width, height: (100 / scale) + '%', transform: 'scale(' + scale + ')' }} />}
             </div>
         </figure>
     );
@@ -117,6 +120,8 @@ export function Layouts(props: Props) {
     const [selected, setSelected] = useState<string | null>(props.inline ? null : inbox[0] ?? null);
     const [width, setWidth] = useState(1024);
     const [generation, setGeneration] = useState(0);
+    // The preview that has been drawn, and not another one of the same version: nobody approves or publishes a page they could not see yet.
+    const [seen, setSeen] = useState<FrameData>();
     const [restore, setRestore] = useState('');
     const [notice, setNotice] = useState('');
     const [transitioning, setTransitioning] = useState(false);
@@ -215,10 +220,10 @@ export function Layouts(props: Props) {
     const standing = !!receipt && (receipt === approved || !!proposed?.data?.publishable);
     const previews = <section aria-label="Layout previews" className="sve-layout-comparison">
         {before?.error ? <p role="alert">{before.error}</p> : <Preview name={named(before?.data?.revision ?? null)} key={'before-' + generation} label="Previous" width={width} data={before?.data} />}
-        {proposed?.error ? <p role="alert">{proposed.error}</p> : <Preview name={studio && proposed?.data?.revision ? 'Your saved draft' : named(proposed?.data?.revision ?? null)} key={'proposed-' + generation + current} label="Proposed" width={width} data={proposed?.data} />}
+        {proposed?.error ? <p role="alert">{proposed.error}</p> : <Preview name={studio && proposed?.data?.revision ? 'Your saved draft' : named(proposed?.data?.revision ?? null)} key={'proposed-' + generation + current} label="Proposed" width={width} data={proposed?.data} shown={setSeen} />}
     </section>;
     if (studio && inline) return <>
-        <Head title="Layout drafts" />
+        <Head title="Visual editor" />
         {inline.fontCss && <style nonce={document.querySelector<HTMLMetaElement>('meta[property="csp-nonce"]')?.nonce}>{inline.fontCss}</style>}
         <Workspace {...{ props, draft, width, setWidth, compare, saveTitle }} inline={inline} newer={<NewerNotice newer={props.newer} draft={draft} base={base} release={release.active} />}
             showReleases={() => { setSelected(inbox[0] ?? null); setReleases(true); }}
@@ -283,7 +288,7 @@ export function Layouts(props: Props) {
                     </>}
                     {selected && proposed?.data?.releaseEligible === false && <p role="status">This version is a draft only and can’t be published.</p>}
                     {release.reviewer && selected !== null && <div className="sve-layout-actions">
-                        <button type="button" disabled={!proposed?.data?.approvalReceipt || transitioning || standing} onClick={() => void transition('approve')}>{standing ? 'Approved' : 'Approve this version'}</button>
+                        <button type="button" disabled={!proposed?.data?.approvalReceipt || seen !== proposed.data || transitioning || standing} onClick={() => void transition('approve')}>{standing ? 'Approved' : 'Approve this version'}</button>
                     </div>}
                     {release.publisher && <section aria-label="Publishing" className="sve-layout-section">
                         <p>Live now · {release.live?.state === 'original' ? 'Original page' : named(base.id)}</p>
@@ -296,7 +301,7 @@ export function Layouts(props: Props) {
                                     proposed.data.publishable ? 'Approved for ' + pageLabel + ' · ' + locale.toUpperCase() :
                                     'Can’t be published yet. It needs an approval from the last 24 hours, given after the latest change to the live page or its content.'}</p>
                                 {proposed?.data?.publishable && proposed.data.imported && <p>The imported page replaces the whole layout.</p>}
-                                <button type="button" className="sve-publish" disabled={!selected || !proposed?.data?.publishable || proposed.data.revision !== selected || transitioning || draft.dirty || draft.busy || !!draft.conflict} onClick={() => void transition('activate')}>Publish now</button>
+                                <button type="button" className="sve-publish" disabled={!selected || !proposed?.data?.publishable || proposed.data.revision !== selected || seen !== proposed.data || transitioning || draft.dirty || draft.busy || !!draft.conflict} onClick={() => void transition('activate')}>Publish now</button>
                             </div>}
                             <label>Go back to<select value={restore} onChange={event => setRestore(event.target.value)}>
                                 <option value="">Original page</option>
