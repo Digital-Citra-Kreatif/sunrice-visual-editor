@@ -70,7 +70,7 @@ export class LayoutHints {
             css += 'padding-top:' + style.marginTop + ';padding-bottom:0px;';
         if (small.test(style.borderRadius)) css += 'border-radius:' + style.borderRadius + ';';
         // Browser-normalized single shadow. No spread, URL, custom properties or filter.
-        const shadow = /^(rgba?\([\d., ]{5,28}\)) (-?\d{1,2}px) (-?\d{1,2}px) (\d{1,2}px) 0px$/.exec(style.boxShadow);
+        const shadow = /^(rgba?\([\d., ]{5,28}\)) (-?\d{1,2}px) (-?\d{1,2}px) (\d{1,2}px)(?: 0px)?$/.exec(style.boxShadow);
         if (shadow && parseInt(shadow[4]) <= 32)
             css += 'box-shadow:' + shadow.slice(2).join(' ') + ' ' + shadow[1] + ';';
         const point = style.objectPosition && focusPoint(style.objectPosition);

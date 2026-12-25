@@ -79,3 +79,14 @@ test('id and nth-child overrides beat later generic rules without leaking output
     second.apply(img, target('img'));
     assert.deepEqual(second.rules, first.rules.slice(0, 2));
 });
+
+test('a shadow may omit zero spread but cannot add spread or a second layer', () => {
+    const base = 'rgba(10, 20, 30, 0.5) 0px 5px 12px';
+    for (const suffix of ['', ' 0px', ' 1px', ' -1px', ', ' + base]) {
+        const hints = new LayoutHints();
+        hints.inspect('.tile', style({ boxShadow: base + suffix }), '');
+        hints.apply(element('div', ['tile']), target('div'));
+        const expected = ['',' 0px'].includes(suffix) ? ['.detail0{box-shadow:0px 5px 12px rgba(10, 20, 30, 0.5);}'] : [];
+        assert.deepEqual(hints.rules, expected);
+    }
+});
