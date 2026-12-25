@@ -20,14 +20,17 @@ const short = (text: string, limit = 90) => (text.length > limit ? text.slice(0,
 export const plain = (text: string | null) => (text ?? '').replace(/\s+/g, '').toLowerCase();
 
 /** Where a link leads, however it is written. */
+export const straight = (address: string) => address.trim().replace(/^\.\//, '').replace(/^index\.html(?=#|$)/, '').replace(/(?<=.)\/$/, '');
 const goal = (el: Element) => {
-    const to = el.localName === 'a' ? (el.getAttribute('href') ?? '').trim().replace(/^\.\//, '').replace(/^index\.html(?=#|$)/, '').replace(/(?<=.)\/$/, '') : '';
+    const to = el.localName === 'a' ? straight(el.getAttribute('href') ?? '') : '';
     return to && to !== '#' ? 'to:' + to : '';
 };
+/** The links in a form, wherever they stand in it. */
+export const ways = (form: Element) => Array.from(form.querySelectorAll('a[href]')).filter(link => !link.closest('svg,template,dialog,[role=dialog]') && (tidy(link.textContent) || link.getAttribute('aria-label')));
 /** The words that stand between the fields of a form. */
 export function between(form: Element): Text[] {
     const texts = document.createTreeWalker(form, NodeFilter.SHOW_TEXT), found: Text[] = [];
-    while (texts.nextNode()) if (/[\p{L}\p{N}]/u.test(texts.currentNode.textContent ?? '') && !texts.currentNode.parentElement!.closest('label,button,select,textarea,script,style,svg,template,dialog,[role=button],[role=dialog]')) found.push(texts.currentNode as Text);
+    while (texts.nextNode()) if (/[\p{L}\p{N}]/u.test(texts.currentNode.textContent ?? '') && !texts.currentNode.parentElement!.closest('a[href],label,button,select,textarea,script,style,svg,template,dialog,[role=button],[role=dialog]')) found.push(texts.currentNode as Text);
     return found;
 }
 
@@ -170,10 +173,9 @@ export function lossReport(root: DocumentFragment, indices: WeakMap<Node, number
     for (const el of root.querySelectorAll('form')) {
         const fields = Array.from(el.querySelectorAll('label,[placeholder],[aria-label]'), item => tidy(item.textContent) || item.getAttribute('placeholder') || item.getAttribute('aria-label') || '').filter(Boolean);
         add('missing', 'form', short(fields.join(', ') || 'Form', 140), el, 'Forms can’t be imported. Link to a page with a form, to WhatsApp or to an email address instead.');
-        for (const text of between(el)) {
-            const link = text.parentElement!.closest('a[href]');
-            add('missing', link ? 'link' : 'text', tidy(text.textContent) + (link ? ' → ' + short(link.getAttribute('href')!, 60) : ''), el, 'It stood in a form, and forms can’t be imported. Add it on the canvas if visitors still need it.', el);
-        }
+        const todo = 'It stood in a form, and forms can’t be imported. Add it on the canvas if visitors still need it.';
+        for (const text of between(el)) add('missing', 'text', tidy(text.textContent), el, todo, el);
+        for (const link of ways(el)) add('missing', 'link', short(tidy(link.textContent) || link.getAttribute('aria-label')!) + ' → ' + short(link.getAttribute('href')!, 60), el, todo, el);
     }
     for (const el of root.querySelectorAll('input:not([type=hidden]),select,textarea')) {
         if (el.closest('form,dialog,[role=dialog],template')) continue;

@@ -30,6 +30,18 @@ const attributes = new Set(
 );
 const escape = (s: string) =>
     s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+/** The same look, whatever the height of its frame: that of a screen 900 px high. */
+function screenHigh(look: string) {
+    return look.replace(/@media[^{]*/gi, query => query
+        .replace(/\(\s*(min|max)-height\s*:\s*(\d{1,6}(?:\.\d{1,6})?)(px|em|rem)\s*\)/gi, (_, side, size, unit) => {
+            const high = Number(size) * (unit.toLowerCase() === 'px' ? 1 : 16);
+            return (side.toLowerCase() === 'min' ? high <= 900 : high >= 900) ? '(min-width:0px)' : '(max-width:0px)';
+        }).replace(/\(\s*orientation\s*:\s*(portrait|landscape)\s*\)/gi, (_, way) => way.toLowerCase() === 'portrait' ? '(max-width:900px)' : '(min-width:901px)'))
+        .replace(/data:[^"'()\s]*|(?<![\w.]|\w-)(\d{1,6}(?:\.\d{1,9})?|\.\d{1,9})(?:([sld]?vh)|(vmin)|(vmax))\b/g, (all, size, high, small) => {
+            const px = Number(size) * 9 + 'px';
+            return !size ? all : high ? px : (small ? 'min(' : 'max(') + size + 'vw,' + px + ')';
+        });
+}
 /** Sites that only send fonts. Without them the letters differ, and nothing else. */
 const fontHosts = /^(?:https?:)?\/\/(?:fonts\.googleapis\.com|fonts\.bunny\.net|use\.typekit\.net|api\.fontshare\.com|rsms\.me)\//i;
 const pathPattern = /^(?:[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\/)*[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/;
@@ -312,9 +324,9 @@ export async function localPage(files: File[]): Promise<LocalPage> {
         const condition = media ? ' media="' + escape(media) + '"' : '';
         append(styleTag + condition + '>' + css(text, sheet.localName === 'link' ? href : '') + '</style>');
     }
-    // Classes that no stylesheet here knows get their look from another site, or from a script.
+    // Classes that no stylesheet here knows get their look from another site, or from a script. Those of icons don't count.
     const known = new Set(Array.from(styles.join('\n').matchAll(/\.([a-z_-][\w-]*)/gi), ([, name]) => name));
-    const worn = new Set(Array.from(root.querySelectorAll('[class]')).filter(el => !el.closest('svg,template')).flatMap(el => Array.from(el.classList)));
+    const worn = new Set(Array.from(root.querySelectorAll('[class]')).filter(el => !el.closest('svg,template,i') && (el.childElementCount || el.textContent?.trim())).flatMap(el => Array.from(el.classList)));
     if (worn.size >= 8 && Array.from(worn).filter(name => !known.has(name)).length > worn.size * 0.6) unread = 'most';
     append('</head><body' + stance(outer.body) + '>');
     for (const child of root.childNodes) visit(child, 0);
@@ -336,11 +348,12 @@ export async function localPage(files: File[]): Promise<LocalPage> {
         validate,
         picture(values, design, plan) {
             // In a frame as high as the page, a part “as high as the screen” would be as high as the page.
-            const steady = opened.render(values, false, design)
-                .replace(/<style[^>]*>[^<]*|\sstyle="[^"]*"/g, look => look.replace(/data:[^"'()\s]*|(?<![\w.]|\w-)(\d*\.?\d+)[sld]?vh\b/g, (all, size) => size ? Number(size) * 9 + 'px' : all));
+            const steady = opened.render(values, false, design).replace(/<style[^>]*>[^<]*|\sstyle="[^"]*"/g, screenHigh)
+                .replace(/^(<!doctype html><html[^>]*? class=")([^"]*)|(<\/head><body[^>]*? class=")([^"]*)/g, (_, html, a, body, b) => (html ?? body) + (a ?? b).split(/\s+/).filter((name: string) => !measured?.asleep.includes(name)).join(' '));
+            const full = styles.some(sheet => /(?:^|[},\s])html\b[^{}]{0,200}\{[^{}]*?(?<![\w-])height\s*:\s*100%/i.test(sheet)) ? 'html{height:900px!important}' : '';
             // Scripts don't run in it, so what they would bring into sight is shown.
             const shown = Array.from(plan?.revealed ?? [], el => order.indexOf(el)).filter(n => n >= 0).map(n => '[data-sv-n="' + n + '"]{opacity:1!important;transform:none!important}').join('');
-            return steady.replace('</head>', () => styleTag + '>' + (measured?.woken ?? '') + shown + '</style></head>');
+            return steady.replace('</head>', () => styleTag + '>' + (measured?.woken ?? '') + full + shown + '</style></head>');
         },
         parts,
         source: encode(new Uint8Array(digest)),
@@ -379,7 +392,7 @@ export async function localPage(files: File[]): Promise<LocalPage> {
                     }
                     if (edit && i === 0)
                         chunk = chunk
-                            .replace(policy, policy.replace("script-src 'none'", "script-src 'nonce-" + nonce + "'"))
+                            .replace('content="' + policy, 'content="' + policy.replace("script-src 'none'", "script-src 'nonce-" + nonce + "'"))
                             .replace(
                                 '<meta name="viewport"',
                                 () =>

@@ -599,7 +599,11 @@ export function dress(frame: HTMLElement, from: Map<Element, Element>, behind: S
             const crowd = items.some((a, x) => items.some((b, y) => x < y && hits(a.look, b.look)));
             const beyond = items.some(({ look: own }) => own.x < look.x - 3 || right(own) > right(look) + 3 || own.y < look.y - 6 || bottom(own) > bottom(look) + 6);
             const side = items.length > 1 && items.every((item, n) => !n || (item.look.x >= right(items[n - 1].look) - 3 && item.look.y < bottom(items[n - 1].look) - 3 && bottom(item.look) > items[n - 1].look.y + 3));
-            const flat = !fold && !crowd && !beyond ? arrange(items.map(item => item.look), box, look.style) : undefined;
+            // A few words in a section as high as the screen: more room above or below them than a padding can hold.
+            const [head, tail] = [items.reduce((a, b) => b.look.y < a.look.y ? b : a), items.reduce((a, b) => bottom(b.look) > bottom(a.look) ? b : a)];
+            const alone = (part: Element, side: 'previousElementSibling' | 'nextElementSibling') => !!from.get(part) && !from.get(part)![side];
+            const roomy = items.length < 12 && ((head.look.y - look.y > 320 && alone(head.child, 'previousElementSibling')) || (bottom(look) - bottom(tail.look) > 320 && alone(tail.child, 'nextElementSibling')));
+            const flat = !fold && !crowd && !beyond && !roomy ? arrange(items.map(item => item.look), box, look.style) : undefined;
             // Panels that took turns can lie below each other when they are opened: past the strip, which is as high as one.
             if (rail && items.length > 1 && (side || crowd || beyond)) {
                 const gap = side ? items[1].look.x - right(items[0].look) : 0;

@@ -2,7 +2,7 @@ import { LayoutHints } from './layoutHints';
 import { drawing, emblem, family, linkIcon } from './brand';
 import { SectionFlow } from './sectionFlow';
 import { readLink } from './links';
-import { between, hard, lossReport, plain, popupsOf, popupWords, visible, type Fate } from './lossReport';
+import { between, hard, lossReport, plain, popupsOf, popupWords, straight, visible, ways, type Fate } from './lossReport';
 import type { PageSelection } from './pageTransfer';
 import { outline } from './compare';
 import { dress } from './dress';
@@ -286,6 +286,7 @@ export function staticPage(
         if (el.namespaceURI !== xhtml || el.matches(hard)) return 'omit';
         const decoration = el.getAttribute('aria-hidden') === 'true';
         const hidden = el.hasAttribute('hidden');
+        if (known?.curtains.has(el)) return 'omit';
         // Only a name for a picture that is pressed is worth keeping from what nobody sees.
         if (measured?.spoken.has(el) && !el.closest('a,button')?.querySelector('svg,img')) return 'omit';
         if (!decoration && !hidden && !el.hasAttribute('inert')) return 'copy';
@@ -877,6 +878,7 @@ export function staticPage(
     for (const img of frame.querySelectorAll('img')) used.images.add(indices.get(img)!);
     // The same for links and buttons, whatever the reason: the words can arrive without what they did.
     const reached = new Set(Array.from(led).filter(([, next]) => frame.contains(next)).map(([el]) => address(el)));
+    const goals = new Set(Array.from(reached, straight));
     // A hidden menu often has the same link once more: what says the same and leads to the same place works.
     const twin = (el: Element) => address(el) + ' ' + label(el).toLowerCase();
     const works = new Set(Array.from(led).filter(([, next]) => frame.contains(next)).map(([el]) => twin(el)));
@@ -892,17 +894,18 @@ export function staticPage(
     }
     // Its menu button works there too.
     if (burger) sketched.add(burger);
-    const report = lossReport(root, indices, selection.values, styles, used, fates, id => !selection.fields[id], sketched, link => { const to = address(link); return to && !reached.has(to) ? to : ''; });
+    const report = lossReport(root, indices, selection.values, styles, used, fates, id => !selection.fields[id], sketched, link => { const to = address(link); return to && !goals.has(straight(to)) ? to : ''; });
     for (const [link, key] of lostTargets) report.push({ status: 'todo', kind: 'link', what: label(link), where: 'Page',
         todo: 'It jumped to “#' + key.slice(0, 40) + '”, which isn’t on the new page. Select it on the canvas, choose Link and say where it leads.' });
     const texts = selection.values.map((value, i) => [value, i] as const).filter(([value]) => /[\p{L}\p{N}]/u.test(value));
     const pressed = Array.from(root.querySelectorAll('a,button')).filter(el => label(el) && !el.closest(hard) && sources(el).length > 0);
     // What stands between the fields of a form stays behind with it, and counts.
-    const formed = Array.from(root.querySelectorAll('form')).flatMap(between);
+    const forms = Array.from(root.querySelectorAll('form'));
+    const formed = forms.flatMap(between), offered = forms.flatMap(ways);
     const counts: Record<'texts' | 'photos' | 'links', [number, number]> = {
-        texts: [texts.filter(([, i]) => used.text.has(i)).length, texts.length + formed.length],
+        texts: [texts.filter(([, i]) => used.text.has(i)).length, texts.length + formed.length + offered.filter(link => plain(link.textContent)).length],
         photos: [used.images.size, Array.from(root.querySelectorAll('img')).filter(img => !img.closest(hard.replace('form,', ''))).length],
-        links: [pressed.filter(el => sources(el).some(i => used.text.has(i))).length, pressed.length + new Set(formed.map(text => text.parentElement!.closest('a[href]')).filter(Boolean)).size],
+        links: [pressed.filter(el => sources(el).some(i => used.text.has(i))).length, pressed.length + offered.length],
     };
     const held = popupsOf(root).map(el => popupWords(el));
     const popups: [number, number] = [held.length, held.reduce((sum, words) => sum + words, 0)];

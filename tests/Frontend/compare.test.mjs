@@ -84,6 +84,14 @@ test('a file whose look comes from elsewhere is never called close', () => {
 
 test('photos that did not come along are never called close', () => {
     const plan = file();
-    assert.deepEqual(compare({ ...plan, without: [0, 3, 1] }, same(plan)), { level: 'far', lines: [], sections: [{ name: '“Rooms”', why: '3 photos of it did not come along' }, { name: '“Dinner”', why: 'a photo of it did not come along' }] });
-    assert.equal(compare({ ...plan, without: [0, 1, 0] }, same(plan)).level, 'check');
+    assert.deepEqual(compare({ ...plan, without: [[0, 0], [3, 0], [1, 2]] }, same(plan)), { level: 'far', lines: [], sections: [{ name: '“Rooms”', why: '3 photos of it did not come along' }, { name: '“Dinner”', why: 'a photo and 2 drawings of it did not come along' }] });
+    assert.equal(compare({ ...plan, without: [[0, 0], [1, 0], [0, 0]] }, same(plan)).level, 'check');
+    assert.equal(compare({ ...plan, without: [[0, 1], [0, 1], [0, 1]] }, same(plan)).level, 'check', 'Only drawings.');
+});
+
+test('a photo that is gone on one screen and small on another is said apart', () => {
+    const plan = file(), drawn = same(plan);
+    drawn[0].boxes[3] = undefined;
+    drawn[2].boxes[3] = box(20, 700, 20, 20);
+    assert.deepEqual(compare(plan, drawn).lines, ['The photo “photo-1.jpg” can’t be seen on a computer.', 'The photo “photo-1.jpg” is much smaller than in the file on a phone.']);
 });

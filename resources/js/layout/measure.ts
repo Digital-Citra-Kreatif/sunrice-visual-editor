@@ -80,6 +80,10 @@ export type Measurement = {
     deep: Set<Element>;
     /** What shows a page that waits for its script before it shows itself. */
     woken: string;
+    /** Classes of the page that a script takes away before anyone sees it. */
+    asleep: string[];
+    /** What covers the whole screen until a script takes it away. */
+    curtains: Set<Element>;
 };
 
 /** What stands in a line of words. */
@@ -189,6 +193,15 @@ export async function measure(html: string, order: Element[], widths: { phone: n
         // A rule of the file can be just as strong. Nothing in it is stronger than this.
         for (const el of inner.querySelectorAll<HTMLElement>('*')) for (const name of ['transition', 'animation']) el.style.setProperty(name, 'none', 'important');
         // A page that hides itself until its script has run is shown as that script would.
+        // “loading” or “no-js” on the page itself: a script takes it away, and nobody sees the page with it.
+        const asleep: string[] = [];
+        const said = () => inner.body.innerText.length;
+        for (const el of [inner.documentElement, inner.body]) for (const name of Array.from(el.classList).slice(0, 12)) {
+            const before = name === 'no-js' ? 0 : said();
+            el.classList.remove(name);
+            if (name === 'no-js' || said() > 2 * before + 40) asleep.push(name);
+            else el.classList.add(name);
+        }
         let woken = '';
         for (const el of [inner.documentElement, inner.body]) {
             const style = view.getComputedStyle(el);
@@ -197,6 +210,16 @@ export async function measure(html: string, order: Element[], widths: { phone: n
             if (style.display === 'none') el.style.setProperty('display', 'block', 'important');
             if (style.visibility !== 'visible') el.style.setProperty('visibility', 'visible', 'important');
             if (parseFloat(style.opacity) < 0.05) el.style.setProperty('opacity', '1', 'important');
+        }
+        const curtains = new Set<Element>();
+        // A curtain over the whole screen with next to nothing on it: a script takes that away as well.
+        for (const el of inner.querySelectorAll<HTMLElement>('[data-sv-n]')) {
+            const style = view.getComputedStyle(el), box = el.getBoundingClientRect();
+            if (style.position !== 'fixed' || !(parseInt(style.zIndex) > 0) || style.pointerEvents === 'none' || style.visibility !== 'visible' || parseFloat(style.opacity) < 0.05) continue;
+            if (box.x > 0 || box.y > 0 || box.width < 1440 || box.height < 900 || el.innerText.length * 5 > said()) continue;
+            el.style.setProperty('display', 'none', 'important');
+            curtains.add(order[Number(el.dataset.svN)]);
+            woken += '[data-sv-n="' + el.dataset.svN + '"]{display:none!important}';
         }
         const tablet = widths.tablet ?? 1023;
         const screens = [1440, Math.min(820, tablet), Math.min(390, widths.phone ?? 767)];
@@ -419,7 +442,7 @@ export async function measure(html: string, order: Element[], widths: { phone: n
             if (left.size === closed.size) break;
             closed = left;
         }
-        return { looks, page, opened, deep, spoken, woken };
+        return { looks, page, opened, deep, spoken, woken, asleep, curtains };
     } finally {
         frame.remove();
     }

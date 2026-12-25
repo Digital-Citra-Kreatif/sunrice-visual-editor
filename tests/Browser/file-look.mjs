@@ -14,15 +14,23 @@ const cases = {
     stance: page('body.landing{background:#101820;color:#fff}.dark .landing h1{font-size:120px}', '<section><h1>Night boats</h1></section>' + more, '', ' class="dark" onclick="x()"', ' class="landing" style="padding-top:30px" onload="document.title=1"'),
     remote: page('', '<section class="box"><h1>Hello</h1></section>' + more, '<link rel="stylesheet" href="https://cdn.example/bootstrap.min.css">'),
     fonts: page('', '<section><h1>Hello</h1></section>' + more, '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter">'),
-    script: page('', '<section class="p-4 text-lg bg-red"><h1 class="font-bold mt-2 mb-4">Hello</h1><p class="flex gap-4 px-2">Words here</p></section>' + more, '<script src="https://cdn.example/wind.js"></script>'),
+    script: page('', '<section class="p-4 text-lg bg-red"><h1 class="font-bold mt-2 mb-4">Hello</h1>' + '<p class="flex gap-4 px-2">Words here</p>'.repeat(8) + '</section>' + more, '<script src="https://cdn.example/wind.js"></script>'),
     screen: page('.hero{height:100vh;background:#123;color:#fff}', '<section class="hero" data-note="10vh"><h1>Hello 5vh sea</h1></section>' + more),
     reveal: page('body{visibility:hidden}.up{opacity:0;transform:translateY(40px)}.card{position:relative}.tip{position:absolute;left:0;top:0;opacity:0}', '<section class="up"><h1>Hello sea</h1><div class="card"><p>Always there</p><p class="tip">Only under the pointer</p></div></section>' + more),
     twice: page('', '<section><h2>Rooms</h2><div role="tabpanel"><h3>Small</h3><a href="/small">Book now</a></div><div role="tabpanel" hidden><a href="/large">Book now</a></div><div hidden><a href="./small/">Book now</a></div></section>' + more),
-    form: page('', '<section><h2>Sign up</h2><form><h3>Free for members until March</h3><p>We never share your address.</p><img src="a.png" alt="Badge"><label>Name <input type="text"></label><a href="/privacy">Privacy terms</a><button>Send</button></form></section>' + more),
+    form: page('', '<section><h2>Sign up</h2><form><h3>Free for members until March</h3><p>We never share your address.</p><img src="a.png" alt="Badge"><label>Name <input type="text"></label><a href="/privacy">Privacy terms</a><a role="button" href="/apply">Apply here</a><label>I agree to <a href="/terms">the terms</a></label><button>Send</button></form></section>' + more),
     long: page('.c{display:none}', many(30, '<b></b><div class="c"><h4>Thing in hiding</h4></div>')),
     fading: page('.bg{position:absolute;inset:0;height:400px;opacity:0}.bg.on{opacity:1}.bg img{width:100%;height:400px}.c{display:none}main{position:relative}', '<main><div class="bg on"><img src="a.png" alt="One"></div><div class="bg"><img src="b.png" alt="Two"><div class="c"><img src="c.png" alt="Deep"><img src="c.png" alt="Deep"></div></div><section style="height:400px;position:relative"><h1>Words over photo</h1></section>' + more + '</main>'),
     escape: page(`.x{background:url("data:image/svg+xml,%3Csvg width='100%'/%3E")}`, '<section class="x"><h1>Hello</h1></section>' + more),
     absent: page('.p{width:400px;height:300px}.dot{width:20px;height:20px}', '<section><h1>Hello sea</h1><img class="p" src="gone.png" alt="Not in the folder"><img class="p" src="a.png" alt="Here"><img class="dot" src="dot.gif" alt=""></section>' + more),
+    asleep: page('.loading main,.no-js .late{display:none}.still h1{color:#c00}', '<main><section><h1>Under a curtain</h1><p>Some words that a script brings into sight.</p></section><section class="late"><h2>Late</h2><p>Only without a script it is away.</p></section></main><footer>Harbour road</footer>', '', ' class="no-js"', ' class="loading still"'),
+    curtain: page('#pre{position:fixed;inset:0;z-index:999;background:#0a0}.top{position:fixed;top:0;left:0;right:0;height:60px;z-index:5;background:#eee}', '<div id="pre"><p>Loading</p></div><header class="top"><a href="/">Home</a></header><section><h1>By the sea</h1></section>' + more),
+    high: page('.hero{height:100vh;background:#123;color:#fff}.low{height:900px;display:flex;align-items:flex-end}', '<section class="hero"><h1>By the sea</h1><p>Rooms and boats.</p></section><section class="low"><h2>At the bottom</h2></section>' + more),
+    full: page('html,body{height:100%}.hero{height:100%;background:#123;color:#fff}.small{height:50vmin}@media (min-height:1000px){.small{height:2000px}}@media (orientation:portrait){.wide{height:900px}}', '<section class="hero"><h1>Hello</h1></section><section class="small wide"><p>Half a screen</p></section>' + more),
+    icons: page('.a{color:#111}.b{color:#222}', '<section class="a"><h1 class="b">Hello</h1>' + '<p class="b"><i class="fa fa-star"></i><i class="fa-solid fa-user"></i> Words</p>'.repeat(5) + '</section>' + more, '<link rel="stylesheet" href="https://cdn.example/icons.css">'),
+    menu: page('.phone{display:none}', '<header><a href="/">Home</a><nav><a href="/book">Book</a></nav></header><section><h1>Hello</h1></section>' + more + '<div class="phone" aria-hidden="true"><a href="/book/">Book</a></div>'),
+    phone: page('.h{opacity:0}@media(max-width:767px){.h{opacity:1}}', '<section><h1 class="h">Under the pointer</h1><p>Words</p></section>' + more),
+    digits: page(':root{--n:' + '9'.repeat(150000) + '}', '<section><h1>Hello</h1></section>' + more),
     sold: page('.card{position:relative;height:200px;width:300px;background:#eee}.card p{position:absolute;inset:0}.card svg{position:absolute;right:20px;top:20px;width:60px;height:60px;opacity:0}', '<section><div class="card"><p>Rowing boat words</p><svg viewBox="0 0 24 24" aria-label="Sold out"><path d="M0 0L24 24L0 24Z" fill="#f00"/></svg></div></section>' + more),
 };
 
@@ -47,22 +55,25 @@ try {
                 canvas.getContext('2d').fillRect(0, 0, 60, 40);
                 files.push(new File([await new Promise(done => canvas.toBlob(done))], photo + '.png'));
             }
+            const start = performance.now();
             const doc = await editor.localPage(files), design = { text: {}, images: {} }, values = doc.parts.map(part => part.value);
             await doc.measure({ tablet: 1023, phone: 767 });
             const { plan, report, counts, body } = doc.page({ adapt: true, values, design, fields: Object.fromEntries(doc.images.map((_, i) => [i, 'photo' + i])), widths: { tablet: 1023, phone: 767 } });
             // As the review draws it: a frame as high as the page, where nothing runs.
             const frame = Object.assign(document.createElement('iframe'), { srcdoc: doc.picture(values, design, plan) });
+            const took = performance.now() - start;
             frame.setAttribute('sandbox', 'allow-same-origin');
             frame.style.cssText = 'width:1440px;border:0;height:' + plan.lengths[0] + 'px';
             await new Promise(done => { frame.onload = done; document.body.append(frame); });
             const inner = frame.contentDocument, view = frame.contentWindow;
-            const page = JSON.parse(body), made = new DOMParser().parseFromString(page.html, 'text/html');
+            const page = JSON.parse(body);
+            const made = new DOMParser().parseFromString(page.html, 'text/html');
             all[name] = {
-                unread: plan.unread, without: plan.without, counts, report: report.map(line => line.status + ' ' + line.kind + ' ' + line.what), css: page.files[0].css,
+                took, made: made.body.textContent, unread: plan.unread, without: plan.without, counts, report: report.map(line => line.status + ' ' + line.kind + ' ' + line.what), css: page.files[0].css,
                 links: Array.from(made.querySelectorAll('a'), a => a.getAttribute('href')), sections: made.body.firstElementChild.className,
                 lengths: [plan.lengths[0], inner.documentElement.scrollHeight], title: document.title, on: [inner.documentElement, inner.body].flatMap(el => el.getAttributeNames()).filter(name => name.startsWith('on')),
                 h1: inner.querySelector('h1') && view.getComputedStyle(inner.querySelector('h1')).fontSize, ground: view.getComputedStyle(inner.body).backgroundColor,
-                note: inner.querySelector('[data-note]')?.dataset.note, words: inner.body.textContent,
+                over: inner.elementFromPoint(700, 100)?.closest('#pre')?.id ?? '', note: inner.querySelector('[data-note]')?.dataset.note, words: inner.body.textContent,
                 sight: Array.from(inner.querySelectorAll('h1,.card p'), el => { let on = view.getComputedStyle(el).visibility === 'visible'; for (let at = el; at; at = at.parentElement) if (view.getComputedStyle(at).opacity === '0') on = false; return on; }),
             };
             frame.remove();
@@ -79,12 +90,20 @@ try {
     assert.deepEqual(seen.reveal.sight, [true, true, false], 'Parts that wait for scrolling are in the picture, those for the pointer are not.');
     assert.ok(seen.twice.links.includes('/large') || seen.twice.report.some(line => line.includes('Book now → /large')), 'The same words that lead elsewhere: ' + JSON.stringify(seen.twice));
     assert.equal(seen.twice.links.filter(to => /small/.test(to)).length, 1, 'A second copy of the same link stays out.');
-    for (const line of ['missing text Free for members until March · We never share your address.', 'missing link Privacy terms → /privacy', 'missing photo Badge']) assert.ok(seen.form.report.includes(line), line + JSON.stringify(seen.form.report));
-    assert.ok(seen.form.counts.texts[1] - seen.form.counts.texts[0] === 3 && seen.form.counts.photos[1] === 1 && seen.form.counts.links[1] - seen.form.counts.links[0] === 1, 'They count: ' + JSON.stringify(seen.form.counts));
+    for (const line of ['missing text Free for members until March · We never share your address.', 'missing link Privacy terms → /privacy · Apply here → /apply · the terms → /terms', 'missing photo Badge']) assert.ok(seen.form.report.includes(line), line + JSON.stringify(seen.form.report));
+    assert.ok(seen.form.counts.texts[1] - seen.form.counts.texts[0] === 5 && seen.form.counts.photos[1] === 1 && seen.form.counts.links[1] - seen.form.counts.links[0] === 3, 'They count: ' + JSON.stringify(seen.form.counts));
     // Sections under each other stay a column, however many there are.
     const own = seen.long.sections.split(' ').map(name => new RegExp('\\.' + name + '\\{[^}]*grid-template-rows').test(seen.long.css));
     assert.ok(!own.includes(true), 'Thirty sections and a line to press.');
-    assert.deepEqual(seen.absent.without, [1, 0, 0], 'A photo that is not in the folder is missed in its section.');
+    assert.deepEqual(seen.absent.without, [[1, 0], [0, 0], [0, 0]], 'A photo that is not in the folder is missed in its section.');
+    assert.ok(seen.asleep.made.includes('a script brings into sight') && seen.asleep.made.includes('Only without a script'), 'What the page hides until its script runs: ' + seen.asleep.made);
+    assert.ok(seen.curtain.over === '' && !seen.curtain.made.includes('Loading') && seen.curtain.report.some(line => line.includes('Loading')), 'A curtain is taken away, and listed: ' + JSON.stringify([seen.curtain.over, seen.curtain.report]));
+    // 900 px each: a padding of 60 px, the words, and what is left.
+    assert.ok(/grid-template-rows:60px [^;]*74\dpx/.test(seen.high.css) && /grid-template-rows:80\dpx [^;]*60px/.test(seen.high.css), 'A section as high as the screen stays that high: ' + seen.high.css.match(/grid-template-rows:[^;]*/g));
+    assert.equal(seen.icons.unread, 'some', 'Icons of another site are not most of the look.');
+    assert.deepEqual(seen.menu.report.filter(line => line.includes('Book')).filter(line => !line.startsWith('repeat')), [], 'The same address written in another way.');
+    assert.deepEqual(seen.phone.sight, [false], 'What only a phone shows is not in the picture of the computer.');
+    assert.ok(seen.digits.took < 4000, 'A long number: ' + seen.digits.took);
     assert.ok(seen.sold.report.some(line => line.includes('Sold out')), 'A mark under the pointer is in the list: ' + seen.sold.report);
     assert.ok(seen.fading.report.length >= 0 && seen.escape.css, 'Neither stops the import.');
     console.log('File look: read from the page itself, drawn as visitors see it, and said when it can’t be.');
