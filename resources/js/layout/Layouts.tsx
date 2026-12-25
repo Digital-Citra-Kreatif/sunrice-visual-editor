@@ -17,7 +17,7 @@ export type Props = {
     locale: string;
     workspace: string;
     editable: boolean;
-    /** Their copy of an imported page, on a site where imports are off. */
+    /** An imported page on a site where imports are off: their copy of it, or without one the live page. */
     received: boolean;
     locked: { path: string; reason: string };
     base: Revision;
@@ -146,7 +146,7 @@ export function Layouts(props: Props) {
     const [compare, setCompare] = useState(false);
     const [releases, setReleases] = useState(false);
     const restoreRevision = release.history.find(item => item.id === restore)?.revision;
-    const current = restore === ORIGINAL ? null : restoreRevision ?? selected ?? draft.head.id ?? (editable && !releases ? base.id : null);
+    const current = restore === ORIGINAL ? null : restoreRevision ?? selected ?? draft.head.id ?? ((editable && !releases) || props.received ? base.id : null);
     const inline = useMemo(() => props.inline && { ...props.inline, entry, pictures, keep }, [props.inline, entry, pictures, keep]);
     const studio = inline && !releases;
     const enabled = !studio || compare;

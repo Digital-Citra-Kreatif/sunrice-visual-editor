@@ -326,8 +326,9 @@ version that is live: each file says when its version was published, so it doesn
 they arrive. A file from another copy than the live version came from is announced too. PHP on the command line often takes smaller files
 than the site does; for larger pictures run `php -d upload_max_filesize=20M -d post_max_size=20M artisan …`.
 
-An imported page is read only on the live site. Change it on the copy it was made on, publish it
-there, and send the new version. A page of sections can be worked on in both places.
+An imported page is read only on the live site: its designers see the live page, and no empty one to
+start on. Change it on the copy it was made on, publish it there, and send the new version. To build
+another page on the live site instead, a publisher first goes back to the original page. A page of sections can be worked on in both places.
 
 ## Recover a release
 
