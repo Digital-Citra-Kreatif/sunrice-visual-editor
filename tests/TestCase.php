@@ -118,6 +118,20 @@ class TestCase extends Orchestra
         $app['config']->set('sunrice-visual-editor.source_writes', true);
     }
 
+    /**
+     * Testbench rolls its migrations back after the test's own transaction ended,
+     * which opens another one that nobody ends: on MySQL and PostgreSQL the next
+     * test would wait for its locks forever.
+     */
+    protected function tearDown(): void
+    {
+        $database = $this->app?->make('db');
+        parent::tearDown();
+        foreach ($database?->getConnections() ?? [] as $connection) {
+            $connection->disconnect();
+        }
+    }
+
     protected function defineDatabaseMigrations(): void
     {
         $this->loadMigrationsFrom(__DIR__.'/../workbench/database/migrations');
