@@ -14,15 +14,19 @@ use Sunrice\VisualEditor\Layout\Revisions;
 use Sunrice\VisualEditor\Layout\Scope;
 use Sunrice\VisualEditor\Layout\SectionRegistry;
 use Sunrice\VisualEditor\Support\SunriceBridge;
+use Throwable;
 
 final readonly class SaveLayoutDraft
 {
     /** Bytes of a stored layout. */
     public const LIMIT = 262144;
 
+    /** Drafts one person can have of a page: their main one and private copies. */
+    public const COPIES = 100;
+
     public const TOO_LARGE = 'This page is too large to save. Remove some sections or shorten long texts, and it saves again. Your changes are still here.';
 
-    public function __construct(private SectionRegistry $registry, private LayoutRenderer $renderer) {}
+    public function __construct(private SectionRegistry $registry, private LayoutRenderer $renderer, private PruneLayoutDrafts $prune) {}
 
     /**
      * @param  string|false|null  $release  the release this work was started from, null for the original page; false when the sender doesn't say
@@ -62,7 +66,11 @@ final readonly class SaveLayoutDraft
             };
         }
 
-        return DB::transaction(function () use ($scope, $actor, $workspace, $base, $operation, $tree, $encoded, $digest, $release): array {
+        abort_if($base === null && Revisions::head($scope, $actor, $workspace)->doesntExist()
+            && DB::table('sve_layout_heads')->where(['scope' => $scope->key(), 'actor' => $actor])->count() >= self::COPIES,
+            409, 'You have '.self::COPIES.' drafts and copies of this page, the most one person can keep. Ask your developer to remove old copies, then try again.');
+
+        $saved = DB::transaction(function () use ($scope, $actor, $workspace, $base, $operation, $tree, $encoded, $digest, $release): array {
             // A continuing draft already has a head. Create the first one with its revision.
             if ($base === null) {
                 DB::table('sve_layout_heads')->insertOrIgnore(['scope' => $scope->key(), 'actor' => $actor, 'workspace' => $workspace]);
@@ -95,5 +103,15 @@ final readonly class SaveLayoutDraft
 
             return ['revision' => ['id' => $id, 'parent' => $base, 'savedAt' => $savedAt, 'release' => $release, 'tree' => $tree]];
         }, 3);
+        if (! isset($saved['conflict'])) {
+            try {
+                $this->prune->handle($scope->key(), $actor, $workspace);
+            } catch (Throwable $failure) {
+                // The draft is saved. The next save cleans up.
+                logger()->warning('Visual editor: older autosaves could not be removed', ['scope' => $scope->key(), 'exception' => $failure::class, 'code' => $failure->getCode()]);
+            }
+        }
+
+        return $saved;
     }
 }

@@ -5,6 +5,11 @@ minor version may change behaviour; what changes is said here.
 
 ## Unreleased
 
+- **Autosaves no longer pile up.** Every pause in typing stored the whole page again, for good. A draft
+  now keeps its 30 latest autosaves, and always what is live, published before, approved or sent for
+  review. `php artisan visual-editor:clean-up` clears what older versions left behind, and with
+  `--copies=90` private copies nobody touched for 90 days. One person can keep 100 drafts of a page.
+  Needs `php artisan migrate` (one index).
 - **Layout permissions no longer show template source.** Someone with only a layout permission could
   read every template, stylesheet and script. They now need `visual-editor.open` for that, as
   everyone else: **add it to roles that used both**. And the command palette no longer finds a
