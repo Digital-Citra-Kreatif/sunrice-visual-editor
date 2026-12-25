@@ -1,6 +1,7 @@
 import { staticPage } from './staticPage';
 import { effective, pictureAt, typography, type LocalDesign, type Picture } from './localDesign';
 import type { Inline } from './model';
+import type { measure } from './measure';
 
 // Only serialize the static dialect. The isolated importer validates this again,
 // resolves CMS fields and signs the resulting tree before any draft is written.
@@ -22,9 +23,10 @@ export function pageBundle(
     images: Picture[],
     selection: PageSelection,
     logos?: WeakMap<Element, string>,
+    measured?: Awaited<ReturnType<typeof measure>>,
 ) {
     const { values, design, fields, widths } = selection;
-    const adapted = selection.adapt ? staticPage(root, indices, styles, selection, logos) : undefined;
+    const adapted = selection.adapt ? staticPage(root, indices, styles, selection, logos, measured) : undefined;
     if (adapted) {
         root = adapted.root;
         styles = adapted.styles;
@@ -102,6 +104,8 @@ export function pageBundle(
     return {
         fonts: adapted?.root.firstElementChild?.getAttribute('data-fonts')?.split(',') ?? [],
         warnings: adapted?.warnings ?? [],
+        /** Whether there was no room for some of the looks of the file. */
+        left: adapted?.left ?? false,
         report: adapted?.report ?? [],
         counts: adapted?.counts,
         body: JSON.stringify({ html, files: [{ name: 'page.css', css: css.trim() || 'main{display:block}' }] }),

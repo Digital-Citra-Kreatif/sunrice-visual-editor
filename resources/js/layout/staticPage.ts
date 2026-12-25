@@ -4,6 +4,8 @@ import { SectionFlow } from './sectionFlow';
 import { readLink } from './links';
 import { hard, lossReport, visible, type Fate } from './lossReport';
 import type { PageSelection } from './pageTransfer';
+import { dress } from './dress';
+import type { measure } from './measure';
 
 // Adapt a site to reading order. Never insert its nodes or styles in the panel.
 // These rules only describe the closed, server-validated fragment dialect.
@@ -170,7 +172,10 @@ export function staticPage(
     styles: string[],
     selection: PageSelection,
     logos?: WeakMap<Element, string>,
+    measured?: Awaited<ReturnType<typeof measure>>,
 ) {
+    // The source of each new element.
+    const from = new Map<Element, Element>();
     const hero = root.querySelector('h1')?.closest('section');
     const header = root.querySelector('header');
     const classes = JSON.stringify([hero?.className, header?.className]);
@@ -285,9 +290,10 @@ export function staticPage(
     const first = root.querySelector('a[href],h1,header,main,section');
     const skip = first?.matches('a[href^="#"]') && (/\b(skip|sr-only|visually-?hidden|screen-reader)/i.test(first.className)
         || /^(skip|jump)\b.*\b(content|main)\b|^(langsung|lompat|loncat|lewati)\b.*\b(isi|konten|utama)\b/i.test((first.textContent ?? '').trim())) ? first : undefined;
-    function point(next: HTMLElement, to: string, from: Element) {
-        if (to) led.set(from, next);
-        if (from === skip) next.dataset.skip = 'true';
+    function point(next: HTMLElement, to: string, source: Element) {
+        if (to) led.set(source, next);
+        if (source === skip) next.dataset.skip = 'true';
+        from.set(next, source);
         if (to.startsWith('#')) links.set(next, to.slice(1));
         else if (to) next.setAttribute('href', to);
     }
@@ -299,6 +305,7 @@ export function staticPage(
         // Without a photo of the site to show there is nothing to place. The report says so.
         if (id === undefined || !selection.fields[id]) return;
         const img = document.createElement('img');
+        from.set(img, el);
         indices.set(img, id);
         hints.apply(el, img);
         target.appendChild(img);
@@ -339,6 +346,7 @@ export function staticPage(
         const only = row.childElementCount === 1 ? (row.firstElementChild as HTMLElement) : undefined;
         // A link can't be jumped to, so one that is a target keeps the row around it.
         const next = only && !(el.id && only.localName === 'a') ? only : row;
+        if (next === row) from.set(row, el);
         if (el.id && !targets.has(el.id)) targets.set(el.id, next);
         if (next === row) row.className = 'withlink';
         if (next === row) hints.apply(el, next);
@@ -366,6 +374,10 @@ export function staticPage(
         // A link can't be jumped to. Who came for these words comes to their card.
         for (const [id, target] of targets) if (target === last) targets.set(id, next);
         point(link, to, el);
+        // It looks like the line it was, not like the card.
+        const line = from.get(last);
+        if (line) from.set(link, line);
+        else from.delete(link);
     }
     function copy(node: Node, target: Node) {
         if (node.nodeType === 3) {
@@ -495,6 +507,7 @@ export function staticPage(
               ? tag
               : 'div';
         const next = document.createElement(name);
+        from.set(next, el);
         if (link && mark) {
             next.dataset.emblem = mark;
             marks++;
@@ -635,6 +648,17 @@ export function staticPage(
     const patterns = frame.querySelectorAll('[data-flow]');
     if (patterns.length) notes.set('Reconstructed section layouts · check scrolling and image crops', patterns.length);
     if (mast?.dataset.masthead) note('Rebuilt navigation with a native mobile menu');
+    let details = [...accents, ...hints.rules];
+    let left = false;
+    if (measured) {
+        const selectors = (text: string) => (text.replace(/@media[^{]*\{/g, '').match(/[^{}]+(?=\{)/g) ?? []).reduce((sum, list) => sum + list.split(',').length, 0);
+        const named = (rule: string) => /\.((?:tone|detail)\d+)/.exec(rule)?.[1];
+        const dressed = dress(frame, from, measured, selection.widths, 500 - selectors(css + details.join('')) - 3 * Object.keys(selection.design.text).length,
+            new Map(Array.from(palette, ([ref, key]) => [key, ref.startsWith('ink') ? { ink: ref.slice(3) } : { ground: ref.slice(2) }])));
+        left = dressed.left;
+        // What the measured looks replaced is not sent along.
+        details = [...details.filter(rule => { const name = named(rule); return !name || frame.querySelector('.' + name); }), ...dressed.css];
+    }
     // Count what arrived on the finished page. Whatever isn't there is reported.
     const used = { text: new Set([...spent, ...sources(frame)]), images: new Set<number>() };
     for (const img of frame.querySelectorAll('img')) used.images.add(indices.get(img)!);
@@ -660,5 +684,5 @@ export function staticPage(
         photos: [used.images.size, Array.from(root.querySelectorAll('img')).filter(img => !img.closest(hard)).length],
         links: [pressed.filter(el => sources(el).some(i => used.text.has(i))).length, pressed.length],
     };
-    return { root: out, keep, report, counts, styles: [css + accents.join('') + hints.rules.join('')], warnings: [...notes].map(([k, n]) => k + ' × ' + n) };
+    return { root: out, keep, report, counts, left, styles: [css + details.join('')], warnings: [...notes].map(([k, n]) => k + ' × ' + n) };
 }

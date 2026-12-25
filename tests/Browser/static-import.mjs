@@ -45,7 +45,7 @@ try {
     await page.route('**/*', route => route.request().url() === 'https://editor.test/' ? route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }) : route.abort());
     await page.goto('https://editor.test/');
     await page.addScriptTag({ content: outputFiles[0].text.replace('var editor', 'window.editor') });
-    const convert = (skip) => page.evaluate(async ([files, skip]) => {
+    const convert = (skip, measured = false) => page.evaluate(async ([files, skip, measured]) => {
         const list = Object.entries(files).map(([path, data]) => {
             const file = new File([Uint8Array.from(atob(data), c => c.charCodeAt(0))], path.split('/').pop(), { type: path.endsWith('.png') ? 'image/png' : path.endsWith('.css') ? 'text/css' : 'text/html' });
             Object.defineProperty(file, 'webkitRelativePath', { value: 'site/' + path });
@@ -53,14 +53,16 @@ try {
         });
         const doc = await window.editor.localPage(list);
         const fields = Object.fromEntries(doc.images.map((image, i) => [i, '@media/' + (i + 1)]).filter(([i]) => doc.images[i].path !== skip));
+        if (measured) await doc.measure({ phone: 767, tablet: 1023 });
         const { body, report, counts } = doc.page({ values: doc.parts.map(part => part.value), design: { text: {}, images: {} }, fields, widths: { phone: 767, tablet: 1023 }, adapt: true });
         const out = new DOMParser().parseFromString(JSON.parse(body).html, 'text/html');
         return {
             skips: Array.from(out.querySelectorAll('[data-skip]'), el => el.textContent), edition: out.body.firstElementChild.dataset.edition, toned: Array.from(out.querySelectorAll('p[class*=tone]'), p => p.textContent),
+            body, frames: document.querySelectorAll('iframe').length, classes: Object.fromEntries(Array.from(out.querySelectorAll('h2,h3,a'), el => [el.textContent.trim(), [el.className, el.parentElement.className, el.parentElement.parentElement.className]])),
             text: out.body.textContent.replace(/\s+/g, ' '), photos: out.querySelectorAll('img').length, report, counts,
             links: Array.from(out.querySelectorAll('a'), a => [a.textContent.replace(/\s+/g, ' ').trim(), a.getAttribute('href')]),
         };
-    }, [files, skip]);
+    }, [files, skip, measured]);
 
     const all = await convert();
     const listed = all.report.map(line => line.what).join('\n');
@@ -102,6 +104,28 @@ try {
     const without = await convert('img/two.png');
     assert.equal(without.photos, 3);
     assert.ok(without.report.some(line => line.kind === 'photo' && line.status === 'missing' && line.what.includes('Room two')));
+
+    // Measured, it has the look of the file on top, and nothing more or less on it.
+    files['index.html'] = Buffer.from(html.replace('</main>', `<section class="pair"><div class="side"><h2>Boat trips</h2><a class="cta" href="/boats">See the boats</a></div><div class="side"><h3>Every Friday</h3><p>From the pier</p></div></section>
+        <section class="slides"><img src="img/one.png" alt=""><h2>On top of a photo</h2></section></main>`)).toString('base64');
+    files['look.css'] = Buffer.from(`body{margin:0;background:#fff;color:#222}.pair{display:grid;grid-template-columns:1fr 1fr;gap:40px;padding:60px 80px;background:#0a5c36}.pair h2{color:#fff;margin:0}.pair h3{color:#0b5d37}
+        .cta{display:inline-flex;align-items:center;height:48px;line-height:20px;padding:0 24px;background:#ffcc00;color:#111;border-radius:24px}@media(max-width:767px){.pair{display:block;padding:24px}}
+        .slides{position:relative;height:300px}.slides img{position:absolute;inset:0;width:100%;height:100%}`).toString('base64');
+    files['index.html'] = Buffer.from(Buffer.from(files['index.html'], 'base64').toString().replace('</head>', '<link rel="stylesheet" href="look.css"></head>')).toString('base64');
+    const plain = await convert(undefined), dressed = await convert(undefined, true);
+    for (const part of ['text', 'photos', 'counts', 'report', 'links']) assert.deepEqual(dressed[part], plain[part], 'The look changes nothing of what is on the page: ' + part);
+    assert.equal(dressed.frames, 0, 'The frame it was measured in is gone.');
+    const sheet = JSON.stringify(JSON.parse(dressed.body));
+    const rules = (name, at) => dressed.classes[name][at].split(' ').filter(Boolean).flatMap(one => Array.from(sheet.matchAll(new RegExp('(@media [^{]*\\{)?\\.' + one + '\\{([^}]*)\\}', 'g')), found => (found[1] ?? '') + found[2])).join('\n');
+    assert.match(rules('Boat trips', 2), /background-color:#0a5c36/);
+    assert.match(rules('Boat trips', 2), /grid-template-columns:repeat\(2,1fr\);column-gap:clamp\(16px,2.78vw,40px\)/);
+    assert.match(rules('Boat trips', 2), /@media \(max-width:767px\)\{display:block/, 'One under the other on a phone.');
+    assert.match(rules('See the boats', 0), /background-color:#ffcc00/);
+    assert.match(rules('See the boats', 0), /padding-top:14px;padding-right:24px/, 'As high as it was, though it had no padding for it.');
+    assert.match(rules('Boat trips', 0), /color:#ffffff/);
+    assert.match(rules('Every Friday', 0), /color:#ffffff/, 'Dark green on dark green can not be read.');
+    assert.ok(!/grid-template|display:flex/.test(rules('On top of a photo', 1)), 'Parts on top of each other are not put in columns.');
+    assert.ok(!/url\(|position:|javascript|expression/i.test(sheet));
 
     // Photos are matched by what they show: a smaller, recompressed copy yes, another photo no.
     const seen = await page.evaluate(async () => {

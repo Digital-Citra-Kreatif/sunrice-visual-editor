@@ -6,7 +6,7 @@
         "build": "node build.mjs",
         "typecheck": "tsc --noEmit && node --check tests/Browser/editor.mjs && node --check tests/Browser/bridge.mjs && node --check spike/css-browser.mjs",
         "test:frontend": "node --experimental-strip-types --test \"tests/Frontend/*.test.mjs\"",
-        "test:bridge": "node tests/Browser/bridge.mjs && node tests/Browser/static-import.mjs",
+        "test:bridge": "node tests/Browser/bridge.mjs && node tests/Browser/static-import.mjs && node tests/Browser/measured-import.mjs",
         "test:browser": "node tests/Browser/editor.mjs",
         "test:css": "php spike/css.php && node spike/css-browser.mjs"
     },

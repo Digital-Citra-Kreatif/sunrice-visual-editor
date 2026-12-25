@@ -10,6 +10,7 @@ import {
     type Picture,
 } from './localDesign';
 import { documentBridge } from './documentBridge';
+import { measure } from './measure';
 // Local-only static preview. Never insert source nodes or CSS in the admin DOM.
 const htmlTags = new Set(
     'form label textarea select option input a abbr address article aside b blockquote br button caption code dd details div dl dt em figcaption figure footer h1 h2 h3 h4 h5 h6 header hr i img li main mark nav ol p s section small span strong sub summary sup table tbody td tfoot th thead time tr u ul'.split(
@@ -47,7 +48,10 @@ const policy =
     "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'; object-src 'none'; connect-src 'none'";
 export type TextPart = { tag: string; value: string; standalone?: boolean };
 export type LocalPage = {
-    page(selection:PageSelection):ReturnType<typeof pageBundle>;
+    /** Without `look`, what was measured is left aside. */
+    page(selection:PageSelection, look?: boolean):ReturnType<typeof pageBundle>;
+    /** Looks at how the file is drawn, so that the page can have its colours, sizes and columns. */
+    measure(widths: PageSelection['widths']): Promise<void>;
     files: Map<string, File>;
     parts: TextPart[];
     source: string;
@@ -135,6 +139,9 @@ export async function localPage(files: File[]): Promise<LocalPage> {
         });
     }
     const indices = new WeakMap<Node,number>();
+    // Every element of the preview by its number, to find what was measured again.
+    const order: Element[] = [];
+    let measured: Awaited<ReturnType<typeof measure>> | undefined;
     const styles:string[]=[];
     const images: Picture[] = [];
     const presentAlt = new Set<number>();
@@ -188,10 +195,11 @@ export async function localPage(files: File[]): Promise<LocalPage> {
             positions.set(chunk, list);
         }
         append('<' + tag);
+        if (!svg) append(' data-sv-n="' + (order.push(el) - 1) + '"');
         if (['form', 'input', 'textarea', 'select'].includes(tag)) append(' inert autocomplete="off"');
         if (tag === 'svg') append(' xmlns="http://www.w3.org/2000/svg"');
         for (const { name, value } of Array.from(el.attributes)) {
-            if (name === 'data-sv-picture') continue;
+            if (name === 'data-sv-picture' || name === 'data-sv-n') continue;
             if (replaceable && name === 'alt') {
                 presentAlt.add(id);
                 reserve('alt');
@@ -290,13 +298,16 @@ export async function localPage(files: File[]): Promise<LocalPage> {
     for (const child of root.childNodes) visit(child, 0);
     append('</body></html>');
     const validate = (design: LocalDesign) => validateDesign(design, parts.length, images, raster, remaining);
-    return {
+    const opened: LocalPage = {
         images,
         assets: raster,
         files: selected,
-        page(selection){
+        page(selection, look = true){
             validate(selection.design);
-            return pageBundle(root,indices,styles,images,selection,logos);
+            return pageBundle(root,indices,styles,images,selection,logos,look ? measured : undefined);
+        },
+        async measure(widths) {
+            measured ??= await measure(opened.render(parts.map(part => part.value)), order, widths);
         },
         validate,
         parts,
@@ -354,4 +365,5 @@ export async function localPage(files: File[]): Promise<LocalPage> {
                 .join('');
         },
     };
+    return opened;
 }

@@ -239,7 +239,7 @@ function compileSheet(string $css, string $file, array &$rules, array &$warnings
         }
         foreach (explode(',', $head) as $part) {
             if (--$remaining < 0) {
-                reject('Use at most 256 selectors.');
+                reject('Use at most 512 selectors.');
             }
             if (! ($compiled = selector($part))) {
                 $warnings[] = "$file · unsupported selector omitted";
@@ -277,7 +277,7 @@ function applySheets(array &$root, array $files, array $links, array &$warnings)
 {
     $blocks = $constants = $rules = [];
     $used = [];
-    $remaining = 256;
+    $remaining = 512;
     foreach ($links as $href) {
         $name = basename($href);
         if (isset($used[$name]) && $used[$name] !== $href) {
@@ -296,8 +296,8 @@ function applySheets(array &$root, array $files, array $links, array &$warnings)
             }
             $css .= $part;
         }
-        if (substr_count($css, '{') > 512) {
-            reject("$name · use at most 512 rule blocks.");
+        if (substr_count($css, '{') > 1024) {
+            reject("$name · use at most 1024 rule blocks.");
         }
         if (preg_match('/[^a-z0-9\s#.,%():;{}@>*+_!\[\]=\x2d]|@import|(?:url|image|attr|expression)\s*\(/i', $css)) {
             reject("$name · remove unsafe CSS, URLs, imports or unsupported characters.");
