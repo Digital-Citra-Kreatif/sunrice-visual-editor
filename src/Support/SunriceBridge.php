@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\View;
 use Illuminate\View\FileViewFinder;
 use Sunrice\Admin\Media\Media;
+use Sunrice\Admin\Media\MediaUsages;
 use Sunrice\Cms\Actions\Entries\SaveDraft;
 use Sunrice\Cms\Content;
 use Sunrice\Cms\Fields\CustomField;
@@ -35,6 +36,7 @@ use Sunrice\Cms\Support\Access as CmsAccess;
 use Sunrice\Cms\Support\SiteCache;
 use Sunrice\Cms\Support\Templates;
 use Sunrice\VisualEditor\Layout\Bindings;
+use Sunrice\VisualEditor\Layout\LibraryImage;
 use Sunrice\VisualEditor\Layout\Scope;
 
 /**
@@ -101,6 +103,9 @@ final class SunriceBridge
     /** @param list<array<string,mixed>> $tree */
     public static function mayUseLayoutMedia(Authenticatable $user, array $tree): bool
     {
+        if (LibraryImage::ids($tree) !== []) {
+            return self::mayPickMedia($user);
+        }
         if (config('sunrice-visual-editor.layout.inline') !== true) {
             return true;
         }
@@ -128,7 +133,8 @@ final class SunriceBridge
             return null;
         }
 
-        $fields = self::layoutValues($scope, $translation);
+        // Library images are for those who may see the library, on every request.
+        $fields = ['@library' => $user !== null && self::mayPickMedia($user)] + self::layoutValues($scope, $translation);
         $sources = config('sunrice-visual-editor.layout.collections', []);
         if ($user instanceof Authorizable && Bindings::enabled() && is_array($sources) && $sources) {
             foreach ($scope->fields as $key => $kind) {
@@ -252,6 +258,36 @@ final class SunriceBridge
         return array_values($cards);
     }
 
+    /**
+     * Library files by the reference a layout gives them, in one query. One in the
+     * trash or deleted is left out; layoutImage() still refuses any that is not a
+     * public picture.
+     *
+     * @param  list<int>  $ids
+     * @return array<string, Media>
+     */
+    public static function libraryMedia(array $ids): array
+    {
+        $found = [];
+        foreach (Media::query()->whereKey($ids)->get() as $media) {
+            $found['@media/'.$media->id] = $media;
+        }
+
+        return $found;
+    }
+
+    /**
+     * Tells the media library which of its files the published layout uses, so it
+     * shows "Used by" and warns before one is deleted.
+     *
+     * @param  list<int>  $ids
+     */
+    public static function reportLayoutMedia(Scope $scope, array $ids): void
+    {
+        app(MediaUsages::class)->sync('visual-editor.layout', $scope->key(), $ids, 'Page layout: '.$scope->path,
+            route('sunrice.admin.visual-editor.layout.show', absolute: false), $scope->locale);
+    }
+
     /** @return array{id: int, url: string, alt: string, width: ?int, height: ?int}|null */
     public static function layoutImage(mixed $value, string $locale): ?array
     {
@@ -289,7 +325,7 @@ final class SunriceBridge
             return null;
         }
 
-        return self::layoutValues($scope, $page->entry);
+        return ['@library' => 'live'] + self::layoutValues($scope, $page->entry);
     }
 
     public static function bypassLayoutCache(): void

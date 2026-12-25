@@ -10,6 +10,11 @@ minor version may change behaviour; what changes is said here.
   spacing with drag handles, and corners; for images Replace, Alt text and Crop with a
   focus point. What is set for the device is outlined and can be reset. It works by
   keyboard (Alt+F10) and never covers the layer. Built-in sections offer their fixed choices.
+- **Layout canvas: images from the media library.** Choose any picture of the library, or
+  upload one, without leaving the canvas, with the panel's own dialog and permissions. A layout
+  stores the media record, never an address, and it is checked again on every save, preview,
+  approval, publication and rollback. A picture trashed later leaves the live page without it
+  rather than taking the page down. The library lists the published layout under *Used by*.
 - Requires Sunrice 0.8 (`^0.8 || dev-main`): `^0.5` only allowed 0.5.x, so the editor couldn't be installed beside Sunrice 0.6 or later.
 - **Fixed:** the **Undo** offered when a saved change breaks the page (or leaves something
   unpaired, or the page doesn't come back) could do nothing. It appears as the page comes

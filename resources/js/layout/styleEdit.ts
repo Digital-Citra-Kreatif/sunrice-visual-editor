@@ -1,4 +1,5 @@
 import { inherited, override, type Inline, type Paint, type PaintScope, type Section, type Size } from './model.ts';
+import { libraryId } from './pictures.ts';
 import { activePaint, cssValue, editPaint, expandSpacing } from './paint.ts';
 
 // The one way a layer's style or image changes, from the canvas toolbar and
@@ -58,11 +59,17 @@ export function perDevice(node: Section, inline: Inline): boolean {
     return !!inline.pageRelease && node.element === 'img' && !node.bindings?.image;
 }
 
-/** Another published image in this one's place, on every device that has none of its own. */
+/** Another image, published on the page or from the library, in this one's place, on every device that has none of its own. */
 export function setImage(node: Section, inline: Inline, field: string): Partial<Section> | undefined {
     const mapped = node.bindings?.image;
-    const { id } = inline.images[field];
+    const chosen = libraryId(field);
+    const id = chosen ?? inline.images[field].id;
     if (field === (mapped?.field ?? node.field) && id === (mapped?.id ?? node.media)) return;
+    if (chosen) {
+        // The old description is not this picture's: it starts with the library's own.
+        const { image: _, ...bindings } = node.bindings ?? {};
+        return { field, media: id, alt: undefined, decorative: undefined, ...(mapped && { bindings: Object.keys(bindings).length ? bindings : undefined }) };
+    }
     if (node.element && inline.pageRelease && !mapped) return { field, media: id };
     if (inline.bindings && (mapped || inline.images[node.field ?? '']?.id === node.media)) return { bindings: { ...node.bindings, image: { field, id } } };
     return { field, media: id, alt: undefined, decorative: undefined };
@@ -71,7 +78,7 @@ export function setImage(node: Section, inline: Inline, field: string): Partial<
 /** The image of one smaller device. Without a field, the desktop's again. */
 export function setSource(node: Section, inline: Inline, device: 'tablet' | 'phone', field?: string): Partial<Section> {
     const sources = { ...node.sources };
-    if (field) sources[device] = { field, id: inline.images[field].id };
+    if (field) sources[device] = { field, id: libraryId(field) ?? inline.images[field].id };
     else delete sources[device];
     return { sources: Object.keys(sources).length ? sources : undefined };
 }

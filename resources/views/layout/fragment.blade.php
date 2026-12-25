@@ -1,4 +1,4 @@
-@if (!($node['hidden'] ?? false))
+@if (!($node['hidden'] ?? false) && !($node['missing'] ?? false))
 @if ($node['element'] === 'img')
 @isset($node['variants'])
 <picture class="sv-responsive-picture">

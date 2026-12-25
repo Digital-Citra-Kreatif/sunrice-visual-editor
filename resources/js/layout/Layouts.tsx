@@ -2,6 +2,7 @@ import { Head } from '@inertiajs/react';
 import { useMemo, useEffect, useRef, useState } from 'react';
 import { useDraft } from './draft';
 import { changes, layoutRequest, type Revision, type Inline, type EntryDraft } from './model';
+import { usePictures } from './usePictures';
 import { Sections } from './Sections';
 import { Workspace } from './Workspace';
 
@@ -97,6 +98,7 @@ export function Layouts(props: Props) {
         setEntryNotice('CMS draft saved. Preview uses published content until CMS review and publication.');
     }
     const draft = useDraft('sunrice-layout:' + recoveryKey, editable, endpoints.save, workspace, head, props.inline?.scope);
+    const { pictures, keep } = usePictures(props.inline?.mediaLibrary, locale, draft.tree);
     const [requestedRevision, setRequestedRevision] = useState<string | null>(null);
     const [selected, setSelected] = useState<string | null>(props.inline ? null : inbox[0] ?? null);
     const [width, setWidth] = useState(1024);
@@ -109,7 +111,7 @@ export function Layouts(props: Props) {
     const current = restoreRevision ?? selected ?? draft.head.id;
     const [compare, setCompare] = useState(false);
     const [releases, setReleases] = useState(false);
-    const inline = useMemo(() => props.inline && { ...props.inline, entry }, [props.inline, entry]);
+    const inline = useMemo(() => props.inline && { ...props.inline, entry, pictures, keep }, [props.inline, entry, pictures, keep]);
     const studio = inline && !releases;
     const enabled = !studio || compare;
     const same = current === base.id;

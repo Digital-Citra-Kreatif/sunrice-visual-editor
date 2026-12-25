@@ -53,6 +53,16 @@ final readonly class LayoutRenderer
     {
         $dependencies = [];
         $remaining = 500;
+        $library = LibraryImage::ids($nodes);
+        if ($library !== []) {
+            if (count($library) > LibraryImage::LIMIT) {
+                throw ValidationException::withMessages(['tree' => 'Use at most '.LibraryImage::LIMIT.' different images from the media library.']);
+            }
+            if (($fields['@library'] ?? false) === false) {
+                throw ValidationException::withMessages(['tree' => 'This layout uses the media library. Ask for access to it.']);
+            }
+            $fields = SunriceBridge::libraryMedia($library) + $fields;
+        }
         foreach ($nodes as &$node) {
             $this->bind($node, $fields, $dependencies, $remaining);
         }
@@ -103,6 +113,15 @@ final readonly class LayoutRenderer
             if ($node['type'] === 'image') {
                 $value = $dependencies[$field] ?? SunriceBridge::layoutImage($value, $fields['@locale']);
                 if ($value === null || $value['id'] !== $node['media']) {
+                    if (LibraryImage::id($field) !== null) {
+                        if ($fields['@library'] === 'live') {
+                            // Trashed since it was published: the page stays, without this image.
+                            $node['missing'] = true;
+
+                            return;
+                        }
+                        throw ValidationException::withMessages(['tree' => 'An image from the media library is no longer available. Choose another.']);
+                    }
                     throw ValidationException::withMessages(['tree' => 'The selected image is unavailable in the published entry.']);
                 }
                 $node['image'] = $value;
@@ -110,6 +129,9 @@ final readonly class LayoutRenderer
                     $key = $source['field'];
                     $picture = $key === $field ? $value : ($dependencies[$key] ?? SunriceBridge::layoutImage($fields[$key] ?? null, $fields['@locale']));
                     if ($picture === null || $picture['id'] !== $source['id'] || str_contains($picture['url'], ',')) {
+                        if (LibraryImage::id($key) !== null && $fields['@library'] === 'live') {
+                            continue;
+                        }
                         throw ValidationException::withMessages(['tree' => 'A responsive image is unavailable.']);
                     }
                     $dependencies[$key] = $picture;

@@ -152,8 +152,8 @@ final class SectionRegistry
                 }
                 foreach ($sources as $source) {
                     if (! is_array($source) || count($source) !== 2 || ! is_string($source['field'] ?? null)
-                        || ($fields[$source['field']] ?? null) !== 'image' || ! is_int($source['id'] ?? null) || $source['id'] < 1) {
-                        throw ValidationException::withMessages(['tree' => 'Choose a published image field for each device.']);
+                        || ! is_int($source['id'] ?? null) || $source['id'] < 1 || ! LibraryImage::accepts($source['field'], $source['id'], $fields)) {
+                        throw ValidationException::withMessages(['tree' => 'Choose an available image for each device.']);
                     }
                 }
                 $extra['sources'] = $sources;
@@ -161,7 +161,7 @@ final class SectionRegistry
             $id = strtolower($id);
             if (isset($ids[$id]) || count($ids) >= self::MAX_NODES || ($required !== null && $required !== 'fragment' ? $type !== $required : $type === 'card')
                 || ($definition['children'] === null && $children !== [])
-                || ($field !== null && ($fields[$field] ?? null) !== ($definition['media'] ? 'image' : 'text'))
+                || ($field !== null && ! ($definition['media'] ? LibraryImage::accepts($field, $media, $fields) : ($fields[$field] ?? null) === 'text'))
                 || ($definition['media'] && ($field === null || $media === null))
                 || (! $definition['media'] && $media !== null)) {
                 throw ValidationException::withMessages(['tree' => 'A section has an unsupported slot, binding or identity.']);

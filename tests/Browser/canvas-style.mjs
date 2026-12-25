@@ -238,10 +238,11 @@ async function adapted() {
     const page = await designer();
     const { bar, on, button, inspector, saved, shot, css, clear } = tools(page);
     await paste(page, '<link rel="stylesheet" href="page.css"><main><section class="g"><img src="cover" alt="The cafe"><div><h2>Bread</h2><p>Rye and almond.</p></div></section>'
-        + '<section data-flow="flush" style="padding:8px"><div data-flow="metrics"><div><p>12</p></div><div><p>40</p></div></div></section></main>',
+        + '<section data-flow="flush" style="padding:8px"><div data-flow="metrics"><div><p>12</p></div><div><p>40</p></div></div></section>'
+        + `<section><ul><li><img src="cover" alt="A shelf" style="height:180px;object-fit:cover"><a href="/visit" data-emblem='["0 0 24 24",24,24,["M1 1L16 16","currentColor","none",10]]'>Plan a visit</a></li></ul></section></main>`,
     '.g{display:grid;grid-template-columns:1fr 0.5fr;column-gap:24px;row-gap:12px;padding:32px;border-radius:12px;box-shadow:0px 8px 24px rgba(0,0,0,0.2);background-image:linear-gradient(90deg,#dfe8e4,#ffffff)}'
         + '.g > img{object-fit:cover;object-position:20% 80%;height:240px;width:100%;border-radius:8px}@media (max-width:600px){.g{grid-template-columns:1fr}}');
-    const grid = '.sv-stage section', image = '.sv-stage img';
+    const grid = '.sv-stage section', image = '.sv-stage section > img';
     const keys = { [grid]: ['display', 'gridTemplateColumns', 'columnGap', 'rowGap', 'paddingTop', 'paddingLeft', 'borderRadius', 'boxShadow', 'backgroundImage', 'backgroundColor', 'textAlign'],
         [image]: ['objectFit', 'objectPosition', 'height', 'width', 'borderRadius', 'paddingTop'] };
     const read = async selector => Object.fromEntries(await Promise.all(keys[selector].map(async key => [key, await css(selector, key)])));
@@ -291,6 +292,33 @@ async function adapted() {
     await on('Reset crop').click();
     await only(image, picture, []);
     assert.equal(await inspector.locator('.sv-focus [aria-pressed=true]').count(), 0);
+
+    // A link keeps the small icon it was imported with, and the photo in a list its crop.
+    const link = '.sv-stage li a';
+    await page.locator(link).click();
+    const looks = async () => [await css(link, 'fontSize'), await css(link, 'color'), await css(link, 'paddingTop')];
+    const plain = await looks();
+    const icon = () => page.locator(link + ' svg').evaluate(svg => svg.outerHTML);
+    const drawn = await icon();
+    await bar.getByLabel('Text size', { exact: true }).fill('28');
+    await on('Text color').click();
+    await bar.getByLabel('Other', { exact: true }).fill('#aa3300');
+    await on('Spacing').click();
+    await bar.getByLabel('Space inside, top', { exact: true }).fill('9');
+    assert.deepEqual(await looks(), ['28px', 'rgb(170, 51, 0)', '9px']);
+    assert.equal(await icon(), drawn);
+    await clear('link with an icon');
+    await shot('11-link-icon');
+    for (const name of ['Reset text size', 'Reset text color', 'Reset spacing']) await on(name).click();
+    assert.deepEqual(await looks(), plain);
+    const photo = '.sv-stage li img';
+    await page.locator(photo).click();
+    await on('Crop').click();
+    assert.equal(await bar.getByLabel('Image height', { exact: true }).inputValue(), '180');
+    await bar.getByLabel('Image height', { exact: true }).fill('220');
+    assert.deepEqual([await css(photo, 'height'), await css(photo, 'objectFit')], ['220px', 'cover']);
+    await on('Reset crop').click();
+    assert.deepEqual([await css(photo, 'height'), await css(photo, 'objectFit')], ['180px', 'cover']);
 
     // A recognised layout with space of its own says so, rather than seeming to ignore the value.
     const flush = page.locator('.sv-layers button').filter({ hasText: 'section' }).nth(1);
