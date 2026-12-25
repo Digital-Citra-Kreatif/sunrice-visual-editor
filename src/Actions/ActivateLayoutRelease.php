@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Sunrice\VisualEditor\Layout\ImportRelease;
 use Sunrice\VisualEditor\Layout\LayoutRenderer;
+use Sunrice\VisualEditor\Layout\LibraryImage;
 use Sunrice\VisualEditor\Layout\Releases;
 use Sunrice\VisualEditor\Layout\Revisions;
 use Sunrice\VisualEditor\Layout\Scope;
@@ -78,6 +79,7 @@ final readonly class ActivateLayoutRelease
                 ]);
             }
             Releases::state($scope)->where('epoch', $epoch)->update(['release' => $selection]);
+            SunriceBridge::reportLayoutMedia($scope, LibraryImage::ids($tree));
             Releases::record($scope, $actor, $rollback ? 'rollback' : 'activate', $draft?->id, $previous, $selection, $started);
 
             return ['release' => $selection, 'epoch' => $epoch];

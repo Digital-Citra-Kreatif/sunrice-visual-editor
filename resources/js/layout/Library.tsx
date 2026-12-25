@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Cards, Element, edition, presentation } from './Canvas';
+import { pictureOf } from './pictures';
 import { resolved, presets, preset, upgrade, type Inline, type Section } from './model';
 
 export function Sample({ node, inline }: { node: Section | Section[]; inline: Inline }) {
@@ -16,7 +17,7 @@ export function Sample({ node, inline }: { node: Section | Section[]; inline: In
         if (item.element) return <Element key={item.id} node={item} inline={inline} sampleWidth={width}/>;
         item = resolved(item, inline);
         if (item.type === 'image' && item.field) {
-            const image = inline.images[item.field];
+            const image = pictureOf(inline, item.field);
             return <figure key={item.id}>{image?.id === item.media
                 ? <img src={image.url} alt={item.decorative ? '' : item.alt ?? image.alt} /> : <p>Image changed. Reload before importing.</p>}</figure>;
         }

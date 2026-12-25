@@ -1,7 +1,7 @@
 import { edgeSpeed } from './appearance';
 import { useCallback, useLayoutEffect, useRef, useState, type PointerEvent, type RefObject } from 'react';
 import { editPaint, fluidWidth } from './paint';
-import type { Inline, PaintScope, Section, Size } from './model';
+import type { Change, Inline, PaintScope, Section, Size } from './model';
 import { sides } from './paint';
 import { CanvasStyle, type Row } from './CanvasStyle';
 import { nearestSpacing, setPaint, setToken, settable, tokenAt, tokens } from './styleEdit';
@@ -13,7 +13,7 @@ type Props = {
     scope: PaintScope;
     scale: number;
     move(slot: number): void;
-    patch(id: string, data: Partial<Section>, step?: string): void;
+    patch(id: string, data: Change, step?: string): void;
     tree: Section[];
     inline: Inline;
     width: number;

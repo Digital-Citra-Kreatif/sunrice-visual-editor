@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -11,6 +12,9 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Models\Permission;
+use Sunrice\Admin\Actions\Media\TrashMedia;
+use Sunrice\Admin\Media\Media;
+use Sunrice\Admin\Media\MediaUsages;
 use Sunrice\Admin\Panel;
 use Sunrice\Cms\Models\EntryTranslation;
 use Sunrice\Cms\Site\EntryVisibility;
@@ -23,6 +27,7 @@ use Sunrice\VisualEditor\Layout\FragmentImport;
 use Sunrice\VisualEditor\Layout\FragmentStyle;
 use Sunrice\VisualEditor\Layout\ImportRelease;
 use Sunrice\VisualEditor\Layout\LayoutRenderer;
+use Sunrice\VisualEditor\Layout\LibraryImage;
 use Sunrice\VisualEditor\Layout\Releases;
 use Sunrice\VisualEditor\Layout\Responsive;
 use Sunrice\VisualEditor\Layout\Scope;
@@ -1612,4 +1617,215 @@ it('validates and formats image focus independently for each device', function (
     foreach ([['focus', -1, 50], ['focus', 0, 101], ['focus', 50, '50'], ['focus', 0, 50, 0], ['choice', 'fixed']] as $bad) {
         expect(FragmentStyle::valid(['object-position' => $bad]))->toBeFalse();
     }
+});
+
+/** A file of the media library, with its bytes on the public disk. */
+function libraryImage(string $name = 'dunes', array $data = []): Media
+{
+    $media = Media::query()->create($data + ['disk' => 'public', 'path' => 'media/'.$name.'.jpg', 'filename' => $name.'.jpg',
+        'mime_type' => 'image/jpeg', 'size' => 1, 'width' => 1200, 'height' => 800, 'alt' => 'Alt of '.$name]);
+    Storage::disk($media->disk)->put($media->path, 'fixture', 'public');
+
+    return $media;
+}
+
+/** A layout with one image from the library. */
+function libraryPayload(Media $media, ?string $base = null): array
+{
+    $body = layoutPayload(base: $base);
+    $body['tree'][] = ['id' => (string) Str::uuid(), 'type' => 'image', 'title' => '', 'field' => '@media/'.$media->id, 'media' => $media->id] + $body['tree'][0];
+
+    return $body;
+}
+
+/** Lets the designer, reviewer and any other of these people see the media library. */
+function allowLibrary(User ...$people): void
+{
+    foreach ($people as $user) {
+        $user->givePermissionTo(Permission::findOrCreate('sunrice.media.view', Access::guard()));
+    }
+}
+
+it('saves and previews an image from the media library for those who may see it', function (bool $inline) {
+    config(['sunrice-visual-editor.layout.inline' => $inline]);
+    Storage::fake('public');
+    $media = libraryImage();
+    $body = libraryPayload($media);
+    $this->actingAs($this->designer)->postJson($this->url.'/save', $body)->assertForbidden();
+    allowLibrary($this->designer);
+    $id = $this->postJson($this->url.'/save', $body)->assertOk()->assertJsonPath('revision.tree.1.field', '@media/'.$media->id)->json('revision.id');
+    expect(DB::table('sve_layout_revisions')->value('tree'))->not->toContain('storage')->not->toContain($media->path);
+
+    $url = $this->getJson($this->url.'/preview-link?revision='.$id)->assertOk()->json('url');
+    expect($this->getJson($url)->assertOk()->json('html'))
+        ->toContain('src="'.$media->url().'" alt="Alt of dunes" width="1200" height="800"');
+    // The right is checked again on every request, not remembered from the save.
+    $this->designer->revokePermissionTo('sunrice.media.view');
+    $this->getJson($url)->assertUnprocessable()->assertDontSee($media->path);
+    $this->postJson($this->url.'/save', ['operation' => (string) Str::uuid(), 'base' => $id] + $body)->assertForbidden();
+})->with([true, false]);
+
+it('refuses forged references and files a page may not show', function () {
+    config(['sunrice-visual-editor.layout.inline' => true]);
+    Storage::fake('public');
+    Storage::fake('local');
+    allowLibrary($this->designer);
+    $media = libraryImage();
+    $this->actingAs($this->designer);
+    $refuse = function (array $change) use ($media): void {
+        $body = libraryPayload($media);
+        $body['tree'][1] = $change + $body['tree'][1];
+        $this->postJson($this->url.'/save', $body)->assertUnprocessable()->assertDontSee('/storage/');
+    };
+    $id = $media->id;
+    foreach (['@media/'.($id + 1), '@media/0'.$id, '@media/-'.$id, '@media/'.$id.' ', "@media/$id\n", '@media/', '@media/'.$id.'/../2',
+        '@media/9999999999999999', '@library', '@locale', '/storage/media/dunes.jpg', 'https://example.com/dunes.jpg'] as $field) {
+        $refuse(['field' => $field]);
+    }
+    $refuse(['media' => $id + 1]);
+    $refuse(['media' => null]);
+    $refuse(['url' => 'https://example.com/dunes.jpg']);
+    $refuse(['missing' => true]);
+    // Only an image takes one, and only as its own source.
+    $refuse(['type' => 'hero', 'media' => null]);
+    $refuse(['type' => 'hero']);
+    $refuse(['bindings' => ['image' => ['field' => '@media/'.$id, 'id' => $id]]]);
+
+    $svg = libraryImage('logo', ['path' => 'media/logo.svg', 'mime_type' => 'image/svg+xml']);
+    $pdf = libraryImage('price-list', ['path' => 'media/price-list.pdf', 'mime_type' => 'application/pdf']);
+    $private = libraryImage('contract', ['disk' => 'local', 'path' => 'private/contract.jpg']);
+    $hidden = libraryImage('hidden');
+    Storage::disk('public')->setVisibility($hidden->path, 'private');
+    $gone = libraryImage('gone');
+    Storage::disk('public')->delete($gone->path);
+    $trashed = libraryImage('trashed');
+    Media::query()->whereKey($trashed->id)->update(['deleted_at' => now()]);
+    foreach ([$svg, $pdf, $private, $hidden, $gone, $trashed] as $file) {
+        $refuse(['field' => '@media/'.$file->id, 'media' => $file->id]);
+    }
+    expect(DB::table('sve_layout_revisions')->count())->toBe(0)
+        ->and(Storage::disk('public')->exists('private/contract.jpg'))->toBeFalse()
+        ->and(Storage::disk('public')->getVisibility($hidden->path))->toBe('private');
+});
+
+it('limits how many library images a layout uses and finds them in one query', function () {
+    config(['sunrice-visual-editor.layout.inline' => true]);
+    Storage::fake('public');
+    allowLibrary($this->designer);
+    $body = layoutPayload();
+    for ($i = 0; $i <= LibraryImage::LIMIT; $i++) {
+        $body['tree'][] = ['id' => (string) Str::uuid()] + libraryPayload(libraryImage('photo-'.$i))['tree'][1];
+    }
+    $this->actingAs($this->designer)->postJson($this->url.'/save', $body)->assertUnprocessable()->assertSee('100 different images');
+    array_pop($body['tree']);
+    DB::enableQueryLog();
+    $this->postJson($this->url.'/save', $body)->assertOk();
+    expect(array_filter(array_column(DB::getQueryLog(), 'query'), fn (string $sql): bool => str_contains($sql, 'from "sunrice_media"')))->toHaveCount(1);
+});
+
+it('uses library images per device on an imported page', function () {
+    Storage::fake('public');
+    [$wide, $tall] = [libraryImage('wide'), libraryImage('tall')];
+    $node = ['id' => (string) Str::uuid(), 'type' => 'image', 'element' => 'img', 'title' => '', 'caption' => '', 'field' => '@media/'.$wide->id, 'media' => $wide->id,
+        'spacing' => 'normal', 'paint' => [], 'children' => [], 'sources' => ['phone' => ['field' => '@media/'.$tall->id, 'id' => $tall->id]]];
+    enableLayoutBindings();
+    $this->actingAs($this->designer)->getJson($this->url.'/preview-link')->assertOk();
+    $scope = Scope::forRequest(request());
+    $renderer = app(LayoutRenderer::class);
+    $html = $renderer->render($scope, [$node], ['@locale' => 'en', '@library' => true])['html'];
+    expect($html)->toContain('srcset="'.$tall->url().'"')->toContain('src="'.$wide->url().'"');
+    foreach ([['field' => '@media/'.$tall->id, 'id' => $wide->id], ['field' => '@media/'.$tall->id, 'id' => (string) $tall->id], ['field' => 'https://example.com', 'id' => 1]] as $source) {
+        expect(fn () => $renderer->render($scope, [['sources' => ['phone' => $source]] + $node], ['@locale' => 'en', '@library' => true]))->toThrow(ValidationException::class);
+    }
+    // Trashed after publication: the phone gets the wide picture, and then none is left.
+    app(TrashMedia::class)->handle($tall);
+    expect(fn () => $renderer->render($scope, [$node], ['@locale' => 'en', '@library' => true]))->toThrow(ValidationException::class);
+    expect($renderer->render($scope, [$node], ['@locale' => 'en', '@library' => 'live'])['html'])->not->toContain('<source')->toContain($wide->url());
+    app(TrashMedia::class)->handle($wide);
+    expect($renderer->render($scope, [$node], ['@locale' => 'en', '@library' => 'live'])['html'])->not->toContain('<img');
+});
+
+it('checks library images again at approval, publication and rollback, and keeps the page when one is trashed', function () {
+    $publisher = layoutUser('publisher@example.com', Access::PUBLISH);
+    configureLayoutRelease($publisher);
+    config(['sunrice-visual-editor.layout.inline' => true]);
+    Storage::fake('public');
+    Storage::fake('local');
+    file_put_contents($this->templates.'/collections/show.blade.php', '{{ app(\Sunrice\VisualEditor\Layout\ActiveLayout::class)->render() ?? "Git layout" }}');
+    allowLibrary($this->designer, $this->reviewer, $publisher);
+    $media = libraryImage();
+    $epoch = null;
+    $body = libraryPayload($media);
+    $review = function (array $body) use (&$epoch): array {
+        $id = $this->actingAs($this->designer)->postJson($this->url.'/save', $body)->assertOk()->json('revision.id');
+        $this->postJson($this->url.'/review', ['revision' => $id])->assertOk();
+        $url = $this->actingAs($this->reviewer)->getJson($this->url.'/preview-link?revision='.$id)->assertOk()->json('url');
+
+        return [$id, layoutApprovalBody($id, $epoch, $this->getJson($url)->assertOk()->json('approvalReceipt'))];
+    };
+    [$id, $approval] = $review($body);
+
+    // Trashed, replaced or out of the reviewer's sight after the preview: not what was reviewed.
+    app(TrashMedia::class)->handle($media);
+    $this->postJson($this->url.'/approve', $approval)->assertUnprocessable()->assertSee('no longer available');
+    app(TrashMedia::class)->restore($media->refresh());
+    $this->postJson($this->url.'/approve', $approval)->assertOk();
+    $media->forceFill(['version' => $media->version + 1])->save();
+    $this->actingAs($publisher)->postJson($this->url.'/activate', releaseLayoutBody($id))->assertConflict();
+    [$id, $approval] = $review(['base' => $id, 'operation' => (string) Str::uuid()] + $body);
+    $this->postJson($this->url.'/approve', $approval)->assertOk();
+    app(TrashMedia::class)->handle($media->refresh());
+    $this->actingAs($publisher)->postJson($this->url.'/activate', releaseLayoutBody($id))->assertUnprocessable();
+    expect(DB::table('sve_layout_releases')->count())->toBe(0);
+    app(TrashMedia::class)->restore($media->refresh());
+    $release = $this->postJson($this->url.'/activate', releaseLayoutBody($id))->assertOk()->json();
+    $epoch = $release['epoch'];
+
+    // The library knows, and a visitor needs no media permission.
+    expect(app(MediaUsages::class)->of($media))->toHaveCount(1)
+        ->and(app(MediaUsages::class)->of($media)[0]['label'])->toBe('Page layout: /');
+    auth()->logout();
+    $this->get('/')->assertOk()->assertSee($media->refresh()->url(), false)->assertSee('Private caption');
+    app(TrashMedia::class)->handle($media);
+    $this->get('/')->assertOk()->assertSee('Private caption')->assertDontSee('<img', false)->assertDontSee($media->path)->assertDontSee('Git layout');
+    app(TrashMedia::class)->restore($media->refresh());
+    $this->get('/')->assertOk()->assertSee('<img', false);
+
+    // Another layout goes live; going back to one whose image is gone is refused, and allowed once restored.
+    [$next, $approval] = $review(layoutPayload('Without a picture', $id));
+    $this->postJson($this->url.'/approve', $approval)->assertOk();
+    $epoch = $this->actingAs($publisher)->postJson($this->url.'/activate', releaseLayoutBody($next, $epoch))->assertOk()->json('epoch');
+    expect(app(MediaUsages::class)->of($media))->toBe([]);
+    app(TrashMedia::class)->handle($media->refresh());
+    $this->postJson($this->url.'/activate', releaseLayoutBody($release['release'], $epoch, true))->assertUnprocessable();
+    $this->get('/')->assertSee('Without a picture');
+    app(TrashMedia::class)->restore($media->refresh());
+    $publisher->revokePermissionTo('sunrice.media.view');
+    $this->postJson($this->url.'/activate', releaseLayoutBody($release['release'], $epoch, true))->assertStatus(422);
+    allowLibrary($publisher);
+    $epoch = $this->postJson($this->url.'/activate', releaseLayoutBody($release['release'], $epoch, true))->assertOk()->json('epoch');
+    expect(app(MediaUsages::class)->of($media))->toHaveCount(1);
+    $this->get('/')->assertSee('Private caption')->assertSee($media->path);
+    $this->postJson($this->url.'/activate', releaseLayoutBody(null, $epoch, true))->assertOk();
+    expect(app(MediaUsages::class)->of($media))->toBe([]);
+});
+
+it('offers the panel\'s own library, and uploads only through it', function () {
+    config(['sunrice-visual-editor.layout.inline' => true]);
+    Storage::fake('public');
+    $library = fn () => $this->get($this->url)->assertOk()->inertiaProps('inline.mediaLibrary');
+    $this->actingAs($this->designer);
+    expect($library())->toBeNull();
+    $this->getJson('/admin/media/picker')->assertForbidden();
+    allowLibrary($this->designer);
+    expect($library())->toBe('/admin/media/picker');
+    $this->getJson('/admin/media/picker?types[]=image')->assertOk()->assertJsonPath('canUpload', false);
+    // Existing images can be chosen without the right to upload; the panel refuses the upload itself.
+    $file = UploadedFile::fake()->image('new.jpg', 40, 30);
+    $this->postJson('/admin/media', ['file' => $file])->assertForbidden();
+    $this->designer->givePermissionTo(Permission::findOrCreate('sunrice.media.upload', Access::guard()));
+    $id = $this->postJson('/admin/media', ['file' => $file])->assertCreated()->json('id');
+    $this->postJson($this->url.'/save', libraryPayload(Media::query()->findOrFail($id)))->assertOk();
+    $routes = array_filter(array_map(fn ($route) => $route->uri(), iterator_to_array(app('router')->getRoutes())), fn (string $uri): bool => str_contains($uri, 'visual-editor') && str_contains($uri, 'media'));
+    expect($routes)->toBe([]);
 });

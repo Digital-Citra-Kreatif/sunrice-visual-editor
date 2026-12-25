@@ -1,7 +1,9 @@
-import { memo, useState, type ReactNode } from 'react';
+import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Focus, Numeric } from './ImportedStyles';
 import { useMeasured } from './measured';
-import { resolved, type Inline, type Paint, type PaintScope, type Section, type Size } from './model';
+import { resolved, type Change, type Inline, type Paint, type PaintScope, type Section, type Size } from './model';
+import { FromLibrary } from './FromLibrary';
+import { choices, pictureOf } from './pictures';
 import { cssValue, sides } from './paint';
 import { clearPaint, describeImage, full, hasToken, overruled, paintAt, palette, perDevice, projectStyle, setImage, setPaint, setSource, setToken, settable, tokenAt, tokens, type Token } from './styleEdit';
 
@@ -15,7 +17,7 @@ type Props = {
     size: Size;
     open: Row;
     setOpen(row: Row): void;
-    patch(id: string, data: Partial<Section>, step?: string): void;
+    patch(id: string, data: Change, step?: string): void;
 };
 
 const weights: [number, string][] = [[300, 'Light'], [400, 'Normal'], [500, 'Medium'], [600, 'Semibold'], [700, 'Bold'], [900, 'Black']];
@@ -91,7 +93,7 @@ export const CanvasStyle = memo(function CanvasStyle({ node, tree, inline, width
 
     const picture = node.type === 'image' && resolved(node, inline);
     const own = picture && (scope === 'tablet' || scope === 'phone') ? node.sources?.[scope] : undefined;
-    const shown = picture && inline.images[own?.field ?? picture.field ?? ''];
+    const shown = picture && pictureOf(inline, own?.field ?? picture.field);
     const align = String(paint['text-align']?.[1] ?? '').replace('start', 'left').replace('end', 'right');
     const weight = paint['font-weight']?.[0] === 'number' ? Number(paint['font-weight'][1]) : undefined;
     const radius = paint['border-radius'];
@@ -165,27 +167,38 @@ export const CanvasStyle = memo(function CanvasStyle({ node, tree, inline, width
                 value={radius?.[0] === 'px' && radius.length === 2 ? Number(radius[1]) : undefined} shown={measured['border-radius']} set={n => apply('border-radius', ['px', n])}/>
                 {radius && (radius[0] !== 'px' || radius.length > 2) ? cssValue(radius)?.replaceAll('cqw', 'vw') : 'px'}</label>}
             {open === 'why' && <p>This is a built-in section. It comes with ready-made choices, so it always fits the site’s design. Color, weight, free spacing and corners can be set on elements of an imported page.</p>}
-            {open === 'image' && picture && <Pictures {...{ node, inline, scope, patch }}/>}
+            {open === 'image' && picture && <Pictures key={node.id} {...{ node, inline, scope, patch, setOpen }}/>}
             {open === 'alt' && shown && <Alt key={[picture.field, picture.alt, shown.id, shown.alt].join('|')} value={picture.alt ?? shown.alt} decorative={!!picture.decorative}
                 set={values => patch(node.id, describeImage(node, values))}/>}
         </div>}
     </>;
 });
 
-function Pictures({ node, inline, scope, patch }: Pick<Props, 'node' | 'inline' | 'scope' | 'patch'>) {
+function Pictures({ node, inline, scope, patch, setOpen }: Pick<Props, 'node' | 'inline' | 'scope' | 'patch' | 'setOpen'>) {
     const device = (scope === 'tablet' || scope === 'phone') && perDevice(node, inline) ? scope : undefined;
     const base = resolved(node, inline).field;
     const current = (device && node.sources?.[device]?.field) ?? base;
+    // The library takes a moment to answer. Work from the layer as it is by then, and leave another one alone.
+    const use = (field: string) => patch(node.id, latest => device
+        ? setSource(latest, inline, device, field === resolved(latest, inline).field ? undefined : field) : setImage(latest, inline, field));
+    const here = useRef(false);
+    useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
     return <>
         <div className="sv-pictures">
-            {Object.entries(inline.images).map(([field, image]) => <button key={field} type="button" aria-pressed={field === current} title={image.alt || field} onClick={() => {
-                const change = device ? setSource(node, inline, device, field === base ? undefined : field) : setImage(node, inline, field);
-                if (change) patch(node.id, change);
-            }}><img loading="lazy" src={image.url} alt=""/><span>{field}</span></button>)}
+            {choices(inline).map(([field, image]) => <button key={field} type="button" aria-pressed={field === current} title={image.alt || image.name || field}
+                onClick={() => use(field)}><img loading="lazy" src={image.url} alt=""/><span>{image.name || field}</span></button>)}
         </div>
         <p>{device ? 'For ' + device + ' only. Pick the desktop’s image to use the same one.' : perDevice(node, inline) ? 'For every screen without an image of its own.' : 'For every screen.'}{' '}
-            These are the images published on this page.{inline.entry
-                ? <> To use another, <a href={inline.entry.review} target="_blank" rel="noreferrer">add it to the page in the CMS ↗</a>, publish and reload.</> : ' Others are added to the page in the CMS.'}</p>
+            {inline.mediaLibrary ? 'Above are the images already on this page.' : inline.entry
+                ? <>These are the images published on this page. To use another, <a href={inline.entry.review} target="_blank" rel="noreferrer">add it to the page in the CMS ↗</a>, publish and reload.</>
+                : 'These are the images published on this page. Others are added to the page in the CMS.'}</p>
+        <FromLibrary inline={inline} label="Another image from the media library" pick={(field, image) => {
+            use(field);
+            // A picture nobody has described yet: ask while it is in view.
+            if (device || image.alt || !here.current) return;
+            setOpen('alt');
+            return () => document.querySelector<HTMLElement>('.sv-style .sv-alt input')?.focus();
+        }}/>
     </>;
 }
 

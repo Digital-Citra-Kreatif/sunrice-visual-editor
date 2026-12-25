@@ -2,8 +2,10 @@ import { Bindings } from './Bindings';
 import { useState } from 'react';
 import { ImportedStyles } from './ImportedStyles';
 import { Text, Styles } from './Inline';
+import { FromLibrary } from './FromLibrary';
+import { choices, libraryId, pictureOf } from './pictures';
 import { describeImage, perDevice, setImage, setSource } from './styleEdit';
-import { descendants, duplicate, withChildren, type Inline, type Size, moveSection, type Section, type SectionType } from './model';
+import { descendants, duplicate, withChildren, type Change, type Inline, type Size, moveSection, type Section, type SectionType } from './model';
 
 const names: Record<SectionType, string> = { fragment:'Imported block', cta: 'Call to action', 'article-header': 'Article header', hero: 'Hero', image: 'Image', 'card-group': 'Card group', card: 'Card' };
 
@@ -15,7 +17,7 @@ type Props = {
     fields: Record<string, string>;
     media: Record<string, number>;
     cards?: boolean;
-    inspect?: { width: number; id: string; size: Size; select(id: string): void };
+    inspect?: { width: number; id: string; size: Size; select(id: string): void; patch(id: string, data: Change): void };
     onChange(next: Section[]): void;
 };
 
@@ -50,7 +52,7 @@ export function Sections({ tree, fields, media, cards, inline, saveTitle, remain
                 const pin = mapped?.id ?? section.media;
                 const description = mapped ?? section;
                 const describe = (values: Pick<Section, 'alt' | 'decorative'>) => patch(describeImage(section, values));
-                const image = inline?.images[source ?? ''];
+                const image = inline && pictureOf(inline, source);
                 const controls = <div className="sve-layout-fields">
                     {section.fonts && <button type="button" onClick={() => patch({ fonts: undefined })}>Remove site fonts ({section.fonts.split(',').join(', ')})</button>}
                     {section.emblem && <button type="button" onClick={() => patch({ emblem: undefined })}>Remove vector logo</button>}
@@ -69,30 +71,31 @@ export function Sections({ tree, fields, media, cards, inline, saveTitle, remain
                     {!inline && section.type !== 'image' && <label>Heading<input maxLength={180} value={section.title} onChange={event => patch({ title: event.target.value })} /></label>}
                     {!inline && section.type !== 'card-group' && <label>Caption<textarea aria-label="Caption" maxLength={1000} value={section.caption} onChange={event => patch({ caption: event.target.value })} /></label>}
                     {inline && section.type === 'image' && <fieldset>
-                        <legend>Published image · {inline.locale}</legend>
+                        <legend>Image · {inline.locale}</legend>
                         <div className="sve-layout-picker">
-                            {Object.entries(inline.images).map(([field, choice]) => (
-                                <button key={field} type="button" aria-pressed={field === source && media[field] === pin}
+                            {choices(inline).map(([field, choice]) => (
+                                <button key={field} type="button" aria-pressed={field === source && choice.id === pin}
                                     onClick={() => {
                                         const change = setImage(section, inline, field);
                                         if (change) patch(change);
                                     }}>
                                     <img loading="lazy" src={choice.url} alt={choice.alt} />
-                                    <strong>{field}</strong>
+                                    <strong>{choice.name || field}</strong>
                                     <span>{choice.width && choice.height ? choice.width + ' × ' + choice.height : 'Dimensions unavailable'}</span>
                                 </button>
                             ))}
                         </div>
+                        <FromLibrary inline={inline} label="From the media library" pick={field => inspect?.patch(section.id, latest => setImage(latest, inline, field))}/>
                         {perDevice(section, inline) && <>
                             <p>Desktop is the default. Choose an override for each smaller screen.</p>
                             {(['tablet', 'phone'] as const).map(device => {
                                 const current = section.sources?.[device];
-                                const stale = current && inline.images[current.field]?.id !== current.id;
+                                const stale = current && pictureOf(inline, current.field)?.id !== current.id;
                                 return <label key={device}>{device === 'tablet' ? 'Tablet' : 'Phone'} image
                                     <select value={stale ? '!' : current?.field ?? ''} onChange={event => patch(setSource(section, inline, device, event.target.value))}>
                                         <option value="">Use desktop</option>
                                         {stale && <option disabled value="!">Choose a replacement</option>}
-                                        {Object.keys(inline.images).map(field => <option key={field}>{field}</option>)}
+                                        {choices(inline).map(([field, choice]) => <option key={field} value={field}>{choice.name || field}</option>)}
                                     </select>
                                 </label>;
                             })}
@@ -102,12 +105,13 @@ export function Sections({ tree, fields, media, cards, inline, saveTitle, remain
                             delete bindings.image;
                             patch({ bindings: Object.keys(bindings).length ? bindings : undefined });
                         }}>Restore original image · {section.field}</button>}
-                        {!image || media[source ?? ''] !== pin ? <p role="alert">Select an available published image before saving.</p> : null}
+                        {image?.id === pin ? null : image === undefined && libraryId(source) ? <p role="status">Loading the image…</p>
+                            : <p role="alert">{image === null ? 'This image is no longer in the media library. Choose another before saving.' : 'Choose an available image before saving.'}</p>}
                     </fieldset>}
                     {!inline?.bindings && !section.element && (options.length > 0 || section.field) && (!inline || section.type !== 'image') && <label>{section.type === 'image' ? 'Published image' : 'Published heading'}
                         <select value={section.field ?? ''} onChange={event => patch({ field: event.target.value || null, media: media[event.target.value] ?? null, alt: undefined, decorative: undefined })}>
                             {section.type !== 'image' && <option value="">Local heading</option>}
-                            {section.field && !options.includes(section.field) && <option disabled value={section.field}>{section.field} · unavailable</option>}
+                            {section.field && !options.includes(section.field) && <option disabled value={section.field}>{libraryId(section.field) ? 'Media library image' : section.field + ' · unavailable'}</option>}
                             {options.map(option => <option key={option}>{option}</option>)}
                         </select>
                     </label>}

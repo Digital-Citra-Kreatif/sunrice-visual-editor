@@ -21,6 +21,7 @@ const shared = {
     'react/jsx-runtime': ['Fragment', 'jsx', 'jsxs'],
     'react-dom': ['createPortal', 'flushSync', 'unstable_batchedUpdates', 'version'],
     '@inertiajs/react': ['Head', 'Link', 'router', 'usePage'],
+    '@imajiner/admin-sdk/ui': ['MediaPickerInput'],
 };
 
 const shim = (name) => `const s = globalThis.Sunrice;
@@ -33,7 +34,7 @@ ${shared[name].map((each) => `export const ${each} = m.${each};`).join('\n')}
 const panelModules = {
     name: 'panel-modules',
     setup(build) {
-        build.onResolve({ filter: /^(react|react-dom|@inertiajs\/react)(\/.*)?$/ }, (args) => ({ path: args.path, namespace: 'panel' }));
+        build.onResolve({ filter: /^(react|react-dom|@inertiajs\/react|@imajiner\/admin-sdk)(\/.*)?$/ }, (args) => ({ path: args.path, namespace: 'panel' }));
         build.onLoad({ filter: /.*/, namespace: 'panel' }, (args) => {
             const name = args.path === 'react/jsx-dev-runtime' ? 'react/jsx-runtime' : args.path;
             if (shared[name] !== undefined) {

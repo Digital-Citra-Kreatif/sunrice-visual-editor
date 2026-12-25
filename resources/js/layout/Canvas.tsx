@@ -2,7 +2,8 @@ import { transform } from './brand';
 import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { deviceAt, paint } from './paint';
 import { CanvasTools } from './CanvasTools';
-import { publishedCards, mobileLinks, resolved, insertSibling, inherited, type Inline, type Section, type Size } from './model';
+import { publishedCards, mobileLinks, resolved, insertSibling, inherited, type Change, type Inline, type Picture, type Section, type Size } from './model';
+import { pictureOf } from './pictures';
 
 type Props = {
     tree: Section[];
@@ -15,7 +16,7 @@ type Props = {
     inline: Inline;
     selected: string;
     select(id: string): void;
-    patch(id: string, data: Partial<Section>, step?: string): void;
+    patch(id: string, data: Change, step?: string): void;
     size: Size;
     width: number;
     zoom: number;
@@ -101,6 +102,11 @@ export function edition(node: Section) {
     return node.version ? 'preset-' + node.type + ' edition-' + node.version : undefined;
 }
 
+/** Where an image can't be drawn: why. */
+function Missing({ image }: { image: Picture | null | undefined }) {
+    return image === null ? 'This image is no longer in the media library. Choose another.' : 'Choose an image';
+}
+
 type FragmentProps = { node: Section; inline: Inline; editor?: Props; sampleWidth?: number };
 
 const textTags = ['p', 'figcaption', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li'] as const;
@@ -171,9 +177,9 @@ export function Element({ node, inline, editor, sampleWidth }: FragmentProps) {
     if (tag === 'img') {
         const device = deviceAt(width, inline.widths);
         const source = device === 'phone' || device === 'tablet' ? node.sources?.[device] : undefined;
-        const image = inline.images[source?.field ?? node.field ?? ''];
+        const image = pictureOf(inline, source?.field ?? node.field);
         return image && image.id === (source?.id ?? node.media) ? <img {...attrs} tabIndex={editor ? 0 : undefined}
-            src={image.url} alt={node.decorative ? '' : node.alt ?? image.alt}/> : <span {...attrs}>Choose a published image</span>;
+            src={image.url} alt={node.decorative ? '' : node.alt ?? image.alt}/> : <span {...attrs}><Missing image={image}/></span>;
     }
     if (tag === 'a') return <a {...attrs} tabIndex={editor ? 0 : undefined}>{node.emblem && <Mark raw={node.emblem}/>}{node.label}</a>;
     const Tag = textTags.find(name => name === tag);
@@ -202,7 +208,7 @@ const SectionView = memo(function SectionContent({ node, inline, size, selected,
     Pick<Props, 'inline' | 'size' | 'selected' | 'select' | 'patch' | 'editing'> & { node: Section }) {
     node = resolved(node, inline);
     const Tag = node.type === 'image' ? 'figure' : node.type === 'card' ? 'article' : 'section';
-    const image = inline.images[node.field ?? ''];
+    const image = pictureOf(inline, node.field);
     const styles = presentation(node, size);
     return <Tag className={edition(node)} key={node.id} data-node={node.id} data-kind={node.type} data-selected={node.id === selected} style={styles.box}
         onFocus={event => { event.stopPropagation(); select(node.id); }}
@@ -210,7 +216,7 @@ const SectionView = memo(function SectionContent({ node, inline, size, selected,
         {node.type === 'image' ? image && image.id === node.media
             ? <img tabIndex={0} style={styles.image} src={image.url} alt={node.decorative ? '' : node.alt ?? image.alt}
                 width={image.width ?? undefined} height={image.height ?? undefined} />
-            : <span>Choose a published image</span>
+            : <span><Missing image={image}/></span>
             : <Copy tag={node.type === 'card' ? 'h3' : node.type === 'hero' || node.type === 'article-header' ? 'h1' : 'h2'}
                 value={node.field ? inline.published[node.field] ?? '' : node.title} locked={!!node.field}
                 editing={editing} apply={title => patch(node.id, { title })} />}

@@ -131,6 +131,10 @@ export function changes(before: Section[], after: Section[]): string[] {
 export type Size = 'base' | 'tablet' | 'phone';
 export type Tokens = Partial<Record<Size, Record<string, string>>>;
 export type EntryDraft = { title: string; version: number; review: string };
+export type Picture = { id: number; url: string; alt: string; width: number | null; height: number | null; name?: string };
+/** A change to one layer, or how to work it out from the layer as it is by then. */
+export type Change = Partial<Section> | ((node: Section) => Partial<Section> | undefined);
+
 export type Inline = {
     fontCss?: string;
     fontImport?: { url: string; faces: { family: string; sha256: string }[] } | null;
@@ -153,7 +157,12 @@ export type Inline = {
         cards: Record<string, { id: string; title: string; caption: string }[]>;
     } | null;
     published: Record<string, string>;
-    images: Record<string, { id: number; url: string; alt: string; width: number | null; height: number | null }>;
+    images: Record<string, Picture>;
+    /** The panel's media library, for those who may see it. */
+    mediaLibrary?: string | null;
+    /** The library images in use, by reference: null for one that is gone. */
+    pictures?: Record<string, Picture | null>;
+    keep?(picture: Picture): void;
 };
 
 // Preserve the reserved import prefix across private workspaces and duplicated sections.

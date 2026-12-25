@@ -4,8 +4,10 @@ import { FragmentDialog } from './FragmentDialog';
 import { memo, useCallback, useLayoutEffect, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Library, Upgrade } from './Library';
 import { Canvas } from './Canvas';
+import { FromLibrary } from './FromLibrary';
+import { libraryId } from './pictures';
 import { Sections } from './Sections';
-import { descendants, publishedCards, changes, type Inline, type Section, type Size } from './model';
+import { descendants, publishedCards, changes, type Change, type Inline, type Section, type Size } from './model';
 import type { useDraft } from './draft';
 import type { Props } from './Layouts';
 
@@ -36,7 +38,7 @@ const Layer = memo(function Layer({ node, level, selected, select }: {
     return <button style={level ? { paddingInlineStart: 10 + Math.min(level, 7) * 12 } : undefined} aria-pressed={selected} data-kind={node.type} onClick={() => {
         select(node.id);
     }}>
-        <Icon name={node.type}/><span>{node.hidden && 'Hidden · '}{node.bindings?.cards || node.bindings?.title || node.bindings?.caption || node.bindings?.image?.field || node.field || node.title || (node.element && (node.label || node.caption || node.element)) || names[node.type]}</span>
+        <Icon name={node.type}/><span>{node.hidden && 'Hidden · '}{node.bindings?.cards || node.bindings?.title || node.bindings?.caption || node.bindings?.image?.field || (libraryId(node.field) ? node.alt || names.image : node.field) || node.title || (node.element && (node.label || node.caption || node.element)) || names[node.type]}</span>
     </button>;
 });
 
@@ -116,7 +118,19 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
     // against the latest committed draft, including its current undo history.
     const latest = useRef(draft);
     useLayoutEffect(() => { latest.current = draft; });
-    const patch = useCallback((target: string, data: Partial<Section>, step?: string) => {
+    function addImage(field: string, media: number) {
+        const next = crypto.randomUUID();
+        // The library was asked in between: add to what the page is now.
+        latest.current.update([...latest.current.tree, { id: next, type: 'image', title: '', caption: '', field, media, spacing: 'normal', children: [] }]);
+        reveal(next);
+    }
+    const patch = useCallback((target: string, data: Change, step?: string) => {
+        if (typeof data === 'function') {
+            const node = descendants(latest.current.tree).find(item => item.id === target);
+            const change = node && data(node);
+            if (!change) return;
+            data = change;
+        }
         const update = (node: Section): Section => node.id === target ? { ...node, ...data }
             : node.children.length ? { ...node, children: node.children.map(update) } : node;
         latest.current.update(latest.current.tree.map(update), step && target + step);
@@ -226,7 +240,7 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
                         : 'Too many overrides. Reset some styles first.'}</small>}
                 </div>}
                 {inline.library && current?.version && !current.element && <Upgrade key={current.id} inline={inline} node={current} apply={next => patch(current.id, next)}/>}
-                <Sections inline={inline} inspect={{ id, width, size, select: reveal }} saveTitle={saveTitle} tree={tree} fields={props.fields} media={props.media} onChange={draft.update}/>
+                <Sections inline={inline} inspect={{ id, width, size, select: reveal, patch }} saveTitle={saveTitle} tree={tree} fields={props.fields} media={props.media} onChange={draft.update}/>
                 {inline.entry && (current?.field === 'title' || Object.values(current?.bindings ?? {}).includes('title')) && <a href={inline.entry.review} target="_blank" rel="noreferrer">Review in CMS ↗</a>}
                 <h2>Add section</h2>
                 <div className="sve-layout-actions">{(['hero','image','card-group'] as const).map(type =>
@@ -236,6 +250,7 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
                         draft.update([...tree, { id: next, type, title: '', caption: '', field, media: field ? props.media[field] : null, spacing: 'normal', children: [] }]);
                         reveal(next);
                     }}><Icon name={type}/>{names[type]}</button>)}</div>
+                {all.length < 500 && <FromLibrary inline={inline} label="Image from the media library" pick={(field, image) => addImage(field, image.id)}/>}
             </aside>}
         </div>
     </main>;

@@ -125,6 +125,9 @@ final readonly class LayoutController
                     ? ['url' => route('sunrice.admin.visual-editor.layout.import-font', absolute: false), 'faces' => $faces] : null,
                 'fontCss' => BrandAssets::css(),
                 'images' => (object) $images,
+                // The panel's own picker. It checks who may see the library, and who may upload, itself.
+                'mediaLibrary' => SunriceBridge::mayPickMedia($user) && app('router')->has('sunrice.admin.media.picker')
+                    ? route('sunrice.admin.media.picker', absolute: false) : null,
                 'published' => (object) array_intersect_key(array_filter($fields, 'is_string'), array_flip(array_keys($scope->fields, 'text'))),
             ] : null,
             'endpoints' => [

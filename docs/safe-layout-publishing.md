@@ -559,7 +559,7 @@ a narrow window, gets it in a row under the canvas. It never covers the layer.
   and one of nine places to keep in view), spacing and corners. Replace offers
   the images published on the page. Where pages can be released, picking one
   on Tablet or Phone changes that device only. Double-click an image, or press
-  Enter on it, to open them.
+  Enter on it, to open them. Replace also opens the media library (below).
   The alt text and the decoration mark are for every screen.
 - **Built-in sections** keep their fixed choices: text size, alignment,
   spacing and, where they apply, columns, gap and image fit. **Why fewer
@@ -579,6 +579,51 @@ a narrow window, gets it in a row under the canvas. It never covers the layer.
 
 `BASE_URL=http://127.0.0.1:PORT node tests/Browser/canvas-style.mjs` checks all
 of this on a disposable lab with import and two published images.
+
+### Images from the media library
+
+People who may see the media library (`sunrice.media.view`) can put any of its
+pictures on the canvas, not only the images in the page's fields: **Replace** on
+a selected image, the image controls in the inspector, or **Image from the media
+library** under *Add section*. The dialog is the panel's own, with its folders,
+search and pages of thumbnails, and loads when it is opened. People with
+`sunrice.media.upload` can also upload in it. The file goes through the panel's
+own upload route, with its rules for size, type and dimensions, and is then in
+the library like any other: public at its address as soon as it is uploaded,
+whether or not the draft is published.
+
+A new picture starts with the library's description in the page's language. If
+it has none, the toolbar asks for one.
+
+**What is stored.** A reference to the media record where an image otherwise
+names a field: `"field": "@media/12", "media": 12`, and the same in `sources` for a
+tablet or phone image. Never an address. Drafts and releases made before this
+are unchanged and need no migration. An older version of the package refuses
+to load a layout with such a reference, so put those pages back to a field image
+or restore through Git before downgrading.
+
+**What is checked, and when.** On every save, preview, approval, publication
+and rollback the server looks the record up again. It refuses one that is
+missing, in the trash, not on the public disk or not publicly readable, not a
+picture (SVG files and icons are not accepted either), or not served from this
+site's `/storage/`. The person asking needs `sunrice.media.view` as well as their
+right to edit, review or publish. Nothing copies a file or changes who can read it.
+A layout uses at most 100 different library images; they are read in one query.
+
+**When a file in use changes later:**
+
+| In the library | The live page | Drafts, approvals and older releases |
+|---|---|---|
+| Moved to the trash or deleted | Stays, without that image. A phone or tablet image falls back to the desktop's. | Can't be saved, approved, published or restored until another image is chosen or the file is restored. |
+| Restored from the trash | Shows the image again | Work again |
+| Replaced by another picture | Shows the new one, as everywhere on the site | An approval given before is no longer valid: review again |
+| Replaced by something that is no picture | As for the trash | As for the trash |
+
+The library shows the published layout under *Used by*, and asks before a file
+in use is deleted. Drafts and older releases are not listed there.
+
+`BASE_URL=http://127.0.0.1:PORT node tests/Browser/canvas-media.mjs` checks the
+canvas side on a disposable lab.
 
 ### Moving and sizing on the canvas
 
