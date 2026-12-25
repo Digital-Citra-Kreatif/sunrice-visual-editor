@@ -24,9 +24,11 @@ export function pageBundle(
     selection: PageSelection,
     logos?: WeakMap<Element, string>,
     measured?: Awaited<ReturnType<typeof measure>>,
+    known = measured,
+    paint?: number,
 ) {
     const { values, design, fields, widths } = selection;
-    const adapted = selection.adapt ? staticPage(root, indices, styles, selection, logos, measured) : undefined;
+    const adapted = selection.adapt ? staticPage(root, indices, styles, selection, logos, measured, known, paint) : undefined;
     if (adapted) {
         root = adapted.root;
         styles = adapted.styles;
@@ -66,6 +68,7 @@ export function pageBundle(
             attributes.set('data-masthead', el.getAttribute('data-masthead')!);
         if (adapted && el.hasAttribute('data-anchor')) attributes.set('data-anchor', el.getAttribute('data-anchor')!);
         if (adapted && el.hasAttribute('data-cover')) attributes.set('data-cover', el.getAttribute('data-cover')!);
+        for (const name of ['data-menu', 'data-fold', 'data-shape', 'data-quiet']) if (adapted && el.hasAttribute(name)) attributes.set(name, el.getAttribute(name)!);
         if (tag === 'a') attributes.set('href', el.getAttribute('href') ?? '');
         if (tag === 'img') {
             if (i === undefined || !fields[i]) throw Error('Map every image to a published CMS field.');
@@ -108,6 +111,10 @@ export function pageBundle(
         left: adapted?.left ?? false,
         report: adapted?.report ?? [],
         counts: adapted?.counts,
+        /** How many popups stay behind, and how many words are in them. */
+        popups: adapted?.popups,
+        /** Where the parts of the file stand, to compare the new page with. */
+        plan: adapted?.plan,
         body: JSON.stringify({ html, files: [{ name: 'page.css', css: css.trim() || 'main{display:block}' }] }),
     };
 }

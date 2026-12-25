@@ -1,0 +1,214 @@
+import type { Box, Looks, Measurement } from './measure';
+
+// Whether the new page looks like its file: where the photos and words of both stand on three screens.
+// The converter says what it was asked to rebuild; the preview says what came of it.
+
+export type Spot = {
+    /** The way to it from the top of the new page: the how manieth child, each time. */
+    path: number[];
+    kind: 'photo' | 'text';
+    name: string;
+    /** The section of the file it belongs to. */
+    band: number;
+    /** Where the file has it: computer, tablet, phone. */
+    boxes: (Box | undefined)[];
+    /** The file only shows it after something is pressed or scrolled, so it may also stay out of sight here. */
+    shy?: boolean;
+};
+export type Outline = {
+    /** How long the file is on each screen. */
+    lengths: (number | undefined)[];
+    bands: { name: string; boxes: (Box | undefined)[] }[];
+    spots: Spot[];
+    /** How many photos and drawings of each section visitors see in the file, and not one like them on the new page. */
+    without?: [number, number][];
+    /** Parts of the file that wait for a script or for scrolling, and are in sight on the new page. */
+    revealed?: Element[];
+    /** How much of the look of the file comes from where it isn't read: another site, or a script. */
+    unread?: 'some' | 'most';
+};
+/** The new page as it is drawn: its length, and the boxes of the parts by their place in the outline. */
+export type Drawn = { length: number; boxes: (Box | undefined)[] };
+export type Verdict = {
+    /** close: like the file. check: some of it isn't. far: this isn't the page of the file. */
+    level: 'close' | 'check' | 'far';
+    lines: string[];
+    /** The sections that differ, the most different first. */
+    sections: { name: string; why: string }[];
+};
+
+const tidy = (text: string | null | undefined) => (text ?? '').replace(/\s+/g, ' ').trim();
+const short = (text: string, most = 48) => text.length > most ? text.slice(0, most - 1).trimEnd() + '…' : text;
+const box = (look: Box | undefined): Box | undefined => look && { x: look.x, y: look.y, width: look.width, height: look.height };
+const area = (own: Box) => own.width * own.height;
+
+export function outline(root: DocumentFragment, frame: Element, from: Map<Element, Element>, places: Map<Element, Looks>, measured: Measurement): Outline {
+    const looks = (el: Element) => measured.looks.get(el);
+    const tall = (el: Element) => !!looks(el)?.some(look => look && look.height >= 60 && look.width >= look.height * 0.2);
+    let sources = Array.from(root.children).filter(el => looks(el));
+    // The page inside its wrappers: header, sections and footer.
+    for (let n = 0; n < 8; n++) {
+        const next = sources.flatMap(el => el.matches('main,div,body') && Array.from(el.children).filter(tall).length > 1 && el.querySelector('section,header,footer,article,main') ? Array.from(el.children).filter(child => looks(child)) : [el]);
+        if (next.length === sources.length && next.every((el, i) => el === sources[i])) break;
+        sources = next;
+    }
+    sources = sources.filter(tall);
+    // A section with only a drawing or a colour in it has nothing to compare. Such drawings are in the list of what stayed behind.
+    sources = sources.filter(el => !!el.querySelector('img') || el.localName === 'img' || Array.from(el.querySelectorAll('*')).concat(el).some(part => !part.closest('svg,script,style') && looks(part)?.some(Boolean) && Array.from(part.childNodes).some(node => node.nodeType === 3 && node.textContent?.trim())));
+    /** Faded away, or cut off by a frame around it. */
+    const shy = (el: Element, own: Looks) => own.every((look, at) => {
+        if (!look) return true;
+        for (let up: Element | null = el; up; up = up.parentElement) {
+            const frame = looks(up)?.[at];
+            if (frame?.faint) return true;
+            if (up === el || !frame?.clip) continue;
+            const wide = Math.min(look.x + look.width, frame.x + frame.width) - Math.max(look.x, frame.x), high = Math.min(look.y + look.height, frame.y + frame.height) - Math.max(look.y, frame.y);
+            if (wide < look.width / 2 || high < look.height / 2) return true;
+        }
+        return false;
+    });
+    /** Its words, with a space where the file goes on to another line. */
+    const spoken = (el: Node | null): string => Array.from(el?.childNodes ?? [], node => node.nodeType === 3 ? node.textContent ?? '' : (node as Element).localName === 'br' ? ' '
+        : looks(node as Element)?.find(Boolean)?.style.display.startsWith('inline') ? spoken(node) : ' ' + spoken(node) + ' ').join('');
+    const bands = sources.map(el => {
+        const title = tidy(spoken(el.querySelector('h1,h2,h3,h4')));
+        const words = tidy(el.getAttribute('aria-label') ?? '') || tidy(Array.from(el.querySelectorAll('p,li,label,a,span,div')).find(part => !part.childElementCount && tidy(part.textContent).length > 2)?.textContent);
+        return { name: el.localName === 'header' ? 'Header' : el.localName === 'footer' ? 'Footer' : title ? '“' + short(title) + '”' : words ? 'The part with “' + short(words) + '”' : 'A part without words', boxes: looks(el)!.map(box) };
+    });
+    const spots: Spot[] = [];
+    const revealed = new Set<Element>();
+    (function walk(el: Element, path: number[], above?: Element) {
+        // What can be opened, or slid into sight, isn't where the file had it.
+        if (el.matches('[data-menu],[data-shape],[data-spare]')) return;
+        // What lies over something else and is faded away waits for the pointer, or for its turn.
+        for (let up = from.get(el); up && !revealed.has(up); up = up.parentElement ?? undefined) if (looks(up)?.some(Boolean) && looks(up)!.some(look => look?.faint) && !measured.pointed.has(up) && looks(up)!.every(look => !look?.loose)) revealed.add(up);
+        const photo = el.localName === 'img';
+        // Words that stood loose in a part of the file have no part of their own there.
+        const source = from.get(el) ?? above;
+        const seen = places.get(el) ?? (from.has(el) ? looks(from.get(el)!) : undefined);
+        if (seen && (photo || (!el.childElementCount && tidy(el.textContent)))) {
+            let band = -1, top: Element | null | undefined = source;
+            for (; top && band < 0; top = top.parentElement) band = sources.indexOf(top);
+            if (band >= 0) spots.push({ path, band, kind: photo ? 'photo' : 'text', name: photo ? tidy(source?.getAttribute('alt')) || decodeURIComponent((source?.getAttribute('src') ?? '').split('/').pop() ?? '') || 'Photo' : short(tidy(el.textContent)), boxes: seen.map(box), ...(!source || !looks(source) || shy(source, seen) ? { shy: true } : {}) });
+        }
+        Array.from(el.children).forEach((child, n) => walk(child, [...path, n], source));
+    })(frame, []);
+    // Whatever the reason: not in the folder, no photo chosen, or left out here.
+    const kept = new Set(Array.from(frame.querySelectorAll('img,[data-emblem]')).flatMap(at => { const own = from.get(at); return own ? [own, ...own.querySelectorAll('img')].map(img => img.getAttribute('src')) : []; }));
+    const without = sources.map(top => { const gone = Array.from(top.querySelectorAll('img')).concat(top.matches('img') ? [top as HTMLImageElement] : [])
+        .filter(img => { const own = looks(img); return own?.some(look => look && area(look) >= 1600) && !kept.has(img.getAttribute('src')) && !shy(img, own); }), drawn = gone.filter(img => /\.svg$|^data:image\/svg/i.test(img.getAttribute('src') ?? '')).length; return [gone.length - drawn, drawn] as [number, number]; });
+    return { lengths: measured.page.map(look => look?.height), bands, spots, without, revealed: Array.from(revealed) };
+}
+
+const screens = ['a computer', 'a tablet', 'a phone'];
+const times = (ratio: number) => (ratio >= 10 ? Math.round(ratio) : Math.round(ratio * 10) / 10) + ' times';
+/** “on a computer and a phone” */
+const on = (at: number[]) => at.length === 3 ? 'on every screen' : 'on ' + at.map(i => screens[i]).join(' and ');
+const around = (boxes: Box[]): Box | undefined => {
+    if (!boxes.length) return;
+    const x = Math.min(...boxes.map(own => own.x)), y = Math.min(...boxes.map(own => own.y));
+    return { x, y, width: Math.max(...boxes.map(own => own.x + own.width)) - x, height: Math.max(...boxes.map(own => own.y + own.height)) - y };
+};
+
+/** How far words or a photo moved sideways. The box of words can be wider than they are, on either side. */
+const aside = (a: Box, z: Box) => Math.min(Math.abs(a.x - z.x), Math.abs(a.x + a.width - z.x - z.width), Math.abs(a.x + a.width / 2 - z.x - z.width / 2));
+
+/** What differs between the file and the new page, in plain words. `drawn` has one entry for each screen. */
+export function compare(file: Outline, drawn: Drawn[]): Verdict {
+    const lines: string[] = [];
+    let far = false;
+    const found = new Map<number, { score: number; why: string[] }>();
+    const blame = (band: number, score: number, why: string) => {
+        const own = found.get(band) ?? { score: 0, why: [] };
+        own.score += score;
+        if (!own.why.includes(why)) own.why.push(why);
+        found.set(band, own);
+    };
+    /** The same thing said once, with the screens it is true on. */
+    const say = <T>(items: { at: number; key: T; size: number }[], words: (key: T, size: number, at: number[]) => void) => {
+        for (const key of new Set(items.map(item => item.key))) {
+            const same = items.filter(item => item.key === key);
+            words(key, Math.max(...same.map(item => item.size)), same.map(item => item.at));
+        }
+    };
+
+    // A page can do without a drawing sooner than without its photos.
+    file.without?.forEach(([photos, drawings], band) => {
+        const some = [photos && (photos === 1 ? 'a photo' : photos + ' photos'), drawings && (drawings === 1 ? 'a drawing' : drawings + ' drawings')].filter(Boolean);
+        if (some.length) blame(band, photos ? 2 : 0.5, some.join(' and ') + ' of it did not come along');
+    });
+    // Then the file itself is not drawn as visitors see it, and being like it says little.
+    if (file.unread) lines.push((file.unread === 'most' ? 'Most of' : 'Some of') + ' the look of your file comes from another site or from a script, and that can’t be read here. Compare the new page with the real website instead.');
+    if (file.unread === 'most') far = true;
+
+    const long: { at: number; key: 'longer' | 'shorter'; size: number }[] = [];
+    drawn.forEach(({ length }, at) => {
+        const own = file.lengths[at];
+        if (!own || !length) return;
+        const ratio = length / own;
+        if (ratio > 1.5 || ratio < 0.65) far = true;
+        if (ratio > 1.15) long.push({ at, key: 'longer', size: ratio });
+        else if (ratio < 0.85) long.push({ at, key: 'shorter', size: 1 / ratio });
+    });
+    say(long, (key, size, at) => lines.push('The new page is ' + (size >= 1.95 ? times(size) + ' as ' + (key === 'longer' ? 'long' : 'short') : Math.round((key === 'longer' ? size - 1 : 1 - 1 / size) * 100) + '% ' + key) + ' ' + on(at) + '.'));
+
+    const grown: { at: number; key: number; size: number }[] = [];
+    drawn.forEach(({ boxes }, at) => file.spots.forEach((spot, n) => {
+        const [was, is] = [spot.boxes[at], boxes[n]];
+        if (spot.kind !== 'photo' || !was || !is || area(was) < 1600) return;
+        const ratio = area(is) / area(was);
+        if (ratio <= 1.5) return;
+        grown.push({ at, key: n, size: ratio });
+        if (ratio >= 4 && area(is) > 40000) far = true;
+    }));
+    say(grown, (n, size, at) => {
+        lines.push('The photo “' + short(file.spots[n].name) + '” is drawn ' + times(size) + ' as large as in the file ' + on(at) + '.');
+        blame(file.spots[n].band, size, 'a photo is too large');
+    });
+
+    // A photo that didn't load, or shrank away. One that is seen on no screen of the file is no loss.
+    const lost: { at: number; key: number; size: number }[] = [], small: typeof lost = [];
+    drawn.forEach(({ boxes }, at) => file.spots.forEach((spot, n) => {
+        const [was, is] = [spot.boxes[at], boxes[n]];
+        if (spot.kind !== 'photo' || spot.shy || !was || area(was) < 1600 || was.x + was.width <= 0 || was.x >= [1440, 820, 390][at]) return;
+        // Of a section that is gone as a whole, that is said below.
+        if (!is && !file.spots.some((other, k) => other.band === spot.band && boxes[k])) return;
+        if (!is) lost.push({ at, key: n, size: 0 });
+        else if (area(is) < area(was) / 5) small.push({ at, key: n, size: 0 });
+    }));
+    for (const [items, how, why] of [[lost, 'can’t be seen', 'a photo is missing'], [small, 'is much smaller than in the file', 'a photo is too small']] as const) say(items, (n, _, at) => {
+        lines.push('The photo “' + short(file.spots[n].name) + '” ' + how + ' ' + on(at) + '.');
+        blame(file.spots[n].band, 2, why);
+    });
+
+    // Where each section came to stand, by the parts of it that are drawn.
+    let broken = 0;
+    drawn.forEach(({ boxes }, at) => {
+        const width = [1440, 820, 390][at];
+        const tops: { band: number; was: number; is: number }[] = [];
+        file.bands.forEach((band, b) => {
+            const pairs = file.spots.flatMap((spot, n) => spot.band === b && (!spot.shy || boxes[n]) && spot.boxes[at] && spot.boxes[at]!.x > -1 && spot.boxes[at]!.x < width ? [[spot.boxes[at]!, boxes[n]] as const] : []);
+            if (!band.boxes[at] || pairs.length === 0) return;
+            const there = pairs.filter((pair): pair is [Box, Box] => !!pair[1] && area(pair[1]) > 0);
+            if (!there.length) { blame(b, 5, 'none of it can be seen ' + on([at])); far = true; return; }
+            const [was, is] = [around(there.map(pair => pair[0]))!, around(there.map(pair => pair[1]))!];
+            tops.push({ band: b, was: was.y, is: is.y });
+            const ratio = is.height / was.height;
+            if (Math.abs(is.height - was.height) > 120 && (ratio > 1.4 || ratio < 0.6)) blame(b, Math.max(ratio, 1 / ratio), ratio > 1 ? 'it is much longer' : 'it is much shorter');
+            // A part that went elsewhere: beside what it stood under, or under what it stood beside.
+            const moved = there.filter(([a, z]) => aside(a, z) > width * 0.15 || Math.abs((a.y - was.y) - (z.y - is.y)) > Math.max(120, was.height * 0.3));
+            if (moved.length >= 2 && moved.length / there.length > 0.3) blame(b, 1 + 2 * moved.length / there.length, 'its parts stand in other places');
+            else if (there.length / pairs.length < 0.6) blame(b, 1, 'parts of it can’t be seen');
+        });
+        for (const one of tops) if (tops.some(other => other.was + 80 < one.was && other.is > one.is + 80)) { blame(one.band, 2, 'it stands in another order'); broken++; }
+    });
+    const sections = Array.from(found).sort((a, b) => b[1].score - a[1].score).map(([band, { why }]) => ({ name: file.bands[band].name, why: why.join(' and ') }));
+    let gone = 0;
+    for (const [b, band] of file.bands.entries()) if (!file.spots.some(spot => spot.band === b) && band.boxes.some(own => own && own.height > 200)) {
+        sections.unshift({ name: band.name, why: 'nothing of it came along' });
+        gone += Math.max(...band.boxes.map((own, at) => (own?.height ?? 0) / (file.lengths[at] || Infinity)));
+    }
+    if (gone > 0.1) far = true;
+    if (broken > 1 || Array.from(found.values()).filter(({ score }) => score >= 1).length + (sections.length - found.size) > file.bands.length / 2) far = true;
+    return { level: far ? 'far' : lines.length || sections.length ? 'check' : 'close', lines, sections };
+}

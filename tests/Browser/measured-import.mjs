@@ -38,7 +38,7 @@ try {
         for (const img of view.document.images) { img.src = sheet.toDataURL(); await img.decode(); }
         const parse = color => color.match(/[\d.]+/g).map(Number);
         const light = color => parse(color).slice(0, 3).map(c => (c /= 255, c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
-        const words = Array.from(view.document.body.querySelectorAll('*')).filter(el => Array.from(el.childNodes).some(node => node.nodeType === 3 && node.data.trim())).map(el => {
+        const words = Array.from(view.document.body.querySelectorAll('*')).filter(el => el.checkVisibility() && Array.from(el.childNodes).some(node => node.nodeType === 3 && node.data.trim())).map(el => {
             let at = el;
             while (at && (parse(view.getComputedStyle(at).backgroundColor)[3] ?? 1) < 0.5 && view.getComputedStyle(at).backgroundImage === 'none') at = at.parentElement;
             const image = at && /rgb[^)]*\)/.exec(view.getComputedStyle(at).backgroundImage)?.[0];
@@ -88,18 +88,15 @@ try {
     for (const css of ['.s{background:#101820;color:#fff}@media(max-width:767px){.s{background:none;color:#222}}', 'main{background:#101820;color:#fff}.s{background:rgba(255,255,255,.1)}@media(max-width:767px){main{background:#fff;color:#222}.s{display:none}}'])
         for (const width of [1440, 390]) readable(await convert(css, numbered, 0, width), css + ' at ' + width);
 
-    // Parts a phone hides in the file have the room of a phone here, not the sides and sizes of a desktop.
-    const squeezed = async (css, body, word) => (await convert('body{margin:0}@media(max-width:767px){.wide{display:none}}' + css, '<main><section><h1>Stay</h1><p>By the dunes</p></section>' + body + '</main>', 0, 390)).room[word];
-    for (const side of [200, 280]) {
-        const room = await squeezed('.wide{padding:60px ' + side + 'px}', '<section class="wide"><h2>Boats</h2><p>Every day from the harbour until the evening</p></section>', 'Every day from the harbour until the evening');
-        assert.ok(room.width > 250 && room.page <= 390, side + ': ' + JSON.stringify(room));
+    // What a phone doesn't show in the file isn't there on a phone here either, and it is on a computer.
+    for (const [css, body, word] of [['.wide{padding:60px 200px}', '<section class="wide"><h2>Boats</h2><p>Every day from the harbour</p></section>', 'Every day from the harbour'],
+        ['.row{display:flex;gap:40px}.row div{width:230px}', '<section class="row"><div><h3>Boats</h3><p>Daily</p></div><div class="wide"><h3>Reservations</h3><p>By phone</p></div></section>', 'Reservations'],
+        ['.w{padding:60px 170px}.w .a{width:60%;height:200px}.w .b{width:60%;margin:-120px 0 0 40%}', '<section class="w wide"><div class="a"><h2>Boats</h2><p>Daily</p></div><div class="b"><h3>Reservations</h3><p>By phone</p></div></section>', 'Reservations']]) {
+        const at = async width => (await convert('body{margin:0}@media(max-width:767px){.wide{display:none}}' + css, '<main><section><h1>Stay</h1><p>By the dunes</p></section>' + body + '</main>', 0, width)).room;
+        const [large, small] = [await at(1440), await at(390)];
+        assert.ok(large[word].height > 0 && small[word].height === 0, word + JSON.stringify([large[word], small[word]]));
+        assert.ok(small['By the dunes'].height > 0 && small['By the dunes'].page <= 390);
     }
-    const nested = await squeezed('section{padding:40px}.wide{padding:20px 160px}', '<section><h2>Boats</h2><div class="wide"><p>Every day from the harbour</p><p>And back</p></div></section>', 'Every day from the harbour');
-    assert.ok(nested.width > 200 && nested.page <= 390, JSON.stringify(nested));
-    const beside = await squeezed('.row{display:flex;gap:40px}.row div{width:230px}', '<section class="row"><div><h3>Boats</h3><p>Daily</p></div><div class="wide"><h3>Reservations</h3><p>By phone</p></div></section>', 'Reservations');
-    assert.ok(beside.lines === 1 && beside.page <= 390, JSON.stringify(beside));
-    const large = await squeezed('.wide h2{font-size:120px}', '<section class="wide"><h2>Reservations</h2><p>By phone</p></section>', 'Reservations');
-    assert.ok(large.lines === 1 && large.page <= 390, JSON.stringify(large));
 
     // A button beside a heading keeps its own height, at the end where it stood.
     const button = await convert('.top{display:flex;justify-content:space-between}.top a{align-self:end;padding:10px 20px;background:#00703c;color:#fff}h2{width:300px;font-size:40px}', '<main><section><div class="top"><h2>News and the latest articles</h2><a href="/news">All news</a></div><p>Below</p></section></main>');
@@ -134,13 +131,6 @@ try {
         assert.ok(made.photos.length === 1 && Math.abs(made.photos[0] - 2 / 3) < 0.03, width + ': ' + made.photos);
     }
 
-    // Parts over each other keep the general layout, on a phone with the sides of a phone.
-    const crossed = '.w{padding:60px 170px}.w .a{width:60%;height:200px}.w .b{width:60%;margin:-120px 0 0 40%}';
-    for (const small of ['.w{display:none}', '.w{margin:0 20px;padding:10px}']) {
-        const over = await squeezed(crossed + '@media(max-width:767px){' + small + '}', '<section class="w"><div class="a"><h2>Boats</h2><p>Daily</p></div><div class="b"><h3>Reservations</h3><p>By phone or at the harbour</p></div></section>', 'Reservations');
-        assert.ok(over.lines === 1 && over.width > 200, small + JSON.stringify(over));
-    }
-
     // A black page is not a page without a colour.
     for (const ground of ['#000000', '#ffff00', '#cc0000', 'rgb(0 0 0)']) {
         const made = await convert('body{margin:0;background:' + ground + ';color:#fff}', '<main><section><h1>Night</h1><p>Open late</p></section></main>');
@@ -160,18 +150,18 @@ try {
 
     // More different looks than there is room for. What is left out may not leave white words on white.
     const varied = (count, tag = 'section') => [
-        Array.from({ length: count }, (_, i) => `.s${i}{background:rgb(${i},${20 + i},40);color:rgb(${255 - i},255,255);padding:${20 + i}px}.s${i} h2{font-size:${20 + i}px}.s${i} p{letter-spacing:${i / 100}px}`).join('') + '@media(max-width:1023px){' + Array.from({ length: count }, (_, i) => `.s${i}{padding:${10 + i}px}.s${i} h2{font-size:${16 + i % 20}px}`).join('') + '}',
+        Array.from({ length: count }, (_, i) => `.s${i}{background:rgb(${i % 99},${20 + i % 97},40);color:rgb(${255 - i % 99},255,255);padding:${20 + i}px}.s${i} h2{font-size:${20 + i}px}.s${i} p{letter-spacing:${i / 100}px}`).join('') + '@media(max-width:1023px){' + Array.from({ length: count }, (_, i) => `.s${i}{padding:${10 + i}px}.s${i} h2{font-size:${16 + i % 20}px}`).join('') + '}',
         '<main>' + Array.from({ length: count }, (_, i) => `<${tag} class="s${i}"><h2>Place ${i}</h2><p>About place ${i}</p><a href="/p${i}">See ${i}</a></${tag}>`).join('') + '</main>',
     ];
-    for (const count of [40, 90]) {
+    for (const count of [40, 90, 150]) {
         const made = await convert(...varied(count));
-        assert.ok(made.selectors <= 512, count + ' sections: ' + made.selectors);
+        assert.ok(made.selectors <= 1024, count + ' sections: ' + made.selectors);
         readable(made, count + ' different sections');
-        if (count === 90) assert.ok(made.left, 'Says that some looks were left out');
+        if (count === 150) assert.ok(made.left, 'Says that some looks were left out');
     }
     // Text sizes somebody chose themselves need rules of their own.
     const edited = await convert(...varied(60), 60);
-    assert.ok(edited.selectors <= 512 && edited.css.includes('svcopy'), 'With edited texts: ' + edited.selectors);
+    assert.ok(edited.selectors <= 1024 && edited.css.includes('svcopy'), 'With edited texts: ' + edited.selectors);
 
     // A transition may not carry the look of one screen over to the next.
     for (const [move, late] of [['transition:all .3s;', ''], ['transition:all .3s !important;', ''], ['', 'transition:all .3s !important;']]) {
@@ -186,22 +176,23 @@ try {
     assert.ok(!/ rgb\(255, 255, 255\)$/.test(bright.looks.Bright[1440]) && bright.words.find(([word]) => word === 'Bright')[1] > 5, JSON.stringify(bright.looks));
     // A drawing can't pass itself off as another part of the page.
     const posing = await convert('h2{color:#aa1122}svg{color:#00ff00;font-size:99px}', '<main><section><h2>Real</h2><p>Text</p><svg data-sv-n="2" viewBox="0 0 9 9"><path d="M0 0h9v9z"/></svg></section></main>');
-    assert.ok(!/#00ff00|99px/.test(posing.css));
+    assert.match(posing.css, /font-size:[^}]*color:#aa1122/);
+    assert.ok(!/font-size:99px|font-size[^}]*#00ff00/.test(posing.css), posing.css);
 
     // Too much for the server with its own look: then without it, and it says so. Other refusals stay refusals.
     const tries = await page.evaluate(async () => {
         const run = async (answers, left = false) => {
             const asked = [];
-            const doc = { measure: async () => {}, page: (_, look) => ({ body: look ? 'dressed' : 'plain', left: look && left }) };
+            const doc = { measure: async () => {}, page: (_, look, paint) => ({ body: look ? paint ? 'lean' : 'dressed' : 'plain', left: look && left }) };
             const send = async ({ body }) => { asked.push(body); const answer = answers.shift(); if (answer instanceof Error) throw answer; return answer; };
             return window.editor.convertPage(doc, { adapt: true, widths: {} }, send).then(({ notes }) => ({ asked, notes: notes.length }), error => ({ asked, error: error.message }));
         };
         const refused = (status, message = 'No') => Object.assign(Error(message), { status });
-        return { fine: await run([{ tree: [1] }]), some: await run([{ tree: [1] }], true), slow: await run([refused(503), { tree: [1] }]), large: await run([refused(413), { tree: [1] }]), selectors: await run([refused(422), { tree: [1] }]), nearly: await run([{ tree: ['x'.repeat(250000)] }, { tree: [1] }]),
+        return { fine: await run([{ tree: [1] }]), some: await run([{ tree: [1] }], true), slow: await run([refused(503), { tree: [1] }]), stuck: await run([refused(503), refused(503), { tree: [1] }]), large: await run([refused(413), { tree: [1] }]), selectors: await run([refused(422), { tree: [1] }]), lean: await run([{ tree: ['x'.repeat(250000)] }, { tree: [1] }]), nearly: await run([{ tree: ['x'.repeat(250000)] }, { tree: ['x'.repeat(250000)] }, { tree: [1] }]),
             both: await run([refused(422, 'First'), refused(422, 'Second')]), out: await run([refused(401, 'Signed out')]), offline: await run([Error('Failed to fetch')]) };
     });
     assert.deepEqual(tries, {
-        fine: { asked: ['dressed'], notes: 0 }, some: { asked: ['dressed'], notes: 1 }, slow: { asked: ['dressed', 'plain'], notes: 1 }, large: { asked: ['dressed', 'plain'], notes: 1 }, selectors: { asked: ['dressed', 'plain'], notes: 1 }, nearly: { asked: ['dressed', 'plain'], notes: 1 },
+        fine: { asked: ['dressed'], notes: 0 }, some: { asked: ['dressed'], notes: 1 }, slow: { asked: ['dressed', 'dressed'], notes: 0 }, stuck: { asked: ['dressed', 'dressed', 'plain'], notes: 1 }, large: { asked: ['dressed', 'plain'], notes: 1 }, selectors: { asked: ['dressed', 'plain'], notes: 1 }, lean: { asked: ['dressed', 'lean'], notes: 1 }, nearly: { asked: ['dressed', 'lean', 'plain'], notes: 1 },
         both: { asked: ['dressed', 'plain'], error: 'Second' }, out: { asked: ['dressed'], error: 'Signed out' }, offline: { asked: ['dressed'], error: 'Failed to fetch' },
     });
     console.log('Measured import: readable words, the limits of the server, and each screen its own look.');

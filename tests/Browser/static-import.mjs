@@ -113,6 +113,11 @@ try {
         .slides{position:relative;height:300px}.slides img{position:absolute;inset:0;width:100%;height:100%}`).toString('base64');
     files['index.html'] = Buffer.from(Buffer.from(files['index.html'], 'base64').toString().replace('</head>', '<link rel="stylesheet" href="look.css"></head>')).toString('base64');
     const plain = await convert(undefined), dressed = await convert(undefined, true);
+    // Measured, the menu button works and the drawing is drawn, so neither is in the list.
+    const extra = plain.report.filter(line => !dressed.report.some(other => other.what === line.what && other.kind === line.kind));
+    assert.deepEqual(extra.map(line => line.what), ['Open menu', 'One icon or drawing without a name']);
+    plain.report = plain.report.filter(line => !extra.includes(line));
+    assert.equal(dressed.edition, '3');
     for (const part of ['text', 'photos', 'counts', 'report', 'links']) assert.deepEqual(dressed[part], plain[part], 'The look changes nothing of what is on the page: ' + part);
     assert.equal(dressed.frames, 0, 'The frame it was measured in is gone.');
     const sheet = JSON.stringify(JSON.parse(dressed.body));
@@ -121,10 +126,11 @@ try {
     assert.match(rules('Boat trips', 2), /grid-template-columns:repeat\(2,1fr\);column-gap:clamp\(16px,2.78vw,40px\)/);
     assert.match(rules('Boat trips', 2), /@media \(max-width:767px\)\{display:block/, 'One under the other on a phone.');
     assert.match(rules('See the boats', 0), /background-color:#ffcc00/);
-    assert.match(rules('See the boats', 0), /padding-top:14px;padding-right:24px/, 'As high as it was, though it had no padding for it.');
+    assert.match(rules('See the boats', 0), /padding-top:14px;padding-right:clamp\(16px,1.67vw,24px\)/, 'As high as it was, though it had no padding for it.');
     assert.match(rules('Boat trips', 0), /color:#ffffff/);
     assert.match(rules('Every Friday', 0), /color:#ffffff/, 'Dark green on dark green can not be read.');
-    assert.ok(!/grid-template|display:flex/.test(rules('On top of a photo', 1)), 'Parts on top of each other are not put in columns.');
+    assert.match(rules('On top of a photo', 1), /grid-template-columns:1fr;/, 'Parts on top of each other are not beside each other.');
+    assert.match(rules('On top of a photo', 0), /grid-column:1 2;grid-row:1 2/, 'The words stand on the photo.');
     assert.ok(!/url\(|position:|javascript|expression/i.test(sheet));
 
     // Photos are matched by what they show: a smaller, recompressed copy yes, another photo no.

@@ -1,11 +1,13 @@
 import { LayoutHints } from './layoutHints';
-import { emblem, family, linkIcon } from './brand';
+import { drawing, emblem, family, linkIcon } from './brand';
 import { SectionFlow } from './sectionFlow';
 import { readLink } from './links';
-import { hard, lossReport, visible, type Fate } from './lossReport';
+import { between, hard, lossReport, plain, popupsOf, popupWords, straight, visible, ways, type Fate } from './lossReport';
 import type { PageSelection } from './pageTransfer';
+import { outline } from './compare';
 import { dress } from './dress';
-import type { measure } from './measure';
+import { structure, drawn } from './structure';
+import { pieces, type measure } from './measure.ts';
 
 // Adapt a site to reading order. Never insert its nodes or styles in the panel.
 // These rules only describe the closed, server-validated fragment dialect.
@@ -35,6 +37,13 @@ a{text-decoration:underline}header a,footer a{color:#fff;text-decoration:none}he
 .cover p{max-width:440px;font-size:17px}
 @media (max-width:900px){section{padding:24px}.grid{grid-template-columns:1fr}.cover{padding:24px}h1{font-size:36px}h2{font-size:28px}nav{gap:10px}}
 `;
+
+// With its measured look every part has a rule of its own (dress.ts), and the rest is the stylesheet of its edition.
+const plainly = '.frame{font-family:system-ui;line-height:1.5;color:#202933;background-color:#fff;overflow-wrap:break-word}';
+
+const inline = /^(b|strong|span|small|i|em|time|u|s|mark|a|button|cite|q|abbr|code|sub|sup|ins|del|dfn|kbd|samp|var|data|bdi|bdo)$/;
+
+const xhtml = 'http://www.w3.org/1999/xhtml';
 
 // Read only literal heading typography and hero
 // alignment. Never adopt the sheet, follow imports or copy a raw rule.
@@ -173,6 +182,10 @@ export function staticPage(
     selection: PageSelection,
     logos?: WeakMap<Element, string>,
     measured?: Awaited<ReturnType<typeof measure>>,
+    /** The same, also when the page is made without the look of the file. */
+    known = measured,
+    /** How many characters of small drawings the page has room for. */
+    paint = 44000,
 ) {
     // The source of each new element.
     const from = new Map<Element, Element>();
@@ -240,7 +253,14 @@ export function staticPage(
     const frame = document.createElement('div');
     frame.className = 'frame';
     // The newest of src/Layout/Editions.php.
-    frame.dataset.edition = '2';
+    frame.dataset.edition = measured ? '3' : '2';
+    // Where words of a part stand that have no element of their own.
+    const words = new Map<Element, [Element, number]>();
+    const spots = new Map<number, [Element, number]>();
+    if (measured) for (const el of root.querySelectorAll('*')) el.childNodes.forEach((node, n) => { const i = node.nodeType === 3 ? indices.get(node) : undefined; if (i !== undefined) spots.set(i, [el, n]); });
+    /** How a part looks, also one that only shows once something is pressed. */
+    const looksOf = (el: Element) => measured?.looks.get(el) ?? measured?.opened.get(el);
+    let burger: Element | undefined;
     out.append(frame);
     if (bodyFont || titleFont) {
         frame.dataset.fonts = [bodyFont ?? 'system-ui', titleFont].filter(Boolean).join(',');
@@ -263,10 +283,19 @@ export function staticPage(
     const linked = new WeakSet<Node>();
     /** Copy it, leave it out, or take only the photos out of a decoration. */
     function part(el: Element): 'copy' | 'omit' | 'photos' {
-        if (el.namespaceURI !== 'http://www.w3.org/1999/xhtml' || el.matches(hard)) return 'omit';
+        if (el.namespaceURI !== xhtml || el.matches(hard)) return 'omit';
         const decoration = el.getAttribute('aria-hidden') === 'true';
         const hidden = el.hasAttribute('hidden');
+        if (known?.curtains.has(el)) return 'omit';
+        // Only a name for a picture that is pressed is worth keeping from what nobody sees.
+        if (measured?.spoken.has(el) && !el.closest('a,button')?.querySelector('svg,img')) return 'omit';
         if (!decoration && !hidden && !el.hasAttribute('inert')) return 'copy';
+        // Large letters in pieces, said as one word to who can't see them.
+        const said = measured && decoration && !hidden && el.parentElement?.closest('[aria-label]');
+        if (said && /^h[1-6]$|^p$/.test(said.localName) && plain(said.textContent) === plain(said.getAttribute('aria-label'))) return 'copy';
+        if (decoration && !hidden && measured && !el.textContent?.trim() && !el.querySelector('img') && el.localName !== 'img') return 'photos';
+        // The links of a phone menu on a page without a header, under the button that opens them.
+        if (burger && !burger.closest('header,nav') && el.localName === 'nav' && el.id && burger.getAttribute('aria-controls') === el.id) return 'copy';
         if (repeats(el) || el.matches('[role=status],[role=alert],[role=menu],[aria-live]')) return 'omit';
         if (hidden) {
             if (el.closest('header')) return 'omit';
@@ -274,6 +303,90 @@ export function staticPage(
             return el.matches('[role=tabpanel]') || controls.has(el.id) || el.querySelector('img,h1,h2,h3,h4,h5,h6') || el.localName === 'img' ? 'copy' : 'omit';
         }
         return decoration ? 'photos' : 'copy';
+    }
+    // Small drawings, as many as the page has room for.
+    const sketched = new Set<Element>();
+    const behind = new Set<Element>();
+    const cards = new Set<Element>();
+    function inked(svg: Element): string | undefined {
+        const look = looksOf(svg)?.find(Boolean);
+        return look?.painted && drawing(svg, look.painted, look.width, look.height);
+    }
+    function spend(mark: string, svg: Element | null): boolean {
+        if (sketched.size >= 64 || paint < mark.length) return false;
+        paint -= mark.length;
+        if (svg) sketched.add(svg);
+        return true;
+    }
+    const words1 = (el: Element): Node => { const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, node => node.textContent?.trim() && !node.parentElement!.closest('svg') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP); return walk.nextNode() ?? el; };
+    /** Puts the icon of a link on the new one. */
+    function adorn(next: HTMLElement, el: Element, icon: Element | null, mark: string | null | undefined, alone: boolean) {
+        if (!icon || !mark || !spend(mark, icon)) return;
+        next.dataset.emblem = mark;
+        if (alone || !el.textContent?.trim()) next.dataset.quiet = 'true';
+        else if (icon.compareDocumentPosition(words1(el)) & Node.DOCUMENT_POSITION_PRECEDING) behind.add(next);
+    }
+    function sketch(el: Element, target: Node, ready?: string) {
+        const parent = el.parentElement;
+        // In a heading or a sentence an icon would break the line in two.
+        if (!parent || parent.closest('h1,h2,h3,h4,h5,h6') || (parent.closest('a,button') && !cards.has(parent.closest('a,button')!)) || !looksOf(el)?.some(Boolean)) return;
+        if (parent.closest('p') && !(parent.localName === 'p' && Array.from(parent.childNodes).filter(node => node !== el && node.textContent?.trim()).length <= 1)) return;
+        const mark = ready ?? inked(el);
+        if (!mark || !spend(mark, el)) return;
+        const shape = document.createElement('div');
+        shape.dataset.shape = 'true';
+        shape.dataset.emblem = mark;
+        from.set(shape, el);
+        target.appendChild(shape);
+    }
+    /** A part without words that draws a colour. */
+    function tint(el: Element, target: Node) {
+        const shape = document.createElement('div');
+        shape.dataset.shape = 'true';
+        from.set(shape, el);
+        target.appendChild(shape);
+    }
+    /** Whether this opens the menu of the header on a small screen. */
+    function opensMenu(el: Element): boolean {
+        const opens = el.getAttribute('aria-controls');
+        if (!(el.closest('header,nav') || opens && root.querySelector('nav#' + CSS.escape(opens))) || !el.matches('button,[role=button],label,a:not([href]),a[href="#"]') || el.querySelector('img') || !measured!.looks.get(el)?.some(Boolean)) return false;
+        const text = label(el);
+        if (text && !/^(menu|buka menu|open menu|☰|≡)$/i.test(text)) return false;
+        const says = [el.getAttribute('aria-label'), el.getAttribute('title'), el.id, el.getAttribute('class'), el.getAttribute('aria-controls'), text].join(' ');
+        return /menu|navi|burger|drawer|☰|≡/i.test(says) && !/search|cari|cart|keranjang|theme|tema|lang|bahasa/i.test(says) && !measured!.looks.get(el)!.every((look, i) => !look || i === 0);
+    }
+    /** Whether the words of a button stand on lines of their own, like a name above a text. */
+    function lined(el: Element): boolean {
+        const icon = el.querySelector('svg');
+        const own = (part: Element) => looksOf(part)?.find(Boolean);
+        // A card with a drawing for a photo, and another for its icon.
+        if (el.querySelectorAll('svg').length > 1) return true;
+        const boxes: { x: number; y: number; width: number; height: number }[] = [];
+        for (const part of [el, ...el.querySelectorAll('*')]) {
+            if (part === icon || !part.closest('svg')) {
+                const look = own(part);
+                // A drawing behind the words is no line of its own.
+                if (part === icon) continue;
+                else if (look && !part.childElementCount && part.textContent?.trim()) boxes.push(look.ink ?? look);
+                else if (look) boxes.push(...(look.texts?.values() ?? []));
+            }
+        }
+        const mark = icon && own(icon);
+        if (mark && !boxes.some(box => box.y + box.height / 2 < mark.y + mark.height)) boxes.push(mark);
+        const low = boxes.sort((a, b) => a.y - b.y)[0];
+        // Or in columns, like a name, a text and an arrow at the end of the line.
+        const row = boxes.filter(box => box !== mark).sort((a, b) => a.x - b.x);
+        return boxes.some(box => box.y >= low.y + low.height - 3) || row.some((box, n) => n > 0 && box.x - row[n - 1].x - row[n - 1].width >= 32);
+    }
+    /** Whether two pieces without a space between them are seen apart: on two lines, or with room between them. */
+    function stand(before: ChildNode, after: ChildNode): boolean {
+        const [a, b] = [before.textContent ?? '', after.textContent ?? ''];
+        if (!/\S$/.test(a) || !/^\S/.test(b)) return false;
+        const box = (node: ChildNode) => (node.nodeType === 1 ? [looksOf(node as Element)] : [looksOf(node.parentElement!)?.map(look => look?.texts?.get(Array.from(node.parentElement!.childNodes).indexOf(node)))]).flatMap(all => all?.find(Boolean) ?? []);
+        const [[one], [two]] = [box(before), box(after)];
+        if (one && two) return two.y + two.height / 2 >= one.y + one.height || two.x >= one.x + one.width + 1.5 || two.x + two.width < one.x;
+        return before.nodeType === 1 && after.nodeType === 1 ? /[\p{L}\p{N}]{2}$/u.test(a) && /^[\p{L}\p{N}]{2}/u.test(b) || /\d[+%]$/.test(a) && /^\p{L}{2}/u.test(b)
+            : /(?:\d{4}|\d[+%])$/.test(a) && /^\p{L}{3}/u.test(b);
     }
     /** Where a link leads, in the form the server takes, or nothing. */
     function address(el: Element): string {
@@ -307,7 +420,7 @@ export function staticPage(
         const img = document.createElement('img');
         from.set(img, el);
         indices.set(img, id);
-        hints.apply(el, img);
+        if (!measured) hints.apply(el, img);
         target.appendChild(img);
     }
     /** One text node for the whole element, remembering which source texts it holds. */
@@ -348,23 +461,24 @@ export function staticPage(
         const next = only && !(el.id && only.localName === 'a') ? only : row;
         if (next === row) from.set(row, el);
         if (el.id && !targets.has(el.id)) targets.set(el.id, next);
-        if (next === row) row.className = 'withlink';
-        if (next === row) hints.apply(el, next);
+        // Buttons beside each other are no sentence.
+        if (next === row && !(measured && Array.from(row.children).every(link => linked.has(link) && ((link as HTMLElement).dataset.quiet || looksOf(from.get(link)!)?.some(look => look && drawn(look)))))) row.className = 'withlink';
+        if (next === row && !measured) hints.apply(el, next);
         target.appendChild(next);
     }
     /** A card's own link moves to its last short line. */
     function destination(el: Element, next: HTMLElement) {
         const to = address(el);
-        const words = label(next.querySelector('h1,h2,h3,h4,h5,h6') ?? next).slice(0, 80);
+        const title = label(next.querySelector('h1,h2,h3,h4,h5,h6') ?? next).slice(0, 80);
         // A photo alone goes by its description, or else by where it led.
-        const heading = words || el.getAttribute('aria-label') || el.querySelector('img[alt]:not([alt=""])')?.getAttribute('alt') || (el.querySelector('img') ? 'Photo' : '');
+        const heading = title || el.getAttribute('aria-label') || el.querySelector('img[alt]:not([alt=""])')?.getAttribute('alt') || (el.querySelector('img') ? 'Photo' : '');
         if (!to) {
             if (heading) fates.set(el, { label: heading, kind: el.localName === 'a' ? 'link' : 'button', lost: '', reason: el.localName === 'a' ? 'address' : 'popup' });
             return;
         }
         const last = Array.from(next.querySelectorAll('p')).filter(p => p.childNodes.length === 1 && p.firstChild!.nodeType === 3 && label(p).length <= 60).pop();
         if (!last) {
-            fates.set(el, { label: heading, kind: 'link', lost: to, reason: words ? 'inside' : 'photo' });
+            fates.set(el, { label: heading, kind: 'link', lost: to, reason: title ? 'inside' : 'photo' });
             return;
         }
         const link = document.createElement('a');
@@ -375,9 +489,10 @@ export function staticPage(
         for (const [id, target] of targets) if (target === last) targets.set(id, next);
         point(link, to, el);
         // It looks like the line it was, not like the card.
-        const line = from.get(last);
+        const line = from.get(last), text = words.get(last);
         if (line) from.set(link, line);
         else from.delete(link);
+        if (text) words.set(link, text);
     }
     function copy(node: Node, target: Node) {
         if (node.nodeType === 3) {
@@ -386,7 +501,8 @@ export function staticPage(
                 if (
                     node.textContent &&
                     !node.textContent.trim() &&
-                    node.parentElement?.closest('p,h1,h2,h3,h4,h5,h6,a,figcaption')
+                    (node.parentElement?.closest('p,h1,h2,h3,h4,h5,h6,a,figcaption')
+                        || (inline.test((node.previousSibling as Element | null)?.localName ?? '') && inline.test((node.nextSibling as Element | null)?.localName ?? '')))
                 )
                     target.appendChild(document.createTextNode(' '));
                 return;
@@ -400,11 +516,17 @@ export function staticPage(
         }
         if (node.nodeType !== 1) return;
         const el = node as Element;
+        if (measured && el.localName === 'svg' && el.namespaceURI !== xhtml) {
+            sketch(el, target);
+            return;
+        }
         const fit = part(el);
         if (fit === 'omit') return;
         if (fit === 'photos') {
             const photos = el.localName === 'img' ? [el] : Array.from(el.querySelectorAll('img'));
             for (const img of photos) if (!repeats(img)) place(img, target);
+            // Its plain colours are part of the picture.
+            if (measured && !el.textContent?.trim()) for (const one of [el, ...el.querySelectorAll('*')]) if (!one.childNodes.length && one.namespaceURI === xhtml && one.localName !== 'img' && looksOf(one)?.some(look => look && drawn(look))) tint(one, target);
             return;
         }
         const tag = el.localName;
@@ -413,27 +535,76 @@ export function staticPage(
             return;
         }
         if (tag === 'img') {
-            place(el, target);
+            const own = measured && indices.get(el) === undefined && logos?.get(el);
+            if (own) sketch(el, target, own);
+            else place(el, target);
             return;
         }
         // A card is built as one big button or link: keep what it shows.
         const pressable = tag === 'a' || tag === 'button';
-        const card = pressable && !!el.querySelector('img,h1,h2,h3,h4,h5,h6,p,ul,ol');
+        const card = pressable && (!!el.querySelector('img,h1,h2,h3,h4,h5,h6,p,ul,ol') || lined(el));
+        if (measured && card) cards.add(el);
         if (tag === 'button' && !card) {
-            if (el.closest('header') && /^(menu|buka menu|tutup)$/i.test(label(el))) return;
+            if (el.closest('header') && /^(menu|buka menu|tutup)$/i.test(label(el)) && (!measured || burger && burger !== el)) return;
             if (el.hasAttribute('aria-pressed')) fates.set(el, { label: label(el), kind: 'button', lost: '', reason: 'filter' });
+        }
+        if (measured && !burger && opensMenu(el)) {
+            burger = el;
+            const menu = document.createElement('div');
+            menu.dataset.menu = 'true';
+            from.set(menu, el);
+            target.appendChild(menu);
+            return;
+        }
+        // An empty part that draws a colour: a veil over a photo, a line, a panel behind a card.
+        if (measured && !pressable && !el.childNodes.length && looksOf(el)?.some(look => look && drawn(look))) {
+            tint(el, target);
+            return;
+        }
+        // Lines the file ends by hand, like those of an address, are parts under each other.
+        const lines = measured && tag === 'p' && !el.closest('a,button') && looksOf(el)?.every(look => !look || look.runs) ? pieces(el) : [];
+        if (lines.length > 1 && lines.filter(line => line.some(node => node.textContent?.trim())).length > 1 && lines.length <= 8 && Array.from(el.children).every(child => child.localName === 'br' || inline.test(child.localName))) {
+            const box = document.createElement('div');
+            from.set(box, el);
+            lines.forEach((line, n) => {
+                const run = document.createDocumentFragment();
+                for (const child of line) copy(child, run);
+                const kids = Array.from(run.children);
+                if (!label(run)) return;
+                if (kids.length && !kids.every(child => linked.has(child))) {
+                    // A piece that is a part of its own. Loose words beside it get one too.
+                    for (const node of Array.from(run.childNodes)) {
+                        if (node.nodeType === 3 && !label(node)) continue;
+                        if (node.nodeType === 1 && !linked.has(node)) { box.append(node); continue; }
+                        const p = document.createElement('p');
+                        p.append(node);
+                        if (node.nodeType === 1) box.append(node); else { merge(p); box.append(p); }
+                    }
+                    return;
+                }
+                const solo = line.filter(node => node.textContent?.trim());
+                const one = solo.length === 1 && solo[0].nodeType === 1 ? solo[0] as Element : undefined;
+                if (kids.length) sentence(document.createElement('p'), run, box);
+                else { const p = document.createElement('p'); p.append(run); merge(p); box.append(p); }
+                const next = box.lastElementChild!;
+                if (linked.has(next)) return;
+                if (one) from.set(next, one); else { from.delete(next); words.set(next, [el, -n - 1]); }
+            });
+            if (el.id && !targets.has(el.id)) targets.set(el.id, box);
+            if (box.childElementCount) target.appendChild(box);
+            return;
         }
         const wrapper = document.createDocumentFragment();
         for (const child of el.childNodes) {
             const before = child.previousSibling;
             // Two pieces side by side in the source stand apart there by their styles. Keep the words apart.
-            if (child.nodeType === 1 && before?.nodeType === 1 && wrapper.lastChild?.nodeType === 3
-                && /[\p{L}\p{N}]{2}$/u.test(before.textContent ?? '') && /^[\p{L}\p{N}]{2}/u.test(child.textContent ?? ''))
-                wrapper.append(' ');
+            if (before && wrapper.lastChild?.nodeType === 3 && (child.nodeType === 1 || before.nodeType === 1) && stand(before, child)) wrapper.append(' ');
             copy(child, wrapper);
         }
         const first = el.firstElementChild;
-        const mark = tag === 'a' && first && marks < 4 && el.closest('header,footer') && !first.matches('[hidden],[inert]')
+        const icon = measured && pressable && !card ? el.querySelector('svg') : null;
+        const inkedIcon = icon && inked(icon);
+        const mark = inkedIcon ? undefined : tag === 'a' && first && marks < 4 && el.closest('header,footer') && !first.matches('[hidden],[inert]')
             ? first.localName === 'svg' ? emblem(first) : logos?.get(first)
             : undefined;
         if (mark && !wrapper.textContent?.trim() && !wrapper.childElementCount) {
@@ -445,6 +616,9 @@ export function staticPage(
             const name = el.getAttribute('aria-label') || el.querySelector('svg title,svg text')?.textContent || el.querySelector('img')?.getAttribute('alt');
             if (name?.trim() && name.length <= 60) wrapper.textContent = name;
         }
+        // An icon to press that has a name, like a social one or a button with an arrow.
+        const alone = inkedIcon && !label(wrapper) && (el.getAttribute('aria-label') || el.getAttribute('title') || el.querySelector('svg title')?.textContent || '').trim().slice(0, 60);
+        if (alone && address(el)) wrapper.textContent = alone;
         if (!wrapper.hasChildNodes()) return;
         if (pressable && !card && wrapper.childElementCount) {
             const texts = Array.from(wrapper.querySelectorAll('*')).flatMap(item => Array.from(item.childNodes)).concat(Array.from(wrapper.childNodes)).filter(node => node.nodeType === 3);
@@ -454,12 +628,18 @@ export function staticPage(
         const textOnly = !wrapper.childElementCount;
         const leaf =
             textOnly &&
-            /^(?:h[1-6]|p|figcaption|a|button|li|dt|dd|b|strong|span|small|i|em|address|time|u|s|mark|label|blockquote)$/.test(
-                tag,
-            );
-        const isInline = /^(b|strong|span|small|i|em|time|u|s|mark|a|button)$/.test(tag);
+            (/^(?:h[1-6]|p|figcaption|li|dt|dd|address|label|blockquote|summary)$/.test(tag) || inline.test(tag));
+        const isInline = inline.test(tag);
         if (tag === 'small' && el.closest('header a,footer a') && textOnly) wrapper.prepend(' ');
-        const line = el.parentElement?.closest('p,h1,h2,h3,h4,h5,h6,a,button,figcaption');
+        const around = el.parentElement?.closest('p,h1,h2,h3,h4,h5,h6,a,button,figcaption');
+        // What stands by itself in a card is a part of it, not a piece of a sentence.
+        const stands = looksOf(el)?.some(look => look && !look.style.display.startsWith('inline'));
+        // A line under a heading in much smaller or larger letters is a line of its own too.
+        const size = (part: Element) => parseFloat(looksOf(part)?.find(Boolean)?.style['font-size'] ?? '') || 0;
+        const other = around && /^h[1-6]$/.test(around.localName) && size(around) > 0 && size(el) > 0 && Math.max(size(el) / size(around), size(around) / size(el)) > 1.25;
+        // A button that is all its line has is a button, and no words of a sentence.
+        const sole = !!around && measured && pressable && around.localName === 'p' && !address(el) && label(around) === label(el);
+        const line = sole || around && stands && (cards.has(around) || around.localName === 'p' || other) ? undefined : around;
         if (isInline && line && !textOnly && Array.from(wrapper.children).every(child => linked.has(child))) {
             target.appendChild(wrapper);
             return;
@@ -471,6 +651,7 @@ export function staticPage(
                 link.append(wrapper);
                 merge(link);
                 linked.add(link);
+                if (measured) adorn(link, el, icon, inkedIcon, !!alone);
                 point(link, to, el);
                 target.appendChild(link);
                 return;
@@ -489,7 +670,12 @@ export function staticPage(
                     keep.add(wrapper.firstChild!);
                 }
             }
+            // Two words with room between them, or on two lines, are two words, whatever is written between them.
+            const [a, b] = [el.previousElementSibling, el].map(part => part && looksOf(part)?.find(Boolean));
+            const apart = stands || (el.previousSibling === el.previousElementSibling && a && b && (b.x - a.x - a.width >= 3 || b.y >= a.y + a.height - 2));
+            if (apart && target.lastChild) target.appendChild(document.createTextNode(' '));
             target.appendChild(wrapper);
+            if (stands) target.appendChild(document.createTextNode(' '));
             return;
         }
         if (tag === 'p' && !textOnly && Array.from(wrapper.children).every(child => linked.has(child))) {
@@ -508,16 +694,22 @@ export function staticPage(
               : 'div';
         const next = document.createElement(name);
         from.set(next, el);
+        if (link) adorn(next, el, icon, inkedIcon, !!alone);
         if (link && mark) {
             next.dataset.emblem = mark;
             marks++;
             note('Reconstructed logo from static paths');
         }
-        if (link && !mark && first?.localName === 'svg' && icons.size < 16)
+        if (!measured && link && !mark && first?.localName === 'svg' && icons.size < 16)
             icons.set(next, first);
         if (link) {
             const to = address(el);
             point(next, to, el);
+            // Its colour can be that of the part that has all of its words.
+            if (measured && !looksOf(el)?.some(look => look && drawn(look))) {
+                const skin = Array.from(el.querySelectorAll('*')).find(one => label(one) === label(el) && label(el) && looksOf(one)?.some(look => look && drawn(look)));
+                if (skin) from.set(next, skin);
+            }
             // A link nobody can follow yet keeps its text and look, and says so in the report.
             if (!to) fates.set(el, { label: label(wrapper), kind: tag === 'a' ? 'link' : 'button', lost: el.getAttribute('href') ?? '', reason: 'address' });
         }
@@ -531,7 +723,12 @@ export function staticPage(
             for (const item of Array.from(wrapper.childNodes)) {
                 if (item.nodeType === 3) {
                     if (!item.textContent?.trim()) continue;
-                    const p = document.createElement('p');
+                    // Words beside a photo in a heading: they are the heading.
+                    const p = document.createElement(measured && /^h[1-6]$/.test(tag) && !next.querySelector(tag) ? tag : 'p');
+                    const spot = spots.get(sources(item)[0]);
+                    // Words in bold beside others, for one: they keep their own look.
+                    if (spot && spot[0] !== el && looksOf(spot[0]) && spot[0].childNodes.length === 1) from.set(p, spot[0]);
+                    else if (spot) words.set(p, spot);
                     p.append(item);
                     next.append(p);
                 } else next.append(item);
@@ -545,7 +742,7 @@ export function staticPage(
                 next.childElementCount > 1
             ) {
                 next.className = el === hero ? 'cover leadcover' : 'cover';
-                if (el !== hero && accents.length < 16) {
+                if (el !== hero && !measured && accents.length < 16) {
                     const height = Array.from(el.classList, key => heights.get(key)).find(Boolean);
                     if (height) {
                         const key = 'panel'+accents.length;
@@ -555,6 +752,13 @@ export function staticPage(
                 }
                 next.setAttribute('data-cover', el !== hero || center ? 'center' : 'bottom');
             } else if (['ol', 'ul'].includes(tag) && next.querySelector('img')) next.className = 'grid';
+        }
+        if (measured) {
+            next.removeAttribute('class');
+            next.removeAttribute('data-cover');
+            if (card) destination(el, next);
+            target.appendChild(next);
+            return;
         }
         if (el === header && floating && bar) {
             next.dataset.masthead = bar;
@@ -590,13 +794,27 @@ export function staticPage(
         target.appendChild(next);
     }
     for (const child of root.childNodes) copy(child, frame);
+    const shaped = measured && structure(frame, from, words, measured, link => (link.textContent ?? '').trim() + '|' + (links.get(link) ?? link.getAttribute('href') ?? ''));
+    for (const [gone, link] of shaped?.twins ?? []) {
+        const text = document.createTreeWalker(link, NodeFilter.SHOW_TEXT).nextNode();
+        if (text) origins.set(text, [...sources(link), ...sources(gone)]);
+    }
+    for (const gone of shaped?.dropped ?? []) sketched.delete(from.get(gone)!);
+    for (const [label] of shaped?.gathered ?? []) keep.add(label.firstChild!);
     const mast = frame.querySelector<HTMLElement>('header[data-masthead]');
     let serial = 0;
     // Counted for the review: what the file has, and what the new page has of it.
     const lostTargets: [Element, string][] = [];
     for (const [link, key] of links) {
-        const target = targets.get(key);
+        let target = targets.get(key);
         if (!frame.contains(link)) continue;
+        // A box that became the one part in it, or whose parts stand on their own now.
+        const box = target && !frame.contains(target) && from.get(target);
+        if (box) {
+            const part = Array.from(frame.querySelectorAll<HTMLElement>('*')).find(el => box.contains(from.get(el) ?? null));
+            const place = part?.closest('a')?.parentElement ?? (part?.localName === 'img' ? part.parentElement : part);
+            if (place && place !== frame) targets.set(key, target = place);
+        }
         if (!target || !frame.contains(target)) {
             lostTargets.push([link, key]);
             continue;
@@ -650,20 +868,20 @@ export function staticPage(
     if (mast?.dataset.masthead) note('Rebuilt navigation with a native mobile menu');
     let details = [...accents, ...hints.rules];
     let left = false;
-    if (measured) {
-        const selectors = (text: string) => (text.replace(/@media[^{]*\{/g, '').match(/[^{}]+(?=\{)/g) ?? []).reduce((sum, list) => sum + list.split(',').length, 0);
-        const named = (rule: string) => /\.((?:tone|detail)\d+)/.exec(rule)?.[1];
-        const dressed = dress(frame, from, measured, selection.widths, 500 - selectors(css + details.join('')) - 3 * Object.keys(selection.design.text).length,
-            new Map(Array.from(palette, ([ref, key]) => [key, ref.startsWith('ink') ? { ink: ref.slice(3) } : { ground: ref.slice(2) }])));
+    if (measured && shaped) {
+        const dressed = dress(frame, from, behind, shaped, measured, selection.widths, 1000 - 3 * Object.keys(selection.design.text).length);
         left = dressed.left;
-        // What the measured looks replaced is not sent along.
-        details = [...details.filter(rule => { const name = named(rule); return !name || frame.querySelector('.' + name); }), ...dressed.css];
+        details = dressed.css;
     }
     // Count what arrived on the finished page. Whatever isn't there is reported.
     const used = { text: new Set([...spent, ...sources(frame)]), images: new Set<number>() };
     for (const img of frame.querySelectorAll('img')) used.images.add(indices.get(img)!);
     // The same for links and buttons, whatever the reason: the words can arrive without what they did.
     const reached = new Set(Array.from(led).filter(([, next]) => frame.contains(next)).map(([el]) => address(el)));
+    const goals = new Set(Array.from(reached, straight));
+    // A hidden menu often has the same link once more: what says the same and leads to the same place works.
+    const twin = (el: Element) => address(el) + ' ' + label(el).toLowerCase();
+    const works = new Set(Array.from(led).filter(([, next]) => frame.contains(next)).map(([el]) => twin(el)));
     for (const el of root.querySelectorAll('a[href],button,[role=button]')) {
         const to = address(el);
         // What folds a text open says nothing more once the text is shown, and a text that isn't is listed itself.
@@ -671,18 +889,26 @@ export function staticPage(
         const words = sources(el);
         const photos = Array.from(el.querySelectorAll('img'));
         const name = el.getAttribute('aria-label')?.trim() || photos.map(img => img.getAttribute('alt')?.trim()).find(Boolean) || (photos.length ? 'Photo' : 'Icon');
-        if (words.some(i => used.text.has(i))) fates.set(el, { label: label(el), kind: el.localName === 'a' ? 'link' : 'button', lost: to || (el.getAttribute('href') ?? ''), reason: 'inside' });
+        if (words.some(i => used.text.has(i))) { if (!to || !works.has(twin(el))) fates.set(el, { label: label(el), kind: el.localName === 'a' ? 'link' : 'button', lost: to || (el.getAttribute('href') ?? ''), reason: 'inside' }); }
         else if (to && words.length === 0 && !reached.has(to)) fates.set(el, { label: name, kind: 'link', lost: to, reason: 'photo' });
     }
-    const report = lossReport(root, indices, selection.values, styles, used, fates, id => !selection.fields[id]);
+    // Its menu button works there too.
+    if (burger) sketched.add(burger);
+    const report = lossReport(root, indices, selection.values, styles, used, fates, id => !selection.fields[id], sketched, link => { const to = address(link); return to && !goals.has(straight(to)) ? to : ''; }, shaped?.away);
     for (const [link, key] of lostTargets) report.push({ status: 'todo', kind: 'link', what: label(link), where: 'Page',
         todo: 'It jumped to “#' + key.slice(0, 40) + '”, which isn’t on the new page. Select it on the canvas, choose Link and say where it leads.' });
     const texts = selection.values.map((value, i) => [value, i] as const).filter(([value]) => /[\p{L}\p{N}]/u.test(value));
     const pressed = Array.from(root.querySelectorAll('a,button')).filter(el => label(el) && !el.closest(hard) && sources(el).length > 0);
+    // What stands between the fields of a form stays behind with it, and counts.
+    const forms = Array.from(root.querySelectorAll('form'));
+    const formed = forms.flatMap(between), offered = forms.flatMap(ways);
     const counts: Record<'texts' | 'photos' | 'links', [number, number]> = {
-        texts: [texts.filter(([, i]) => used.text.has(i)).length, texts.length],
-        photos: [used.images.size, Array.from(root.querySelectorAll('img')).filter(img => !img.closest(hard)).length],
-        links: [pressed.filter(el => sources(el).some(i => used.text.has(i))).length, pressed.length],
+        texts: [texts.filter(([, i]) => used.text.has(i)).length, texts.length + formed.length + offered.filter(link => plain(link.textContent)).length],
+        photos: [used.images.size, Array.from(root.querySelectorAll('img')).filter(img => !img.closest(hard.replace('form,', ''))).length],
+        links: [pressed.filter(el => sources(el).some(i => used.text.has(i))).length, pressed.length + offered.length],
     };
-    return { root: out, keep, report, counts, left, styles: [css + details.join('')], warnings: [...notes].map(([k, n]) => k + ' × ' + n) };
+    const held = popupsOf(root).map(el => popupWords(el));
+    const popups: [number, number] = [held.length, held.reduce((sum, words) => sum + words, 0)];
+    const plan = known && outline(root, frame, from, shaped?.boxes ?? new Map(), known);
+    return { root: out, keep, report, counts, popups, left, plan, styles: [(measured ? plainly : css) + details.join('')], warnings: [...notes].map(([k, n]) => k + ' × ' + n) };
 }
