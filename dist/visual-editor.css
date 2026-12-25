@@ -2359,7 +2359,8 @@ body:has(> .sve-layout.sve-inline-page > .sve-sheet > .sv-element > :is(.sv-bar-
 /* Pages imported since edition 3: every part has its own measured look and place, and starts from the rules here. */
 /* Nothing of the page can lie over what is around it, and what a section layers stays among its own parts.
    Sections share the frame: a header can stand on the photo of the section below it. */
-.sve-layout.sve-inline-page > .sve-sheet:has(> .sv-edition-3) { isolation: isolate; }
+/* A frame wider than its place is cut off there, and never makes the page scroll sideways. */
+.sve-layout.sve-inline-page > .sve-sheet:has(> .sv-edition-3) { isolation: isolate; overflow-x: clip; }
 .sve-layout.sve-inline-page .sve-sheet .sv-element.sv-edition-3 { box-sizing: border-box; overflow: clip; }
 .sve-layout.sve-inline-page .sve-sheet .sv-element:where(.sv-edition-3 *) {
     box-sizing: border-box; min-width: 0; max-width: 100%; margin: 0; padding: 0; text-align: start; text-decoration: none; list-style: none;

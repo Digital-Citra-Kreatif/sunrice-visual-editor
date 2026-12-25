@@ -660,6 +660,8 @@ with a stylesheet `resources/css/edition-<n>.css`, add that to `build.mjs`, and 
 `staticPage.ts` write the new number. Never change a stylesheet that is out, including
 `cover.css`, `masthead.css` and `flow.css`: pages people already made would move. An unknown number
 is refused with a message to update the package, never drawn as another one.
+All frames of a page have the same edition, since only that one's stylesheet is printed. A page with two is
+refused when it is saved, imported or published. Built-in sections and frames without an edition can stand beside it.
 
 Edition 3 is for pages whose look was measured: every part starts from the few rules in `edition-3.css`
 and has its own look and place. The server accepts these besides what other pages use, each from a closed

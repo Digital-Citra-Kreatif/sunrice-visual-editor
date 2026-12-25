@@ -519,7 +519,8 @@ export async function measure(html: string, order: Element[], widths: { phone: n
         for (let round = 0; closed.size && round < 2; round++) {
             const seen = (el: Element) => looks.has(source(el)) || opened.has(source(el));
             const turns: [HTMLElement, HTMLElement][] = [];
-            for (const el of closed) if (!closed.has(el.parentElement!)) { const twin = open(el, seen); if (twin) turns.push([el, twin]); }
+            // Of two drawings of which one shows, like a menu sign and a cross, the other one says nothing more.
+            for (const el of closed) if (!closed.has(el.parentElement!) && el.localName !== 'svg') { const twin = open(el, seen); if (twin) turns.push([el, twin]); }
             for (const [el] of turns) lift(el);
             for (const [at, width] of screens.entries()) {
                 frame.style.width = width + 'px';

@@ -31,6 +31,7 @@ use Sunrice\VisualEditor\Layout\Bindings;
 use Sunrice\VisualEditor\Layout\BrandAssets;
 use Sunrice\VisualEditor\Layout\CanvasDraft;
 use Sunrice\VisualEditor\Layout\CanvasProject;
+use Sunrice\VisualEditor\Layout\Editions;
 use Sunrice\VisualEditor\Layout\FontImport;
 use Sunrice\VisualEditor\Layout\FragmentImport;
 use Sunrice\VisualEditor\Layout\ImportRelease;
@@ -380,6 +381,7 @@ final readonly class LayoutController
                 return response()->json($report);
             }
             $tree = $registry->validate($report['tree'], $scope->fields);
+            abort_unless(Editions::single($tree), 422, SaveLayoutDraft::MIXED);
             abort_if(strlen(json_encode($tree, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)) > SaveLayoutDraft::LIMIT, 413, 'This page is too large to import. Import it in parts.');
             $dependencies = $renderer->dependencies($tree, $fields);
             $confirm = $request->header('X-Confirm-Import');
@@ -485,7 +487,7 @@ final readonly class LayoutController
         // Readiness is advisory. Activation repeats the checks under the release lock.
         $publishable = false;
         if ($draft !== null && $scope->publisher($user) && Scope::writable()
-            && Releases::available($scope) && ImportRelease::permits($draft->workspace, $tree)) {
+            && Releases::available($scope) && ImportRelease::publishable($draft->workspace, $tree)) {
             $publishable = Releases::approvals($scope)->where('revision', $draft->id)
                 ->where('expected_epoch', Releases::state($scope)->value('epoch'))
                 ->where('expires_at', '>', now())->where('fingerprint', Releases::fingerprint($draft, $rendered))->exists()
@@ -507,7 +509,7 @@ final readonly class LayoutController
 
         return response()->json([
             ...$previous,
-            'releaseEligible' => $scope->kitParent === null && $draft !== null && ImportRelease::permits($draft->workspace, $tree),
+            'releaseEligible' => $scope->kitParent === null && $draft !== null && ImportRelease::publishable($draft->workspace, $tree),
             'approvalReceipt' => $receipt, 'publishable' => $publishable,
             // The live release this version would undo, for who approves or publishes it.
             'overtakes' => $draft !== null && $scope->kitParent === null && Releases::overtaken($draft, $active = Releases::selected($scope))

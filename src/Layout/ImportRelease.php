@@ -33,6 +33,17 @@ final class ImportRelease
     }
 
     /**
+     * Whether a draft may be published. What is live already is asked `permits()` alone: a page someone published
+     * by hand with frames of two editions stays as visitors know it.
+     *
+     * @param  list<array<string,mixed>>  $tree
+     */
+    public static function publishable(string $workspace, array $tree): bool
+    {
+        return Editions::single($tree) && self::permits($workspace, $tree);
+    }
+
+    /**
      * @param  list<array<string,mixed>>  $nodes
      * @param  array<string,true>  $targets
      * @param  array<string,true>  $links

@@ -14,6 +14,18 @@ final class Editions
     /** Add to this list and give the new one its own stylesheet. Never change a stylesheet that is out. */
     public const KNOWN = [2, 3];
 
+    /**
+     * Whether the frames of a page are all of one edition. Only the stylesheet of one is printed, so a frame of
+     * another would do without the rules that keep its parts inside it. The import makes one frame, and the
+     * canvas only copies it: a page with two was put together by hand.
+     *
+     * @param  list<array<string,mixed>>  $tree
+     */
+    public static function single(array $tree): bool
+    {
+        return count(array_unique(array_column($tree, 'edition'))) < 2;
+    }
+
     public static function css(int $edition): string
     {
         return (string) file_get_contents(__DIR__.'/../../resources/css/edition-'.$edition.'.css');

@@ -5,6 +5,12 @@ minor version may change behaviour; what changes is said here.
 
 ## Unreleased
 
+- **A page has frames of one edition only.** A page put together by hand from imports of two editions would be
+  published without the rules of one, so its parts could cover what is around them. Saving, importing, sending
+  for review and publishing such a page is refused now, with what to do. No screen makes one, and pages that are
+  published stay as they are. A frame
+  wider than the window is cut off there and no longer makes the page scroll sideways.
+- **Importing a page with a hidden drawing beside a visible one keeps its look.** It lost all colours and columns before.
 - **Approved pages from staging.** `visual-editor:export-layout` writes a published page to a signed file and
   `visual-editor:receive-layout` stores it on another site as a draft that waits for review there. It works
   for imported pages too, with importing itself off. A file that is older than the live page is announced,

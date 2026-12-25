@@ -10,6 +10,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use Sunrice\VisualEditor\Layout\BrandAssets;
+use Sunrice\VisualEditor\Layout\Editions;
 use Sunrice\VisualEditor\Layout\ImportRelease;
 use Sunrice\VisualEditor\Layout\LayoutFile;
 use Sunrice\VisualEditor\Layout\LayoutRenderer;
@@ -79,6 +80,9 @@ final readonly class ReceiveLayout
         $this->ready($scope, $layout);
         // What it is made of, before anything is added to the media library.
         $tree = $this->registry->validate($layout['tree'], $scope->fields);
+        if (! Editions::single($tree)) {
+            throw new RuntimeException(SaveLayoutDraft::MIXED);
+        }
         // Each file has a copy of its own, two of the same release too.
         $workspace = Revisions::workspace($scope, $actor, (object) ['id' => $operation, 'workspace' => $layout['imported'] ? 'f5ed1700-' : '']);
         if (! ImportRelease::permits($workspace, $tree)) {
