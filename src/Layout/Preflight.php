@@ -26,7 +26,7 @@ final readonly class Preflight
     /** The request attribute that keeps the page cache out of a request of the preflight's own. */
     public const PROBE = 'visual-editor.preflight';
 
-    /** The columns the newest migrations add, one of each. */
+    /** One column of each table: a migration that is written down as done can be undone by hand. */
     private const COLUMNS = ['sve_layout_heads' => 'revision', 'sve_layout_reviews' => 'requested_at', 'sve_layout_approvals' => 'fingerprint',
         'sve_layout_audit' => 'action', 'sve_layout_releases' => 'html', 'sve_layout_revisions' => 'release', 'sve_layout_active' => 'announced'];
 
@@ -182,6 +182,14 @@ final readonly class Preflight
         return $problems;
     }
 
+    /** The table Laravel keeps the migrations in that ran. */
+    private static function migrations(): string
+    {
+        $table = config('database.migrations');
+
+        return is_array($table) ? $table['table'] ?? 'migrations' : $table ?? 'migrations';
+    }
+
     /** @return list<string> */
     private function database(): array
     {
@@ -189,6 +197,11 @@ final readonly class Preflight
             return ['The database '.DB::connection()->getDriverName().' is not supported. Use '.implode(', ', Releases::DATABASES).'.'];
         }
         try {
+            // By name: a column can also be there in an earlier, smaller type.
+            $names = array_map(static fn (string $file): string => basename($file, '.php'), glob(__DIR__.'/../../database/migrations/*.php') ?: []);
+            if (array_diff($names, DB::table(self::migrations())->pluck('migration')->all()) !== []) {
+                return ['A migration is missing: run php artisan migrate.'];
+            }
             foreach (self::COLUMNS as $table => $column) {
                 if (! Schema::hasColumn($table, $column)) {
                     return ['A migration is missing: run php artisan migrate.'];

@@ -138,6 +138,12 @@ it('refuses a site that is not, and says what to do', function (Closure $break, 
     'a cache nobody shares' => [fn () => config(['sunrice-cms.cache.store' => 'array']), 'kept by each process on its own'],
 ]);
 
+it('refuses a database where any migration of the package did not run', function (string $file) {
+    DB::table('migrations')->where('migration', $file)->delete();
+    [$code, $output] = ($this->preflight)();
+    expect($code)->toBe(1)->and($output)->toContain('php artisan migrate');
+})->with(fn (): array => array_map(fn (string $file): string => basename($file, '.php'), glob(__DIR__.'/../../database/migrations/*.php')));
+
 it('refuses a database that lacks a migration', function () {
     ($this->live)();
     Schema::shouldReceive('hasColumn')->andReturnUsing(fn (string $table): bool => $table !== 'sve_layout_active');

@@ -276,6 +276,23 @@ it('asks as well when it is not known how old the live version is', function () 
     expect(($this->receive)()[1])->toContain('may be older');
 });
 
+it('asks before a file of one copy of the site replaces what came from another', function () {
+    ($this->export)([$this->liveSection(['title' => 'From staging'])]);
+    ($this->live)();
+    ($this->receive)();
+    $first = DB::table('sve_layout_audit')->where('action', 'receive')->value('revision');
+    $this->actingAs($this->designer);
+    ($this->approve)($first);
+    ($this->activate)($first)->assertOk();
+    LayoutFile::read($this->file, function (array $layout) use (&$next): void {
+        $next = ['release' => (string) Str::uuid(), 'host' => 'laptop.test', 'published' => now()->addDay()->toIso8601String()] + $layout;
+    });
+    File::delete($this->file);
+    LayoutFile::write($this->file, $next, fn (): string => '');
+    expect(($this->receive)()[1])->toContain('came from localhost and this version comes from laptop.test')
+        ->and(DB::table('sve_layout_revisions')->where('origin', 'laptop.test')->value('release'))->toBeNull();
+});
+
 it('keeps the name of a version, and says which site it came from', function () {
     app()->detectEnvironment(fn (): string => 'local');
     config(['sunrice-visual-editor.layout.library' => true]);

@@ -119,22 +119,25 @@ final readonly class ReceiveLayout
         $live = Releases::selected($scope);
         $came = Carbon::parse($layout['published'])->setTimezone(config('app.timezone'))->startOfSecond();
         $received = $live !== null && Releases::audit($scope)->where(['action' => 'receive', 'revision' => $live->revision])->exists();
-        $before = $received ? Revisions::get($scope, $live->revision)?->origin_published_at : null;
-        // Files may arrive in another order than their versions were published in.
-        $replaces = $live === null || ($before !== null && $came->greaterThanOrEqualTo(Carbon::parse($before)));
+        $there = $received ? Revisions::get($scope, $live->revision) : null;
+        $before = $there?->origin_published_at;
+        $elsewhere = $before !== null && $there->origin !== $layout['host'];
+        // Files may arrive in another order than their versions were published in, and from more than one copy of the site.
+        $replaces = $live === null || ($before !== null && ! $elsewhere && $came->greaterThanOrEqualTo(Carbon::parse($before)));
         if ($received && ! $replaces) {
-            $notes[] = $before === null
-                ? 'The page that is live also came in a file, and it is not known when that version was published on the other site: this one may be older. Compare the two before publishing it.'
-                : 'This version is OLDER than the page that is live: it was published on the other site on '.$came->format('j F Y, H:i').', and the live one on '.Carbon::parse($before)->format('j F Y, H:i').'. Publishing it takes the page back. Compare the two first.';
+            $notes[] = match (true) {
+                $before === null => 'The page that is live also came in a file, and it is not known when that version was published on the other site: this one may be older. Compare the two before publishing it.',
+                $elsewhere => 'The page that is live came from '.$there->origin.' and this version comes from '.$layout['host'].', so it may not have what was changed there. Compare the two before publishing it.',
+                default => 'This version is OLDER than the page that is live: it was published on the other site on '.$came->format('j F Y, H:i').', and the live one on '.Carbon::parse($before)->format('j F Y, H:i').'. Publishing it takes the page back. Compare the two first.',
+            };
         } elseif (! $replaces) {
             $notes[] = 'The page that is live was changed on this site, and this version doesn’t have those changes. Compare the two before publishing it.';
         }
-        $saved = $this->save->handle($scope, $user, $workspace, null, $operation, $tree, null, $replaces ? $live?->id : null, received: true);
+        $saved = $this->save->handle($scope, $user, $workspace, null, $operation, $tree, null, $replaces ? $live?->id : null, received: ['origin' => $layout['host'], 'origin_published_at' => $came]);
         if (isset($saved['conflict'])) {
             throw new RuntimeException('This file is being received by someone else too. Nothing was stored; try again.');
         }
         $revision = $saved['revision']['id'];
-        Revisions::all($scope)->where('id', $revision)->update(['origin' => $layout['host'], 'origin_published_at' => $came]);
         $this->review->handle($scope, $user, $revision, Versions::name(mb_substr($layout['name'] ?? '', 0, Versions::NAME)));
         Releases::record($scope, $actor, 'receive', $revision, null, null, $started);
         if (str_contains(json_encode($tree, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES), 'https://'.$layout['host']) && $layout['host'] !== $scope->host) {

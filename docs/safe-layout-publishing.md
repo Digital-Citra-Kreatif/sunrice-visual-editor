@@ -323,7 +323,7 @@ came from.
 When the live page was changed on the live site itself, the command says so, and the reviewer and the
 publisher are asked before those changes are replaced. The same happens when the file is older than the
 version that is live: each file says when its version was published, so it doesn't matter in which order
-they arrive. PHP on the command line often takes smaller files
+they arrive. A file from another copy than the live version came from is announced too. PHP on the command line often takes smaller files
 than the site does; for larger pictures run `php -d upload_max_filesize=20M -d post_max_size=20M artisan …`.
 
 An imported page is read only on the live site. Change it on the copy it was made on, publish it
