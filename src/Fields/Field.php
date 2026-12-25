@@ -36,6 +36,16 @@ final class Field
         return sprintf($read, $owner);
     }
 
+    /**
+     * Whether the CMS made or checked it as an address: a page's or a file's
+     * URL, or that of a link field or menu item. A text field an editor may
+     * type anything into is none, whatever it is called.
+     */
+    public function isAddress(): bool
+    {
+        return $this->builtIn && preg_match('/^(?:url|listingUrl|indexUrl)(?::|$)/', $this->handle) === 1;
+    }
+
     /** Whether it holds several: a list of images, of rows, of blocks. */
     public function multiple(): bool
     {

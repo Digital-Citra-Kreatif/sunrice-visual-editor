@@ -131,7 +131,18 @@ This is a real line and it is tested, but be clear about what it is.
   event-handler attributes, executable URL schemes, and edits inside script,
   style, SVG or embedded-document contexts are refused with 422. Hand-written whole-source saves also require `code`; the source endpoint
   accepts exact historical versions for undo and redo without that permission.
-  Literal attributes use an allowlist and URL schemes are checked.
+  Literal attributes use an allowlist.
+- **Without `code`, a link can't become a script.** The start of an address
+  (`href`, `src`, `action`) has to be written out as a path, `#section`,
+  `https:`, `mailto:` or `tel:`, or be one field that holds an address: a page's
+  or a file's URL, a link field or a menu item, or an echo that starts an
+  address in that template already. A text field doesn't count, even one an
+  address is typed into: anyone who edits content could type a script there. Use
+  a link field for that.
+- **Without `code`, only rich text is printed as HTML.** `{!! !!}` is accepted
+  for rich-text fields and for what the template prints as HTML already. Turning
+  a title or another plain text into HTML needs `code`, because people who only
+  edit titles could then add scripts to the page.
 - **`edit` can rearrange code that is there.** Moving a `@php` block above
   the condition that guarded it, or copying a loop, runs nothing new but
   can change what a page does.

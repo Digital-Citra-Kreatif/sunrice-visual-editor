@@ -430,9 +430,6 @@ it('takes a field for what an echo prints, for an attribute and for a text, and 
         ($this->send)(['type' => 'setAttribute', 'node' => ($this->node)('<h1>'), 'name' => 'title', 'value' => '{{ '.$value['expression'].' }}', 'blade' => true])->assertOk();
     }
 
-    File::put($this->hero, $this->original);
-    ($this->send)(['type' => 'setEchoRaw', 'node' => $echo, 'raw' => true])->assertOk();
-    expect(File::get($this->hero))->toContain('<h1>{!! $block->heading !!}</h1>');
 });
 
 it('takes a condition built from choices about any value at the place', function () {
@@ -631,6 +628,99 @@ it('refuses browser code through attribute, tag, wrapper and raw echo operations
     [['type' => 'setTag', 'tag' => 'script']],
     [['type' => 'wrap', 'wrapper' => '<div onclick="alert(1)"></div>']],
     [['type' => 'setCode', 'code' => '<p>Raw markup</p>']],
+]);
+
+it('refuses a link whose address could turn into a script, however it is written', function (string $value, bool $blade = true) {
+    // An echo that prints nothing on this page, and one that prints text an entry's editor typed.
+    File::put($this->hero, $this->original = str_replace('<h1>', '<a href="/about">About</a> {{ $block->nothing }} <h1>', $this->original));
+    ($this->as)(Access::EDIT);
+
+    ($this->send)(['type' => 'setAttribute', 'node' => ($this->node)('<a href="/about"'), 'name' => 'href', 'value' => $value, 'blade' => $blade])
+        ->assertStatus(422)->assertJsonPath('reason', 'rejected');
+    expect(File::get($this->hero))->toBe($this->original);
+})->with([
+    'after an echo' => ['{{ $block->nothing }}javascript:alert(1)'],
+    'after two echoes' => ['{{ $block->nothing }}{{ $block->nothing }}javascript:alert(1)'],
+    'between echoes' => ['java{{ $block->nothing }}script:alert(1)'],
+    'finished by an echo' => ['java{{ $block->heading }}'],
+    'finished by an echo after the colon' => ['javascript:{{ $block->heading }}'],
+    'split by a Blade comment' => ['java{{-- x --}}script:alert(1)'],
+    'after a Blade comment' => ['{{-- x --}}javascript:alert(1)'],
+    'spaces and an echo' => ["{{ \$block->nothing }} \t\njavascript:alert(1)"],
+    'as an entity after an echo' => ['{{ $block->nothing }}&#106;avascript&colon;alert(1)'],
+    // Browsers read a numbered entity without its ";", PHP does not.
+    'as an entity without its end' => ['&#106avascript:alert(1)'],
+    'as a hexadecimal entity without its end' => ['javascript&#x3Aalert(1)'],
+    'another scheme' => ['{{ $block->nothing }}data:text/html,<b>x'],
+    'a text typed in the CMS' => ['{{ $block->heading }}'],
+    'a text typed in the CMS, and a path' => ['{{ $block->heading }}/about'],
+]);
+
+it('takes the addresses a link may have without code', function (string $value) {
+    File::put($this->hero, str_replace('<h1>', '<a href="/about">About</a> <a href="{{ route(\'home\') }}">{{ $block->heading }}</a> <h1>', $this->original));
+    ($this->as)(Access::EDIT);
+
+    ($this->send)(['type' => 'setAttribute', 'node' => ($this->node)('<a href="/about"'), 'name' => 'href', 'value' => $value, 'blade' => true])->assertOk();
+    expect(File::get($this->hero))->toContain('<a href="'.$value.'">About</a>');
+})->with([
+    '', '#top', '/about', 'about', '?q={{ $block->heading }}', '/search/{{ $block->heading }}', 'https://example.com/?a=1&amp;b=2',
+    'mailto:{{ $block->heading }}', 'tel:+62123', '/a:b', 'https://example.com/{{ $block->heading }}#x',
+    // An echo that starts an address in this template already.
+    '{{ route(\'home\') }}', '{{ route(\'home\') }}#top', '{{ route(\'home\') }}/x?y={{ $block->heading }}',
+]);
+
+it('takes the fields that hold an address for a link, and no other text', function () {
+    ($this->as)(Access::EDIT);
+    File::put($this->hero, $this->original = str_replace('<h1>', '<a href="/about">About</a> <h1>', $this->original));
+    $link = ($this->node)('<a href="/about"');
+    $values = array_values(array_filter(($this->picked)($link), fn (array $value) => $value['expression'] !== null));
+    $taken = [];
+    foreach ($values as $value) {
+        File::put($this->hero, $this->original);
+        $response = ($this->send)(['type' => 'setAttribute', 'node' => $link, 'name' => 'href', 'value' => '{{ '.$value['expression'].' }}', 'blade' => true]);
+        $response->status() === 200 ? $taken[] = $value['expression'] : $response->assertStatus(422);
+    }
+
+    expect($taken)->not->toBeEmpty()
+        ->and(array_filter($taken, fn (string $code) => preg_match('/(?:url|Url)(?:\(|\'\]|$)/', $code) !== 1))->toBe([])
+        ->and($taken)->not->toContain('$block->heading');
+});
+
+it('prints as HTML only what the CMS keeps as rich text', function () {
+    ($this->as)(Access::EDIT);
+    $echo = ($this->node)('{{ $block->heading }}');
+    ($this->send)(['type' => 'setEchoRaw', 'node' => $echo, 'raw' => true])->assertStatus(422)->assertJsonPath('reason', 'rejected');
+    expect(File::get($this->hero))->toBe($this->original);
+
+    $tried = ['rich' => 0, 'plain' => 0];
+    foreach (($this->picked)($echo) as $value) {
+        if ($value['expression'] === null) {
+            continue;
+        }
+        $rich = str_starts_with($value['print'], '{!!');
+        File::put($this->hero, $this->original);
+        ($this->send)(['type' => 'setExpression', 'node' => $echo, 'expression' => $value['expression']], ['type' => 'setEchoRaw', 'node' => $echo, 'raw' => true])->assertStatus($rich ? 200 : 422);
+        $tried[$rich ? 'rich' : 'plain']++;
+    }
+    expect($tried['rich'])->toBeGreaterThan(0)->and($tried['plain'])->toBeGreaterThan(10);
+
+    // Text from a field put into an echo that prints HTML already is the same thing.
+    File::put($this->hero, $this->original = str_replace('{{ $block->heading }}', '{!! $block->body !!}', $this->original));
+    ($this->send)(['type' => 'setExpression', 'node' => ($this->node)('{!! $block->body !!}'), 'expression' => '$block->heading'])->assertStatus(422);
+    expect(File::get($this->hero))->toBe($this->original);
+    // Back to text is always allowed.
+    ($this->send)(['type' => 'setEchoRaw', 'node' => ($this->node)('{!! $block->body !!}'), 'raw' => false])->assertOk();
+});
+
+it('refuses to point the page\'s scripts elsewhere, or to turn data into a script', function (string $markup, array $operation) {
+    File::put($this->hero, $this->original = str_replace('<h1>', $markup.'<h1>', $this->original));
+    ($this->as)(Access::EDIT);
+    ($this->send)($operation + ['node' => ($this->node)(substr($markup, 0, 5))])->assertStatus(422);
+    expect(File::get($this->hero))->toBe($this->original);
+})->with([
+    'the base of every address' => ['<base href="/">', ['type' => 'setAttribute', 'name' => 'href', 'value' => 'https://example.org/']],
+    'the type of a data block' => ['<script type="application/json">{"a":1}</script>', ['type' => 'removeAttribute', 'name' => 'type']],
+    'the sandbox of a frame' => ['<iframe sandbox src="/about"></iframe>', ['type' => 'removeAttribute', 'name' => 'sandbox']],
 ]);
 
 it('does not let an escaped literal become executable through a combined raw echo edit', function () {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sunrice\VisualEditor\Guard;
 
+use Closure;
 use Sunrice\VisualEditor\Blade\EditRejected;
 use Sunrice\VisualEditor\Blade\Node;
 use Sunrice\VisualEditor\Blade\Operation;
@@ -37,6 +38,11 @@ use Throwable;
  *
  * Code that is there already may be moved, copied and taken out: that is
  * editing, and nobody's new code.
+ *
+ * What a template prints is held to the same: text from the CMS may be shown
+ * anywhere as text, but neither as HTML nor as where a link leads.
+ *
+ * @phpstan-type Picked array{blades: array<string, true>, expressions: array<string, true>, html: array<string, true>, addresses: array<string, true>, asked: list<array{0: string, 1: string}>, looped: array<string, true>}
  */
 final class CodeGuard
 {
@@ -44,6 +50,15 @@ final class CodeGuard
     public const WRAPPERS = ['<div></div>', '<section></section>', '<a href="#"></a>', "@if (true)\n@endif"];
 
     private const HTML_TAGS = 'a abbr address article aside b blockquote br button caption code col colgroup dd del details div dl dt em figcaption figure footer form h1 h2 h3 h4 h5 h6 header hr i img input label li main nav ol option p picture pre section select small source span strong sub summary sup table tbody td textarea th thead time tr ul video';
+
+    /** Attributes whose value is an address the browser may open or load. */
+    private const ADDRESSES = ['href', 'src', 'action', 'formaction', 'poster', 'xlink:href'];
+
+    /** Elements whose content or address runs or draws as something else than text of the page. */
+    private const EXECUTABLE = ['script', 'style', 'iframe', 'object', 'embed', 'svg', 'math', 'base'];
+
+    /** An echo Blade escapes: not `@{{ }}`, not a comment. */
+    private const ECHO = '/(?<!@)\{\{(?!--)(.*?)\}\}/s';
 
     /** A name for a loop's item: a variable, and none that Blade or PHP keep for themselves. */
     private const ITEM = '/^\$(?!this\b|__)[A-Za-z_]\w*$/';
@@ -59,8 +74,13 @@ final class CodeGuard
     {
         $template = Template::open($before);
         $operations = array_map(Operation::from(...), array_values($operations));
-        $offered = $this->offered($file, $template, $before, $operations);
-        $this->markup($template, $operations, array_column($offered, 0));
+        $picked = [];
+        /** What the picker lists at a node: asked once for each place. */
+        $at = function (?Node $node, bool $inside) use ($file, $template, &$picked): array {
+            return $picked[($node?->id() ?? 'root').($inside ? ':in' : '')] ??= self::flat($this->picker->at($file, $template, $node, $inside));
+        };
+        $offered = $this->offered($template, $before, $operations, $at);
+        $this->markup($template, $operations, array_column($offered, 0), $at);
         $this->rawLiterals($before, $after);
         $new = $this->added($before, $after);
         if ($new === []) {
@@ -132,8 +152,9 @@ final class CodeGuard
      *
      * @param  list<Operation>  $operations
      * @param  list<string>  $offered
+     * @param  Closure(?Node, bool): Picked  $at
      */
-    private function markup(Template $template, array $operations, array $offered): void
+    private function markup(Template $template, array $operations, array $offered, Closure $at): void
     {
         $tags = explode(' ', self::HTML_TAGS);
         foreach ($operations as $operation) {
@@ -143,15 +164,17 @@ final class CodeGuard
                 'wrap' => in_array($operation->text('wrapper'), self::WRAPPERS, true),
                 'setCode' => false,
                 'setTag' => in_array(strtolower($operation->text('tag')), $tags, true),
-                'setAttribute' => $node !== null && $this->plainAttribute($node, $operation),
+                'setAttribute' => $node !== null && $this->plainAttribute($template, $node, $operation, $at),
+                // A script that is only data, or a frame kept in a sandbox, is that by an attribute.
+                'removeAttribute' => ! in_array(strtolower($node->name ?? ''), self::EXECUTABLE, true) || in_array(strtolower($node->name ?? ''), ['svg', 'math'], true),
                 default => true,
             };
             // Text and literal expressions inside executable elements are code, even
             // if no PHP is added. Work against the original tree for every operation.
             if (in_array($operation->type, ['setText', 'setExpression', 'setTag', 'setAttribute', 'append', 'prepend', 'insertBefore', 'insertAfter'], true)) {
                 $context = in_array($operation->type, ['insertBefore', 'insertAfter'], true) ? $node?->parent : $node;
-                for ($at = $context; $at !== null; $at = $at->parent) {
-                    if (in_array(strtolower($at->name), ['script', 'style', 'iframe', 'object', 'embed', 'svg', 'math'], true)) {
+                for ($up = $context; $up !== null; $up = $up->parent) {
+                    if (in_array(strtolower($up->name), self::EXECUTABLE, true)) {
                         $allowed = false;
                     }
                 }
@@ -162,23 +185,25 @@ final class CodeGuard
         }
     }
 
-    private function plainAttribute(Node $node, Operation $operation): bool
+    /** @param  Closure(?Node, bool): Picked  $at */
+    private function plainAttribute(Template $template, Node $node, Operation $operation, Closure $at): bool
     {
         $name = strtolower($operation->text('name'));
         $browserName = ltrim($name, ':');
         if (str_starts_with($browserName, 'on') || $browserName === 'srcdoc' || str_starts_with($browserName, 'x-') || str_starts_with($browserName, '@')) {
             return false;
         }
-        if (in_array($browserName, ['href', 'src', 'action', 'formaction', 'poster', 'xlink:href'], true)) {
+        if (in_array($browserName, self::ADDRESSES, true)) {
             // Bound component attributes are PHP literals, not HTML URL text:
             // require code rather than guessing what their evaluated value is.
             if (str_starts_with($name, ':')) {
                 return false;
             }
-            $value = html_entity_decode($operation->text('value'), ENT_QUOTES | ENT_HTML5, 'UTF-8');
-            $value = preg_replace('/[\x00-\x20\x7f]+/', '', $value) ?? '';
-            if (preg_match('/^[a-z][a-z0-9+.-]*:/i', $value) === 1 && preg_match('/^(https?|mailto|tel):/i', $value) !== 1) {
-                return false;
+            // Only an attribute of an element is offered the fields: a component's is a plain text.
+            $starts = fn (string $code): bool => ! Rules::isComponentTag($node)
+                && (isset($at($node, false)['addresses'][$code]) || isset(self::startingAddresses($template)[$code]));
+            if (! self::isSafeAddress($operation->text('value'), $operation->flag('blade'), $starts)) {
+                throw new CodeRefused('That address could run a script, and you may not edit code. Use a path (/about), #section, https://, mailto: or tel:, or start it with a field that holds an address: a link, a page or a file.');
             }
         }
         if (Rules::isComponentTag($node)) {
@@ -198,6 +223,61 @@ final class CodeGuard
     }
 
     /**
+     * Whether a browser can read an address only as a path, an anchor or one
+     * of the schemes that run nothing, whatever its echoes print. The scheme
+     * is what stands before the first "/", "?" or "#", so that part must be
+     * all written out, or be one echo of something known to be an address:
+     * an echo that prints nothing leaves the start to the text after it, and
+     * a text from the CMS is whatever somebody typed there.
+     *
+     * @param  Closure(string): bool  $starts  whether an expression may start an address
+     */
+    private static function isSafeAddress(string $value, bool $blade, Closure $starts): bool
+    {
+        $echoes = [];
+        if ($blade) {
+            if (str_contains($value, '{{--')) {
+                return false;
+            }
+            preg_match_all(self::ECHO, $value, $echoes);
+            $value = (string) preg_replace(self::ECHO, "\x1A", str_replace("\x1A", '', $value));
+        }
+        // As the browser reads it: it decodes entities, and skips spaces and control characters.
+        $value = html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $value = (string) preg_replace('/[\x00-\x19\x1B-\x20\x7f]+/', '', $value);
+        if (str_starts_with($value, "\x1A")) {
+            return preg_match('~^\x1A(?:[/?#]|$)~D', $value) === 1 && $starts(trim($echoes[1][0]));
+        }
+        if (preg_match('/^(?:https?|mailto|tel):/i', $value) === 1) {
+            return true;
+        }
+        $start = strcspn($value, '/?#');
+
+        // An "&" left here is an entity browsers read and PHP does not ("&#58" without its ";").
+        return strpbrk(substr($value, 0, $start), ":&\x1A") === false;
+    }
+
+    /**
+     * The echoes that start an address in the template as it is: `$url` in
+     * href="{{ $url }}#top". Using one again brings in nothing new.
+     *
+     * @return array<string, true>
+     */
+    private static function startingAddresses(Template $template): array
+    {
+        $found = [];
+        foreach ($template->root->walk() as $node) {
+            foreach (Rules::hasAttributes($node) ? self::ADDRESSES : [] as $name) {
+                if (preg_match('/^\s*\{\{(?!--)(.*?)\}\}/s', (string) $node->attributeValue($name), $match) === 1) {
+                    $found[trim($match[1])] = true;
+                }
+            }
+        }
+
+        return $found;
+    }
+
+    /**
      * An attribute value given as Blade that prints no markup of its own: what is left once its
      * escaped echoes are taken out has no "<", ">" or "@". Only "{{ }}" is escaped: "@{{ }}" and
      * whatever "@verbatim" holds are printed as written, "{{-- --}}" and "{!! !!}" are not echoes
@@ -209,7 +289,7 @@ final class CodeGuard
         if (str_contains($value, '{!!')) {
             return false;
         }
-        $outside = (string) preg_replace('/(?<!@)\{\{(?!--).*?\}\}/s', '', $value);
+        $outside = (string) preg_replace(self::ECHO, '', $value);
 
         return ! str_contains($outside, '<') && ! str_contains($outside, '>') && ! str_contains($outside, '@');
     }
@@ -255,19 +335,15 @@ final class CodeGuard
      * they bring it.
      *
      * @param  list<Operation>  $operations
+     * @param  Closure(?Node, bool): Picked  $at
      * @return list<array{0: string, 1: int|null}> each piece of Blade, and how many pieces of PHP it may come to at most (null: as many as it does)
      */
-    private function offered(TemplateFile $file, Template $template, string $before, array $operations): array
+    private function offered(Template $template, string $before, array $operations, Closure $at): array
     {
         $offered = [];
         /** @var array<string, list<Operation>> $onComponents */
         $onComponents = [];
         $library = null;
-        $picked = [];
-        /** What the picker lists at a node: asked once for each place. */
-        $at = function (?Node $node, bool $inside) use ($file, $template, &$picked): array {
-            return $picked[($node?->id() ?? 'root').($inside ? ':in' : '')] ??= self::flat($this->picker->at($file, $template, $node, $inside));
-        };
 
         foreach ($operations as $operation) {
             $node = $template->find($operation->node);
@@ -292,17 +368,21 @@ final class CodeGuard
                     // A field from the picker, or a text written out: "Value", an interface text.
                     $plain = preg_match('/^__\((.+)\)$/s', $expression, $match) === 1 ? Literal::isScalar($match[1]) : Literal::isScalar($expression);
                     if ($plain || isset($at($node, false)['expressions'][$expression])) {
-                        // Printed as text or as HTML: which of the two is the next operation's to say.
                         $offered[] = ['{{ '.$expression.' }}', 1];
-                        $offered[] = ['{!! '.$expression.' !!}', 1];
+                        // As HTML only what the CMS keeps as HTML: a title is whatever somebody typed.
+                        if (isset($at($node, false)['html'][$expression])) {
+                            $offered[] = ['{!! '.$expression.' !!}', 1];
+                        }
                     }
                     break;
 
                 case 'setEchoRaw':
-                    // The same expression, printed the other way.
+                    // The same expression, printed the other way: as text always, as HTML when it is rich text.
                     if ($node->type === 'atom' && in_array($node->kind, ['echo', 'raw_echo'], true) && $node->args !== null) {
                         $offered[] = ['{{ '.trim($node->args).' }}', 1];
-                        $offered[] = ['{!! '.trim($node->args).' !!}', 1];
+                        if (isset($at($node, false)['html'][trim($node->args)])) {
+                            $offered[] = ['{!! '.trim($node->args).' !!}', 1];
+                        }
                     }
                     break;
 
@@ -370,11 +450,11 @@ final class CodeGuard
      * What the picker lists at a place, as sets to look things up in.
      *
      * @param  list<array<string, mixed>>  $values  variables, or fields, each with `groups` of fields
-     * @return array{blades: array<string, true>, expressions: array<string, true>, asked: list<array{0: string, 1: string}>, looped: array<string, true>}
+     * @return Picked
      */
     private static function flat(array $values): array
     {
-        $flat = ['blades' => [], 'expressions' => [], 'asked' => [], 'looped' => []];
+        $flat = ['blades' => [], 'expressions' => [], 'html' => [], 'addresses' => [], 'asked' => [], 'looped' => []];
         $walk = function (array $values) use (&$walk, &$flat): void {
             foreach ($values as $value) {
                 foreach ((array) ($value['inserts'] ?? []) as $insert) {
@@ -386,7 +466,14 @@ final class CodeGuard
                     $flat['blades'][trim($value['print'])] = true;
                 }
                 if (is_string($value['expression'] ?? null)) {
-                    $flat['expressions'][trim($value['expression'])] = true;
+                    $expression = trim($value['expression']);
+                    $flat['expressions'][$expression] = true;
+                    if (str_starts_with((string) ($value['print'] ?? ''), '{!!')) {
+                        $flat['html'][$expression] = true;
+                    }
+                    if (($value['address'] ?? false) === true) {
+                        $flat['addresses'][$expression] = true;
+                    }
                 }
                 if (is_string($value['asked'] ?? null) && is_string($value['compared'] ?? null)) {
                     $flat['asked'][] = [$value['asked'], $value['compared']];
