@@ -183,7 +183,7 @@ export function GuidedImport({ inline, page, opened, disabled, pending, back }: 
                     return layoutRequest<Omit<Proof, 'body' | 'report'>>(inline.importUrl!, body, undefined, '');
                 });
             if (!answer.ticket || !answer.tree?.length) throw Error('Nothing on this page could be imported.');
-            return { ...answer, body: data.body, report: [...notes, ...data.report], counts: data.counts, popups: data.popups, plan: data.plan, html: doc.render(values, false, design), warnings: [...plain, ...(fonts ?? []), ...doc.notes, ...data.warnings, ...answer.warnings] };
+            return { ...answer, body: data.body, report: [...notes, ...data.report], counts: data.counts, popups: data.popups, plan: data.plan, html: doc.picture(values, design, data.plan), warnings: [...plain, ...(fonts ?? []), ...doc.notes, ...data.warnings, ...answer.warnings] };
         });
         if (result) {
             setRead(false);
@@ -295,7 +295,7 @@ export function GuidedImport({ inline, page, opened, disabled, pending, back }: 
             {inline.fontImport && <p>Reviewing also puts the design’s fonts that this site allows on the site, even if you cancel later.</p>}
         </>}
         {at === 2 && proof && <div className="sv-review sv-compared">
-            <LookCompare html={proof.html} plan={proof.plan} tree={proof.tree} inline={inline} judged={judge}/>
+            <LookCompare html={proof.html} plan={proof.plan} own={strict} tree={proof.tree} inline={inline} judged={judge}/>
             <div>
                 {proof.counts && <ul className="sv-counts">{count('texts', proof.counts.texts)}{count('photos', proof.counts.photos)}{count('links and buttons', proof.counts.links)}{proof.popups && proof.popups[1] > 0 && <li>{proof.popups[0]} {proof.popups[0] === 1 ? 'popup' : 'popups'} with <strong>{proof.popups[1]} words</strong> {proof.popups[0] === 1 ? 'stays' : 'stay'} behind</li>}</ul>}
                 {strict && <p>Everything in the file came along, or the import would have stopped. Check the notes on styles below.</p>}

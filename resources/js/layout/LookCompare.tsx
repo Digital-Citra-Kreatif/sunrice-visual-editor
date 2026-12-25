@@ -22,6 +22,9 @@ function read(root: HTMLElement, plan: Outline, ids: (string | undefined)[]): Dr
     return { length: page.height, boxes: plan.spots.map((_, n) => {
         const el = ids[n] && parts.get(ids[n]);
         if (!el || !el.checkVisibility()) return undefined;
+        // A photo that did not load takes its room, and shows nothing.
+        const photo = plan.spots[n].kind === 'photo' ? el.querySelector('img') ?? el : undefined;
+        if (photo instanceof HTMLImageElement && !photo.naturalWidth) return undefined;
         const own = el.getBoundingClientRect();
         return own.width >= 1 ? { x: own.x - page.x, y: own.y - page.y, width: own.width, height: own.height } : undefined;
     }) };
@@ -31,10 +34,12 @@ function read(root: HTMLElement, plan: Outline, ids: (string | undefined)[]): Dr
  * The file and the new page beside each other. It draws the new page on the three screens, out of
  * sight, and says where it differs from the file.
  */
-export function LookCompare({ html, plan, tree, inline, judged }: {
+export function LookCompare({ html, plan, own, tree, inline, judged }: {
     /** The page of the file, inert. */
     html: string;
     plan?: Outline;
+    /** Whether someone chose to keep the CSS of the file, which is not measured. */
+    own?: boolean;
     tree: Section[];
     inline: Inline;
     judged(verdict: Verdict | undefined): void;
@@ -71,12 +76,13 @@ export function LookCompare({ html, plan, tree, inline, judged }: {
     const scale = Math.min(1, room / width);
     const length = plan?.lengths[screen] ?? 6000;
     return <div className="sv-look">
-        {!plan ? <div className="sv-look-verdict" data-level="far" role="alert"><p><strong>The new page could not be compared with your file.</strong></p><p>Its colours, sizes and columns could not be read. Look at both pictures before you go on: the new page may look very different.</p></div>
+        {!plan && own ? <div className="sv-look-verdict" data-level="check" role="status"><p><strong>The new page keeps the file’s own CSS, so it was not compared for you.</strong></p><p>Look at both pictures on every screen before you go on.</p></div>
+            : !plan ? <div className="sv-look-verdict" data-level="far" role="alert"><p><strong>The new page could not be compared with your file.</strong></p><p>Its colours, sizes and columns could not be read. Look at both pictures before you go on: the new page may look very different.</p></div>
             : !verdict ? <p role="status">Comparing the new page with your file…</p>
             : <div className="sv-look-verdict" data-level={verdict.level} role={verdict.level === 'far' ? 'alert' : 'status'}>
                 <p><strong>{verdict.level === 'far' ? 'The new page does not look like your file.' : verdict.level === 'check' ? 'The new page looks like your file, but not everywhere.' : 'The new page is as long as your file, and its photos and sections stand where they did.'}</strong></p>
                 {verdict.level === 'far' && <p>Import it only if you want to rebuild those parts on the canvas.</p>}
-                {verdict.level === 'close' && <p>Letters can differ where this site does not have the fonts of the file. Compare the two pictures.</p>}
+                {verdict.level === 'close' && <p>Letters can differ where this site does not have the fonts of the file, and what a script adds to the file is in neither picture. Compare the two.</p>}
                 {verdict.lines.length > 0 && <ul>{verdict.lines.slice(0, 8).map(line => <li key={line}>{line}</li>)}</ul>}
                 {verdict.lines.length > 8 && <p>And {verdict.lines.length === 9 ? '1 more photo' : verdict.lines.length - 8 + ' more photos'}.</p>}
                 {verdict.sections.length > 0 && <><p>Look at {verdict.sections.length === 1 ? 'this section' : 'these sections'} first:</p>
@@ -84,7 +90,7 @@ export function LookCompare({ html, plan, tree, inline, judged }: {
                     {verdict.sections.length > 6 && <p>And {verdict.sections.length === 7 ? '1 more section' : verdict.sections.length - 6 + ' more sections'}.</p>}</>}
             </div>}
         <div className="sv-look-screens" role="group" aria-label="Screen">{screens.map(([name], i) => <button type="button" key={name} aria-pressed={screen === i} onClick={() => show(i)}>{name}</button>)}</div>
-        <div className="sv-look-pair" ref={view} tabIndex={0} aria-label="Your file and the new page beside each other">
+        <div className="sv-look-pair" ref={view} role="region" tabIndex={0} aria-label="Your file and the new page beside each other">
             <figure><figcaption>Your file</figcaption><div style={{ height: length * scale }}>
                 <iframe title="Your file" sandbox="" referrerPolicy="no-referrer" tabIndex={-1} srcDoc={html} style={{ width, height: length, transform: 'scale(' + scale + ')' }}/>
             </div></figure>

@@ -597,6 +597,9 @@ its length, the size of each photo, and where each section and its parts stand. 
 pictures beside each other with the sections that differ most first. A page more than 1.5 times as long (or
 under 0.65), with a giant photo, or with sections missing or in another order is announced as one that does
 not look like the file.
+Photos that did not load, or were not in the folder, are missed in their section. A file that gets its look from
+another site or from a script cannot be judged this way, and the review says that instead. What a script adds to
+the page is in neither picture. With **Keep the file’s own CSS** nothing is measured, so nothing is compared.
 
 A button becomes a link without an address, with its photo and text kept; tabs become
 links to their panels, and hidden panels are shown. `lossReport.ts` works out the list from
