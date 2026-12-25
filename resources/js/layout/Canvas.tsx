@@ -164,7 +164,7 @@ export function Element({ node, inline, editor, sampleWidth }: FragmentProps) {
     const [body, title] = node.fonts?.split(',') ?? [];
     const own = useCanvasStyle(paint(node, width, deviceAt(width, inline.widths)));
     const attrs = {
-        className: own + ' ' + (body ? 'sv-element sv-body-' + body + (title ? ' sv-title-' + title : '') : node.flow && /^[a-z]{1,12}$/.test(node.flow) ? 'sv-element sv-flow-' + node.flow :
+        className: own + ' ' + (node.edition ? 'sv-edition-' + node.edition + ' ' : '') + (node.skip ? 'sv-skip ' : '') + (body ? 'sv-element sv-body-' + body + (title ? ' sv-title-' + title : '') : node.flow && /^[a-z]{1,12}$/.test(node.flow) ? 'sv-element sv-flow-' + node.flow :
             node.masthead === 'glass' || node.masthead === 'inset' ? 'sv-element sv-bar-' + node.masthead :
             node.cover === 'center' || node.cover === 'bottom' ? 'sv-element sv-cover-' + node.cover : 'sv-element'),
         'data-node': editor && node.id,
@@ -183,7 +183,7 @@ export function Element({ node, inline, editor, sampleWidth }: FragmentProps) {
             src={image.url} alt={node.decorative ? '' : node.alt ?? image.alt}/> : <span {...attrs}><Missing image={image}/></span>;
     }
     // Without an address, so that a press selects it. The look of one that leads somewhere is added.
-    if (tag === 'a') return <a {...attrs} data-link={!!node.href} tabIndex={editor ? 0 : undefined}>{node.emblem && <Mark raw={node.emblem}/>}{node.label}</a>;
+    if (tag === 'a') return <a {...attrs} data-link={node.href?.startsWith('#') ? 'jump' : !!node.href} tabIndex={editor ? 0 : undefined}>{node.emblem && <Mark raw={node.emblem}/>}{node.label}</a>;
     const Tag = textTags.find(name => name === tag);
     if (Tag && !node.children.length) {
         const field = tag.startsWith('h') ? 'title' : 'caption';

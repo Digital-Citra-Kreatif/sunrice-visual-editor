@@ -1,0 +1,7 @@
+/* Pages imported since edition 2. This file is out: never change it, add an edition instead (src/Layout/Editions.php). */
+/* “Skip to content” is there for the keyboard, and shows itself when it has the focus. */
+.sve-layout.sve-inline-page .sve-sheet .sv-edition-2 a.sv-skip:is([href^="#"], [data-link=jump]):not(:focus) {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+/* Photos carry their size, so the page doesn't move while they load. The width of the place decides, never the file. */
+.sve-layout.sve-inline-page .sve-sheet .sv-edition-2 img.sv-element { max-width: 100%; }

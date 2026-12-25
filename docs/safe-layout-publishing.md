@@ -449,6 +449,21 @@ linked CSS or inline styles the original library mapping applies.
   comments, forms, embedded content, SVG, mixed inline markup and unknown
   elements block conversion. Fix malformed or blocked input before retrying.
 
+### Editions of the section styles
+
+The outer frame of an imported page carries `edition`, the version of the section styles it was
+imported with (`data-edition` in the fragment, a closed list in `src/Layout/Editions.php`). A page
+without one is printed exactly as before editions existed.
+
+To change how sections of imported pages look, add an edition: put its number in `Editions::KNOWN`
+with a stylesheet `resources/css/edition-<n>.css`, add that to `build.mjs`, and have
+`staticPage.ts` write the new number. Never change a stylesheet that is out, including
+`cover.css`, `masthead.css` and `flow.css`: pages people already made would move. An unknown number
+is refused with a message to update the package, never drawn as another one.
+
+In edition 2 photos carry their width and height and the media library's smaller copies. The first
+two load at once, the others when they come near.
+
 ### Preserving a styled fragment
 
 A stylesheet link, inline style, `nav`, `aside`, `footer`, `figure` or `figcaption` switches the entire paste to nested

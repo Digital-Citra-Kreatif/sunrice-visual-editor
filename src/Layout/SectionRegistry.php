@@ -16,7 +16,7 @@ final class SectionRegistry
     private const MAX_NODES = 500;
 
     private const PROPERTIES = [
-        'emblem' => true, 'fonts' => true, 'flow' => true, 'masthead' => true, 'anchor' => true, 'cover' => true, 'sources' => true, 'bindings' => true, 'edits' => true, 'cascade' => true, 'element' => true, 'paint' => true, 'version' => true, 'label' => true, 'href' => true, 'id' => true, 'type' => true, 'title' => true, 'caption' => true, 'field' => true,
+        'edition' => true, 'skip' => true, 'emblem' => true, 'fonts' => true, 'flow' => true, 'masthead' => true, 'anchor' => true, 'cover' => true, 'sources' => true, 'bindings' => true, 'edits' => true, 'cascade' => true, 'element' => true, 'paint' => true, 'version' => true, 'label' => true, 'href' => true, 'id' => true, 'type' => true, 'title' => true, 'caption' => true, 'field' => true,
         'media' => true, 'spacing' => true, 'children' => true,
         'styles' => true, 'hidden' => true, 'alt' => true, 'decorative' => true,
     ];
@@ -115,6 +115,22 @@ final class SectionRegistry
                     throw ValidationException::withMessages(['tree' => 'Invalid font selection.']);
                 }
                 $extra['fonts'] = $data['fonts'];
+            }
+            if (array_key_exists('edition', $data)) {
+                if ($depth !== 1 || ($extra['element'] ?? null) !== 'div' || $type !== 'fragment') {
+                    throw ValidationException::withMessages(['tree' => 'Only the outer frame of an imported page has an edition.']);
+                }
+                // Never drawn as an older one: the page would look different from what was approved.
+                if (! in_array($data['edition'], Editions::KNOWN, true)) {
+                    throw ValidationException::withMessages(['tree' => 'This page was made with a newer version of the visual editor. Update the package, then open it again.']);
+                }
+                $extra['edition'] = $data['edition'];
+            }
+            if (array_key_exists('skip', $data)) {
+                if (($extra['element'] ?? null) !== 'a' || $data['skip'] !== true) {
+                    throw ValidationException::withMessages(['tree' => 'Only a link can skip to the content.']);
+                }
+                $extra['skip'] = true;
             }
             if (array_key_exists('emblem', $data)) {
                 if (($extra['element'] ?? null) !== 'a' || ++$this->emblems > 4 || BrandAssets::emblem($data['emblem']) === null) {

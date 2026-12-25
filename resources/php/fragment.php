@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 use Sunrice\VisualEditor\Layout\BrandAssets;
+use Sunrice\VisualEditor\Layout\Editions;
 use Sunrice\VisualEditor\Layout\FragmentStyle;
 use Sunrice\VisualEditor\Layout\LinkTarget;
 
@@ -24,6 +25,7 @@ function template(string $text): bool
 }
 
 require __DIR__.'/../../src/Layout/BrandAssets.php';
+require __DIR__.'/../../src/Layout/Editions.php';
 require __DIR__.'/../../src/Layout/FragmentStyle.php';
 require __DIR__.'/../../src/Layout/LinkTarget.php';
 require __DIR__.'/sheets.php';
@@ -93,6 +95,12 @@ while ($reader->read()) {
             }
             if ($key === 'data-emblem' && $tag === 'a' && BrandAssets::emblem($reader->value) !== null) {
                 $attrs['emblem'] = $reader->value;
+                $styled = true;
+            } elseif ($key === 'data-skip' && $tag === 'a' && $reader->value === 'true') {
+                $attrs['skip'] = true;
+                $styled = true;
+            } elseif ($key === 'data-edition' && $tag === 'div' && in_array($reader->value, array_map(strval(...), Editions::KNOWN), true)) {
+                $attrs['edition'] = $reader->value;
                 $styled = true;
             } elseif ($key === 'data-fonts' && $tag === 'div' && BrandAssets::validFonts($reader->value)) {
                 $attrs['fonts'] = $reader->value;

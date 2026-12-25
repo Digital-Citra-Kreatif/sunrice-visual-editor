@@ -16,6 +16,8 @@ test('turns a line into a link and back without losing its look', () => {
     const back = JSON.parse(JSON.stringify({ ...link, ...asText(link) }));
     assert.equal(back.caption, text.caption);
     assert.ok(!('href' in back) && !('label' in back) && !('version' in back));
+    // Only a link skips to the content: a line that still said so could not be saved.
+    assert.ok(!('skip' in JSON.parse(JSON.stringify({ ...link, skip: true, ...asText({ ...link, skip: true }) }))));
 });
 
 test('leaves alone what cannot be a link', () => {

@@ -82,6 +82,9 @@ final class Responsive
                 }
                 $node['fontClass'] = ' sv-body-'.$families[0].(isset($families[1]) ? ' sv-title-'.$families[1] : '');
             }
+            if (isset($node['edition'])) {
+                $rules['base']['edition'] = Editions::css($node['edition']);
+            }
             if (isset($node['flow'])) {
                 $rules['base']['flow'] ??= (string) file_get_contents(__DIR__.'/../../resources/css/flow.css');
                 $node['rail'] = in_array($node['flow'], FragmentStyle::RAILS, true);
@@ -107,6 +110,9 @@ final class Responsive
                         $layers[] = [$from, $to, $node['edits'][$scope]];
                     }
                 }
+            }
+            if (isset($node['sized'])) {
+                $css .= self::ratios($node, $selector);
             }
             foreach ($layers as [$min,$max,$paint]) {
                 $properties = [];
@@ -137,6 +143,27 @@ final class Responsive
         foreach ($node['children'] as &$child) {
             self::decorate($child, $rules);
         }
+    }
+
+    /**
+     * The shape of a photo before it has loaded, as its width and height attributes would give it:
+     * the frame's reset takes those away.
+     *
+     * @param  array<string,mixed>  $node
+     */
+    private static function ratios(array $node, string $selector): string
+    {
+        $shape = static fn (?array $image): string => ($image['width'] ?? 0) > 0 && ($image['height'] ?? 0) > 0
+            ? $selector.'{aspect-ratio:auto '.(int) $image['width'].'/'.(int) $image['height'].'}' : '';
+        ['phone' => $phone, 'tablet' => $tablet] = self::widths();
+        $css = $shape($node['image']);
+        foreach (['tablet' => '(min-width:'.($phone + 1)."px) and (max-width:{$tablet}px)", 'phone' => "(max-width:{$phone}px)"] as $device => $query) {
+            if (($rule = $shape($node['ratios'][$device] ?? null)) !== '') {
+                $css .= "@media {$query}{{$rule}}";
+            }
+        }
+
+        return $css;
     }
 
     /** @param array<string,array<string,string>> $rules */

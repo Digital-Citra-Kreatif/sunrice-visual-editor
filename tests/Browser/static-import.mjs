@@ -8,7 +8,7 @@ import { chromium } from 'playwright-core';
 
 const pixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 const longLink = 'Everything about booking a stay with us, from the first message to the day you arrive, '.repeat(3).trim();
-const html = `<!doctype html><html lang="en"><head><title>Tideline</title><link rel="stylesheet" href="site.css"></head><body>
+const html = `<!doctype html><html lang="en"><head><title>Tideline</title><link rel="stylesheet" href="site.css"><link rel="stylesheet" href="scene.css"></head><body>
 <header><a href="#top">Tideline</a><nav><a href="#rooms">Rooms</a><a href="https://wa.me/6281234567890">WhatsApp us</a></nav><button aria-label="Open menu"></button><div hidden><img src="img/back.png" alt="Logo for phones"></div></header>
 <main id="top">
 <section><h1>Stay by the dunes</h1><p>Call <a href="tel:+6281234567890">0812 3456 7890</a> before noon.</p><button>Book a room</button><img src="img/hero.png" alt="Dunes at dawn"></section>
@@ -20,10 +20,12 @@ const html = `<!doctype html><html lang="en"><head><title>Tideline</title><link 
 <figure><img src="img/gone.png" alt="A photo that is not in the folder"></figure>
 <p>Follow @tideline, groups &lt; 10</p></section>
 <section><h2>Write to us</h2><form><label>Your name <input name="n"></label><button>Send</button></form><iframe title="Map" src="https://example.com"></iframe><video src="tour.mp4"></video></section>
+<section class="scene"><img src="img/two.png" alt="Evening"><div><p class="red">On the photo</p><h2>Come for the evening</h2></div></section><section><h2>Prices</h2><p class="red">Beside the photo</p></section>
 <dialog><h2>House rules</h2><p>No shoes inside</p></dialog>
 <section style="background:url('img/dusk (2).jpg')"><h2>Tonight</h2><input placeholder="Search a date"><svg viewBox="0 0 9 9"><path d="M0 0h9v9z"/></svg></section></main><footer><p>Open all year</p><a href="#price">Our price</a><a href="/buy"><h3>Weekend plan</h3><img src="img/100%.png" alt="Suite photo"><p id="price">From two nights</p></a><a href="#small-print">Small print</a><p id="small-print">Read the <a href="/rules">house rules page</a></p><p>Questions? <button onclick="talk()">Talk to the owner</button></p><h3><button aria-expanded="false">Is there parking</button></h3><a href="/booking">${longLink}</a><a href="/map"><svg viewBox="0 0 9 9"><path d="M0 0h9v9z"/></svg></a><a href="/dunes"><img src="img/one.png" alt="Path to the dunes"></a><p><a href="https://example.com/terms">Terms</a> &amp; <a href="https://example.com/privacy">Privacy</a></p><a href="javascript:alert(1)">Old link</a></footer><script>document.title='ran'</script></body></html>`;
 const files = {
     'index.html': Buffer.from(html).toString('base64'),
+    'scene.css': Buffer.from(':root{--red:#aa1122}.red{color:var(--red)}.scene{position:relative;isolation:isolate;text-align:center}').toString('base64'),
     'site.css': Buffer.from('h1{font-size:48px}.back{background:url(img/back.png)}.new:before{content:"Just opened"}.odd{background:url(img/50%off.png)}').toString('base64'),
     'img/hero.png': pixel, 'img/one.png': pixel, 'img/two.png': pixel, 'img/back.png': pixel,
 };
@@ -54,6 +56,7 @@ try {
         const { body, report, counts } = doc.page({ values: doc.parts.map(part => part.value), design: { text: {}, images: {} }, fields, widths: { phone: 767, tablet: 1023 }, adapt: true });
         const out = new DOMParser().parseFromString(JSON.parse(body).html, 'text/html');
         return {
+            skips: Array.from(out.querySelectorAll('[data-skip]'), el => el.textContent), edition: out.body.firstElementChild.dataset.edition, toned: Array.from(out.querySelectorAll('p[class*=tone]'), p => p.textContent),
             text: out.body.textContent.replace(/\s+/g, ' '), photos: out.querySelectorAll('img').length, report, counts,
             links: Array.from(out.querySelectorAll('a'), a => [a.textContent.replace(/\s+/g, ' ').trim(), a.getAttribute('href')]),
         };
@@ -78,7 +81,16 @@ try {
     assert.ok(all.text.includes('Is there parking') && !listed.includes('Is there parking'), 'A button that only folds a text open.');
     assert.match(listed, /Icon → \/map/, 'An icon nobody named.');
     assert.match(all.text, /Terms ?& ?Privacy/, 'What stands between two links stays.');
-    assert.equal(all.photos, 4);
+    assert.equal(all.edition, '2');
+    assert.deepEqual(all.skips, [], 'An ordinary first link is not hidden.');
+    const plainPage = files['index.html'];
+    for (const [link, marked] of [['<a href="#rooms">See the rooms</a>', []], ['<a class="skip-link" href="#rooms">To the rooms</a>', ['To the rooms']], ['<a href="#top">Langsung ke isi</a>', ['Langsung ke isi']]]) {
+        files['index.html'] = Buffer.from(html.replace('<body>', '<body>' + link)).toString('base64');
+        assert.deepEqual((await convert()).skips, marked, link);
+    }
+    files['index.html'] = plainPage;
+    assert.deepEqual(all.toned, ['Beside the photo'], 'Dark colours of the design are kept, but not on a photo.');
+    assert.equal(all.photos, 5);
     assert.equal(to('WhatsApp us'), 'https://wa.me/6281234567890');
     assert.equal(to('0812 3456 7890'), 'tel:+6281234567890');
     assert.ok(all.links.some(([, href]) => href === 'mailto:stay@example.com'));

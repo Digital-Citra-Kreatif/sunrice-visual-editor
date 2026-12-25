@@ -27,7 +27,7 @@ export function asLink(node: Section, href: string): Partial<Section> | undefine
 export function asText(node: Section): Partial<Section> | undefined {
     if (node.type !== 'cta' || node.element !== 'a' || node.bindings || node.emblem) return;
     const cascade = under(node, { 'margin-top': ['px', 0], 'margin-bottom': ['px', 0] });
-    return cascade && { type: 'fragment', element: 'p', version: undefined, label: undefined, href: undefined, caption: node.label ?? '', cascade };
+    return cascade && { type: 'fragment', element: 'p', version: undefined, label: undefined, href: undefined, skip: undefined, caption: node.label ?? '', cascade };
 }
 
 /** What links on this page can jump to, named by the first words found there. */
