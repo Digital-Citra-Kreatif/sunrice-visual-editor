@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sunrice\VisualEditor\Console;
 
+use Carbon\CarbonInterface;
 use Illuminate\Console\Command;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -29,8 +30,9 @@ final class CleanUpLayouts extends Command
         $pretend = (bool) $this->option('dry-run');
         $copies = $autosaves = 0;
         if ($days !== null) {
-            foreach ($this->abandoned((int) $days)->get(['head.*']) as $head) {
-                $copies += $pretend || $remove->handle($head) ? 1 : 0;
+            $since = now()->subDays((int) $days);
+            foreach ($this->abandoned($since)->get(['head.*']) as $head) {
+                $copies += $remove->handle($head, $since, $pretend) ? 1 : 0;
             }
         }
         foreach (DB::table('sve_layout_heads')->orderBy('scope')->orderBy('actor')->orderBy('workspace')->get(['scope', 'actor', 'workspace']) as $draft) {
@@ -46,22 +48,16 @@ final class CleanUpLayouts extends Command
      * Copies untouched for so long, of which nothing was ever sent for review
      * or published, except the draft each person worked on last on that page.
      */
-    private function abandoned(int $days): Builder
+    private function abandoned(CarbonInterface $since): Builder
     {
         $query = DB::table('sve_layout_heads as head')->join('sve_layout_revisions as latest', 'latest.id', '=', 'head.revision')
             ->where('head.workspace', '<>', 'main')
-            ->where('latest.created_at', '<', now()->subDays($days)->toDateTimeString())
+            ->where('latest.created_at', '<', $since->toDateTimeString())
             ->whereExists(static fn (Builder $later) => $later->selectRaw('1')->from('sve_layout_heads as other')
                 ->join('sve_layout_revisions as newer', 'newer.id', '=', 'other.revision')
                 ->whereColumn('other.scope', 'head.scope')->whereColumn('other.actor', 'head.actor')
                 ->whereColumn('newer.created_at', '>', 'latest.created_at'));
-        foreach (['sve_layout_reviews', 'sve_layout_approvals', 'sve_layout_releases'] as $table) {
-            $query->whereNotExists(static fn (Builder $used) => $used->selectRaw('1')->from($table)
-                ->join('sve_layout_revisions as version', 'version.id', '=', $table.'.revision')
-                ->whereColumn('version.scope', 'head.scope')->whereColumn('version.actor', 'head.actor')
-                ->whereColumn('version.workspace', 'head.workspace'));
-        }
 
-        return $query;
+        return RemoveLayoutCopy::unused($query);
     }
 }

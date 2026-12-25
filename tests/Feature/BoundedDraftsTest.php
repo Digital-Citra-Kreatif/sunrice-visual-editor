@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Sunrice\VisualEditor\Actions\PruneLayoutDrafts;
+use Sunrice\VisualEditor\Actions\RemoveLayoutCopy;
 use Sunrice\VisualEditor\Actions\SaveLayoutDraft;
 use Sunrice\VisualEditor\Layout\CanvasPayload;
 use Sunrice\VisualEditor\Tests\Support\WithEveryField;
@@ -103,9 +104,9 @@ it('cleans up a whole site, and copies only when asked', function () {
     DB::table('sve_layout_reviews')->insert(['revision' => DB::table('sve_layout_heads')->where('workspace', $reviewed)->value('revision'), 'scope' => ($this->scope)(), 'reviewer' => '9', 'requested_at' => now()]);
     $slot = hash('sha256', serialize([($this->scope)(), (string) $this->designer->id, $stale]));
     $edits = hash('sha256', $slot.'source');
-    DB::table('sve_canvas_projects')->insert(['slot' => $slot, 'revision' => (string) Str::uuid(), 'updated_at' => now(),
+    DB::table('sve_canvas_projects')->insert(['slot' => $slot, 'revision' => (string) Str::uuid(), 'updated_at' => now()->subDays(200),
         'payload' => CanvasPayload::seal(json_encode(['owner' => $slot, 'source' => 'source', 'files' => []]))]);
-    DB::table('sve_canvas_drafts')->insert(['slot' => $edits, 'revision' => (string) Str::uuid(), 'payload' => 'x', 'updated_at' => now()]);
+    DB::table('sve_canvas_drafts')->insert(['slot' => $edits, 'revision' => (string) Str::uuid(), 'payload' => 'x', 'updated_at' => now()->subDays(200)]);
     DB::table('sve_canvas_drafts')->insert(['slot' => str_repeat('a', 64), 'revision' => (string) Str::uuid(), 'payload' => 'x', 'updated_at' => now()]);
     // Someone's only draft, however old.
     $only = ($this->draft)($this->second, null, [$this->liveSection([])], ['workspace' => $lonely = (string) Str::uuid()])->assertOk()->json('revision.id');
@@ -127,3 +128,36 @@ it('cleans up a whole site, and copies only when asked', function () {
         ->and(DB::table('sve_canvas_drafts')->pluck('slot')->all())->toBe([str_repeat('a', 64)])
         ->and(DB::table('sve_layout_releases')->where('id', $release)->exists())->toBeTrue();
 });
+
+it('keeps an old copy whose imported project was worked on since, or that went to review meanwhile', function (Closure $since, int $left) {
+    $workspace = (string) Str::uuid();
+    $id = ($this->draft)($this->designer, null, [$this->liveSection([])], ['workspace' => $workspace])->assertOk()->json('revision.id');
+    DB::table('sve_layout_revisions')->update(['created_at' => now()->subDays(200)->toDateTimeString()]);
+    ($this->draft)($this->designer, null, [$this->liveSection([])])->assertOk();
+    $slot = hash('sha256', serialize([($this->scope)(), (string) $this->designer->id, $workspace]));
+    $project = ['slot' => $slot, 'revision' => (string) Str::uuid(), 'updated_at' => now()->subDays(200), 'payload' => CanvasPayload::seal(json_encode(['owner' => $slot, 'source' => 'source', 'files' => []]))];
+    $edits = ['slot' => hash('sha256', $slot.'source'), 'revision' => (string) Str::uuid(), 'payload' => 'x', 'updated_at' => now()->subDays(200)];
+    $found = DB::table('sve_layout_heads')->where('workspace', $workspace)->sole();
+    $since($project, $edits, $id, ($this->scope)());
+    DB::table('sve_canvas_projects')->insert($project);
+    DB::table('sve_canvas_drafts')->insert($edits);
+
+    // As the command found it before that.
+    foreach ([true, false] as $pretend) {
+        expect(app(RemoveLayoutCopy::class)->handle($found, now()->subDays(90), $pretend))->toBe($left === 0);
+    }
+    expect(DB::table('sve_layout_heads')->where('workspace', $workspace)->count())->toBe($left)
+        ->and(DB::table('sve_canvas_projects')->count() + DB::table('sve_canvas_drafts')->count())->toBe($left * 2);
+})->with([
+    'nothing since' => [fn () => null, 0],
+    'its name or files' => [function (array &$project): void {
+        $project['updated_at'] = now()->subDay();
+    }, 1],
+    'its texts and pictures' => [function (array &$project, array &$edits): void {
+        $edits['updated_at'] = now()->subDay();
+    }, 1],
+    'another application key' => [function (array &$project): void {
+        $project['payload'] = 'unreadable';
+    }, 1],
+    'sent for review' => [fn (array &$project, array &$edits, string $id, string $scope) => DB::table('sve_layout_reviews')->insert(['revision' => $id, 'scope' => $scope, 'reviewer' => '9', 'requested_at' => now()]), 1],
+]);

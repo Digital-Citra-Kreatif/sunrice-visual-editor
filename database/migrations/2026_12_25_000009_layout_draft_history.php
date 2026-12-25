@@ -12,14 +12,20 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('sve_layout_revisions', function (Blueprint $table): void {
-            $table->index(['scope', 'actor', 'workspace', 'created_at', 'id'], 'sve_layout_revisions_history');
+            $table->index(['scope', 'actor', 'workspace', 'created_at', 'id'], self::name());
         });
     }
 
     public function down(): void
     {
         Schema::table('sve_layout_revisions', function (Blueprint $table): void {
-            $table->dropIndex('sve_layout_revisions_history');
+            $table->dropIndex(self::name());
         });
+    }
+
+    /** PostgreSQL and SQLite have one list of index names for all tables, so two sites in one database need two. */
+    private static function name(): string
+    {
+        return Schema::getConnection()->getTablePrefix().'sve_layout_revisions_history';
     }
 };
