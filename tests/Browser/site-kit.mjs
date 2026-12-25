@@ -36,7 +36,7 @@ try {
         return route.continue();
     });
     await button('Import HTML').click();
-    await button('Import site kit').click();
+    await button('Import several pages').click();
     const file = (name, text) => ({name, mimeType:'text/plain', buffer:Buffer.from(text)});
     await page.locator('.sv-import input[type=file]').setInputFiles([
         file('_header.html','<link rel="stylesheet" href="base.css"><header><p>TIDELINE GROWERS</p></header>'),

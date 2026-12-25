@@ -89,10 +89,10 @@ try {
         await designer.getByText('Private draft saved in Sunrice.').waitFor();
         await click(designer, 'Store project files');
         await click(designer, 'Store private copy');
-        await designer.getByText('Project files saved. Reopen with Open CMS project.').waitFor();
+        await designer.getByText('Project files saved. Open them again with Open a saved website.').waitFor();
         await designer.reload();
         await click(designer, 'Import HTML');
-        await click(designer, 'Open CMS project');
+        await click(designer, 'Open a saved website');
         await click(designer, 'Open');
         await designer.getByText('Private draft loaded.').waitFor();
         console.log('Reopened from CMS');

@@ -592,6 +592,15 @@ then, until the next press anywhere; if that press is on the menu button itself,
 menu again. All of it works without a script. Parts that only
 a script of the file could show stand folded at the end of their section, behind a line with their number.
 
+`compare.ts` then compares the new page, drawn out of sight at the three widths, with the measured file:
+its length, the size of each photo, and where each section and its parts stand. **Review** shows both
+pictures beside each other with the sections that differ most first. A page more than 1.5 times as long (or
+under 0.65), with a giant photo, or with sections missing or in another order is announced as one that does
+not look like the file.
+Photos that did not load, or were not in the folder, are missed in their section. A file that gets its look from
+another site or from a script cannot be judged this way, and the review says that instead. What a script adds to
+the page is in neither picture. With **Keep the file’s own CSS** nothing is measured, so nothing is compared.
+
 A button becomes a link without an address, with its photo and text kept; tabs become
 links to their panels, and hidden panels are shown. `lossReport.ts` works out the list from
 what arrived, not from what the converter meant to do. `npm run test:bridge` checks in Chrome that
@@ -1159,9 +1168,9 @@ Use up to three distinct aliases, separate from repeater fields. Unknown,
 empty or inaccessible feeds block a bound preview or save. No arbitrary
 filters, query strings, raw fields, cross-locale fallback or public rendering.
 
-### Site kit (private import)
+### Import several pages (private import)
 
-In **Import HTML → Import site kit**, multi-select 1–8 UTF-8 HTML fragments
+In **Import HTML → Import several pages**, multi-select 1–8 UTF-8 HTML fragments
 and up to eight linked stylesheets. Optional lowercase `_header.html` and
 `_footer.html` are copied before and after each fragment. Put common
 stylesheet links in the header and page-specific links in the page. Use
@@ -1492,7 +1501,7 @@ of supported types are included so replacement options survive. Separate
 JavaScript, dotfiles and unrelated types are excluded.
 
 Return to the same layout copy, language and account. Choose **Import
-HTML** then **Open CMS project**. The browser rebuilds the isolated
+HTML** then **Open a saved website**. The browser rebuilds the isolated
 preview from the stored files and loads the latest private edits, including
 device overrides. Media Library access and file hashes are rechecked.
 **Save to CMS** continues to send only edits. Download a local draft before
@@ -1517,7 +1526,7 @@ save and removal of the disposable copy.
 ### Phase 25 · Manage projects and preview older edits
 
 Apply the canvas history migration before updating the editor. In the
-local pilot, choose **Import HTML** then **Open CMS project**. There are
+local pilot, choose **Import HTML** then **Open a saved website**. There are
 eight numbered spaces per designer, language and layout copy. Existing
 Phase 24 projects appear in space 1. Opening a local folder directly
 continues to use space 1. For additional projects select a free destination

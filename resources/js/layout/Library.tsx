@@ -3,16 +3,17 @@ import { Cards, Element, edition, presentation } from './Canvas';
 import { pictureOf } from './pictures';
 import { resolved, presets, preset, upgrade, type Inline, type Section } from './model';
 
-export function Sample({ node, inline }: { node: Section | Section[]; inline: Inline }) {
+export function Sample({ node, inline, at }: { node: Section | Section[]; inline: Inline; /** Drawn for a screen this wide, whatever room there is. */ at?: number }) {
     const sample = useRef<HTMLDivElement>(null);
-    const [width, setWidth] = useState(390);
+    const [measured, setWidth] = useState(390);
+    const width = at ?? measured;
     const imported = Array.isArray(node) && !!node[0]?.element;
     useEffect(() => {
-        if (!imported || !sample.current) return;
+        if (!imported || at || !sample.current) return;
         const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
         observer.observe(sample.current);
         return () => observer.disconnect();
-    }, [imported]);
+    }, [imported, at]);
     function draw(item: Section) {
         if (item.element) return <Element key={item.id} node={item} inline={inline} sampleWidth={width}/>;
         item = resolved(item, inline);
