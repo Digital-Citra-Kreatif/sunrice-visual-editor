@@ -281,11 +281,17 @@ export async function measure(html: string, order: Element[], widths: { phone: n
         function take(at: number, into: Map<Element, Looks>, wanted: (el: Element) => boolean) {
             const width = screens[at];
             const css = (el: Element, side?: string) => view.getComputedStyle(el, side);
-            const drawn = (style: CSSStyleDeclaration, box: Box, loose: boolean, z: number): Look => ({
-                x: box.x, y: box.y, width: box.width, height: box.height, loose, z,
-                ...(parseFloat(style.opacity) < 1 ? { opacity: parseFloat(style.opacity) } : {}),
-                style: ringed(Object.fromEntries(read.map(name => [name, plain(style.getPropertyValue(name))]))),
-            });
+            const drawn = (style: CSSStyleDeclaration, box: Box, loose: boolean, z: number): Look => {
+                const own = Object.fromEntries(read.map(name => [name, plain(style.getPropertyValue(name))]));
+                // A line under words, or a pattern, drawn as a small gradient: over the whole box it would be a ground.
+                if (own['background-image'].includes('gradient(') && /\d/.test(style.backgroundSize)) {
+                    const sizes = layers(style.backgroundSize);
+                    own['background-image'] = layers(own['background-image']).filter((sheet, n) => !sheet.includes('gradient(') || !sizes[n % sizes.length].trim().split(' ')
+                        .some((size, side) => /^[\d.]+(px|%)$/.test(size) && parseFloat(size) / (size.endsWith('%') ? 100 : (side ? box.height : box.width) || 1) < 0.6)).join(',') || 'none';
+                }
+                return { x: box.x, y: box.y, width: box.width, height: box.height, loose, z,
+                    ...(parseFloat(style.opacity) < 1 ? { opacity: parseFloat(style.opacity) } : {}), style: ringed(own) };
+            };
             // Folded away to nothing, whatever size its parts have.
             const folded = new WeakSet<Element>();
             const measured = drawings;
