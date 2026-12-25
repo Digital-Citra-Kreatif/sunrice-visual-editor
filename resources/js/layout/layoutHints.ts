@@ -29,6 +29,7 @@ type Hint = {
     nth: number;
     direct: boolean;
     media: string;
+    specificity: number;
     order: number;
     css: string;
     grid: string;
@@ -89,6 +90,8 @@ export class LayoutHints {
             nth: Number(nth || 0),
             direct: join === ' > ',
             media,
+            // IDs outrank classes. nth-child counts as a class, not a tag.
+            specificity: (key.startsWith('#') ? 100 : 10) + (nth ? 10 : 0) + Number(!!tag) + Number(!!item),
             order: this.count++,
             css,
             grid,
@@ -98,13 +101,20 @@ export class LayoutHints {
         this.index.set(key, entries);
     }
 
+    // Reuse the read-only index, never the output of a previous conversion.
+    forPage() {
+        const page = new LayoutHints();
+        page.index = this.index;
+        page.count = this.count;
+        return page;
+    }
+
     apply(el: Element, next: HTMLElement) {
         if (!this.count || next.dataset.masthead) return;
         const matches: Hint[] = [];
         for (let node: Element | null = el, depth = 0; node && depth <= 3; node = node.parentElement, depth++) {
-            const keys = Array.from(node.classList)
-                .slice(0, 16)
-                .map((c) => '.' + c);
+            const keys = [];
+            for (let i = 0; i < Math.min(16, node.classList.length); i++) keys.push('.' + node.classList[i]);
             if (node.id) keys.push('#' + node.id);
             for (const key of keys)
                 for (const h of this.index.get(key) ?? []) {
@@ -128,7 +138,7 @@ export class LayoutHints {
             matches.some((h) => h.grid && !h.media);
         const sections = next.localName === 'section' && !next.dataset.cover && !next.dataset.flow;
         const blocks = matches
-            .sort((a, b) => a.order - b.order)
+            .sort((a, b) => a.specificity - b.specificity || a.order - b.order)
             .map((h) => [
                 h.media,
                 h.css + (grid ? h.grid : '') + (sections ? h.section : '') + (next.localName === 'img' ? h.image : ''),

@@ -154,6 +154,14 @@ function appearance(styles: string[], hero?: Element, header?: Element | null) {
     return { bodyFont, titleFont, hints, flow, center, bar, bands, columns, inks, heights, covers, css: base + result.join('\n') };
 }
 
+// localPage owns a private inert source tree. Review and confirmation share its
+// parsed rules. Always rebuild the output, including edited text and field mappings.
+const sheets = new WeakMap<DocumentFragment, {
+    styles: string[];
+    classes: string;
+    value: ReturnType<typeof appearance>;
+}>();
+
 export function staticPage(
     root: DocumentFragment,
     indices: WeakMap<Node, number>,
@@ -163,7 +171,15 @@ export function staticPage(
 ) {
     const hero = root.querySelector('h1')?.closest('section');
     const header = root.querySelector('header');
-    const { bodyFont, titleFont, hints, flow, center, css, bar, bands, columns, inks, heights, covers } = appearance(styles, hero ?? undefined, header);
+    const classes = JSON.stringify([hero?.className, header?.className]);
+    let cached = sheets.get(root);
+    if (!cached || cached.classes !== classes || cached.styles.length !== styles.length ||
+        styles.some((text, i) => cached?.styles[i] !== text)) {
+        cached = { styles: styles.slice(), classes, value: appearance(styles, hero ?? undefined, header) };
+        sheets.set(root, cached);
+    }
+    const { bodyFont, titleFont, flow, center, css, bar, bands, columns, inks, heights, covers } = cached.value;
+    const hints = cached.value.hints.forPage();
     const palette = new Map<string, string>();
     const accents: string[] = [];
     const floating =
