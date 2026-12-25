@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Sunrice\VisualEditor\Support;
 
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Support\Facades\Auth;
 use Sunrice\Admin\Panel;
 
 /**
@@ -83,6 +84,15 @@ final class Access
     public static function user(): ?Authenticatable
     {
         return auth(self::guard())->user();
+    }
+
+    /** What someone is called in the panel. */
+    public static function name(string $id): string
+    {
+        $user = Auth::createUserProvider(config('auth.guards.'.self::guard().'.provider'))?->retrieveById($id);
+        $name = data_get($user, 'name');
+
+        return is_string($name) && trim($name) !== '' ? trim($name) : ($user === null ? 'a former account' : 'account '.$id);
     }
 
     /** Whether someone may open the template editor, which shows all template source. */

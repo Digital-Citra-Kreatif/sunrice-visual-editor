@@ -61,6 +61,9 @@ it('keeps every stored draft, review and release through an upgrade, and back', 
         $same();
         expect(DB::table('sve_layout_releases')->sole()->html)->toBeNull();
 
+        // Reviews from before have no name and no note, and going back takes only those of later ones.
+        expect(DB::table('sve_layout_reviews')->sole())->name->toBeNull()->note->toBeNull()->returned_at->toBeNull();
+        DB::table('sve_layout_reviews')->update(['name' => 'January', 'note' => 'Kurang “jelas” — 花', 'returned_at' => '2026-12-21 10:00:00', 'requested_at' => '2026-12-20 10:01:00']);
         $reversed = array_reverse($newer);
         array_walk($reversed, static fn (object $migration) => $migration->down());
         $same();

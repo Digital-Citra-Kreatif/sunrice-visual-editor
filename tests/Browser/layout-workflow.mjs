@@ -63,6 +63,7 @@ try {
         await shot(anonymous, 'anonymous-active-release');
         await shot(publisher, 'publisher-active-release');
         const rollbackStarted = performance.now();
+        await publisher.getByLabel('Go back to').selectOption('original');
         await button(publisher, 'Restore this version').click();
         await publisher.getByText('Restored. Visitors see the original page now.').waitFor();
         await anonymous.reload();
@@ -148,6 +149,7 @@ try {
         await open(designer);
         await settled(designer);
         await button(designer, 'Request review').click();
+        await button(designer, 'Send for review').click();
         await designer.getByText(/^Sent for review\./).waitFor();
         await shot(designer, 'designer-private-draft');
 
@@ -212,6 +214,7 @@ try {
 
         if (!process.env.LEAVE_ACTIVE) {
             const rollbackStarted = performance.now();
+            await publisher.getByLabel('Go back to').selectOption('original');
             await button(publisher, 'Restore this version').click();
             await publisher.getByText('Restored. Visitors see the original page now.').waitFor();
             await anonymous.reload();

@@ -136,6 +136,12 @@ it('names what waits on each page', function () {
     ($this->to)($this->designer, 'review', 1, ['revision' => $id])->assertOk();
     expect($tasks($this->reviewer))->toBe(['/things/everything' => null, '/id/things/semuanya' => 'review', '/about' => null])
         ->and($tasks($this->publisher)['/id/things/semuanya'])->toBeNull();
+    // Sent back, on its own page only, it waits for the designer. Asked again, for the reviewer.
+    ($this->to)($this->reviewer, 'return', 0, ['revision' => $id, 'note' => 'Shorter, please'])->assertNotFound();
+    ($this->to)($this->reviewer, 'return', 1, ['revision' => $id, 'note' => 'Shorter, please'])->assertOk();
+    expect(array_filter($tasks($this->reviewer)))->toBe([]);
+    ($this->to)($this->designer, 'review', 1, ['revision' => $id])->assertOk();
+    expect($tasks($this->reviewer)['/id/things/semuanya'])->toBe('review');
     $link = $this->actingAs($this->reviewer)->getJson($this->url.'/preview-link?page='.$this->keys[1].'&revision='.$id)->json('url');
     ($this->to)($this->reviewer, 'approve', 1, ['revision' => $id, 'expected' => null, 'receipt' => $this->getJson($link)->json('approvalReceipt')])->assertOk();
     expect($tasks($this->reviewer)['/id/things/semuanya'])->toBeNull()->and($tasks($this->publisher)['/id/things/semuanya'])->toBe('publish');

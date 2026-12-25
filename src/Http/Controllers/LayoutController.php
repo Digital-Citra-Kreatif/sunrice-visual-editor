@@ -22,6 +22,7 @@ use Sunrice\VisualEditor\Actions\InstallLayoutFont;
 use Sunrice\VisualEditor\Actions\RemoveCanvasProject;
 use Sunrice\VisualEditor\Actions\RenameCanvasProject;
 use Sunrice\VisualEditor\Actions\RequestLayoutReview;
+use Sunrice\VisualEditor\Actions\ReturnLayoutRevision;
 use Sunrice\VisualEditor\Actions\SaveCanvasDraft;
 use Sunrice\VisualEditor\Actions\SaveLayoutDraft;
 use Sunrice\VisualEditor\Actions\SaveLayoutTitle;
@@ -45,6 +46,7 @@ use Sunrice\VisualEditor\Layout\Revisions;
 use Sunrice\VisualEditor\Layout\Scope;
 use Sunrice\VisualEditor\Layout\SectionLibrary;
 use Sunrice\VisualEditor\Layout\SectionRegistry;
+use Sunrice\VisualEditor\Layout\Versions;
 use Sunrice\VisualEditor\Support\Access;
 use Sunrice\VisualEditor\Support\SunriceBridge;
 use Symfony\Component\HttpFoundation\Response;
@@ -86,7 +88,7 @@ final readonly class LayoutController
             ($active->revision ?? null) === $head => 'Active',
             Releases::approvals($scope)->where('revision', $head)
                 ->where('expected_epoch', $state->epoch ?? null)->where('expires_at', '>', now())->exists() => 'Approved',
-            Revisions::reviews($scope)->where('revision', $head)->exists() => 'In review',
+            ($review = Revisions::reviews($scope)->where('revision', $head)->first(['returned_at'])) !== null => $review->returned_at === null ? 'In review' : 'Changes asked for',
             default => 'Draft',
         };
 
@@ -98,6 +100,12 @@ final readonly class LayoutController
         // Stored in the site's time zone, shown in the reader's.
         $time = static fn (string $stored): string => Carbon::parse($stored)->toIso8601String();
         $base = $describe(Revisions::get($scope, $active->revision ?? null));
+        $person = Versions::people();
+        $history = $publish ? Releases::all($scope)->latest('created_at')->limit(25)->get(['id', 'revision', 'created_at']) : collect();
+        $publishers = Releases::audit($scope)->whereIn('to_release', $history->pluck('id'))->where('action', 'like', 'activate%')->pluck('actor', 'to_release');
+        $audit = $publish ? Releases::audit($scope)->latest('id')->limit(25)->get(['action', 'actor', 'revision', 'to_release', 'occurred_at']) : collect();
+        // What the reviewer asked for stays in sight while the designer works on it, in later drafts too.
+        $returned = $scope->designer($user) ? Versions::returned($scope, $actor, $workspace) : null;
         $draft = Revisions::get($scope, $head);
         $newer = null;
         // Imported pages and layouts of sections don't mix in one draft.
@@ -131,8 +139,13 @@ final readonly class LayoutController
                 'active' => $state->release ?? null,
                 // What visitors get of it now, and why when that is not what was published.
                 'live' => $shown === null ? null : ['state' => $shown['state'], 'notes' => $shown['notes']],
-                'history' => $publish ? Releases::all($scope)->latest('created_at')->limit(25)->get(['id', 'revision', 'created_at'])->each(fn (\stdClass $item) => $item->created_at = $time($item->created_at)) : [],
-                'audit' => $publish ? Releases::audit($scope)->latest('id')->limit(25)->get(['action', 'actor', 'revision', 'from_release', 'to_release', 'occurred_at'])->each(fn (\stdClass $item) => $item->occurred_at = $time($item->occurred_at)) : [],
+                'history' => $history->map(static fn (\stdClass $item): array => [
+                    'id' => $item->id, 'revision' => $item->revision, 'created_at' => $time($item->created_at),
+                    'by' => $publishers->has($item->id) ? $person($publishers[$item->id]) : null,
+                ])->all(),
+                'audit' => $audit->map(static fn (\stdClass $item): array => [
+                    'action' => $item->action, 'by' => $person($item->actor), 'revision' => $item->revision, 'occurred_at' => $time($item->occurred_at),
+                ])->all(),
             ],
             // Without a draft of their own, designers start from what visitors see.
             'head' => $draft === null ? ['id' => null, 'parent' => null, 'savedAt' => null, 'release' => $mixes ? $active?->id : null, 'tree' => $mixes && $scope->designer($user) ? $base['tree'] : $scope->initial]
@@ -141,7 +154,8 @@ final readonly class LayoutController
             'newer' => $newer,
             'stage' => $stage,
             'inbox' => $inbox,
-            'versions' => (object) Revisions::all($scope)->whereIn('id', array_filter([...$inbox, $head, $active->revision ?? null]))->pluck('created_at', 'id')->map($time)->all(),
+            'returned' => $returned,
+            'versions' => (object) Versions::describe($scope, [...$inbox, $head, $returned, $active->revision ?? null, ...$history->pluck('revision'), ...$audit->pluck('revision')], $time, $person),
             'fields' => $scope->fields,
             'media' => (object) array_map(static fn (array $image): int => $image['id'], $images),
             'inline' => $inline ? [
@@ -179,6 +193,7 @@ final readonly class LayoutController
                 'review' => route('sunrice.admin.visual-editor.layout.review', $query, absolute: false),
                 'preview' => route('sunrice.admin.visual-editor.layout.preview-link', $query, absolute: false),
                 'approve' => route('sunrice.admin.visual-editor.layout.approve', $query, absolute: false),
+                'return' => route('sunrice.admin.visual-editor.layout.return', $query, absolute: false),
                 'activate' => route('sunrice.admin.visual-editor.layout.activate', $query, absolute: false),
                 // The template editor shows all source: only for who may open it.
                 'source' => Access::allowed($user) ? route('sunrice.admin.visual-editor.show', absolute: false) : null,
@@ -386,8 +401,9 @@ final readonly class LayoutController
     public function review(Request $request, RequestLayoutReview $review): Response
     {
         [$scope, $user] = $this->context($request);
-        $data = $request->validate(['revision' => ['required', 'uuid']]);
-        $this->write($scope, $user, 'review', fn () => $review->handle($scope, $user, $data['revision']));
+        $data = $request->validate(['revision' => ['required', 'uuid'], 'name' => ['nullable', 'string', 'max:80']]);
+        $name = trim((string) preg_replace('/[\p{C}\s]+/u', ' ', $data['name'] ?? ''));
+        $this->write($scope, $user, 'review', fn () => $review->handle($scope, $user, $data['revision'], $name === '' ? null : $name));
 
         return response()->json(['requested' => true]);
     }
@@ -488,11 +504,26 @@ final readonly class LayoutController
         [$scope, $user] = $this->identity($request);
         $data = $request->validate([
             'revision' => ['required', 'uuid'], 'expected' => ['present', 'nullable', 'uuid'],
-            'receipt' => ['required', 'string', 'max:2048'],
+            'receipt' => ['required', 'string', 'max:2048'], 'returned' => ['sometimes', 'nullable', 'string', 'date'],
         ]);
-        $this->write($scope, $user, 'approve', fn () => $approve->handle($scope, $user, $data['revision'], $data['expected'], $data['receipt']));
+        $this->write($scope, $user, 'approve', fn () => $approve->handle($scope, $user, $data['revision'], $data['expected'], $data['receipt'], $data['returned'] ?? null));
 
         return response()->json(['approved' => true]);
+    }
+
+    public function sendBack(Request $request, ReturnLayoutRevision $return): Response
+    {
+        [$scope, $user] = $this->identity($request);
+        $data = $request->validate(
+            ['revision' => ['required', 'uuid'], 'note' => ['required', 'string', 'max:1000']],
+            ['note.required' => 'Say what should change.', 'note.max' => 'Keep the note under 1,000 characters.'],
+        );
+        // Lines stay; other control characters can't be stored everywhere and show nothing.
+        $note = trim((string) preg_replace(['/\r\n?/', '/[\x00-\x08\x0B-\x1F\x7F]/'], ["\n", ''], $data['note']));
+        abort_if($note === '', 422, 'Say what should change.');
+        $at = $this->write($scope, $user, 'return', fn () => $return->handle($scope, $user, $data['revision'], $note));
+
+        return response()->json(['returned' => ['at' => $at->toIso8601String(), 'note' => $note]]);
     }
 
     public function activate(Request $request, ActivateLayoutRelease $activate): Response

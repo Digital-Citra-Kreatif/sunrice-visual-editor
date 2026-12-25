@@ -19,7 +19,7 @@ final readonly class ApproveLayoutRevision
 {
     public function __construct(private LayoutRenderer $renderer) {}
 
-    public function handle(Scope $scope, Authenticatable $user, string $revision, ?string $expected, string $receipt): void
+    public function handle(Scope $scope, Authenticatable $user, string $revision, ?string $expected, string $receipt, ?string $returned = null): void
     {
         $started = hrtime(true);
         abort_unless(Scope::writable() && $scope->reviewer($user), 403);
@@ -37,11 +37,14 @@ final readonly class ApproveLayoutRevision
 
         PreviewReceipt::verify($receipt, $scope, $actor, $revision, $expected, $fingerprint);
 
-        DB::transaction(function () use ($scope, $actor, $draft, $tree, $expected, $fingerprint, $started): void {
-            // Serialize renewals with activation, including the first approval on SQLite.
-            DB::table('sve_layout_active')->insertOrIgnore(['scope' => $scope->key()]);
-            abort_unless(Releases::state($scope)->lockForUpdate()->value('epoch') === $expected, 409, 'The active release changed. Review the comparison again.');
+        Releases::alone($scope, function () use ($scope, $actor, $draft, $tree, $expected, $fingerprint, $returned, $started): void {
+            abort_unless(Releases::state($scope)->value('epoch') === $expected, 409, 'The active release changed. Review the comparison again.');
             abort_unless(Revisions::head($scope, $draft->actor, $draft->workspace)->where('revision', $draft->id)->exists(), 409, 'The designer has saved a newer revision.');
+
+            // Only someone who saw that it was sent back may approve it after all.
+            $sentBack = Revisions::reviews($scope)->where('revision', $draft->id)->value('returned_at');
+            abort_if($sentBack !== null && ($returned === null || ! CarbonImmutable::parse($sentBack)->startOfSecond()->equalTo(CarbonImmutable::parse($returned)->startOfSecond())), 409,
+                'Another reviewer has asked for changes to this version. Reload the page to read their note first.');
 
             $approval = Releases::approvals($scope)->where('revision', $draft->id)->first();
             // The first to approve decides, for as long as that approval can be published.
@@ -56,7 +59,9 @@ final readonly class ApproveLayoutRevision
                 'expected_epoch' => $expected, 'fingerprint' => $fingerprint,
                 'expires_at' => now()->addHours(24),
             ], ['revision'], ['reviewer', 'expected_epoch', 'fingerprint', 'expires_at']);
+            // Approved after all: it no longer waits for changes.
+            Revisions::mark($scope, $draft->id, ['returned_at' => null]);
             Releases::record($scope, $actor, 'approve', $draft->id, null, null, $started);
-        }, 3);
+        });
     }
 }

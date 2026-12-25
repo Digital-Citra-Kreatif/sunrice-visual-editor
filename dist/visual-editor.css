@@ -1632,6 +1632,16 @@
 .sve-live-notice[data-state="original"] { background: #fde4e1; color: #7a1710; }
 .sve-live-notice p { margin: .2rem 0 0; }
 .sv-work .sve-live-notice { margin: 0; border-radius: 0; max-height: 25vh; overflow: auto; }
+.sve-layout-section li + li { margin-top: .5rem; }
+.sve-review-note { white-space: pre-line; overflow-wrap: anywhere; }
+.sve-review-dialog { position: fixed; inset: 0; margin: auto; width: min(30rem, 94vw); height: fit-content; max-height: 92dvh; overflow: auto; padding: 1.4rem; border: 0; border-radius: .8rem; background: #fff; color: #153d33; box-shadow: 0 20px 80px #102f2b33; }
+.sve-review-dialog::backdrop { background: #102f2b66; }
+.sve-review-dialog form { display: grid; gap: .9rem; }
+.sve-review-dialog h2 { margin: 0; font-size: 1.15rem; }
+.sve-review-dialog p { margin: 0; }
+.sve-review-dialog label, .sve-layout-fields textarea { display: grid; gap: .3rem; width: 100%; }
+.sve-review-dialog input, .sve-layout-fields textarea { width: 100%; min-height: 2.5rem; padding: .5rem .6rem; border: 1px solid #899d98; border-radius: .4rem; background: #fff; color: inherit; font: inherit; }
+.sve-review-dialog .sve-layout-actions { justify-content: flex-end; }
 .sve-layout-comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; min-width: 0; }
 .sve-layout-preview { min-width: 0; margin: 0; }
 .sve-layout-preview figcaption { overflow-wrap: anywhere; min-height: 2.5rem; }

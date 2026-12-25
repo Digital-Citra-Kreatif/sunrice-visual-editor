@@ -135,6 +135,9 @@ try {
     // Another version and back again, before that one has come.
     await button('Publish').click();
     const list = page.getByLabel('Version to review');
+    const publish = page.getByRole('button', { name: 'Publish now' }).and(page.locator(':enabled'));
+    await publish.waitFor();
+    const drawn = page.waitForResponse(answer => /\/layout\/preview\//.test(new URL(answer.url()).pathname + '/') && !answer.url().includes('preview-link'));
     await list.evaluate(select => {
         const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
         const choose = value => { set.call(select, value); select.dispatchEvent(new Event('change', { bubbles: true })); };
@@ -142,8 +145,9 @@ try {
         choose(other);
         return new Promise(done => setTimeout(() => { choose(first); done(); }, 20));
     });
-    await page.waitForLoadState('networkidle');
-    await page.getByRole('button', { name: 'Publish now' }).and(page.locator(':enabled')).waitFor({ timeout: 5000 }).catch(() => assert.fail('Publish now stays off after going to another version and back.'));
+    await (await drawn).finished();
+    await page.waitForTimeout(300);
+    await publish.waitFor({ timeout: 5000 }).catch(() => assert.fail('Publish now stays off after going to another version and back.'));
     console.log('Canvas comfort: one device or all screens, line height, small windows, offline and signed out.');
 } finally {
     await browser.close();

@@ -49,6 +49,12 @@ minor version may change behaviour; what changes is said here.
 
   Links to pages, files, link fields and menu items work as before, and so does rich text.
   See `docs/permissions.md`.
+- **A reviewer can ask for changes.** With a note, which the designer sees on the canvas until the
+  next request. An approval of that version is taken back; a published version can't be sent back.
+  Needs `php artisan migrate` (three nullable columns).
+- **Versions have names.** A designer can name a version when sending it for review. Every list,
+  question and history entry shows the same name, time and person, and going back to an earlier page
+  no longer starts on the original one.
 - **One way in.** *Visual editor* in the panel's menu opens the canvas for those who work on a
   page's layout. Those of them who may open the template editor find it as *Template code*. For
   everyone else nothing changes.

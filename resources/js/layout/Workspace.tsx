@@ -8,6 +8,7 @@ import { Canvas } from './Canvas';
 import { LiveNotice } from './LiveNotice';
 import { PagePicker } from './PagePicker';
 import { FromLibrary } from './FromLibrary';
+import { RequestReview } from './ReviewNotes';
 import { Sections } from './Sections';
 import { kind, layerName, names, ownDevices } from './names';
 import { descendants, publishedCards, changes, insertSection, removeSection, type Change, type Inline, type Section, type Size } from './model';
@@ -53,7 +54,7 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
     setWidth(width: number): void;
     compare: boolean;
     toggle(): void;
-    review(): void;
+    review(name: string): Promise<string | undefined>;
     showReleases(): void;
     saveTitle(title: string): Promise<void>;
     children: ReactNode;
@@ -243,7 +244,7 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
             {props.release.publisher && props.release.available && !props.release.readOnly &&
                 <button disabled={editing || draft.busy || draft.dirty || !!draft.conflict} onClick={showReleases}>Publish</button>}
             {(!imported || localReview) &&
-                <button className="sv-primary" disabled={!draft.head.id || draft.dirty || editing || stage === 'In review'} title={!draft.head.id ? 'Change something first' : undefined} onClick={review}>{stage === 'In review' && !draft.dirty ? 'In review' : 'Request review'}</button>}
+                <RequestReview primary disabled={!draft.head.id || draft.dirty || editing || stage === 'In review'} title={!draft.head.id ? 'Change something first' : undefined} label={stage === 'In review' && !draft.dirty ? 'In review' : 'Request review'} send={review} />}
         </header>
         {imported && inline.importRelease && !localReview && <div className="sv-message" role="status">{inline.pageRelease ? 'Only static page elements, safe links and published image fields can enter review.' : 'Only static imported text and containers can enter local review. Links, images, bindings and presets stay private.'}</div>}
         <LiveNotice live={props.release.live} />
