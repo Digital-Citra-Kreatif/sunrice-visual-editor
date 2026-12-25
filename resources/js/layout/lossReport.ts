@@ -125,8 +125,8 @@ export function lossReport(root: DocumentFragment, indices: WeakMap<Node, number
         else add('missing', 'text', text, el, 'Add this text on the canvas.', el.closest('button,a,p,li') ?? el);
     }
     // What waits for the pointer on a computer and stands there on a phone.
-    for (const el of away) if (!away.some(other => other !== el && other.contains(el)) && (el.localName === 'img' || /\p{L}/u.test(el.textContent ?? '')))
-        add('todo', el.localName === 'img' ? 'photo' : 'text', el.localName === 'img' ? tidy(el.getAttribute('alt')) || file(el.getAttribute('src')) : tidy(el.textContent), el,
+    for (const el of away) if (!away.some(other => other !== el && other.contains(el)) && (el.matches('img,svg') || el.querySelector('img,svg') || /[\p{L}\p{N}]/u.test(el.textContent ?? '')))
+        add('todo', el.localName === 'img' ? 'photo' : 'text', el.localName === 'img' ? tidy(el.getAttribute('alt')) || file(el.getAttribute('src')) : short(tidy(el.textContent)) || named(el), el,
             'The file shows this on some screens only under the pointer, or on the card that is chosen. There it isn’t on the page. If visitors should always see it, add it on the canvas.', el.closest('section,header,footer') ?? el);
     const shown = new Set(Array.from(root.querySelectorAll('img')).filter(img => used.images.has(indices.get(img) ?? -1)).map(img => img.getAttribute('src')));
     for (const img of root.querySelectorAll('img')) {
