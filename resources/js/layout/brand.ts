@@ -125,3 +125,13 @@ export function family(input: string) {
     const key = input.split(',')[0].trim().replace(/^["']|["']$/g, '').toLowerCase().replace(/ +/g, '-');
     if (/^[a-z][a-z0-9-]{0,47}$/.test(key) && !['system-ui', 'sans-serif', 'serif', 'monospace', 'inherit'].includes(key)) return key;
 }
+
+// Decorative leading icon only. Never bring across SVG markup, styles or events.
+export function linkIcon(svg: Element) {
+    if (svg.localName !== 'svg' || svg.getAttribute('aria-hidden') !== 'true' ||
+        svg.hasAttribute('hidden') || svg.hasAttribute('inert') || svg.childElementCount > 4 ||
+        svg.matches('[filter],[mask],[style],[clip-path]') ||
+        !['width', 'height'].every(key => /^(?:[89]|[12]\d|3[0-2])$/.test(svg.getAttribute(key) ?? '')) ||
+        !Array.from(svg.children).every(child => child.localName === 'path')) return;
+    return emblem(svg);
+}

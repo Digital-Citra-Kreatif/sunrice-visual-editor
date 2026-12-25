@@ -123,3 +123,29 @@ test('priority applies only to the marked declaration and stays inside the gener
         '.detail0{object-position:50% 20%;}',
     ]);
 });
+
+test('list photo heights are bounded and a nested selector cannot reach another list', () => {
+    const hints = new LayoutHints();
+    hints.inspect('.records > ul > li:nth-child(2) > img', style({ height: '250px', objectFit: 'cover' }), '');
+    hints.inspect('.records li > img', style({ height: 'auto' }), '(max-width: 600px)');
+    const outer = element('section', ['records']);
+    const list = element('ul', [], outer);
+    const row = element('li', [], list);
+    list.children = [null, row];
+    const photo = element('img', [], row);
+    hints.apply(photo, target('img'));
+    assert.deepEqual(hints.rules, [
+        '@media (max-width: 600px){.detail0{height:auto;}}',
+        '.detail0{object-fit:cover;height:250px;}',
+    ]);
+    list.localName = 'ol';
+    hints.apply(photo, target('img'));
+    assert.equal(hints.rules.length, 3);
+    assert.equal(hints.rules[2], '@media (max-width: 600px){.detail1{height:auto;}}');
+    for (const height of ['99px', '700px', '100vh', 'var(--size)']) {
+        const other = new LayoutHints();
+        other.inspect('.records li > img', style({ height, objectFit: 'contain' }), '');
+        other.apply(photo, target('img'));
+        assert.deepEqual(other.rules, ['.detail0{object-fit:contain;}']);
+    }
+});

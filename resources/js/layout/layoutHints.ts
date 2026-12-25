@@ -26,6 +26,7 @@ const spacing = /^(?:0|[1-9]\d?|1\d\d)px$/;
 type Hint = {
     tag?: string;
     item: boolean;
+    list?: string;
     nth: number;
     direct: boolean;
     media: string;
@@ -47,11 +48,11 @@ export class LayoutHints {
     inspect(name: string, style: CSSStyleDeclaration, media: string) {
         if (this.count >= 128 || name.length > 72) return;
         const match =
-            /^([.#][a-zA-Z][\w-]{0,39})(?:( > | )(?:(li)(?::nth-child\(([1-9])\))? > )?(img|dl|ul|ol|div|li|article))?$/.exec(
+            /^([.#][a-zA-Z][\w-]{0,39})(?:( > | )(?:(?:(ul|ol) > )?(li)(?::nth-child\(([1-9])\))? > )?(img|dl|ul|ol|div|li|article))?$/.exec(
                 name,
             );
         if (!match) return;
-        const [, key, join, item, nth, tag] = match;
+        const [, key, join, list, item, nth, tag] = match;
         if (item && tag !== 'img') return;
         let css = '',
             grid = '',
@@ -79,6 +80,11 @@ export class LayoutHints {
         if (point) image = 'object-position:' + point + ';';
         if (style.objectFit === 'cover' || style.objectFit === 'contain')
             image += 'object-fit:' + style.objectFit + ';';
+        // Only size list photos with an explicit crop, never a background layer.
+        if (item && style.position !== 'absolute' && style.position !== 'fixed' &&
+            ((/^[1-6]\d{2}px$/.test(style.height) && ['cover', 'contain'].includes(style.objectFit)) ||
+                style.height === 'auto'))
+            image += 'height:' + style.height + ';';
         const pad = style.padding.length > 100 ? [] : style.padding.split(' ');
         const top = style.paddingBlockStart || style.paddingTop || pad[0];
         const bottom = style.paddingBlockEnd || style.paddingBottom || pad[2] || pad[0];
@@ -112,11 +118,12 @@ export class LayoutHints {
             entries.push({
                 tag,
                 item: !!item,
+                list,
                 nth: Number(nth || 0),
                 direct: join === ' > ',
                 media,
                 important: group === priority,
-                specificity: (key.startsWith('#') ? 100 : 10) + (nth ? 10 : 0) + Number(!!tag) + Number(!!item),
+                specificity: (key.startsWith('#') ? 100 : 10) + (nth ? 10 : 0) + Number(!!tag) + Number(!!item) + Number(!!list),
                 order: this.count++,
                 ...group,
             });
@@ -145,7 +152,9 @@ export class LayoutHints {
                         if (!h.tag) matches.push(h);
                         continue;
                     }
-                    if (h.tag !== el.localName || depth < (h.item ? 2 : 1) || (h.direct && depth !== (h.item ? 2 : 1)))
+                    const distance = h.list ? 3 : h.item ? 2 : 1;
+                    if (h.list && el.parentElement?.parentElement?.localName !== h.list) continue;
+                    if (h.tag !== el.localName || depth < distance || (h.direct && depth !== distance))
                         continue;
                     if (h.item && el.parentElement?.localName !== 'li') continue;
                     if (h.nth && el.parentElement?.parentElement?.children[h.nth - 1] !== el.parentElement) continue;

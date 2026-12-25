@@ -1,5 +1,5 @@
 import { LayoutHints } from './layoutHints';
-import { emblem, family } from './brand';
+import { emblem, family, linkIcon } from './brand';
 import { SectionFlow } from './sectionFlow';
 import type { PageSelection } from './pageTransfer';
 
@@ -230,6 +230,7 @@ export function staticPage(
         note('Uses site-approved fonts if available · ' + frame.dataset.fonts);
     }
     let marks = 0;
+    const icons = new Map<Element, Element>();
     const skip =
         'script,template,meta,title,link,style,svg,iframe,object,embed,dialog,form,input,textarea,select,video,audio,canvas,noscript,[hidden],[inert],[aria-hidden="true"]';
     const targets = new Map<string, HTMLElement>();
@@ -338,6 +339,8 @@ export function staticPage(
             marks++;
             note('Reconstructed logo from static paths');
         }
+        if (link && !mark && first?.localName === 'svg' && icons.size < 16)
+            icons.set(next, first);
         if (tag === 'a' && !link) note('Converted link to plain content');
         if (link && href.startsWith('#')) links.set(next, href.slice(1));
         else if (link) next.setAttribute('href', href);
@@ -451,6 +454,16 @@ export function staticPage(
             )
                 link.remove();
         }
+    }
+    // Reserve the existing four-mark budget for header/footer branding first.
+    for (const [link, svg] of icons) {
+        if (marks >= 4) break;
+        if (!frame.contains(link) || !link.hasAttribute('href')) continue;
+        const icon = linkIcon(svg);
+        if (!icon) continue;
+        link.setAttribute('data-emblem', icon);
+        marks++;
+        note('Reconstructed decorative link icon');
     }
     const patterns = frame.querySelectorAll('[data-flow]');
     if (patterns.length) notes.set('Reconstructed section layouts · check scrolling and image crops', patterns.length);
