@@ -93,7 +93,10 @@ while ($reader->read()) {
             } elseif ($tag === 'img' && $key === 'alt' ? template($reader->value) : preg_match('/[{}@<>]|\[\[|\$\(/', $reader->value)) {
                 $blocked[] = "Node $count · template syntax or encoded markup";
             }
-            if ($key === 'data-emblem' && $tag === 'a' && BrandAssets::emblem($reader->value) !== null) {
+            if ($key === 'data-quiet' && $tag === 'a' && $reader->value === 'true') {
+                $attrs['quiet'] = true;
+                $styled = true;
+            } elseif ($key === 'data-emblem' && in_array($tag, ['a', 'div'], true) && BrandAssets::emblem($reader->value) !== null) {
                 $attrs['emblem'] = $reader->value;
                 $styled = true;
             } elseif ($key === 'data-skip' && $tag === 'a' && $reader->value === 'true') {
@@ -113,6 +116,12 @@ while ($reader->read()) {
                 $styled = true;
             } elseif ($tag === 'header' && $key === 'data-masthead' && in_array($reader->value, ['glass', 'inset'], true)) {
                 $attrs['masthead'] = $reader->value;
+                $styled = true;
+            } elseif (in_array($key, ['data-shape', 'data-menu'], true) && $tag === 'div' && $reader->value === 'true') {
+                $attrs[substr($key, 5)] = true;
+                $styled = true;
+            } elseif ($key === 'data-fold' && $tag === 'div' && in_array($reader->value, ['shut', 'open'], true)) {
+                $attrs['fold'] = $reader->value;
                 $styled = true;
             } elseif ($tag === 'section' && $key === 'data-cover' && in_array($reader->value, ['center', 'bottom'], true)) {
                 $attrs['cover'] = $reader->value;

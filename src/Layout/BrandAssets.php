@@ -89,7 +89,7 @@ final class BrandAssets
         }
         [$box, $width, $height] = $data;
         $paths = array_slice($data, 3);
-        if (! is_string($box) || ! preg_match('/^-?\d{1,4} -?\d{1,4} [1-9]\d{0,3} [1-9]\d{0,3}$/D', $box)
+        if (! is_string($box) || ! preg_match('/^-?\d{1,4}(?:\.\d{1,2})? -?\d{1,4}(?:\.\d{1,2})? [1-9]\d{0,3}(?:\.\d{1,2})? [1-9]\d{0,3}(?:\.\d{1,2})?$/D', $box)
             || ! is_int($width) || ! is_int($height) || min($width, $height) < 8 || max($width, $height) > 128
         ) {
             return null;

@@ -85,7 +85,7 @@ function declarations(string $text, string $where, array &$warnings, array $cons
         if (trim($line) === '') {
             continue;
         }
-        if (! preg_match('/^([a-z-]{1,32})\s*:\s*([a-z0-9_#.,%() -]{1,160})$/iD', trim($line), $parts) || preg_match('/(?:url|image|attr|expression)\s*\(/i', $line)) {
+        if (! preg_match('/^([a-z-]{1,32})\s*:\s*([a-z0-9_#.,%() -]{1,480})$/iD', trim($line), $parts) || preg_match('/(?:url|image|attr|expression)\s*\(/i', $line)) {
             reject("$where · remove unsafe or malformed CSS.");
         }
         $name = strtolower($parts[1]);
@@ -239,7 +239,7 @@ function compileSheet(string $css, string $file, array &$rules, array &$warnings
         }
         foreach (explode(',', $head) as $part) {
             if (--$remaining < 0) {
-                reject('Use at most 512 selectors.');
+                reject('Use at most 1024 selectors.');
             }
             if (! ($compiled = selector($part))) {
                 $warnings[] = "$file · unsupported selector omitted";
@@ -277,7 +277,7 @@ function applySheets(array &$root, array $files, array $links, array &$warnings)
 {
     $blocks = $constants = $rules = [];
     $used = [];
-    $remaining = 512;
+    $remaining = 1024;
     foreach ($links as $href) {
         $name = basename($href);
         if (isset($used[$name]) && $used[$name] !== $href) {
@@ -296,8 +296,8 @@ function applySheets(array &$root, array $files, array $links, array &$warnings)
             }
             $css .= $part;
         }
-        if (substr_count($css, '{') > 1024) {
-            reject("$name · use at most 1024 rule blocks.");
+        if (substr_count($css, '{') > 2048) {
+            reject("$name · use at most 2048 rule blocks.");
         }
         if (preg_match('/[^a-z0-9\s#.,%():;{}@>*+_!\[\]=\x2d]|@import|(?:url|image|attr|expression)\s*\(/i', $css)) {
             reject("$name · remove unsafe CSS, URLs, imports or unsupported characters.");

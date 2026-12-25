@@ -12,13 +12,17 @@ final class FragmentStyle
         'logos' => 'div', 'stories' => 'div', 'products' => 'div', 'slides' => 'div',
         'steps' => 'div', 'metrics' => 'div', 'records' => 'div', 'facts' => 'div',
         'feature' => 'div', 'stage' => 'div', 'services' => 'section', 'banner' => 'section',
-        'directory' => 'footer', 'flush' => 'section',
+        'directory' => 'footer', 'flush' => 'section', 'rail' => 'div',
     ];
 
-    public const RAILS = ['logos', 'stories', 'products', 'slides', 'steps'];
+    public const RAILS = ['logos', 'stories', 'products', 'slides', 'steps', 'rail'];
+
+    /** The most columns and rows a part can be placed on. */
+    private const LINES = ['grid-column' => 12, 'grid-row' => 24];
 
     private const CHOICES = [
-        'display' => 'block inline-block grid flex inline-flex inline-grid',
+        'display' => 'block inline-block grid flex inline-flex inline-grid none',
+        'justify-self' => 'auto start end center stretch',
         'flex-direction' => 'row column row-reverse column-reverse',
         'flex-wrap' => 'wrap nowrap',
         'justify-content' => 'start end center flex-start flex-end space-between space-around space-evenly',
@@ -28,6 +32,7 @@ final class FragmentStyle
         'align-self' => 'auto start end center stretch baseline flex-start flex-end',
         'overflow-wrap' => 'normal anywhere break-word',
         'text-wrap' => 'wrap balance pretty',
+        'white-space' => 'normal nowrap',
         'background-image' => 'none',
         'font-style' => 'normal italic',
         'text-decoration' => 'none underline',
@@ -85,11 +90,46 @@ final class FragmentStyle
                 return ['gradient', (int) $m[1], substr($start, 1), substr($end, 1)];
             }
         }
+        // More than two colours, each at its place.
+        if ($name === 'background-image' && preg_match('/^linear-gradient\((\d{1,3})deg((?:,#[a-f0-9]{6}(?:[a-f0-9]{2})? \d{1,3}%){2,4})\)$/D', $v, $m) && $m[1] <= 360) {
+            $stops = array_map(static fn (string $stop) => strtr(substr($stop, 1, -1), ' ', '-'), explode(',', substr($m[2], 1)));
+            if (max(array_map(static fn (string $stop) => (int) substr((string) strstr($stop, '-'), 1), $stops)) <= 100) {
+                return ['blend', (int) $m[1], ...$stops];
+            }
+        }
         if ($name === 'line-height' && preg_match('/^(\d{1,3})px$/D', $v, $m) && $m[1] >= 8 && $m[1] <= 240) {
             return ['px', (int) $m[1]];
         }
         if ($name === 'letter-spacing' && preg_match('/^(-?\d{1,2}(?:\.\d{1,2})?)px$/D', $v, $m) && $m[1] >= -4 && $m[1] <= 16) {
             return ['px', (float) $m[1] == (int) $m[1] ? (int) $m[1] : (float) $m[1]];
+        }
+        // Placed on the lines of its own container, never outside it. With the order that says what lies on top.
+        if ((isset(self::LINES[$name]) && $v === 'auto') || (in_array($name, ['grid-template-columns', 'grid-template-rows'], true) && $v === 'none')) {
+            return ['choice', $v];
+        }
+        if (isset(self::LINES[$name]) && preg_match('/^(\d{1,2}) (?:\/ )?(\d{1,2})$/D', $v, $m)
+            && $m[1] >= 1 && $m[1] < $m[2] && $m[2] <= self::LINES[$name] + 1) {
+            return ['lines', (int) $m[1], (int) $m[2]];
+        }
+        if ($name === 'z-index' && preg_match('/^\d$/D', $v)) {
+            return ['number', (int) $v];
+        }
+        if ($name === 'opacity' && preg_match('/^(?:1|0?\.\d{1,2})$/D', $v) && $v >= 0.05) {
+            return ['number', (float) $v === 1.0 ? 1 : (float) $v];
+        }
+        if ($name === 'grid-template-rows') {
+            // A row as high as it says, or one that grows with the words in it.
+            $rows = explode(' ', $v);
+            $tokens = [];
+            foreach ($rows as $row) {
+                if (! preg_match('/^(?:(\d{1,5})px|minmax\((\d{1,5})px,(auto|\d{1,5}fr)\))$/D', $row, $m) || max((int) ($m[2] ?? $m[1]), (int) ($m[3] ?? 0)) > 20000) {
+                    return null;
+                }
+                $tokens[] = isset($m[2]) ? ($m[3] === 'auto' ? (int) $m[2] : (int) $m[2].'-'.max(1, (int) $m[3]).'fr') : (int) $m[1].'px';
+            }
+            if (count($rows) <= self::LINES['grid-row']) {
+                return ['rows', ...$tokens];
+            }
         }
         if ($name === 'object-position' && preg_match('/^(100|\d{1,2})% (100|\d{1,2})%$/D', $v, $m)) {
             return ['focus', (int) $m[1], (int) $m[2]];
@@ -110,15 +150,19 @@ final class FragmentStyle
                     return count(array_unique($weights)) === 1 ? ['columns', count($weights)] : ['tracks', ...$weights];
                 }
             }
+            if (preg_match('/^1fr( 1fr){0,5}$/D', $v)) {
+                return ['columns', substr_count($v, '1fr')];
+            }
+            if ($tracks !== false && count($tracks) <= self::LINES['grid-column'] && ! preg_grep('/^[1-9]\d{0,3}(?:fr|px)$/D', $tracks, PREG_GREP_INVERT)
+                && max(array_map(intval(...), $tracks)) <= 1920) {
+                return ['spans', ...$tracks];
+            }
             $grid = str_replace(' ', '', $v);
             if (preg_match('/^repeat\(auto-fit,minmax\(min\(100%,(\d{2,3})px\),1fr\)\)$/D', $grid, $m) && $m[1] >= 80) {
                 return ['fit', (int) $m[1]];
             }
             if (preg_match('/^repeat\(([1-6]),(?:minmax\(0,1fr\)|1fr)\)$/D', $grid, $m)) {
                 return ['columns', (int) $m[1]];
-            }
-            if (preg_match('/^1fr( 1fr){0,5}$/D', $v)) {
-                return ['columns', substr_count($v, '1fr')];
             }
         }
         if (preg_match('/^border(?:-top|-bottom|-left|-right)?$/D', $name) && preg_match('/^(\d{1,2})px (solid|dashed|dotted) (#[a-f0-9]+)$/D', $v, $m) && $m[1] <= 16 && self::color($m[3])) {
@@ -215,6 +259,10 @@ final class FragmentStyle
             'focus' => "{$a}% {$b}%",
             'shadow' => "{$a}px {$b}px {$c}px #$d",
             'gradient' => "linear-gradient({$a}deg,#$b,#$c)",
+            'lines' => "$a / $b",
+            'rows' => implode(' ', array_map(static fn ($x) => is_int($x) ? "minmax({$x}px,auto)" : (str_ends_with($x, 'fr') ? 'minmax('.str_replace('-', 'px,', $x).')' : $x), array_slice($t, 1))),
+            'spans' => implode(' ', array_map(static fn ($x) => str_ends_with((string) $x, 'fr') ? "minmax(0,$x)" : $x, array_slice($t, 1))),
+            'blend' => "linear-gradient({$a}deg,".implode(',', array_map(static fn ($x) => '#'.strtr((string) $x, '-', ' ').'%', array_slice($t, 2))).')',
             'fluid' => "clamp({$a}px,{$b}vw,{$c}px)",
             'fit' => "repeat(auto-fit,minmax(min(100%,{$a}px),1fr))",
             'tracks' => implode(' ', array_map(static fn ($x) => is_int($x) ? 'minmax(0,'.($x / 100).'fr)' : '', array_slice($t, 1))),
@@ -263,7 +311,8 @@ final class FragmentStyle
             return false;
         }
         foreach ($map as $name => $tokens) {
-            if (! is_string($name) || strlen($name) > 32 || ! is_array($tokens) || ! array_is_list($tokens) || count($tokens) < 2 || count($tokens) > 5) {
+            if (! is_string($name) || strlen($name) > 32 || ! is_array($tokens) || ! array_is_list($tokens) || count($tokens) < 2
+                || count($tokens) > (['rows' => 25, 'spans' => 13, 'blend' => 6][$tokens[0]] ?? 5)) {
                 return false;
             }
             foreach ($tokens as $part) {

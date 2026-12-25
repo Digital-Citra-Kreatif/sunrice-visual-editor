@@ -1916,7 +1916,7 @@
 :is(.sv-stage, .sv-sample) .sve-layout { text-rendering: auto; -webkit-font-smoothing: auto; font-feature-settings: normal; font-variation-settings: normal; }
 :is(.sv-stage, .sv-sample) .sv-menu, :is(.sv-stage, .sv-sample) .sv-menu * { box-sizing: content-box; }
 /* The browser's own look of a link that leads somewhere, under every style of the page itself. */
-.sve-layout .sve-sheet a.sv-element:is([data-link=true], [data-link=jump]) { color: LinkText; text-decoration: underline; }
+.sve-layout .sve-sheet a.sv-element:is([data-link=true], [data-link=jump]):not(.sv-edition-3 *) { color: LinkText; text-decoration: underline; }
 :is(.sv-stage, .sv-sample) .sv-menu a { text-decoration: underline; }
 .sv-work aside > .sv-from-library { margin-top: 14px; }
 .sv-style select.sv-reach { border-block: 0; border-left: 0; border-radius: 0; background-color: transparent; }

@@ -16,7 +16,7 @@ final class SectionRegistry
     private const MAX_NODES = 500;
 
     private const PROPERTIES = [
-        'edition' => true, 'skip' => true, 'emblem' => true, 'fonts' => true, 'flow' => true, 'masthead' => true, 'anchor' => true, 'cover' => true, 'sources' => true, 'bindings' => true, 'edits' => true, 'cascade' => true, 'element' => true, 'paint' => true, 'version' => true, 'label' => true, 'href' => true, 'id' => true, 'type' => true, 'title' => true, 'caption' => true, 'field' => true,
+        'quiet' => true, 'menu' => true, 'fold' => true, 'shape' => true, 'edition' => true, 'skip' => true, 'emblem' => true, 'fonts' => true, 'flow' => true, 'masthead' => true, 'anchor' => true, 'cover' => true, 'sources' => true, 'bindings' => true, 'edits' => true, 'cascade' => true, 'element' => true, 'paint' => true, 'version' => true, 'label' => true, 'href' => true, 'id' => true, 'type' => true, 'title' => true, 'caption' => true, 'field' => true,
         'media' => true, 'spacing' => true, 'children' => true,
         'styles' => true, 'hidden' => true, 'alt' => true, 'decorative' => true,
     ];
@@ -133,10 +133,17 @@ final class SectionRegistry
                 $extra['skip'] = true;
             }
             if (array_key_exists('emblem', $data)) {
-                if (($extra['element'] ?? null) !== 'a' || ++$this->emblems > 4 || BrandAssets::emblem($data['emblem']) === null) {
-                    throw ValidationException::withMessages(['tree' => 'Invalid vector logo or more than four logos.']);
+                if (! (($extra['element'] ?? null) === 'a' || (($extra['element'] ?? null) === 'div' && ($data['shape'] ?? null) === true)) || ++$this->emblems > 64 || BrandAssets::emblem($data['emblem']) === null) {
+                    throw ValidationException::withMessages(['tree' => 'Invalid drawing, or more than 64 of them.']);
                 }
                 $extra['emblem'] = $data['emblem'];
+            }
+            // The words of a link that shows only its icon are read out, not drawn.
+            if (array_key_exists('quiet', $data)) {
+                if (! isset($extra['emblem']) || $extra['element'] !== 'a' || $data['quiet'] !== true) {
+                    throw ValidationException::withMessages(['tree' => 'Only a link with an icon can show without its words.']);
+                }
+                $extra['quiet'] = true;
             }
             if (array_key_exists('flow', $data)) {
                 $flow = $data['flow'];
@@ -152,6 +159,24 @@ final class SectionRegistry
                     throw ValidationException::withMessages(['tree' => 'Invalid page header.']);
                 }
                 $extra['masthead'] = $data['masthead'];
+            }
+            // A shape is only a colour, and a menu button shows the links of its header.
+            foreach (['shape', 'menu'] as $kind) {
+                if (! array_key_exists($kind, $data)) {
+                    continue;
+                }
+                if (($extra['element'] ?? null) !== 'div' || $type !== 'fragment' || $data[$kind] !== true
+                    || $children !== [] || $title !== '' || $caption !== '' || isset($data['flow']) || isset($data['fold'])) {
+                    throw ValidationException::withMessages(['tree' => 'A shape or menu button has nothing in it.']);
+                }
+                $extra[$kind] = true;
+            }
+            // Drawn folded as long as it has a line to press and something to open.
+            if (array_key_exists('fold', $data)) {
+                if (($extra['element'] ?? null) !== 'div' || $type !== 'fragment' || ! in_array($data['fold'], ['shut', 'open'], true) || isset($data['flow'])) {
+                    throw ValidationException::withMessages(['tree' => 'Only a block of an imported page folds open.']);
+                }
+                $extra['fold'] = $data['fold'];
             }
             if (array_key_exists('cover', $data)) {
                 if (($extra['element'] ?? null) !== 'section' || ! in_array($data['cover'], ['center', 'bottom'], true)

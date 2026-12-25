@@ -10,7 +10,10 @@ const elements: Record<string, string> = {
     figure: 'Figure', figcaption: 'Caption', p: 'Text', li: 'List item', ul: 'List', ol: 'Numbered list', img: 'Image', a: 'Link',
 };
 
-export function kind(node: Pick<Section, 'type' | 'element'>): string {
+export function kind(node: Pick<Section, 'type' | 'element'> & Partial<Pick<Section, 'shape' | 'menu' | 'fold'>>): string {
+    if (node.shape) return 'Decoration';
+    if (node.menu) return 'Menu button';
+    if (node.fold) return 'Folding text';
     if (!node.element) return names[node.type];
     return elements[node.element] ?? (/^h[1-6]$/.test(node.element) ? 'Heading ' + node.element[1] : names[node.type]);
 }

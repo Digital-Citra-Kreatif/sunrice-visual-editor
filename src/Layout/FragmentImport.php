@@ -90,7 +90,7 @@ final class FragmentImport
         if (isset($item['attrs']['edition'])) {
             $base['edition'] = (int) $item['attrs']['edition'];
         }
-        foreach (['emblem', 'fonts', 'skip'] as $property) {
+        foreach (['emblem', 'fonts', 'skip', 'menu', 'fold', 'shape', 'quiet'] as $property) {
             if (isset($item['attrs'][$property])) {
                 $base[$property] = $item['attrs'][$property];
             }
@@ -112,6 +112,13 @@ final class FragmentImport
         }
         if (in_array($tag, ['p', 'figcaption'], true) || ($tag === 'li' && ! $item['children'])) {
             return $base + $this->node('fragment', '', $this->text($item));
+        }
+        if (isset($item['attrs']['shape']) || isset($item['attrs']['menu'])) {
+            if ($item['text'] !== '' || $item['children']) {
+                $this->invalid('A shape or menu button has nothing in it.');
+            }
+
+            return $base + ['children' => []] + $this->node('fragment');
         }
         $this->container($item);
         $children = [];
