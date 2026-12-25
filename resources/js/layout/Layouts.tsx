@@ -3,6 +3,7 @@ import { useMemo, useEffect, useRef, useState } from 'react';
 import { useDraft } from './draft';
 import { changes, layoutRequest, type Revision, type Inline, type EntryDraft } from './model';
 import { usePictures } from './usePictures';
+import { withFonts } from './previewFonts';
 import { moment, published, undoes, versionName, type Version } from './names';
 import { AskForChanges, RequestReview, ReturnedNotice } from './ReviewNotes';
 import { LiveNotice, NewerNotice, type Live, type Newer } from './LiveNotice';
@@ -75,6 +76,8 @@ function usePreview(endpoint: string, revision: string | null, generation: numbe
                 const link = await layoutRequest<{ url: string; revision: Revision | Pick<Revision, 'id'> }>(url.href, undefined, cancel.signal);
                 const data = await layoutRequest<PreviewData>(link.url, undefined, cancel.signal);
                 if (data.revision !== revision || link.revision.id !== revision || (compareBaseline && data.previous !== null && data.previous?.revision !== null)) throw new Error('The preview returned a different revision.');
+                const { previous } = data;
+                await Promise.all([withFonts(data.css).then(css => { data.css = css; }), previous && withFonts(previous.css).then(css => { previous.css = css; })]);
                 if (!cancel.signal.aborted) setResult({ request, data, model: 'tree' in link.revision ? link.revision : undefined });
             } catch (failure) {
                 if (!cancel.signal.aborted) setResult({ request, error: failure instanceof Error ? failure.message : 'Preview failed.' });
@@ -102,7 +105,7 @@ function Preview({ label, name, data, width, shown }: { label: string; name: str
     const nonce = /^[a-zA-Z0-9+/_=-]+$/.test(panelNonce) ? panelNonce : '';
     const styleSource = nonce ? "'nonce-" + nonce + "'" : "'unsafe-inline'";
     const document = data ? '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-        + '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src ' + styleSource + '; font-src ' + location.origin + '/sve-fonts/; img-src ' + location.origin + '; base-uri \'none\'; form-action \'none\'">'
+        + '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src ' + styleSource + '; font-src ' + location.origin + '/sve-fonts/ data:; img-src ' + location.origin + '; base-uri \'none\'; form-action \'none\'">'
         + '<style' + (nonce ? ' nonce="' + nonce + '"' : '') + '>body{margin:0;font:16px/1.5 system-ui,sans-serif}' + data.css + '</style>' + data.html : null;
     return (
         <figure className="sve-layout-preview">
