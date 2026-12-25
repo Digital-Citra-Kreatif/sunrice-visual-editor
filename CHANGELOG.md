@@ -39,6 +39,9 @@ minor version may change behaviour; what changes is said here.
 
   Links to pages, files, link fields and menu items work as before, and so does rich text.
   See `docs/permissions.md`.
+- **Layout canvas: the canvas shows the page as visitors get it.** Link colours, the height of
+  headers and footers, the phone menu and where lines break were different on the canvas for
+  imported pages. Nothing changes on published pages.
 - **Layout canvas: import a website in three steps.** **Import a website folder** reads the
   folder, matches its photos with those of the site by what they show, and lists before
   anything is made what did not come along, where it was and what to do. Photos that are

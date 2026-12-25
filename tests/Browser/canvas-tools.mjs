@@ -63,7 +63,7 @@ export async function canvasTools(page, shot) {
     await page.setViewportSize({width:1440,height:650});
     await image.evaluate(el => el.scrollIntoView({block:'center'}));
     assert.ok(await stage.evaluate(el=>el.scrollTop>0));
-    const read = () => image.evaluate(el=>el.style.width);
+    const read = () => image.evaluate(el => el.computedStyleMap().get('width').toString());
     const resize = async fraction => {
         const rect = await image.boundingBox();
         const handle = await start('Resize phone width');

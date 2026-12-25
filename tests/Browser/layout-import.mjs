@@ -73,10 +73,10 @@ try {
         const sample = page.locator('.sv-stage aside p');
         await button('Phone').click();
         await sample.click();
-        const originalColor = await sample.evaluate(el => el.style.color);
-        await page.getByLabel('Project style').selectOption({ label:'Forest · v1' });
+        const originalColor = await sample.evaluate(el => getComputedStyle(el).color);
+        await page.locator('label', { hasText: 'Project style' }).locator('select').selectOption({ label:'Forest · v1' });
         await button('Apply to Phone').click();
-        const color = () => sample.evaluate(el => el.style.color);
+        const color = () => sample.evaluate(el => getComputedStyle(el).color);
         assert.equal(await color(), 'rgb(20, 103, 68)');
         await shot('project-style');
         await button('Undo').click();
