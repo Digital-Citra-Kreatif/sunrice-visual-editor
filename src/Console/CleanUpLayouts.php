@@ -21,7 +21,7 @@ final class CleanUpLayouts extends Command
     public function handle(PruneLayoutDrafts $prune, RemoveLayoutCopy $remove): int
     {
         $days = $this->option('copies');
-        if ($days !== null && (! is_string($days) || ! ctype_digit($days) || (int) $days < 30)) {
+        if ($days !== null && (! ctype_digit((string) $days) || (int) $days < 30)) {
             $this->components->error('Give --copies as a number of days, 30 or more.');
 
             return self::INVALID;

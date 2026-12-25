@@ -89,7 +89,8 @@ it('says so when someone has as many copies as one person can keep', function ()
 });
 
 it('cleans up a whole site, and copies only when asked', function () {
-    $release = ($this->publish)($this->liveSection(['title' => 'Live']))['release'];
+    $live = ($this->draft)($this->designer, null, [$this->liveSection(['title' => 'Live'])])->assertOk()->json('revision.id');
+    DB::table('sve_layout_releases')->insert(['id' => $release = (string) Str::uuid(), 'scope' => ($this->scope)(), 'revision' => $live, 'schema_version' => 1, 'renderer_version' => 'v1', 'css' => '', 'css_digest' => '', 'created_at' => now()]);
     $old = ($this->autosaves)(50);
     $copy = function (int $daysAgo): string {
         $workspace = (string) Str::uuid();
