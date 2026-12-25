@@ -176,9 +176,17 @@ php artisan vendor:publish --tag=sunrice-visual-editor-config
 
 ```bash
 composer update sunrice/visual-editor
+php artisan migrate --force
 php artisan vendor:publish --tag=sunrice-visual-editor-assets --force
 php artisan sunrice:sync-permissions
 ```
+
+Run them together, as one step of the deployment. `migrate` belongs right after the
+update: a new version may use columns that only its migrations add, and until they
+have run, the editor's layout screens give an error 500. The public site keeps
+working in between, and nothing that is published changes. `--force` only keeps
+`migrate` from asking on a live site; the migrations only add tables and
+columns or make a column larger.
 
 See the [changelog](../CHANGELOG.md) for what changed.
 

@@ -2,13 +2,16 @@ export type PageLink = { url: string; path: string; locale: string; title: strin
 
 const tasks = { review: 'to review', publish: 'to publish' };
 
+/** A title on one line, without the signs nobody sees: some of them turn the words after them around. Those that join letters stay. */
+const clean = (title: string | null) => title?.replace(/(?:[^\P{C}\u200c\u200d]|\s)+/gu, ' ').trim() || null;
+
 /** What to call a page in a question about it: its title in the CMS, with the address that tells two of them apart. */
 export function pageTitle(page: { title: string | null; page: string }): string {
-    return page.title?.trim() || (page.page === '/' ? 'Home' : page.page);
+    return clean(page.title) ?? (page.page === '/' ? 'Home' : page.page);
 }
 
 export function pageName(page: PageLink): string {
-    const name = page.title ?? (page.path === '/' ? 'Home' : page.path);
+    const name = clean(page.title) ?? (page.path === '/' ? 'Home' : page.path);
     return name + ' · ' + page.locale.toUpperCase() + (page.task ? ' · ' + tasks[page.task] : '');
 }
 

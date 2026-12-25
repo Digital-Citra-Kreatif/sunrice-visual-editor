@@ -17,7 +17,14 @@ minor version may change behaviour; what changes is said here.
 - **The status command names pages whose look an update could change**, because no valid copy of them is stored.
 - Requires the Sunrice CMS 0.8.1 or newer. The editor uses classes that 0.8.0 doesn't have.
 - **Compare and the review previews use the site's own fonts.** The browser kept them out of the preview, so text
-  was a little narrower or wider there than on the page.
+  was a little narrower or wider there than on the page. They also keep the page's style attributes, which left
+  small logos and menus 8 px too narrow.
+- **The warning that a newer page is live can't be switched off by a request.** A draft that only says it starts from
+  the live page, and still has the older sections, keeps warning its reviewer and publisher.
+- **One preview when nothing is proposed**, and a designer without a draft can start a layout of this site's own beside
+  a page that came from another copy of the site.
+- **Updating: run `php artisan migrate` in the same step as `composer update`.** In between, the editor's layout
+  screens give an error 500. The public site keeps working. `visual-editor:preflight` now finds every missing column.
 - **Publishing layouts on a live site**, as an explicit choice for each site:
   `SUNRICE_VISUAL_EDITOR_LAYOUT_PRODUCTION=true`, off by default. `php artisan visual-editor:preflight`
   checks the setup and says what to do about each problem. `php artisan visual-editor:status` tells a

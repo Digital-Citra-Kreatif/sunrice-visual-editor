@@ -125,10 +125,13 @@ final readonly class ReceiveLayout
         // Files may arrive in another order than their versions were published in, and from more than one copy of the site.
         $replaces = $live === null || ($before !== null && ! $elsewhere && $came->greaterThanOrEqualTo(Carbon::parse($before)));
         if ($received && ! $replaces) {
+            // To the second where the minute is the same.
+            $times = array_map(static fn (string $format): array => [$came->format($format), Carbon::parse($before)->format($format)], ['j F Y, H:i', 'j F Y, H:i:s']);
+            [$mine, $that] = $times[(int) ($times[0][0] === $times[0][1])];
             $notes[] = match (true) {
                 $before === null => 'The page that is live also came in a file, and it is not known when that version was published on the other site: this one may be older. Compare the two before publishing it.',
                 $elsewhere => 'The page that is live came from '.$there->origin.' and this version comes from '.$layout['host'].', so it may not have what was changed there. Compare the two before publishing it.',
-                default => 'This version is OLDER than the page that is live: it was published on the other site on '.$came->format('j F Y, H:i').', and the live one on '.Carbon::parse($before)->format('j F Y, H:i').'. Publishing it takes the page back. Compare the two first.',
+                default => 'This version is OLDER than the page that is live: it was published on the other site on '.$mine.', and the live one on '.$that.'. Publishing it takes the page back. Compare the two first.',
             };
         } elseif (! $replaces) {
             $notes[] = 'The page that is live was changed on this site, and this version doesn’t have those changes. Compare the two before publishing it.';

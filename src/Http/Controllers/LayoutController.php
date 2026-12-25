@@ -89,9 +89,11 @@ final readonly class LayoutController
 
             return redirect()->route('sunrice.admin.visual-editor.layout.show', $query + ['copy' => $copy ?? Revisions::workspace($scope, $actor, $active)]);
         }
-        // The live page was made on another copy of the site, and they have no draft here: they see it, and change it there.
+        // The live page was made on another copy of the site, and they have no draft here: they see it and change it there, unless they ask for a page of this site's own.
         $foreign = ! $target && $head === null && $active !== null && ImportRelease::enabled() && ! $importing && $scope->designer($user)
-            && str_starts_with((string) $active->workspace, 'f5ed1700-');
+            && ($workspace !== 'main' || ! $request->query->has('copy')) && str_starts_with((string) $active->workspace, 'f5ed1700-');
+        $start = $foreign && $editable && Revisions::head($scope, $actor, 'main')->doesntExist()
+            ? route('sunrice.admin.visual-editor.layout.show', $query + ['copy' => 'main'], absolute: false) : null;
         $editable = $editable && ! $foreign;
         $inbox = $publish ? array_values(array_unique([...$inbox, ...Releases::approvals($scope)->latest('expires_at')->limit(50)->pluck('revision')->all()])) : $inbox;
         $stage = match (true) {
@@ -144,6 +146,7 @@ final readonly class LayoutController
             'workspace' => $workspace,
             'editable' => $editable,
             'received' => $foreign || ($head !== null && Scope::writable() && ! $editable),
+            'start' => $start,
             'locked' => $legacy->locked($scope),
             'base' => $base,
             'release' => [

@@ -146,12 +146,25 @@ it('refuses a database where any migration of the package did not run', function
 
 it('refuses a database that lacks a migration', function () {
     ($this->live)();
-    Schema::shouldReceive('hasColumn')->andReturnUsing(fn (string $table): bool => $table !== 'sve_layout_active');
-    [$code, $output] = ($this->preflight)();
-    // The real one again, to take the tables down with.
-    app()->forgetInstance('db.schema');
-    Schema::clearResolvedInstance('db.schema');
-    expect($code)->toBe(1)->and($output)->toContain('php artisan migrate');
+    // Every column a migration added to a table of layouts, whichever of them somebody took out by hand.
+    $added = [];
+    foreach (glob(__DIR__.'/../../database/migrations/*.php') as $file) {
+        preg_match_all("/Schema::table\\('(sve_layout_\\w+)'.*?\n        }\\);/s", file_get_contents($file), $changes, PREG_SET_ORDER);
+        foreach ($changes as [$change, $table]) {
+            preg_match_all("/^(?!.*->change\\(\\)).*\\\$table->\\w+\\('(\\w+)'.*;/m", str_replace('$table->dropColumn', '', $change), $columns);
+            $added = [...$added, ...array_map(fn (string $column): array => [$table, $column], $columns[1])];
+        }
+    }
+    expect($added)->toContain(['sve_layout_revisions', 'origin_published_at'], ['sve_layout_releases', 'content'], ['sve_layout_reviews', 'returned_at'], ['sve_layout_active', 'announced']);
+    $answers = [];
+    foreach ($added as $gone) {
+        Schema::shouldReceive('hasColumns')->andReturnUsing(fn (string $table, array $columns): bool => $table !== $gone[0] || ! in_array($gone[1], $columns, true));
+        $answers[implode('.', $gone)] = str_contains(($this->preflight)()[1], 'A migration is missing: run php artisan migrate.');
+        // The real one again, to take the tables down with.
+        app()->forgetInstance('db.schema');
+        Schema::clearResolvedInstance('db.schema');
+    }
+    expect(array_keys($answers, false, true))->toBe([]);
 });
 
 it('tells a monitor what visitors get', function () {

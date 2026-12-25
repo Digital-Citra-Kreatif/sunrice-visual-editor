@@ -70,6 +70,8 @@ test('publishing over a newer page says whether this one is an older file or was
     const from = (day, host = 'staging.example') => ({ savedAt: at(20), by: 'Rina', name: null, published: true, returned: null, origin: { host, at: at(day) } });
     assert.match(undoes(at(9), from(1), from(5)).text, /^It was published on staging\.example on 1 Dec 2026, 09:05, and the live one on 5 Dec 2026, 09:05\. Publishing it takes/);
     assert.match(undoes(at(9), from(1), from(5, 'other.example')).text, /the live one on other\.example on 5 Dec/);
+    const second = value => ({ origin: { host: 'staging.example', at: at(5).replace(/:00(?=[+Z.-]|$)/, ':' + value) } });
+    assert.match(undoes(at(9), second('10'), second('41')).text, /on 5 Dec 2026, 09:05:10, and the live one on 5 Dec 2026, 09:05:41\. Publishing/);
     for (const [version, live] of [[from(5), from(1)], [from(1), { ...from(1), origin: null }], [undefined, undefined]])
         assert.equal(undoes(at(9), version, live).title, 'The live page is newer than the start of this version.');
 });

@@ -90,6 +90,8 @@ export function useDraft(key: string, editable: boolean, url: string, workspace:
                     setHead(result.revision);
                     setBase(result.revision.id);
                     setTree(current => JSON.stringify(current) === JSON.stringify(body.tree) ? result.revision!.tree : current);
+                    // The server may find that this is older work still, started from another version than was said.
+                    setFrom(current => current === body.release ? result.revision!.release ?? null : current);
                     setPending(null);
                     setConflict(null);
                 }

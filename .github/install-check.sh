@@ -44,6 +44,12 @@ php artisan migrate --force --no-ansi
 # A second time: a sync with the package's permissions there already changes nothing.
 php artisan sunrice:sync-permissions --no-ansi
 
+step "docs/installation.md: Updating"
+COMPOSER_AUTH='{}' composer update sunrice/visual-editor --no-interaction --no-ansi
+php artisan migrate --force --no-ansi
+php artisan vendor:publish --tag=sunrice-visual-editor-assets --force --no-ansi
+php artisan sunrice:sync-permissions --no-ansi
+
 step "docs/installation.md: Where it is on"
 routes() { php artisan route:list --json | { grep -o '"uri":"[^"]*visual-editor' || true; } | wc -l; }
 on=$(APP_ENV=local routes)

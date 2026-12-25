@@ -206,6 +206,13 @@ Someone without a draft of their own starts from the live page, not from the con
 original. A draft remembers which release it was started from (`release` on the saved
 revision; a client that doesn't send it keeps what the draft had).
 
+The browser says so, and the server checks it. When a draft is said to start from the live page while the
+same designer has earlier work of this page that started from another version, the sections are compared: a
+draft that still has the earlier sections, and not what the live page changed, keeps its earlier start. The
+reviewer and the publisher are then warned as below. Starting again from the live page and changing it
+afterwards is not affected, unless everything the live page added or changed is taken out again: publishing
+that does undo it, so it warns. Texts that were written anew in every place where the two differ can't be told from new work.
+
 When someone else publishes after a draft was started, its designer sees **The live page is
 newer than your draft** and can start again from the live page (Undo brings the draft back) or
 keep the draft. The reviewer sees the same beside the comparison. Publishing such a
@@ -294,7 +301,8 @@ an update of the package can change them, so it says what to do. That is no erro
 out for good, restore its original page first. It also catches up the
 page cache after an interrupted publish. Without `--json` it prints a table.
 
-**Upgrades.** Run the migrations before the new code serves requests. They only add, so the earlier code
+**Upgrades.** Run the migrations in the same step as the update, before the new code serves requests:
+until then the editor's layout screens give an error 500, while visitors keep the page. They only add, so the earlier code
 keeps working with them. An update changes nothing about what is live. Run the preflight afterwards.
 
 ## Take published work to another site
@@ -341,9 +349,11 @@ version that is live: each file says when its version was published, so it doesn
 they arrive. A file from another copy than the live version came from is announced too. PHP on the command line often takes smaller files
 than the site does; for larger pictures run `php -d upload_max_filesize=20M -d post_max_size=20M artisan …`.
 
-An imported page is read only on the live site: its designers see the live page, and no empty one to
-start on. Change it on the copy it was made on, publish it there, and send the new version. To build
-another page on the live site instead, a publisher first goes back to the original page. A page of sections can be worked on in both places.
+An imported page is read only on the live site: a designer without a draft there sees the live page. Change
+it on the copy it was made on, publish it there, and send the new version. To build another page on the live
+site instead, the designer chooses **Start a new layout here** on that screen. That draft starts without
+sections and is reviewed like any other; the reviewer and the publisher are told that a newer page is live, and
+visitors keep that one until the new page is published in its place. A page of sections can be worked on in both places.
 
 ## Recover a release
 

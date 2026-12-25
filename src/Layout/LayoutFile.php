@@ -128,7 +128,7 @@ final class LayoutFile
 
         return $texts($layout, 'host', 'path', 'locale', 'release', 'published') && $perhaps($layout, 'name')
             && is_int($layout['schema'] ?? null) && is_bool($layout['imported'] ?? null)
-            && strlen($layout['host']) <= 255 && date_create_immutable_from_format(DATE_ATOM, $layout['published']) !== false
+            && strlen($layout['host']) <= 255 && self::date($layout['published'])
             && is_array($layout['fields'] ?? null) && array_all($layout['fields'], $hash)
             && $list($layout['fonts'] ?? null, static fn (mixed $face): bool => $texts($face, 'family', 'weight', 'sha256'))
             && $list($layout['pictures'] ?? null, static fn (mixed $item): bool => $texts($item, 'filename') && $perhaps($item, 'title', 'alt', 'shown')
@@ -136,6 +136,18 @@ final class LayoutFile
             && is_array($layout['tree'] ?? null)
             // Another version of the editor may write its sections another way: that has a message of its own.
             && ($layout['schema'] !== SectionRegistry::VERSION || self::sections($layout['tree']));
+    }
+
+    /** A date as ExportLayout writes it, in a time zone there is, and a year a database keeps. */
+    private static function date(string $value): bool
+    {
+        if (preg_match('/^[12]\d{3}-\d\d-\d\dT\d\d:\d\d:\d\d[+-](?:0\d|1[0-4]):[0-5]\d$/D', $value) !== 1) {
+            return false;
+        }
+        $date = date_create_immutable_from_format(DATE_ATOM, $value);
+
+        // 31 February is read as a day in March.
+        return $date !== false && $date->format(DATE_ATOM) === $value && $date->getTimestamp() > 86400 && $date->getTimestamp() < 2 ** 31 - 86400;
     }
 
     private static function sections(mixed $nodes): bool

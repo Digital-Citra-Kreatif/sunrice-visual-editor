@@ -4,6 +4,7 @@ import { useDraft } from './draft';
 import { changes, layoutRequest, type Revision, type Inline, type EntryDraft } from './model';
 import { usePictures } from './usePictures';
 import { withFonts } from './previewFonts';
+import { frameDocument, type FrameData } from './previewFrame';
 import { moment, published, undoes, versionName, type Version } from './names';
 import { AskForChanges, RequestReview, ReturnedNotice } from './ReviewNotes';
 import { LiveNotice, NewerNotice, type Live, type Newer } from './LiveNotice';
@@ -22,6 +23,8 @@ export type Props = {
     editable: boolean;
     /** An imported page on a site where imports are off: their copy of it, or without one the live page. */
     received: boolean;
+    /** Where someone who has no draft beside a received page starts one of this site's own. */
+    start: string | null;
     locked: { path: string; reason: string };
     base: Revision;
     head: Revision;
@@ -57,7 +60,6 @@ export type Props = {
 const actions: Record<string, string> = { approve: 'Approved', activate: 'Published', 'activate-over': 'Published over a newer page', rollback: 'Restored', return: 'Sent back', receive: 'Received from another copy of the site' };
 /** Going back to the page as the developer made it, which has no release. */
 const ORIGINAL = 'original';
-type FrameData = { revision: string | null; html: string; css: string };
 type PreviewData = FrameData & { releaseEligible: boolean; publishable: boolean; imported: boolean; approvalReceipt: string | null; overtakes?: { release: string; at: string } | null; uncopied?: number; notes?: string[]; previous?: FrameData | null };
 
 function usePreview(endpoint: string, revision: string | null, generation: number, enabled: boolean, needTree = false, compareBaseline = false, release: string | null = null) {
@@ -102,11 +104,7 @@ function Preview({ label, name, data, width, shown }: { label: string; name: str
     const drawing = useRef({ data, turn: 0 });
     if (drawing.current.data !== data) drawing.current = { data, turn: drawing.current.turn + 1 };
     const panelNonce = window.document.querySelector<HTMLMetaElement>('meta[property="csp-nonce"]')?.nonce ?? '';
-    const nonce = /^[a-zA-Z0-9+/_=-]+$/.test(panelNonce) ? panelNonce : '';
-    const styleSource = nonce ? "'nonce-" + nonce + "'" : "'unsafe-inline'";
-    const document = data ? '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-        + '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src ' + styleSource + '; font-src ' + location.origin + '/sve-fonts/ data:; img-src ' + location.origin + '; base-uri \'none\'; form-action \'none\'">'
-        + '<style' + (nonce ? ' nonce="' + nonce + '"' : '') + '>body{margin:0;font:16px/1.5 system-ui,sans-serif}' + data.css + '</style>' + data.html : null;
+    const document = data ? frameDocument(data, location.origin, panelNonce) : null;
     return (
         <figure className="sve-layout-preview">
             <figcaption>{label === 'Previous' ? 'Live now' : label} · {version && loaded === version ? name : 'Loading preview…'}</figcaption>
@@ -152,7 +150,8 @@ export function Layouts(props: Props) {
     const [compare, setCompare] = useState(false);
     const [releases, setReleases] = useState(false);
     const restoreRevision = release.history.find(item => item.id === restore)?.revision;
-    const current = restore === ORIGINAL ? null : restoreRevision ?? selected ?? draft.head.id ?? ((editable && !releases) || props.received ? base.id : null);
+    // Without a version chosen or a draft of their own, nothing is proposed: what is live is all there is to see.
+    const current = restore === ORIGINAL ? null : restoreRevision ?? selected ?? draft.head.id ?? base.id;
     const inline = useMemo(() => props.inline && { ...props.inline, entry, pictures, keep }, [props.inline, entry, pictures, keep]);
     const studio = inline && !releases;
     const enabled = !studio || compare;
@@ -274,9 +273,11 @@ export function Layouts(props: Props) {
 
     const receipt = proposed?.data?.approvalReceipt;
     const standing = !!receipt && (receipt === approved || !!proposed?.data?.publishable);
+    // The live page beside itself says nothing. Where visitors don't get it, it is what they would see.
+    const single = same && !broken;
     const previews = <section aria-label="Layout previews" className="sve-layout-comparison">
-        {before?.error ? <p role="alert">{before.error}</p> : <Preview name={named(before?.data?.revision ?? null)} key={'before-' + generation} label="Previous" width={width} data={before?.data} />}
-        {proposed?.error ? <p role="alert">{proposed.error}</p> : <Preview name={studio && proposed?.data?.revision ? 'Your saved draft' : named(proposed?.data?.revision ?? null)} key={'proposed-' + generation + current} label="Proposed" width={width} data={proposed?.data} shown={setSeen} />}
+        {before?.error ? <p role="alert">{before.error}</p> : <Preview name={named(before?.data?.revision ?? null)} key={'before-' + generation} label="Previous" width={width} data={before?.data} shown={single ? setSeen : undefined} />}
+        {!single && (proposed?.error ? <p role="alert">{proposed.error}</p> : <Preview name={studio && proposed?.data?.revision ? 'Your saved draft' : named(proposed?.data?.revision ?? null)} key={'proposed-' + generation + current} label="Proposed" width={width} data={proposed?.data} shown={setSeen} />)}
     </section>;
     if (studio && inline) return <>
         <Head title="Visual editor" />
@@ -387,6 +388,10 @@ export function Layouts(props: Props) {
                 </aside>
                 <div><LiveNotice live={release.live} />
                     {props.received && <p className="sve-live-notice" role="status">This page was made on another copy of the site, so it is read only here. Change and publish it there, then ask your developer to send the new version.</p>}
+                    {props.start && selected === null && <div className="sve-live-notice" role="status">
+                        <p>You can also make a page of this site’s own. It starts without sections, and visitors keep the live page until yours is approved and published in its place.</p>
+                        <div className="sve-layout-actions"><a href={props.start}>Start a new layout here</a></div>
+                    </div>}
                     {undone ? <div className="sve-live-notice" role="alert"><strong>{undone.title}</strong><p>{undone.text} Compare both below.</p></div>
                         : !selected && editable && <NewerNotice newer={props.newer} draft={draft} base={base} release={release.active} />}
                     {large && <p className="sve-live-notice" role="status">{large}</p>}

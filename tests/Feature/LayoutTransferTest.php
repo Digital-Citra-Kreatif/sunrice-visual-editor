@@ -122,6 +122,17 @@ it('takes an imported page to a live site, where it is reviewed and published ag
             ->and($props['head']['id'])->toBeNull()->and($props['head']['tree'])->toBe($props['base']['tree'])->and($props['base']['id'])->toBe($revision->id);
         $this->actingAs($person)->getJson($this->url.'/preview-link?release='.$props['release']['active'])->assertOk();
     }
+    // From there they can start a page of this site's own, which would take the place of the live one: everybody is told.
+    expect($props['start'])->toEndWith('?copy=main');
+    $own = ($this->props)($second, '?copy=main');
+    expect($own)->toMatchArray(['editable' => true, 'received' => false, 'start' => null])->and($own['head'])->toMatchArray(['id' => null, 'release' => null, 'tree' => []]);
+    $draft = ($this->draft)($second, null, [$this->liveSection(['title' => 'Made here'])], ['release' => null])->assertOk()->json('revision.id');
+    expect(($this->props)($second))->toMatchArray(['editable' => true, 'received' => false])->and(($this->props)($second)['newer'])->toMatchArray(['here' => false, 'url' => null]);
+    $this->actingAs($second)->postJson($this->url.'/review', ['revision' => $draft])->assertOk();
+    expect($this->actingAs($this->reviewer)->getJson($this->getJson($this->url.'/preview-link?revision='.$draft)->json('url'))->json('overtakes'))->not->toBeNull();
+    config(['sunrice-visual-editor.read_only' => true]);
+    expect(($this->props)($this->designer)['start'])->toBeNull();
+    config(['sunrice-visual-editor.read_only' => false]);
     // Once the original page is back, they can start here.
     $this->actingAs($this->publisher)->postJson($this->url.'/activate', ['target' => null, 'expected' => $props['release']['epoch'], 'rollback' => true])->assertOk();
     expect(($this->props)($this->designer))->toMatchArray(['editable' => true, 'received' => false]);
@@ -270,6 +281,23 @@ it('tells everyone when a file is older than the live page, and asks before it g
     ($this->page)()->assertSee('Old prices');
 });
 
+it('tells two versions of the same minute apart', function () {
+    $this->travelTo(now()->addDay()->setTime(9, 12, 40));
+    ($this->export)([$this->liveSection(['title' => 'New prices'])]);
+    ($this->live)();
+    ($this->receive)();
+    $first = DB::table('sve_layout_audit')->where('action', 'receive')->value('revision');
+    $this->actingAs($this->designer);
+    ($this->approve)($first);
+    ($this->activate)($first)->assertOk();
+    LayoutFile::read($this->file, function (array $layout) use (&$older): void {
+        $older = ['release' => (string) Str::uuid(), 'published' => now()->subSeconds(25)->toIso8601String()] + $layout;
+    });
+    File::delete($this->file);
+    LayoutFile::write($this->file, $older, fn (): string => '');
+    expect(($this->receive)()[1])->toContain('09:12:15, and the live one on')->toContain('09:12:40. Publishing it takes the page back');
+});
+
 it('asks as well when it is not known how old the live version is', function () {
     ($this->export)([$this->liveSection(['title' => 'From staging'])]);
     ($this->live)();
@@ -339,6 +367,10 @@ it('explains a file that is signed but not a layout', function (Closure $break) 
     'nothing in it' => [fn (): array => []],
     'no address' => [fn (array $layout): array => array_diff_key($layout, ['path' => true])],
     'a date that is none' => [fn (array $layout): array => ['published' => 'yesterday'] + $layout],
+    'a date in a time zone there is not' => [fn (array $layout): array => ['published' => '2026-12-25T10:00:00+99:99'] + $layout],
+    'a date with something after it' => [fn (array $layout): array => ['published' => "2026-12-25T10:00:00+00:00\0"] + $layout],
+    'a date that is not in the calendar' => [fn (array $layout): array => ['published' => '2026-02-31T10:00:00+00:00'] + $layout],
+    'a date no database keeps' => [fn (array $layout): array => ['published' => '0000-01-01T00:00:00+00:00'] + $layout],
     'a name that is a list' => [fn (array $layout): array => ['name' => ['x']] + $layout],
     'fonts that are none' => [fn (array $layout): array => ['fonts' => ['Arial']] + $layout],
     'pictures without a hash' => [fn (array $layout): array => ['pictures' => [['id' => 1, 'filename' => 'a.png']]] + $layout],
