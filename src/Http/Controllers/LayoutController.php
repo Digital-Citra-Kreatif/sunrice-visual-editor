@@ -89,9 +89,11 @@ final readonly class LayoutController
 
             return redirect()->route('sunrice.admin.visual-editor.layout.show', $query + ['copy' => $copy ?? Revisions::workspace($scope, $actor, $active)]);
         }
-        // The live page was made on another copy of the site, and they have no draft here: they see it, and change it there.
+        // The live page was made on another copy of the site, and they have no draft here: they see it and change it there, unless they ask for a page of this site's own.
         $foreign = ! $target && $head === null && $active !== null && ImportRelease::enabled() && ! $importing && $scope->designer($user)
-            && str_starts_with((string) $active->workspace, 'f5ed1700-');
+            && ($workspace !== 'main' || ! $request->query->has('copy')) && str_starts_with((string) $active->workspace, 'f5ed1700-');
+        $start = $foreign && $editable && Revisions::head($scope, $actor, 'main')->doesntExist()
+            ? route('sunrice.admin.visual-editor.layout.show', $query + ['copy' => 'main'], absolute: false) : null;
         $editable = $editable && ! $foreign;
         $inbox = $publish ? array_values(array_unique([...$inbox, ...Releases::approvals($scope)->latest('expires_at')->limit(50)->pluck('revision')->all()])) : $inbox;
         $stage = match (true) {
@@ -144,6 +146,7 @@ final readonly class LayoutController
             'workspace' => $workspace,
             'editable' => $editable,
             'received' => $foreign || ($head !== null && Scope::writable() && ! $editable),
+            'start' => $start,
             'locked' => $legacy->locked($scope),
             'base' => $base,
             'release' => [
@@ -302,14 +305,14 @@ final readonly class LayoutController
         $binary = $request->header('Content-Type') === 'application/octet-stream';
         $literal = json_decode($request->getContent(), true, $binary ? 64 : 512);
         abort_unless(is_array($literal) && is_array($literal['tree'] ?? null), 422);
-        $keys = ['workspace', 'base', 'operation', 'scope', 'release'];
+        $keys = ['workspace', 'base', 'operation', 'scope', 'release', 'source'];
         $envelope = $binary ? array_intersect_key($literal, array_flip($keys)) : $request->only($keys);
         // Validate only the envelope here. SectionRegistry validates every literal node
         // before storage, so the generic validator need not recursively copy the tree.
         $data = Validator::make($envelope, [
             'scope' => ['sometimes', 'string', 'size:64'],
             'workspace' => ['required', 'string', 'max:36'], 'base' => ['present', 'nullable', 'uuid'],
-            'operation' => ['required', 'uuid'], 'release' => ['sometimes', 'nullable', 'uuid'],
+            'operation' => ['required', 'uuid'], 'release' => ['sometimes', 'nullable', 'uuid'], 'source' => ['sometimes', 'nullable', 'string', 'max:36'],
         ])->validate();
         abort_unless($data['workspace'] === 'main' || Str::isUuid($data['workspace']), 422);
         if ($scope->kitParent !== null) {
@@ -318,7 +321,7 @@ final readonly class LayoutController
         if ($binary) {
             abort_unless($request->ajax() && str_starts_with($data['workspace'], 'f5ed1700-'), 422);
         }
-        $result = $this->write($scope, $user, 'save', fn () => $save->handle($scope, $user, $data['workspace'], $data['base'], $data['operation'], $literal['tree'], $data['scope'] ?? null, array_key_exists('release', $data) ? $data['release'] : false));
+        $result = $this->write($scope, $user, 'save', fn () => $save->handle($scope, $user, $data['workspace'], $data['base'], $data['operation'], $literal['tree'], $data['scope'] ?? null, array_key_exists('release', $data) ? $data['release'] : false, source: array_key_exists('source', $data) ? $data['source'] : false));
 
         return response()->json($result, isset($result['conflict']) ? 409 : 200);
     }
@@ -396,7 +399,7 @@ final readonly class LayoutController
                     $value = substr($workspace, 0, -3).substr($value, -3);
                 }
             });
-            $result = $this->write($scope, $user, 'import', fn () => $save->handle($scope, $user, $workspace, null, $workspace, $tree));
+            $result = $this->write($scope, $user, 'import', fn () => $save->handle($scope, $user, $workspace, null, $workspace, $tree, import: true));
             abort_if(isset($result['conflict']), 409);
             $revision = $result['revision']['id'];
             $outcome = 'created';

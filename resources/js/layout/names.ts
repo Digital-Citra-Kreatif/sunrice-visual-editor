@@ -33,12 +33,14 @@ export function ownDevices(node?: Section): PaintScope[] {
         || (device !== 'desktop' && (Object.keys(node?.styles?.[device] ?? {}).length > 0 || !!node?.sources?.[device])));
 }
 
-const clock = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const parts = { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' } as const;
+const clock = new Intl.DateTimeFormat('en-GB', parts);
+const stopwatch = new Intl.DateTimeFormat('en-GB', { ...parts, second: '2-digit' });
 
 /** A time the server gives with its offset, in the reader's own: "25 Dec 2026, 09:12". */
-export function moment(value?: string | null): string {
+export function moment(value?: string | null, exact = false): string {
     const time = new Date(value ?? NaN);
-    return Number.isNaN(time.getTime()) ? '' : clock.format(time);
+    return Number.isNaN(time.getTime()) ? '' : (exact ? stopwatch : clock).format(time);
 }
 
 export type Version = {
@@ -64,11 +66,15 @@ export function versionName(id: string | null | undefined, version?: Version): s
 /** What is lost by publishing a version while a newer one is live. `at`: when that one was published here. */
 export function undoes(at: string, version?: Version, live?: Version): { title: string; text: string } {
     const [from, now] = [version?.origin, live?.origin];
-    if (from && now && Date.parse(from.at) < Date.parse(now.at)) return {
-        title: 'This version is older than the live page.',
-        text: 'It was published on ' + from.host + ' on ' + moment(from.at) + ', and the live one on ' + (now.host === from.host ? '' : now.host + ' on ') + moment(now.at)
-            + '. Publishing it takes the page back to the older version.',
-    };
+    if (from && now && Date.parse(from.at) < Date.parse(now.at)) {
+        // To the second where the minute is the same.
+        const exact = moment(from.at) === moment(now.at);
+        return {
+            title: 'This version is older than the live page.',
+            text: 'It was published on ' + from.host + ' on ' + moment(from.at, exact) + ', and the live one on ' + (now.host === from.host ? '' : now.host + ' on ') + moment(now.at, exact)
+                + '. Publishing it takes the page back to the older version.',
+        };
+    }
     return {
         title: 'The live page is newer than the start of this version.',
         text: 'It was published ' + moment(at) + '. Publishing this version undoes what was changed there, unless this version has it too.',

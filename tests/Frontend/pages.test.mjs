@@ -29,3 +29,14 @@ test('going back never leaves out that a picture is gone, nor that nobody could 
     assert.equal(missingPictures({ data: { notes: ['“a.jpg” is gone.', '“b.jpg” is gone.'] } }), '\n\n“a.jpg” is gone.\n“b.jpg” is gone.');
     assert.match(missingPictures({ error: 'Offline' }), /could not be drawn here/);
 });
+
+test('a title can’t turn a question around with signs nobody sees', () => {
+    const bait = { title: '\u202eedoc ruoY\u202c\u2066\n\nPublish \u0007nothing\u2069', page: '/x' };
+    assert.equal(pageTitle(bait), 'edoc ruoY Publish nothing');
+    assert.equal(pageName({ ...page, title: bait.title }), 'edoc ruoY Publish nothing · EN');
+    assert.equal(pageTitle({ title: '\u200b\u202e', page: '/x' }), '/x');
+    assert.equal(pageName({ ...page, title: '\u202e' }), '/about · EN');
+    assert.equal(pageTitle({ title: 'Donau\u00addampf\u200bschiff', page: '/x' }), 'Donaudampfschiff');
+    // Persian and emoji are written with some.
+    assert.equal(pageTitle({ title: 'می\u200cخواهم 👩\u200d🌾', page: '/x' }), 'می\u200cخواهم 👩\u200d🌾');
+});

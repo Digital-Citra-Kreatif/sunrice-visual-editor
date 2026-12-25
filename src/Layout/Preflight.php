@@ -26,9 +26,12 @@ final readonly class Preflight
     /** The request attribute that keeps the page cache out of a request of the preflight's own. */
     public const PROBE = 'visual-editor.preflight';
 
-    /** One column of each table: a migration that is written down as done can be undone by hand. */
-    private const COLUMNS = ['sve_layout_heads' => 'revision', 'sve_layout_reviews' => 'requested_at', 'sve_layout_approvals' => 'fingerprint',
-        'sve_layout_audit' => 'action', 'sve_layout_releases' => 'html', 'sve_layout_revisions' => 'release', 'sve_layout_active' => 'announced'];
+    /** Every column that a migration added, and one of each table: a migration that is written down as done can be undone by hand. */
+    private const COLUMNS = [
+        'sve_layout_heads' => ['revision'], 'sve_layout_reviews' => ['requested_at', 'name', 'note', 'returned_at'], 'sve_layout_approvals' => ['fingerprint'],
+        'sve_layout_audit' => ['action'], 'sve_layout_releases' => ['html', 'html_digest', 'content'],
+        'sve_layout_revisions' => ['release', 'origin', 'origin_published_at'], 'sve_layout_active' => ['announced'],
+    ];
 
     /** What a page's settings have to have (see Scope::make()). */
     private const COMPLETE = 'It needs site, host, path, locale, template, a number for translation, and a reviewer, and lists for `fields` and `initial` if it has them.';
@@ -202,8 +205,8 @@ final readonly class Preflight
             if (array_diff($names, DB::table(self::migrations())->pluck('migration')->all()) !== []) {
                 return ['A migration is missing: run php artisan migrate.'];
             }
-            foreach (self::COLUMNS as $table => $column) {
-                if (! Schema::hasColumn($table, $column)) {
+            foreach (self::COLUMNS as $table => $columns) {
+                if (! Schema::hasColumns($table, $columns)) {
                     return ['A migration is missing: run php artisan migrate.'];
                 }
             }

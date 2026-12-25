@@ -73,7 +73,7 @@ trait WithPublishedLayout
         };
         /** @param array<string, mixed> $more */
         $this->draft = fn (User $by, ?string $base, array $tree, array $more = []) => $this->actingAs($by)->postJson($this->url.'/save', $more + [
-            'workspace' => 'main', 'base' => $base, 'operation' => (string) Str::uuid(), 'tree' => $tree,
+            'workspace' => 'main', 'base' => $base, 'operation' => (string) Str::uuid(), 'source' => null, 'tree' => $tree,
         ]);
         $this->approve = function (string $revision): array {
             $this->postJson($this->url.'/review', ['revision' => $revision])->assertOk();
