@@ -16,6 +16,9 @@ final class LayoutFile
 {
     private const FORMAT = 'sunrice-layout-1';
 
+    /** What is said about a file that is signed as it should be, but not made by ExportLayout. */
+    public const MALFORMED = 'The signature is right, but the file does not hold a complete page layout. Export the page again with visual-editor:export-layout, with the same version of the visual editor on both sites. Nothing was stored.';
+
     /** Bytes of the second line: a layout is at most 256 KB, and what is said about it a little more. */
     private const MANIFEST = 1048576;
 
@@ -98,7 +101,11 @@ final class LayoutFile
             if (! hash_equals(self::signature($manifest), $head[1] ?? '')) {
                 throw new RuntimeException('The signature is not right: the file was changed on the way, or the two sites have different transfer keys. Nothing was stored.');
             }
-            $use(json_decode($manifest, true, flags: JSON_THROW_ON_ERROR), static function (array $item) use ($file): string {
+            $layout = json_decode($manifest, true);
+            if (! self::complete($layout)) {
+                throw new RuntimeException(self::MALFORMED);
+            }
+            $use($layout, static function (array $item) use ($file): string {
                 $bytes = base64_decode(self::next($file, intdiv(self::PICTURE, 3) * 4 + 8) ?? '', true);
                 if ($bytes === false || hash('sha256', $bytes) !== $item['sha256']) {
                     throw new RuntimeException('A picture in the file is damaged. Copy the file again. Nothing was stored.');
@@ -109,6 +116,34 @@ final class LayoutFile
         } finally {
             fclose($file);
         }
+    }
+
+    /** Whether it has everything ExportLayout writes. What the sections say is for SectionRegistry to judge. */
+    private static function complete(mixed $layout): bool
+    {
+        $texts = static fn (mixed $values, string ...$keys): bool => is_array($values) && array_all($keys, static fn (string $key): bool => is_string($values[$key] ?? null));
+        $perhaps = static fn (mixed $values, string ...$keys): bool => array_all($keys, static fn (string $key): bool => is_string($values[$key] ?? ''));
+        $list = static fn (mixed $values, Closure $sound): bool => is_array($values) && array_is_list($values) && array_all($values, $sound);
+        $hash = static fn (mixed $value): bool => is_string($value) && preg_match('/^[a-f0-9]{64}$/D', $value) === 1;
+
+        return $texts($layout, 'host', 'path', 'locale', 'release', 'published') && $perhaps($layout, 'name')
+            && is_int($layout['schema'] ?? null) && is_bool($layout['imported'] ?? null)
+            && strlen($layout['host']) <= 255 && date_create_immutable_from_format(DATE_ATOM, $layout['published']) !== false
+            && is_array($layout['fields'] ?? null) && array_all($layout['fields'], $hash)
+            && $list($layout['fonts'] ?? null, static fn (mixed $face): bool => $texts($face, 'family', 'weight', 'sha256'))
+            && $list($layout['pictures'] ?? null, static fn (mixed $item): bool => $texts($item, 'filename') && $perhaps($item, 'title', 'alt', 'shown')
+                && is_int($item['id'] ?? null) && $item['id'] > 0 && $hash($item['sha256'] ?? null))
+            && is_array($layout['tree'] ?? null)
+            // Another version of the editor may write its sections another way: that has a message of its own.
+            && ($layout['schema'] !== SectionRegistry::VERSION || self::sections($layout['tree']));
+    }
+
+    private static function sections(mixed $nodes): bool
+    {
+        return is_array($nodes) && array_is_list($nodes) && array_all($nodes, static fn (mixed $node): bool => is_array($node) && is_string($node['type'] ?? null)
+            && is_string($node['field'] ?? '')
+            && is_array($node['sources'] ?? []) && array_all($node['sources'] ?? [], static fn (mixed $source): bool => is_array($source) && is_string($source['field'] ?? null))
+            && self::sections($node['children'] ?? null));
     }
 
     private static function signature(string $manifest): string

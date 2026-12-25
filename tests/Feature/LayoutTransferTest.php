@@ -220,6 +220,104 @@ it('replaces the version it sent before without a warning', function () {
     ($this->activate)($second)->assertOk();
 });
 
+it('tells everyone when a file is older than the live page, and asks before it goes live', function () {
+    ($this->export)([$this->liveSection(['title' => 'Old prices'])]);
+    LayoutFile::read($this->file, function (array $layout) use (&$old): void {
+        $old = $layout;
+    });
+    $new = ['release' => (string) Str::uuid(), 'published' => now()->addDay()->toIso8601String()] + $old;
+    $new['tree'][0]['title'] = 'New prices';
+    $write = function (array $layout): void {
+        File::delete($this->file);
+        LayoutFile::write($this->file, $layout, fn (): string => '');
+    };
+    ($this->live)();
+    $write($new);
+    ($this->receive)();
+    $newest = DB::table('sve_layout_audit')->where('action', 'receive')->value('revision');
+    $this->actingAs($this->designer);
+    ($this->approve)($newest);
+    $this->epoch = ($this->activate)($newest)->assertOk()->json('epoch');
+
+    // Whoever brings it, also when it came first from a site in another time zone.
+    $write(['published' => now()->setTimezone('Asia/Jakarta')->toIso8601String()] + $old);
+    [$code, $says] = ($this->receive)();
+    expect($code)->toBe(0)->and($says)->toContain('OLDER than the page that is live');
+    $older = DB::table('sve_layout_revisions')->where('id', '<>', $newest)->sole();
+    // The designer, the reviewer and the publisher.
+    $props = ($this->props)($this->designer, '?copy='.$older->workspace);
+    expect($props['newer'])->not->toBeNull()
+        ->and($props['versions']->{$older->id}['origin']['host'])->toBe('localhost')
+        ->and(strtotime($props['versions']->{$older->id}['origin']['at']))->toBeLessThan(strtotime($props['versions']->{$newest}['origin']['at']));
+    $this->actingAs($this->designer);
+    expect(($this->approve)($older->id)['overtakes'])->not->toBeNull();
+    ($this->activate)($older->id)->assertConflict();
+    ($this->page)()->assertSee('New prices');
+    $live = DB::table('sve_layout_active')->value('release');
+    $this->actingAs($this->publisher)->postJson($this->url.'/activate', ['target' => $older->id, 'expected' => $this->epoch, 'rollback' => false, 'replace' => $live])->assertOk();
+    ($this->page)()->assertSee('Old prices');
+});
+
+it('asks as well when it is not known how old the live version is', function () {
+    ($this->export)([$this->liveSection(['title' => 'From staging'])]);
+    ($this->live)();
+    ($this->receive)();
+    $first = DB::table('sve_layout_audit')->where('action', 'receive')->value('revision');
+    $this->actingAs($this->designer);
+    ($this->approve)($first);
+    ($this->activate)($first)->assertOk();
+    // Received before the site kept it.
+    DB::table('sve_layout_revisions')->update(['origin' => null, 'origin_published_at' => null]);
+    LayoutFile::read($this->file, function (array $layout) use (&$next): void {
+        $next = ['release' => (string) Str::uuid()] + $layout;
+    });
+    File::delete($this->file);
+    LayoutFile::write($this->file, $next, fn (): string => '');
+    expect(($this->receive)()[1])->toContain('may be older');
+});
+
+it('keeps the name of a version, and says which site it came from', function () {
+    app()->detectEnvironment(fn (): string => 'local');
+    config(['sunrice-visual-editor.layout.library' => true]);
+    $revision = ($this->draft)($this->designer, null, [$this->liveSection(['title' => 'Kebun'])])->assertOk()->json('revision.id');
+    $this->postJson($this->url.'/review', ['revision' => $revision, 'name' => 'Harvest campaign'])->assertOk();
+    ($this->approve)($revision);
+    ($this->activate)($revision)->assertOk();
+    Artisan::call('visual-editor:export-layout', ['page' => '/things/everything', 'file' => $this->file]);
+    ($this->live)();
+    ($this->receive)();
+    $id = DB::table('sve_layout_revisions')->value('id');
+    $version = ($this->props)($this->reviewer)['versions']->{$id};
+    expect($version['name'])->toBe('Harvest campaign')->and($version['origin']['host'])->toBe('localhost');
+});
+
+it('explains a file that is signed but not a layout', function (Closure $break) {
+    ($this->export)($this->imported, $this->workspace);
+    LayoutFile::read($this->file, function (array $layout) use (&$whole): void {
+        $whole = $layout;
+    });
+    ($this->live)();
+    File::delete($this->file);
+    $manifest = is_string($made = $break($whole)) ? $made : json_encode($made);
+    File::put($this->file, 'sunrice-layout-1 '.hash_hmac('sha256', "sunrice-layout-1\n".$manifest, str_repeat('k', 32))."\n".$manifest."\n");
+    $pictures = Media::query()->count();
+    [$code, $says] = ($this->receive)();
+    expect($says)->toContain('does not hold a complete page layout')->and($code)->toBe(1)
+        ->and(DB::table('sve_layout_revisions')->count())->toBe(0)->and(Media::query()->count())->toBe($pictures);
+})->with([
+    'no JSON' => [fn (): string => '{"schema":'],
+    'only a word' => [fn (): string => '"hello"'],
+    'nothing in it' => [fn (): array => []],
+    'no address' => [fn (array $layout): array => array_diff_key($layout, ['path' => true])],
+    'a date that is none' => [fn (array $layout): array => ['published' => 'yesterday'] + $layout],
+    'a name that is a list' => [fn (array $layout): array => ['name' => ['x']] + $layout],
+    'fonts that are none' => [fn (array $layout): array => ['fonts' => ['Arial']] + $layout],
+    'pictures without a hash' => [fn (array $layout): array => ['pictures' => [['id' => 1, 'filename' => 'a.png']]] + $layout],
+    'a picture that is not in it' => [fn (array $layout): array => ['pictures' => []] + $layout],
+    'sections that are words' => [fn (array $layout): array => ['tree' => ['hero']] + $layout],
+    'sections without children' => [fn (array $layout): array => ['tree' => [['type' => 'hero']]] + $layout],
+]);
+
 it('receives a release that was exported again', function () {
     ($this->export)($this->imported, $this->workspace);
     $second = $this->dir.'/second.layout';

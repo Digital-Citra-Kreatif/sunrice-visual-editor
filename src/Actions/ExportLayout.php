@@ -46,7 +46,7 @@ final readonly class ExportLayout
 
         LayoutFile::write($path, [
             'schema' => SectionRegistry::VERSION, 'host' => $scope->host, 'path' => $scope->path, 'locale' => $scope->locale,
-            'release' => $release->id, 'published' => Carbon::parse($release->created_at)->toIso8601String(), 'imported' => str_starts_with((string) $release->workspace, 'f5ed1700-'),
+            'release' => $release->id, 'name' => Revisions::reviews($scope)->where('revision', $release->revision)->value('name'), 'published' => Carbon::parse($release->created_at)->toIso8601String(), 'imported' => str_starts_with((string) $release->workspace, 'f5ed1700-'),
             'tree' => $tree, 'fields' => (object) $own, 'fonts' => $fonts, 'pictures' => $pictures,
         ], static fn (int $id): string => SunriceBridge::layoutImageBytes(SunriceBridge::libraryMedia([$id])['@media/'.$id] ?? null));
 

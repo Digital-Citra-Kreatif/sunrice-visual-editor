@@ -3,7 +3,7 @@ import { useMemo, useEffect, useRef, useState } from 'react';
 import { useDraft } from './draft';
 import { changes, layoutRequest, type Revision, type Inline, type EntryDraft } from './model';
 import { usePictures } from './usePictures';
-import { moment, published, versionName, type Version } from './names';
+import { moment, published, undoes, versionName, type Version } from './names';
 import { AskForChanges, RequestReview, ReturnedNotice } from './ReviewNotes';
 import { LiveNotice, NewerNotice, type Live, type Newer } from './LiveNotice';
 import { PagePicker } from './PagePicker';
@@ -163,6 +163,9 @@ export function Layouts(props: Props) {
         error: proposed?.data?.previous === null ? 'The original page could not be rendered.' : proposed?.error,
     } : broken ? { data: undefined, error: 'Visitors get the page as your developer built it. Open the site to see it.' } : same ? proposed : separate;
     const overtakes = selected && proposed?.data?.overtakes;
+    // Whose version it would undo it with: the one that is looked at, or a received one of their own.
+    const undone = overtakes ? undoes(overtakes.at, props.versions[selected], props.versions[base.id ?? ''])
+        : !selected && props.received && props.newer ? undoes(props.newer.at, props.versions[head.id ?? ''], props.versions[base.id ?? '']) : null;
     const after = selected || restore ? proposed?.model?.tree : draft.tree;
     const diff = (!studio || compare) && after ? changes(base.tree, after) : [];
 
@@ -205,7 +208,7 @@ export function Layouts(props: Props) {
             if (!release.publisher || !release.available || release.readOnly || restore || !selected ||
                 !proposed?.data?.publishable || proposed.data.revision !== selected || draft.dirty || draft.busy || draft.conflict) return;
             if (!window.confirm('Publish the version from ' + named(selected) + ' on ' + pageLabel + ' (' + locale + ')?\nVisitors see it at once, in place of the page that is live now.'
-                + (overtakes ? '\n\nThe live page is newer: it was published ' + moment(overtakes.at) + ', after this version was started. What was changed there is lost from the page unless this version has it too.' : ''))) return;
+                + (undone ? '\n\n' + undone.title + ' ' + undone.text : ''))) return;
         }
         if (action === 'rollback' && !window.confirm('Put ' + (restoreRevision ? 'the version from ' + named(restoreRevision) : 'the original page')
             + ' back on ' + pageLabel + ' (' + locale + ')?\nVisitors see it at once, in place of the page that is live now.')) return;
@@ -367,8 +370,7 @@ export function Layouts(props: Props) {
                 </aside>
                 <div><LiveNotice live={release.live} />
                     {props.received && <p className="sve-live-notice" role="status">This page was made on another copy of the site, so it is read only here. Change and publish it there, then ask your developer to send the new version.</p>}
-                    {overtakes ? <div className="sve-live-notice" role="alert"><strong>The live page is newer than the start of this version.</strong>
-                        <p>It was published {moment(overtakes.at)}. Publishing this version undoes what was changed there, unless this version has it too. Compare both below.</p></div>
+                    {undone ? <div className="sve-live-notice" role="alert"><strong>{undone.title}</strong><p>{undone.text} Compare both below.</p></div>
                         : !selected && editable && <NewerNotice newer={props.newer} draft={draft} base={base} release={release.active} />}
                     {!inline && props.returned && !requestedRevision && <ReturnedNotice version={props.versions[props.returned]} name={named(props.returned)} />}
                     {previews}</div>

@@ -12,11 +12,22 @@ use Sunrice\VisualEditor\Support\Access;
 /** What people call the versions of a page: their name, who made them and when, and what a reviewer said. */
 final class Versions
 {
+    /** Characters a name may have. */
+    public const NAME = 80;
+
+    /** A name on one line, or null for none. */
+    public static function name(string $name): ?string
+    {
+        $name = trim((string) preg_replace('/[\p{C}\s]+/u', ' ', $name));
+
+        return $name === '' ? null : $name;
+    }
+
     /**
      * @param  array<int, string|null>  $ids
      * @param  Closure(string): string  $time
      * @param  Closure(string): string  $person
-     * @return array<string, array{savedAt: string, by: string, name: ?string, published: bool, returned: ?array{at: string, note: string}}>
+     * @return array<string, array{savedAt: string, by: string, name: ?string, published: bool, returned: ?array{at: string, note: string}, origin: ?array{host: string, at: string}}>
      */
     public static function describe(Scope $scope, array $ids, Closure $time, Closure $person): array
     {
@@ -27,13 +38,15 @@ final class Versions
         $reviews = Revisions::reviews($scope)->whereIn('revision', $ids)->get(['revision', 'name', 'note', 'returned_at'])->keyBy('revision');
         $published = Releases::all($scope)->whereIn('revision', $ids)->distinct()->pluck('revision')->flip();
 
-        return Revisions::all($scope)->whereIn('id', $ids)->get(['id', 'actor', 'created_at'])->mapWithKeys(static function (stdClass $revision) use ($reviews, $published, $time, $person): array {
+        return Revisions::all($scope)->whereIn('id', $ids)->get(['id', 'actor', 'created_at', 'origin', 'origin_published_at'])->mapWithKeys(static function (stdClass $revision) use ($reviews, $published, $time, $person): array {
             $review = $reviews->get($revision->id);
 
             return [$revision->id => [
                 'savedAt' => $time($revision->created_at), 'by' => $person($revision->actor), 'name' => $review?->name,
                 'published' => $published->has($revision->id),
                 'returned' => $review?->returned_at === null ? null : ['at' => $time($review->returned_at), 'note' => (string) $review->note],
+                // Made on another copy of the site: which, and when it was published there.
+                'origin' => $revision->origin === null ? null : ['host' => $revision->origin, 'at' => $time($revision->origin_published_at)],
             ]];
         })->all();
     }

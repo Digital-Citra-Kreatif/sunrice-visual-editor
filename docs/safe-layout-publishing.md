@@ -288,7 +288,8 @@ A page that was made, reviewed and published on a local or staging copy can go t
 file. It arrives there as a draft that waits for review: a reviewer and a publisher of the live site
 decide again, because the content around it can differ.
 
-1. Give both sites the same key, kept like a password:
+1. Give both sites the same key, kept like a password. Make a new one for each client: two sites with
+   the same key accept each other's files when the address and language of a page match:
 
    ```bash
    openssl rand -hex 32
@@ -316,10 +317,13 @@ already has are used again, and new ones pass every check of an upload. Pictures
 the live site's: the command says when a picture differs. Where the live library describes a picture
 differently, the layout keeps the description it was published with. A changed or damaged file, another key,
 a missing field, font or person is refused with the reason, and nothing is stored. Receiving the
-same file again changes nothing.
+same file again changes nothing. The name the version had goes with it, and every list says which site it
+came from.
 
 When the live page was changed on the live site itself, the command says so, and the reviewer and the
-publisher are asked before those changes are replaced. PHP on the command line often takes smaller files
+publisher are asked before those changes are replaced. The same happens when the file is older than the
+version that is live: each file says when its version was published, so it doesn't matter in which order
+they arrive. PHP on the command line often takes smaller files
 than the site does; for larger pictures run `php -d upload_max_filesize=20M -d post_max_size=20M artisan …`.
 
 An imported page is read only on the live site. Change it on the copy it was made on, publish it
