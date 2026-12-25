@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { transform } from '../../resources/js/layout/brand.ts';
+import { transform, linkIcon } from '../../resources/js/layout/brand.ts';
 import { importFonts } from '../../resources/js/layout/fontImport.ts';
 
 test('only canonical, bounded SVG transformations are emitted', () => {
@@ -33,4 +33,23 @@ test('only selected and approved font bytes are transferred, once per digest and
     assert.equal(request.mock.callCount(), 0);
     await importFonts(files, ['studio'], catalog);
     assert.equal(request.mock.callCount(), 1);
+});
+
+test('decorative link icons use only small static paths and keep no attributes from the source', () => {
+    function node(localName, attributes, children = []) {
+        return {
+            localName, children, childElementCount: children.length,
+            getAttribute: key => attributes[key] ?? null,
+            hasAttribute: key => key in attributes,
+            matches: selectors => selectors.split(',').some(s => s.slice(1, -1) in attributes),
+        };
+    }
+    const path = node('path', { d: 'M1 1L16 16', onclick: 'discard' });
+    const svg = (attrs = {}, children = [path]) => node('svg', {
+        'aria-hidden': 'true', viewBox: '0 0 24 24', width: '24', height: '24', ...attrs,
+    }, children);
+    assert.deepEqual(JSON.parse(linkIcon(svg())), ['0 0 24 24', 24, 24, ['M1 1L16 16', '#000', 'none', 10]]);
+    for (const bad of [svg({ width: '33' }), svg({ filter: 'url(#local)' }), svg({ 'aria-hidden': 'false' }),
+        svg({}, [node('use', {})]), svg({}, Array(5).fill(path))])
+        assert.equal(linkIcon(bad), undefined);
 });

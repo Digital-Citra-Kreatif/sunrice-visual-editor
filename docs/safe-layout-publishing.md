@@ -1460,3 +1460,39 @@ The pass indexes at most 128 hints and emits up to 64 generated rules,
 with at most 12 blocks for an element. Unsupported styles fall back to
 the static layout. Check the proposed revision at desktop and mobile widths,
 especially mixed units, overlapping elements and complex selector chains.
+
+### Static import compatibility and final limits
+
+Use **Adapt complex website to static layout** to create a reviewable copy.
+Its section presets use the width of the canvas. Story panels, service
+cards, metrics, project lists and footer columns reflow without a site script.
+A banner on a narrow screen crops the image into a top band while its text
+can grow below. These shared presets can change spacing on existing adapted
+pages after an upgrade. Review them at phone, landscape and desktop widths
+before deploying. Check long text, image focus and the first and last item
+of each scrolling collection.
+
+* A class or ID can address a list photo through a direct chain such as
+  `.projects > ul > li:nth-child(2) > img`. A space after the class or ID
+  is also supported, as are ordered lists. The three-ancestor limit and
+  the item range 1–9 still apply. A list photo rule can set a height of
+  100–699 px with an explicit cover or contain fit in the same rule, or
+  reset the height to auto. Fixed and absolute positioning in that rule
+  disable height conversion. This is a subset of the cascade.
+* A text link may retain a leading decorative SVG with aria-hidden set to
+  true, explicit dimensions of 8–32 px and one to four direct paths. The
+  adapter considers at most 16 candidate links. Header and footer marks
+  take priority within the existing limit of four vectors per page.
+  Only validated drawing data survives. An omitted icon leaves the text
+  link usable. Check icon-only links manually.
+* Overlap is limited to built-in covers and card layouts. Free positioning,
+  arbitrary stacking, filters, backdrop blur, masks, pseudo-elements,
+  unrestricted selectors and external icon libraries are excluded.
+  No user selector is executed to find matches. Source scripts, modal actions
+  and custom carousel controls are not reproduced. Use a CMS component for
+  interactions and verify its behavior separately. No remote assets are
+  fetched by this adaptation pass.
+
+The two sample sites cover different layouts, not all possible CSS.
+Measure full-page appearance and inspect section crops as well. Pixel
+averages can hide a missing control or overstate a small vertical shift.
