@@ -5,6 +5,16 @@ minor version may change behaviour; what changes is said here.
 
 ## Unreleased
 
+- **Security:** someone with `visual-editor.edit` but not `visual-editor.code` could still
+  bring a script into a template. Closed, through the editor and the MCP tools alike:
+  - a `javascript:` address after a Blade echo or comment, or written with an unfinished
+    entity (`&#106avascript:`), and a link that starts with a plain text field;
+  - a title or other plain text printed as HTML (`{!! !!}`), by either operation that can do it;
+  - a new address on `<base>`, and removing the attribute that keeps a `<script>` data or an
+    `<iframe>` in its sandbox.
+
+  Links to pages, files, link fields and menu items work as before, and so does rich text.
+  See `docs/permissions.md`.
 - **Layout canvas: styles and images beside the layer.** Selecting a layer shows a toolbar
   next to it, for the device on the canvas: text size, weight, color, fill, alignment,
   spacing with drag handles, and corners; for images Replace, Alt text and Crop with a

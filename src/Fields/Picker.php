@@ -63,6 +63,8 @@ final class Picker
                 'title' => $variable->title,
                 'from' => $variable->from,
                 'sure' => $variable->sure,
+                // The page's own address (Scope): safe to start a link with.
+                ...($variable->code === '$url' && $variable->from === Variable::PAGE ? ['address' => true] : []),
                 ...$this->about($reading, $this->label($variable), $taken),
                 'groups' => $this->groups($reading, $taken, 1, opens: true),
             ];
@@ -135,6 +137,7 @@ final class Picker
                     'handle' => $field->handle,
                     'label' => $field->label,
                     'code' => $reading->code,
+                    ...($field->isAddress() ? ['address' => true] : []),
                     ...$this->about($reading, $field->label, $taken),
                     'note' => $lacking === [] ? null : 'Not in '.implode(', ', $lacking),
                     'groups' => $this->groups($reading, $taken, $depth + 1, opens: $depth === 1 && $owner->shape->kind === Shape::PAGE),
