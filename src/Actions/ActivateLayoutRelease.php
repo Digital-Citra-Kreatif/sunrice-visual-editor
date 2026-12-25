@@ -26,13 +26,14 @@ final readonly class ActivateLayoutRelease
      * Publish an approved revision, or select a previously active release (null selects the Git baseline).
      *
      * @param  ?string  $replace  the release the publisher agreed to undo with a version that was started before it
-     * @return array{release: ?string, epoch: string}
+     * @return array{release: ?string, epoch: string, visible: bool} `visible` false: published, but the page cache may show the earlier page for a while
      */
     public function handle(Scope $scope, Authenticatable $user, ?string $target, ?string $expected, bool $rollback, ?string $replace = null): array
     {
         $started = hrtime(true);
         abort_unless(Scope::writable() && $scope->publisher($user), 403);
-        abort_unless(Releases::available($scope), 409, 'Git deployment is required for this host.');
+        $refusal = Releases::refusal($scope);
+        abort_if($refusal !== null, 409, $refusal.' Ask your developer.');
         $actor = Scope::actor($user);
 
         $prior = $rollback && $target !== null ? Releases::find($scope, $target) : null;
@@ -59,7 +60,7 @@ final readonly class ActivateLayoutRelease
         $epoch = (string) Str::uuid();
         DB::table('sve_layout_active')->insertOrIgnore(['scope' => $scope->key()]);
 
-        return DB::transaction(function () use ($scope, $user, $actor, $expected, $selection, $epoch, $rollback, $draft, $tree, $rendered, $started, $replace): array {
+        $result = DB::transaction(function () use ($scope, $user, $actor, $expected, $selection, $epoch, $rollback, $draft, $tree, $rendered, $started, $replace): array {
             // First take the write lock without changing what readers see. A competing
             // promotion with the same epoch fails after the winner commits.
             $changed = Releases::state($scope)->where('epoch', $expected)->update(['epoch' => $epoch]);
@@ -93,5 +94,7 @@ final readonly class ActivateLayoutRelease
 
             return ['release' => $selection, 'epoch' => $epoch];
         }, 3);
+
+        return $result + ['visible' => Releases::settle($scope)];
     }
 }

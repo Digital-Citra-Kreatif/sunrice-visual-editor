@@ -9,6 +9,7 @@ use Illuminate\Filesystem\Filesystem;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Orchestra\Testbench\TestCase as Orchestra;
 use Spatie\Honeypot\HoneypotServiceProvider;
+use Spatie\ResponseCache\ResponseCacheServiceProvider;
 use Sunrice\Admin\AdminServiceProvider;
 use Sunrice\Cms\CmsServiceProvider;
 use Sunrice\VisualEditor\VisualEditorServiceProvider;
@@ -99,6 +100,8 @@ class TestCase extends Orchestra
             HoneypotServiceProvider::class,
             VisualEditorServiceProvider::class,
             AdminPanelProvider::class,
+            // Where it is installed the CMS puts it before every page, on or off.
+            ...(class_exists(ResponseCacheServiceProvider::class) ? [ResponseCacheServiceProvider::class] : []),
         ];
     }
 

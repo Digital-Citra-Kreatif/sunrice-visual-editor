@@ -5,6 +5,10 @@ minor version may change behaviour; what changes is said here.
 
 ## Unreleased
 
+- **Layouts work with the CMS's page cache on.** Publishing and restoring show at once on kept pages, and
+  switching publishing off works on them too. A publish that was interrupted before the cache heard
+  of it is caught up when a publisher opens the screen. Needs `php artisan migrate` (one nullable
+  column). When publishing isn't possible, publishers now read why.
 - **Publishing layouts works on MySQL, MariaDB and PostgreSQL**, not only on SQLite. When several people
   publish, restore or save at the same moment, one wins and the others are told to reload. This is
   tried with real processes on MySQL 8.4, MariaDB 10.11, PostgreSQL 17 and SQLite.

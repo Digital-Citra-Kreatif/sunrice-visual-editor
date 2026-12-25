@@ -3,7 +3,7 @@ import { useMemo, useEffect, useRef, useState } from 'react';
 import { useDraft } from './draft';
 import { changes, layoutRequest, type Revision, type Inline, type EntryDraft } from './model';
 import { usePictures } from './usePictures';
-import { moment, versionName } from './names';
+import { moment, published, versionName } from './names';
 import { LiveNotice, NewerNotice, type Live } from './LiveNotice';
 import { PagePicker } from './PagePicker';
 import type { PageLink } from './pages';
@@ -35,6 +35,8 @@ export type Props = {
         publisher: boolean;
         readOnly: boolean;
         available: boolean;
+        /** Why nothing can be published now, for who would. */
+        refusal: string | null;
         epoch: string | null;
         active: string | null;
         /** What visitors get of the published version now. */
@@ -183,14 +185,14 @@ export function Layouts(props: Props) {
                 setNotice('Approved. ' + (release.publisher ? 'You can publish it now.' : 'Someone who may publish can now put it live.'));
                 if (release.publisher) setGeneration(value => value + 1);
             } else {
-                const result = await layoutRequest<{ release: string | null }>(endpoints.activate, {
+                const result = await layoutRequest<{ release: string | null; visible: boolean }>(endpoints.activate, {
                     target: action === 'activate' ? current : restore || null,
                     expected: release.epoch,
                     rollback: action === 'rollback',
                     ...(action === 'activate' && overtakes ? { replace: overtakes.release } : {}),
                 });
                 try {
-                    sessionStorage.setItem('sunrice-layout-release:' + recoveryKey, action === 'activate' ? 'Published. Visitors see this version now.' : result.release ? 'Restored. Visitors see the earlier version now.' : 'Restored. Visitors see the original page now.');
+                    sessionStorage.setItem('sunrice-layout-release:' + recoveryKey, published(action === 'activate', result));
                 } catch {
                     // The release state is persisted independently of the banner.
                 }
@@ -293,7 +295,7 @@ export function Layouts(props: Props) {
                     {release.publisher && <section aria-label="Publishing" className="sve-layout-section">
                         <p>Live now · {release.live?.state === 'original' ? 'Original page' : named(base.id)}</p>
                         {release.readOnly && <p>Changes are switched off for now. The live page keeps working.</p>}
-                        {!release.available && <p>This page is published by your developer, not from here.</p>}
+                        {!release.available && <p>{release.refusal ? release.refusal + ' Ask your developer.' : 'This page is published by your developer, not from here.'}</p>}
                         {release.available && !release.readOnly && <div className="sve-layout-fields">
                             {!restore && <div>
                                 <p role="status">{!selected ? 'Choose a version to publish.' : !proposed?.data ? 'Loading the version…' :

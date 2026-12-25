@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sunrice\VisualEditor\Support;
 
+use Illuminate\Cache\NullStore;
 use Illuminate\Contracts\Auth\Access\Authorizable;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Builder;
@@ -13,6 +14,8 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\View;
 use Illuminate\View\FileViewFinder;
+use RuntimeException;
+use Spatie\ResponseCache\Middlewares\CacheResponse;
 use Sunrice\Admin\Media\Media;
 use Sunrice\Admin\Media\MediaUsages;
 use Sunrice\Cms\Actions\Entries\SaveDraft;
@@ -32,6 +35,8 @@ use Sunrice\Cms\Models\Menu;
 use Sunrice\Cms\Models\Taxonomy;
 use Sunrice\Cms\Site\EntryVisibility;
 use Sunrice\Cms\Site\PageCache;
+use Sunrice\Cms\Site\PageCacheHasher;
+use Sunrice\Cms\Site\PageCacheProfile as CmsPageCacheProfile;
 use Sunrice\Cms\Site\SiteCsp;
 use Sunrice\Cms\Site\TemplateLookup;
 use Sunrice\Cms\Support\Access as CmsAccess;
@@ -40,6 +45,7 @@ use Sunrice\Cms\Support\Templates;
 use Sunrice\VisualEditor\Layout\Bindings;
 use Sunrice\VisualEditor\Layout\LayoutRenderer;
 use Sunrice\VisualEditor\Layout\LibraryImage;
+use Sunrice\VisualEditor\Layout\Releases;
 use Sunrice\VisualEditor\Layout\Scope;
 
 /**
@@ -393,15 +399,59 @@ final class SunriceBridge
         return ['@library' => 'live', '@content' => LayoutRenderer::LIVE] + $fields;
     }
 
-    public static function bypassLayoutCache(): void
+    /**
+     * Pages with a layout are kept by the CMS's page cache like others:
+     * publishing raises the content version they are kept under, and
+     * PageCacheProfile keeps them apart by the settings. While publishing is
+     * off none is kept or served from there.
+     */
+    public static function guardLayoutCache(): void
     {
-        app(PageCache::class)->skipWhen(static fn (Request $request): bool => Access::enabled() && Scope::forPage($request) !== null);
+        app(PageCache::class)->skipWhen(static fn (Request $request): bool => ($scope = Scope::forPage($request)) !== null
+            && (! Access::enabled() || Releases::obstacle($scope) !== null));
+        // Once the CMS has chosen its own, and not in place of the site's.
+        app()->booted(static function (): void {
+            if (config('responsecache.cache_profile') === CmsPageCacheProfile::class) {
+                config(['responsecache.cache_profile' => PageCacheProfile::class]);
+            }
+        });
     }
 
-    public static function layoutCacheIsBypassed(): bool
+    /** Not into the page cache: what is shown now would stay after its cause is gone. */
+    public static function dontKeepPage(): void
     {
-        return config('sunrice-cms.cache.pages') === false && ! PageCache::enabled()
-            && (! SiteCsp::enabled() || SiteCsp::usesNonce());
+        app(PageCache::class)->dontKeep();
+    }
+
+    /** What the site shows changed: pages kept before are never served again. */
+    public static function layoutChanged(): void
+    {
+        $cache = app(SiteCache::class);
+        $before = $cache->version(SiteCache::PAGES);
+        $cache->changed('page layout', SiteCache::PAGES);
+        // Some stores say nothing when they can't be reached.
+        if (SiteCache::enabled() && $cache->version(SiteCache::PAGES) <= $before && (PageCache::enabled() || ! $cache->store()->getStore() instanceof NullStore)) {
+            throw new RuntimeException('The cache did not take the new version.');
+        }
+    }
+
+    /** Whether whole pages are kept in a way that wouldn't notice a published layout, or a changed setting. */
+    public static function layoutCacheForeign(): bool
+    {
+        // With the CMS's own setting off its profile keeps nothing. Another one doesn't ask for that setting.
+        if (! PageCache::enabled() && is_a((string) config('responsecache.cache_profile'), CmsPageCacheProfile::class, true)) {
+            return false;
+        }
+
+        return class_exists(CacheResponse::class) && filter_var(config('responsecache.enabled', true), FILTER_VALIDATE_BOOL)
+            && (! is_a((string) config('responsecache.cache_profile'), PageCacheProfile::class, true)
+            || ! is_a((string) config('responsecache.hasher'), PageCacheHasher::class, true));
+    }
+
+    /** Whether browsers would refuse the layout's own `<style>`. */
+    public static function layoutStylesBlocked(): bool
+    {
+        return SiteCsp::enabled() && ! SiteCsp::usesNonce();
     }
 
     public static function withLayoutNonce(string $html): string

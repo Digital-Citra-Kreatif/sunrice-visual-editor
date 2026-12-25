@@ -49,7 +49,6 @@ trait WithPublishedLayout
         Storage::disk('public')->put('media/new.jpg', 'x', 'public');
         file_put_contents($this->templates.'/collections/show.blade.php', '<body>{{ app(\\'.ActiveLayout::class.'::class)->render() ?? "Original page" }}</body>');
         config([
-            'sunrice-cms.cache.pages' => false,
             'sunrice-visual-editor.layout_activation' => true,
             'sunrice-visual-editor.layout' => [
                 'site' => 'test-site', 'host' => 'localhost', 'path' => '/things/everything', 'template' => 'cms.collections.show',

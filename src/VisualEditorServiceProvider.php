@@ -68,7 +68,7 @@ class VisualEditorServiceProvider extends ServiceProvider
             $this->commands([CleanUpLayouts::class]);
         }
 
-        SunriceBridge::bypassLayoutCache();
+        SunriceBridge::guardLayoutCache();
         CustomCss::register();
         CustomJs::register();
     }

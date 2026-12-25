@@ -64,6 +64,11 @@ final readonly class LayoutController
         $inbox = $scope->reviewer($user) ? Revisions::requested($scope, $actor) : [];
 
         $publish = ! $target && $scope->publisher($user);
+        $refusal = Releases::refusal($scope);
+        if ($publish) {
+            // A publish that was interrupted before the page cache heard of it, on any of their pages.
+            Releases::settle(...array_filter(Scope::of($request, $user), static fn (Scope $page): bool => $page->publisher($user)));
+        }
         $state = Releases::state($scope)->first();
         $active = Releases::selected($scope);
         if (! $target && $head === null && $active !== null && $scope->designer($user) && ! $request->query->has('copy')
@@ -119,7 +124,9 @@ final readonly class LayoutController
                 'reviewer' => Scope::writable() && $scope->reviewer($user),
                 'publisher' => $publish,
                 'readOnly' => ! Scope::writable(),
-                'available' => ! $target && Releases::available($scope),
+                'available' => ! $target && $refusal === null,
+                // Why not, for who would publish.
+                'refusal' => $publish ? $refusal : null,
                 'epoch' => $state->epoch ?? null,
                 'active' => $state->release ?? null,
                 // What visitors get of it now, and why when that is not what was published.

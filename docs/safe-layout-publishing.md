@@ -116,10 +116,9 @@ copy's URL to reopen it. Saved drafts survive application restart.
 ## Rehearse an internal release
 
 Activation is off by default. The pilot accepts one explicitly named and
-verified local or staging host using SQLite, MySQL, MariaDB or PostgreSQL and with the
-CMS full-page cache disabled. On production, or any infrastructure where the
-release owner has no verified bypass for the managed route and preview
-endpoints, use the Git deployment workflow. Keep `layout_activation` false.
+verified local or staging host using SQLite, MySQL, MariaDB or PostgreSQL, with the
+CMS's page cache on or off. On production, or behind a proxy that keeps pages in spite of
+`no-store`, use the Git deployment workflow. Keep `layout_activation` false.
 
 On the isolated staging host, run the two migrations and sync panel permissions.
 Add `publishers`, `verified_host` and a versioned `renderer_version` to the
@@ -175,7 +174,7 @@ earlier picture is not used for it. Images named by a field count with this rule
 moment the entry is published, without a new review of the layout.
 
 Visitors get the original page only when the whole layout can't be shown: publishing is
-switched off or its settings don't fit (host, environment, database, page cache), the entry
+switched off or its settings don't fit (host, environment, content policy), the entry
 is not published, the release is an imported page and those are switched off, or its stored
 styles are damaged. **Visual editor** then says so in red, with the reason, and in yellow when only
 part of the page is missing or its content is older. The application log has the same reason
@@ -184,11 +183,18 @@ for each reason. Releases from before this was stored are drawn from their secti
 own stored styles. The stored markup is signed with the application key: after changing
 `APP_KEY` without `APP_PREVIOUS_KEYS` it is drawn again from its sections.
 
-Enable the switch only with a fresh backup and a rehearsed restore. The managed
-page and authenticated previews must bypass every application and reverse-proxy
-response cache. Clear any old cached responses before the pilot. The pilot
-marks replies `no-store`, registers a CMS page-cache bypass and embeds the
-release's scoped CSS in the same response as its markup. There is no separate
+Enable the switch only with a fresh backup and a rehearsed restore. The CMS's own page
+cache may stay on: publishing and restoring raise the content version it keeps pages under, so the
+next visit gets the new layout, and while publishing is switched off it neither keeps nor serves
+these pages. Kept pages also belong to the `layout` settings they were drawn under, so a changed
+setting, or a page taken out, shows at once too. A page is kept only while its layout is shown
+whole. A cache profile of the site's own has to extend the editor's
+(`Sunrice\VisualEditor\Support\PageCacheProfile`) and a hasher the CMS's (`PageCacheHasher`), or
+publishing is refused. Any reverse proxy or CDN must
+respect the `no-store` these pages are marked with. If the server stops between publishing and
+telling the cache, or the cache is out of reach, the publisher is told that visitors may see the
+earlier page for a while, and it is caught up when a publisher opens **Layout drafts**. The
+release's scoped CSS is embedded in the same response as its markup. There is no separate
 asset invalidation job. The CSS and release pointer commit with the audit event.
 Keep the old releases and the Git fallback while rollback is supported. Record
 your operating environment and test the same stack after every cache change.
@@ -240,7 +246,7 @@ person can keep 100 drafts of a page; past that a new copy is refused with a mes
    available to authorized users.
 3. If the active release is unusable and rollback cannot run, turn off
    `SUNRICE_VISUAL_EDITOR_LAYOUT_ACTIVATION` and deploy the reviewed Blade and
-   asset baseline. Invalidate previously cached route responses at your proxy.
+   asset baseline. The CMS's page cache follows by itself. Invalidate route responses kept by a proxy.
    Keep the database and its audit history intact.
 
 Review the audit with the site owner and set an appropriate retention period for

@@ -123,13 +123,13 @@ it('never prints markup or styles that were changed in the database', function (
 it('says why visitors get the original page, in the admin and once in the log', function () {
     ($this->publish)($this->liveSection(['title' => 'Reviewed']));
     Log::spy();
-    config(['sunrice-cms.cache.pages' => true]);
+    config(['sunrice-visual-editor.layout.verified_host' => 'elsewhere.test']);
     ($this->page)()->assertSee('Original page');
     ($this->page)();
     Log::shouldHaveReceived('warning')->once()->withArgs(fn (string $message, array $context): bool => str_contains($message, 'published layout')
-        && $context['state'] === 'original' && str_contains($context['reason'], 'page cache') && $context['page'] === 'localhost/things/everything');
+        && $context['state'] === 'original' && str_contains($context['reason'], 'address') && $context['page'] === 'localhost/things/everything');
     $live = ($this->live)();
-    expect($live['state'])->toBe('original')->and($live['notes'][0])->toContain('page cache');
+    expect($live['state'])->toBe('original')->and($live['notes'][0])->toContain('address');
     $release = DB::table('sve_layout_active')->value('release');
     $link = $this->getJson($this->url.'/preview-link?release='.$release)->assertOk()->json('url');
     $this->getJson($link)->assertConflict();
