@@ -5,9 +5,8 @@ import { Text, Styles } from './Inline';
 import { FromLibrary } from './FromLibrary';
 import { choices, libraryId, pictureOf } from './pictures';
 import { describeImage, perDevice, setImage, setSource } from './styleEdit';
+import { names } from './names';
 import { descendants, duplicate, withChildren, type Change, type Inline, type Size, moveSection, type Section, type SectionType } from './model';
-
-const names: Record<SectionType, string> = { fragment:'Imported block', cta: 'Call to action', 'article-header': 'Article header', hero: 'Hero', image: 'Image', 'card-group': 'Card group', card: 'Card' };
 
 type Props = {
     inline: Inline | null;
@@ -17,7 +16,7 @@ type Props = {
     fields: Record<string, string>;
     media: Record<string, number>;
     cards?: boolean;
-    inspect?: { width: number; id: string; size: Size; select(id: string): void; patch(id: string, data: Change): void };
+    inspect?: { width: number; id: string; size: Size; select(id: string): void; remove(id: string): void; patch(id: string, data: Change): void };
     onChange(next: Section[]): void;
 };
 
@@ -35,7 +34,7 @@ export function Sections({ tree, fields, media, cards, inline, saveTitle, remain
         <div className="sve-layout-sections">
             {(!inspect || cards) && <div className="sve-layout-actions">
                 {(cards ? ['card'] as const : ['hero', 'image', 'card-group'] as const).map(type => (
-                    <button key={type} type="button" className="sve-button" disabled={full || (type === 'image' && Object.keys(media).length === 0)} onClick={() => add(type)}>Add {names[type].toLowerCase()}</button>
+                    <button key={type} type="button" disabled={full || (type === 'image' && Object.keys(media).length === 0)} onClick={() => add(type)}>Add {names[type].toLowerCase()}</button>
                 ))}
             </div>}
             {tree.map((section, index) => {
@@ -55,18 +54,18 @@ export function Sections({ tree, fields, media, cards, inline, saveTitle, remain
                 const image = inline && pictureOf(inline, source);
                 const controls = <div className="sve-layout-fields">
                     {section.fonts && <button type="button" onClick={() => patch({ fonts: undefined })}>Remove site fonts ({section.fonts.split(',').join(', ')})</button>}
-                    {section.emblem && <button type="button" onClick={() => patch({ emblem: undefined })}>Remove vector logo</button>}
+                    {section.emblem && <button type="button" onClick={() => patch({ emblem: undefined })}>Remove logo or icon</button>}
                     {section.flow && <button type="button" onClick={() => patch({ flow: undefined })}>Remove imported section layout</button>}
                     {section.cover && <button type="button" onClick={() => patch({ cover: undefined })}>Move cover image into page flow</button>}
                     {inline?.bindings && <Bindings node={section} inline={inline} patch={patch}/>}
                     {section.type === 'cta' && <>
-                        <label>{section.bindings?.label ? 'Local button label' : 'Button label'}<input maxLength={60} required value={section.label} onChange={e => patch({ label: e.target.value })}/></label>
-                        <label>Local path<input maxLength={240} required placeholder="/visit" value={section.href} onChange={e => patch({ href: e.target.value })}/></label>
+                        <label>{section.bindings?.label ? 'Button label if the CMS has none' : 'Button label'}<input maxLength={60} required value={section.label} onChange={e => patch({ label: e.target.value })}/></label>
+                        <label>Link to a page of this site<input maxLength={240} required placeholder="/visit" value={section.href} onChange={e => patch({ href: e.target.value })}/></label>
                     </>}
                     {inline && (usesTitle || section.type !== 'image' && section.field) && (
                         usesTitle && inline.entry
                             ? <Text key={inline.entry.version} label={'CMS draft title · ' + inline.locale} limit={180} value={inline.entry.title} apply={saveTitle} cms />
-                            : <p>Published {usesTitle ? 'title' : section.field} · Edit in CMS</p>
+                            : <p>This text comes from the page’s “{usesTitle ? 'title' : section.field}” field. Change it in the CMS.</p>
                     )}
                     {!inline && section.type !== 'image' && <label>Heading<input maxLength={180} value={section.title} onChange={event => patch({ title: event.target.value })} /></label>}
                     {!inline && section.type !== 'card-group' && <label>Caption<textarea aria-label="Caption" maxLength={1000} value={section.caption} onChange={event => patch({ caption: event.target.value })} /></label>}
@@ -108,11 +107,11 @@ export function Sections({ tree, fields, media, cards, inline, saveTitle, remain
                         {image?.id === pin ? null : image === undefined && libraryId(source) ? <p role="status">Loading the image…</p>
                             : <p role="alert">{image === null ? 'This image is no longer in the media library. Choose another before saving.' : 'Choose an available image before saving.'}</p>}
                     </fieldset>}
-                    {!inline?.bindings && !section.element && (options.length > 0 || section.field) && (!inline || section.type !== 'image') && <label>{section.type === 'image' ? 'Published image' : 'Published heading'}
+                    {!inline?.bindings && !section.element && (options.length > 0 || section.field) && (!inline || section.type !== 'image') && <label>{section.type === 'image' ? 'Published image' : 'Heading comes from'}
                         <select value={section.field ?? ''} onChange={event => patch({ field: event.target.value || null, media: media[event.target.value] ?? null, alt: undefined, decorative: undefined })}>
-                            {section.type !== 'image' && <option value="">Local heading</option>}
+                            {section.type !== 'image' && <option value="">Typed on the page</option>}
                             {section.field && !options.includes(section.field) && <option disabled value={section.field}>{libraryId(section.field) ? 'Media library image' : section.field + ' · unavailable'}</option>}
-                            {options.map(option => <option key={option}>{option}</option>)}
+                            {options.map(option => <option key={option} value={option}>{section.type === 'image' ? option : 'CMS field · ' + option}</option>)}
                         </select>
                     </label>}
                     {inline && image && section.type === 'image' && <>
@@ -133,7 +132,7 @@ export function Sections({ tree, fields, media, cards, inline, saveTitle, remain
                             }}>Duplicate</button>
                             <button type="button" onClick={() => patch({ hidden: !section.hidden })}>{section.hidden ? 'Show' : 'Hide'}</button>
                         </>}
-                        <button type="button" onClick={() => onChange(tree.filter(node => node.id !== section.id))}>Remove</button>
+                        <button type="button" onClick={() => inspect ? inspect.remove(section.id) : onChange(tree.filter(node => node.id !== section.id))}>Remove</button>
                     </div>
                     {section.type === 'card-group' && !section.bindings?.cards && <Sections cards inspect={inspect} inline={inline} saveTitle={saveTitle} remaining={room} tree={section.children} fields={fields} media={media} onChange={children => patch({ children })} />}
                 </div>;

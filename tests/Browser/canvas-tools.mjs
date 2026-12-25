@@ -116,7 +116,7 @@ export async function canvasTools(page, shot) {
     await click('Widen layer');
     assert.equal(await read(),'100%');
     await click('Reset phone width');
-    await click('Inspect');
+    await click('Settings');
     await page.keyboard.press('Escape');
     assert.ok(await image.evaluate(el=>el===document.activeElement));
     await page.locator('.sv-import-styles summary').filter({hasText:'Size and layout'}).click();

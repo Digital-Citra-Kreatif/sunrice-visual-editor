@@ -43,7 +43,7 @@ export function Library({ inline, room, insert }: { inline: Inline; room: number
         <button aria-haspopup="dialog" className="sv-library-open" onClick={() => { setOpen(true); dialog.current?.showModal(); }}>＋ Sections</button>
         <dialog ref={dialog} className="sv-library" aria-label="Section library" onClose={() => setOpen(false)}>
             <div className="sv-row"><h2>Section library</h2><button onClick={() => dialog.current?.close()}>Close</button></div>
-            <div className="sv-row">Insert an independent copy at the end of this draft.
+            <div className="sv-row">Adds a copy of its own under the selected section.
                 <select aria-label="Preset version" value={version} onChange={e => setVersion(e.target.value === '1' ? 1 : 2)}>
                     <option value="2">Version 2</option><option value="1">Version 1</option>
                 </select>

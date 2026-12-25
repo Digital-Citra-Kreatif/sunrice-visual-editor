@@ -25,6 +25,7 @@ export function useDraft(key: string, editable: boolean, url: string, workspace:
     const [conflict, setConflict] = useState<Revision | null>(null);
     const [undo, setUndo] = useState<Section[][]>([]);
     const [redo, setRedo] = useState<Section[][]>([]);
+    const [edits, setEdits] = useState(0);
     const saving = useRef(false);
     const leaving = useRef(false);
     const dirty = useMemo(() => editable && (base !== head.id || pending !== null
@@ -91,7 +92,8 @@ export function useDraft(key: string, editable: boolean, url: string, workspace:
             }
         } catch (failure) {
             if (failure instanceof LayoutRequestError && [413, 422].includes(failure.status)) setPending(null);
-            setError(failure instanceof Error ? failure.message : 'The draft could not be saved.');
+            setError(failure instanceof TypeError ? 'The server can\'t be reached. Your changes are still here: check the connection, then choose Retry save.'
+                : failure instanceof Error ? failure.message : 'The draft could not be saved.');
         } finally {
             saving.current = false;
             setBusy(false);
@@ -112,6 +114,7 @@ export function useDraft(key: string, editable: boolean, url: string, workspace:
         if (!more) setUndo(previous => [...previous.slice(-29), tree]);
         setRedo([]);
         setTree(next);
+        setEdits(edits + 1);
         if (!pending) setError('');
     }
 
@@ -122,6 +125,7 @@ export function useDraft(key: string, editable: boolean, url: string, workspace:
         setRedo([...redo, tree]);
         setUndo(undo.slice(0, -1));
         setTree(previous);
+        setEdits(edits + 1);
     }
 
     function redoEdit() {
@@ -131,6 +135,7 @@ export function useDraft(key: string, editable: boolean, url: string, workspace:
         setUndo([...undo, tree]);
         setRedo(redo.slice(0, -1));
         setTree(next);
+        setEdits(edits + 1);
     }
 
     function useLatest() {
@@ -145,5 +150,5 @@ export function useDraft(key: string, editable: boolean, url: string, workspace:
         setError('');
     }
 
-    return { head, tree, busy, dirty, error, conflict, recoveryUnavailable, canUndo: undo.length > 0, canRedo: redo.length > 0, save, update, undoEdit, redoEdit, useLatest };
+    return { head, tree, edits, busy, dirty, error, conflict, recoveryUnavailable, canUndo: undo.length > 0, canRedo: redo.length > 0, save, update, undoEdit, redoEdit, useLatest };
 }

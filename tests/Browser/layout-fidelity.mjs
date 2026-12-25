@@ -100,7 +100,7 @@ try {
         if (process.env.CANVAS_TOOLS && responsive) { await canvasTools(page, shot); continue; }
         const canvas = new Map();
         if (mode==='improved') {
-            await page.locator('.sv-layers').getByRole('button',{name:'header',exact:true}).click();
+            await page.locator('.sv-layers').getByRole('button',{name:'Header',exact:true}).click();
             await page.locator('.sv-stage header[data-selected=true]').waitFor();
             assert.equal(await page.locator('.sv-stage header').evaluate(el=>document.activeElement===el),true);
             await page.getByLabel('Zoom',{exact:true}).selectOption('1');
@@ -176,7 +176,7 @@ try {
             await page.keyboard.insertText('Revised title');
             await page.keyboard.press('Enter');
             await stage.locator('h1').click();
-            await page.getByLabel('Edit scope').selectOption('all');
+            await page.getByLabel('Change it on').selectOption('all');
             await page.getByLabel('Inspector', { exact: true }).getByLabel('Text color',{exact:true}).fill('#bc3679');
             await stage.locator('img').click();
             const saving=page.waitForResponse(r=>r.url().endsWith('/layout/save'));

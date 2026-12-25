@@ -6,6 +6,7 @@ use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -325,6 +326,22 @@ it('activates a reviewed release atomically and restores the Blade fallback with
     expect(DB::table('sve_layout_audit')->orderBy('id')->pluck('action')->all())->toBe(['approve', 'activate', 'rollback', 'rollback'])
         ->and(DB::table('sve_layout_revisions')->count())->toBe(1)
         ->and(DB::table('sve_layout_releases')->count())->toBe(1);
+});
+
+it('names the versions on the page by when they were saved, and only those', function () {
+    $this->actingAs($this->designer);
+    $first = $this->postJson($this->url.'/save', layoutPayload())->assertOk()->json('revision.id');
+    $second = $this->postJson($this->url.'/save', layoutPayload('Second caption', $first))->assertOk()->json('revision.id');
+    $this->postJson($this->url.'/review', ['revision' => $second])->assertOk();
+    $saved = DB::table('sve_layout_revisions')->where('id', $second)->value('created_at');
+
+    foreach ([$this->designer, $this->reviewer] as $user) {
+        $versions = (array) $this->actingAs($user)->get($this->url)->assertOk()->inertiaProps('versions');
+        expect(array_keys($versions))->toBe([$second])
+            ->and(Carbon::parse($versions[$second])->equalTo($saved))->toBeTrue()
+            ->and($versions[$second])->toMatch('/[+-]\d\d:\d\d$/');
+    }
+    expect((array) $this->actingAs($this->other)->get($this->url)->assertOk()->inertiaProps('versions'))->toBe([]);
 });
 
 it('rejects expired approvals, advanced draft heads and an interrupted release transaction', function () {

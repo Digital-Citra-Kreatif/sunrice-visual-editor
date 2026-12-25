@@ -5,7 +5,7 @@ import { resolved, type Change, type Inline, type Paint, type PaintScope, type S
 import { FromLibrary } from './FromLibrary';
 import { choices, pictureOf } from './pictures';
 import { cssValue, sides } from './paint';
-import { clearPaint, describeImage, full, hasToken, overruled, paintAt, palette, perDevice, projectStyle, setImage, setPaint, setSource, setToken, settable, tokenAt, tokens, type Token } from './styleEdit';
+import { clearPaint, describeImage, full, hasToken, overruled, paintAt, palette, perDevice, projectStyle, setImage, setPaint, setSource, setToken, settable, tokenAt, tokenNames, tokens, words, type Token } from './styleEdit';
 
 export type Row = '' | 'image' | 'alt' | 'color' | 'background-color' | 'spacing' | 'corners' | 'crop' | 'why';
 type Props = {
@@ -21,9 +21,6 @@ type Props = {
 };
 
 const weights: [number, string][] = [[300, 'Light'], [400, 'Normal'], [500, 'Medium'], [600, 'Semibold'], [700, 'Bold'], [900, 'Black']];
-const words: Record<string, string> = { compact: 'Compact', normal: 'Normal', roomy: 'Roomy', start: 'Left', center: 'Center', end: 'Right',
-    small: 'Small', medium: 'Medium', large: 'Large', one: 'One', two: 'Two', three: 'Three', cover: 'Fill the frame', contain: 'Show all of it', fill: 'Stretch', theme: 'Default' };
-const tokenNames: Record<Token, string> = { scale: 'Text size', align: 'Alignment', columns: 'Columns', gap: 'Gap', fit: 'Image fit', spacing: 'Spacing' };
 const paddings = ['padding', ...sides.map(side => 'padding-' + side)];
 
 /**
@@ -108,7 +105,7 @@ export const CanvasStyle = memo(function CanvasStyle({ node, tree, inline, width
                 {shown && opener('alt', 'Alt text')}
             </>}
             {!element && (['scale', 'align', 'columns', 'gap', 'fit'] as const).filter(key => hasToken(node, key)).map(key => <span key={key}>{token(key)}</span>)}
-            {!element && <>{opener('spacing', 'Spacing')}{opener('why', 'Why fewer options?')}</>}
+            {!element && <><span className="sv-control" data-own={size === 'base' ? node.spacing !== 'normal' : !!tokenAt(node, size, 'spacing').own}>{opener('spacing', 'Spacing')}</span>{opener('why', 'Why fewer options?')}</>}
             {element && <>
                 {picture && control('Crop', cropped.length > 0, () => patch(node.id, clearPaint(node, scope, cropped)), opener('crop', 'Crop'))}
                 {!picture && !node.children.length && <>

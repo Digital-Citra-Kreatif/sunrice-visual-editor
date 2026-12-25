@@ -15,6 +15,19 @@ minor version may change behaviour; what changes is said here.
   stores the media record, never an address, and it is checked again on every save, preview,
   approval, publication and rollback. A picture trashed later leaves the live page without it
   rather than taking the page down. The library lists the published layout under *Used by*.
+- **Layout canvas, easier to use without knowing HTML:**
+  - Removing a layer says so and offers **Undo**; the next layer is selected. Ctrl/Cmd+Z
+    works right after it (the keyboard was left on nothing), and Delete removes the
+    selected layer.
+  - A new section goes under the selected one, no longer always at the bottom.
+  - A dot on Desktop, Tablet or Phone when the selected layer has settings of its own there.
+  - Layers and settings are named in words (Heading 1, Menu, *Follows the page*,
+    *Same · Normal*); file names and IDs are under **For developers**.
+  - The publishing screen names versions by when they were saved, says why one can't be
+    published yet, and asks before **Restore this version** changes the live page.
+  - **← Admin** leads back to the panel, and an entry's ⋮ menu has **Edit page layout**
+    for the designers of that page.
+  - **Fixed:** the text of **Add card** was white on white.
 - Requires Sunrice 0.8 (`^0.8 || dev-main`): `^0.5` only allowed 0.5.x, so the editor couldn't be installed beside Sunrice 0.6 or later.
 - **Fixed:** the **Undo** offered when a saved change breaks the page (or leaves something
   unpaired, or the page doesn't come back) could do nothing. It appears as the page comes

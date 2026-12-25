@@ -63,8 +63,8 @@ try {
         await shot(anonymous, 'anonymous-active-release');
         await shot(publisher, 'publisher-active-release');
         const rollbackStarted = performance.now();
-        await button(publisher, 'Restore selected release').click();
-        await publisher.getByText('Git baseline restored.').waitFor();
+        await button(publisher, 'Restore this version').click();
+        await publisher.getByText('Restored. Visitors see the original page now.').waitFor();
         await anonymous.reload();
         await anonymous.locator('figcaption').first().waitFor();
         assert.equal(await anonymous.locator('.sve-layout').count(), 0);
@@ -148,7 +148,7 @@ try {
         await open(designer);
         await settled(designer);
         await button(designer, 'Request review').click();
-        await designer.getByText('Review requested for revision ' + revision + '.').waitFor();
+        await designer.getByText(/^Sent for review\./).waitFor();
         await shot(designer, 'designer-private-draft');
 
         await open(reviewer);
@@ -159,15 +159,19 @@ try {
         assert.ok(await reviewer.locator('iframe[title=Proposed]').evaluate(frame => frame.clientWidth <= 390));
         await shot(reviewer, 'reviewer-phone-comparison');
         const approval = reviewer.waitForResponse(res => res.url().endsWith(adminPath + '/approve'));
-        await button(reviewer, 'Approve revision').click();
+        await button(reviewer, 'Approve this version').click();
         const approvalResponse = await approval;
         assert.equal(approvalResponse.status(), 200, await approvalResponse.text());
-        await reviewer.getByText('Approved revision ' + revision + '.').waitFor();
+        await reviewer.getByText(/^Approved\./).waitFor();
+        assert.ok(await button(reviewer, 'Approved').isDisabled());
+        // What it shows may have changed since: a fresh preview can be approved again.
+        await button(reviewer, 'Refresh previews').click();
+        await reviewer.locator('button:enabled', { hasText: /^Approve this version$/ }).waitFor();
 
         await open(publisher);
         await proposed(publisher).getByText(updated).waitFor();
         assert.equal(await button(publisher, 'Save draft').count(), 0);
-        assert.equal(await button(publisher, 'Approve revision').count(), 0);
+        assert.equal(await button(publisher, 'Approve this version').count(), 0);
         const samples = [];
         const samplePublic = async () => {
             const response = await anonymous.request.get(site);
@@ -193,7 +197,7 @@ try {
             button(publisher, 'Publish now').click(),
         ]);
         assert.deepEqual(metrics.concurrentPromotionStatuses, [200, 409]);
-        await publisher.getByText(/^Active release · [0-9a-f-]+$/).waitFor();
+        await publisher.getByText('Published. Visitors see this version now.').waitFor();
         await traffic;
         await samplePublic();
         metrics.anonymousTraffic = { baseline: samples.filter(sample => sample === 'baseline').length, active: samples.filter(sample => sample === 'active').length };
@@ -208,8 +212,8 @@ try {
 
         if (!process.env.LEAVE_ACTIVE) {
             const rollbackStarted = performance.now();
-            await button(publisher, 'Restore selected release').click();
-            await publisher.getByText('Git baseline restored.').waitFor();
+            await button(publisher, 'Restore this version').click();
+            await publisher.getByText('Restored. Visitors see the original page now.').waitFor();
             await anonymous.reload();
             assert.equal(await anonymous.locator('figcaption').first().innerText(), old);
             metrics.rollbackVisibleMs = performance.now() - rollbackStarted;

@@ -54,7 +54,7 @@ headings and images. The draft stores plain design text, typed bindings and
 section order. It never rewrites source files or publishes an entry.
 
 Layout drafts in the panel offers a hero, an image bound to a published local
-media field, and card groups containing cards. The locked Blade row identifies the
+media field, and card groups containing cards. **For developers** names the
 developer-owned region. Review compares the configured Git section baseline and
 the selected immutable revision. Preview uses the script-free sandbox fallback.
 The preview request is authenticated and signed for three minutes for the
@@ -138,8 +138,8 @@ your operating environment and test the same stack after every cache change.
 ## Recover a release
 
 1. In **Layout drafts**, the publisher selects a previous compatible release or
-   **Git baseline** under **Restore layout**, then selects **Restore selected
-   release**. Recheck the anonymous route and its styles through the reverse proxy.
+   **Original page** (the Git baseline) under **Go back to**, then selects **Restore this
+   version**. Recheck the anonymous route and its styles through the reverse proxy.
 2. If publishing must stop, set `SUNRICE_VISUAL_EDITOR_READ_ONLY=true`, rebuild
    config and restart workers. The emergency switch freezes writes while the
    existing active release remains read-only. The audit and draft history stay
@@ -178,12 +178,12 @@ an image shares a row with it at canvas widths of 760px and above.
 
 Choose a layer to focus it on the canvas. Press Alt+Enter on a focused
 section outside text editing to reach the inspector. Select group goes
-from a card to its parent. Escape in Layers closes the list. Autosave
-pending means the edit is still local. Wait for Draft saved before
+from a card to its parent. Escape in Layers closes the list. **Unsaved
+changes** means the edit is still local. Wait for Draft saved before
 comparing. Retry save resends a failed request. If another tab saved
 first, save a private copy to preserve your changes before loading theirs.
 
-Layers → HTML / Blade source opens the separate visual editor in a new
+Layers → For developers → HTML / Blade source opens the separate visual editor in a new
 tab. Choose a template and open Code on the right → Template · HTML to
 read its Blade source. Only code users with source writes enabled in a
 permitted development, testing or staging environment can change editable
@@ -192,7 +192,9 @@ There is no HTML import in this workflow.
 
 Use Undo and Redo for layout changes. Duplicate creates independent IDs for a section and
 its cards. Hide omits the whole subtree while keeping its dependencies
-subject to validation. The list buttons reorder siblings only. The sandboxed
+subject to validation. Remove, or Delete on a selected layer, takes it out with an
+Undo beside the message. Ctrl/Cmd+Z works anywhere outside a text field.
+The list buttons reorder siblings only. The sandboxed
 comparison frames remain script-free and have no editing bridge.
 
 A heading bound to the registered `title` text field can additionally edit
@@ -232,11 +234,12 @@ It adds no migration, route, permission or public assets.
 
 1. Sign in as the assigned designer at `/admin/visual-editor/layout`. Choose
    **＋ Sections** and a version. Insert a Hero, Card grid, Call to action or
-   Article header. Each insertion appends an independent tree with new UUIDs.
+   Article header. Each insertion adds an independent tree with new UUIDs under
+   the selected section, or last when nothing is selected.
    Select its layer to move it, duplicate it, adjust responsive tokens or hide it.
    Double-click text or press Enter to edit. A published heading binding still
-   reads the same CMS field wherever it is used. Choose Local heading for
-   independent copy.
+   reads the same CMS field wherever it is used. Choose **Typed on the
+   page** for independent copy.
 2. For a call to action, set the button label (1–60 characters) and local path
    (up to 240 ASCII characters). Use paths like `/visit` or `/news/field-notes`.
    Only slash-separated letters, digits, underscores and hyphens are accepted.
@@ -490,10 +493,10 @@ For example, inside the existing layout array:
 ],
 ```
 
-Select an imported layer, choose the edit scope and a **Project style**,
+Select an imported layer, choose **Change it on** and a **Project style**,
 review its values and apply. The editor merges this version as one undoable
 edit. Other devices and properties are preserved. Device-specific edits
-still win over All widths. Later library changes do not silently restyle
+still win over All screens. Later library changes do not silently restyle
 existing drafts. Select a new version explicitly to adopt it.
 
 Each style accepts 1–16 supported typography, color, background, border,
@@ -503,17 +506,18 @@ running the import browser check with the Forest fixture above.
 
 ### Editing an imported layer
 
-Select a layer and choose **Preview width**. **Edit scope** starts on that
-device only. By default Phone ends at 767 px, Tablet spans 768–1023 px,
+Select a layer and choose **Preview width**. **Change it on** starts on that
+device only. A dot on a device button means the layer has settings of its own there. By default Phone ends at 767 px, Tablet spans 768–1023 px,
 and Desktop starts at 1024 px. The project phone and tablet settings supply
 the actual edges. Imported media queries still run at their own widths.
 A query at 850 px can change the imported design inside Tablet. A Tablet
 edit covers the full Tablet range. Preview both sides of each edge.
 
-- Choose **All widths** explicitly for shared changes. A device edit wins
+- Choose **All screens** explicitly for shared changes. A device edit wins
   over the shared value. Changing layer or device returns to device scope.
   The inspector lists scopes with edits and flags any device value masking
-  a shared change. Inherited/default means no explicit declaration here.
+  a shared change. **Follows the page** and **Not set** mean no explicit
+  declaration here.
   Numeric controls use the displayed units. Entering pixels replaces a fluid
   value for that scope. A striped color well means unset or transparent.
   Choosing a color makes it opaque. Hide a gradient to expose the fill.
@@ -547,7 +551,7 @@ Set `EVIDENCE_DIR` and optionally `RECORD_IMPORT=1` for screenshots and video.
 ### Styling and images on the canvas
 
 The toolbar beside the selected layer has what people change most. It makes
-the inspector's edits, for the device on the canvas, and both show the same
+the side panel's edits, for the device on the canvas, and both show the same
 values. It sits above or below the layer. A layer taller than the canvas, or
 a narrow window, gets it in a row under the canvas. It never covers the layer.
 
@@ -561,7 +565,7 @@ a narrow window, gets it in a row under the canvas. It never covers the layer.
   on Tablet or Phone changes that device only. Double-click an image, or press
   Enter on it, to open them. Replace also opens the media library (below).
   The alt text and the decoration mark are for every screen.
-- **Built-in sections** keep their fixed choices: text size, alignment,
+- **Built-in sections** keep their fixed choices: heading size, alignment,
   spacing and, where they apply, columns, gap and image fit. **Why fewer
   options?** says so in the toolbar.
 - The first word is the reach of a change, such as **Phone only**. A value set
@@ -629,7 +633,7 @@ canvas side on a disposable lab.
 
 Select a layer on the page or in Layers. The action bar shows the layer
 kind, order controls and, when supported, its width on the current device.
-Use **Inspect** or Alt+Enter from the canvas to focus the inspector. Escape
+Use **Settings** or Alt+Enter from the canvas to focus the inspector. Escape
 from the inspector heading or **Focus on canvas** returns to the layer.
 
 - **Order applies at all widths** within this draft. Drag the dotted grip
@@ -703,7 +707,7 @@ published entry blueprint and grant designers only the fields they may read.
    current publication. Reload the editor after publishing CMS changes.
    A later publication can change every use of a field. Existing review
    and revision checks still apply. Mapping never saves a CMS draft.
-4. Choose **Local** to restore the underlying copy or cards, or **Restore
+4. Choose **Typed on the page** or **Cards on this page** to restore the underlying copy or cards, or **Restore
    original image** for the previous pinned image and alt settings.
    Undo and redo work within this session. If a dependency disappears,
    reload and restore local content or choose another available source.
@@ -792,10 +796,10 @@ Anonymous visitors to that local page **will see** the active layout.
 3. Wait for **Draft saved**, then **Request review**. The reviewer must
    refresh Compare and approve the saved revision with the rehearsal
    enabled. Prior private approvals do not carry over. The publisher
-   selects the approved revision and uses **Activate selected revision**.
+   selects the approved version and uses **Publish now**.
    Check the anonymous page against the reviewed preview at each width.
    Surrounding site styles may affect the final layout.
-4. Choose **Git baseline** and **Restore selected release** before removing
+4. Choose **Original page** and **Restore this version** before removing
    the switches. Confirm the anonymous page shows the Blade fallback.
    Turning off `import_release` alone immediately hides the import on
    uncached requests but retains the active pointer. Turning it back on
@@ -818,7 +822,7 @@ to `fields` and configure:
 ```
 
 Select a card group and choose **recent** under **Published cards**. Reload
-after changes in the CMS. Choose Local to restore the original cards.
+after changes in the CMS. Choose **Cards on this page** to restore the original cards.
 Only the binding name is saved. The current page is excluded. Each feed
 returns the latest 1–12 public titles and publication dates in the exact
 page language, ordered by publication time then translation ID descending.
@@ -1227,7 +1231,7 @@ There are two ways to prepare a release.
 
 - **Layout canvas**. Save the layout and choose **Request review**. A
   reviewer opens the submitted revision, compares it to the current page
-  and selects **Approve revision**.
+  and selects **Approve this version**.
 - **Private website project**. In the local import pilot, choose **Use
   in Sunrice → Prepare for publishing**. Select only the text to publish.
   Check the conversion, choose **Create private copy** and then **Submit
@@ -1242,9 +1246,10 @@ A designated publisher can use **Publish** in the canvas toolbar or open
 the release panel directly in the visual editor. Compare the proposed
 revision with the current page. **Publish now** requires a current
 approval for the rendered dependencies and active epoch. Check the page,
-locale and revision in the confirmation. The server checks the release
-again at activation. To undo it, choose a previous release or the Git
-baseline under **Restore layout** and select **Restore selected release**.
+locale and version in the confirmation. Versions are named by when they
+were saved; the full ID is under **For developers**. The server checks the release
+again at activation. To undo it, choose a previous release or the
+original page under **Go back to** and select **Restore this version**.
 An older approval cannot be recycled after rollback. Refresh previews
 when dependencies change and request approval again as needed.
 
@@ -1288,7 +1293,7 @@ managed layout. Use a dedicated slot with no duplicate header or footer.
 3. Review the conversion warnings and open the editable copy to check
    all breakpoints. Submit the exact revision for separate review. Compare
    the header, content, footer and links, then approve and publish as above.
-   Use **Restore selected release** to return to the previous release or Git.
+   Use **Restore this version** to return to the previous release or Git.
    Disabling page mode blocks images and links in imports. Disable import
    releases to fall back to Git for every imported revision.
 

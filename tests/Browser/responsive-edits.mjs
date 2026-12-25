@@ -28,7 +28,7 @@ export async function responsiveEdits(page, shot) {
     }
     await width(390);
     await title.click();
-    const scope = page.getByLabel('Edit scope');
+    const scope = page.getByLabel('Change it on');
     assert.equal(await scope.inputValue(), 'phone');
     await shot('phone-original');
     await page.getByLabel('font-size · px').fill('32');

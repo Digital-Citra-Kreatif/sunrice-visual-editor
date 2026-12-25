@@ -1693,7 +1693,7 @@
 .sv-work .sv-layers button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sv-work svg { flex-shrink: 0; }
 .sv-work .sve-layout-fields { gap: 14px; margin: 20px 0; }
-.sv-work .sve-layout-fields label { text-transform: capitalize; flex: 1; min-width: 0; gap: 5px; }
+.sv-work .sve-layout-fields label { flex: 1; min-width: 0; gap: 5px; }
 .sv-work label:has(input[type=checkbox]) { display: flex; align-items: center; text-transform: none; }
 .sv-work fieldset legend { padding-right: 10px; }
 .sv-work fieldset .sve-layout-actions button { border: none; color: var(--muted); font-size: 12px; }
@@ -1701,6 +1701,7 @@
 .sv-work .sve-layout-picker button { display: grid; font-size: 12px; }
 .sv-work .sve-layout-picker span { font-size: 11px; }
 .sv-work .sve-layout-actions { gap: 5px; }
+.sv-work .sve-layout-actions + .sve-layout-sections { margin-top: 12px; }
 .sv-work .sve-layout-actions button { font-size: 12px; padding-inline: 7px; }
 .sv-work .sv-stage, .sv-work .sv-proof { overflow: auto; flex: 1; min-width: 0; padding: 38px 30px; background: #eff2f1 radial-gradient(#d8dedc .8px, transparent 1px) 0 0/16px 16px; }
 /* Resolve the layout-inline.css heading fallback once per sheet. A typed
@@ -1827,7 +1828,8 @@
 
 .sv-work .sv-import-styles > button { font-size: 12px; padding: 4px 7px; margin-bottom: 5px; }
 .sv-work .sv-property { display: flex; align-items: center; gap: 4px; font-size: 12px; min-height: 50px; border-bottom: 1px solid var(--line); }
-.sv-work .sv-property > div { flex: 1; text-transform: capitalize; }
+.sv-work .sv-property > div { flex: 1; }
+.sv-work .sv-property > div::first-letter { text-transform: uppercase; }
 .sv-work .sv-property small { display: block; font-size: 11px; color: var(--muted); text-transform: none; }
 .sv-work .sv-property[data-edited=true] small { color: var(--accent); font-weight: 600; }
 .sv-work .sv-property :is(input, select) { width: 88px; min-width: 0; height: 32px; padding: 3px 6px; font-size: 12px; }
@@ -1878,6 +1880,9 @@
 .sv-work .sv-style input[type=number] { width: 60px; }
 .sv-work .sv-style input[type=color] { width: 36px; padding: 2px; }
 .sv-work .sv-style button:is([aria-expanded=true], [aria-pressed=true]) { background: #def0e7; color: #154a3c; }
+/* A link's icon stands before its text, as on the page: the panel's reset would put it above. */
+.sv-stage .sv-element > svg { display: inline; }
+.sv-work aside > .sv-from-library { margin-top: 14px; }
 .sv-reach { padding-inline: 4px 8px; margin-right: 2px; border-right: 1px solid var(--line); font-weight: 600; color: #087359; white-space: nowrap; }
 .sv-control, .sv-control > span { display: inline-flex; align-items: center; gap: 1px; }
 .sv-control[data-own=true] > label { padding-left: 6px; }
@@ -1955,3 +1960,17 @@
 .sv-projects article small { color:#516d65; }
 .sv-projects article input { display:block; width:100%; }
 .sv-projects article .sv-row { margin-bottom:0; }
+
+/* Page layout: the way back, own settings per device, and undoing a removal */
+.sv-work .sv-back { color: var(--muted); white-space: nowrap; border-radius: 7px; padding: 6px 8px; }
+.sv-work .sv-back:hover { background: #f1f5f3; color: var(--ink); }
+.sv-work .sv-devices button { position: relative; }
+.sv-work .sv-devices button[data-own=true]::after { content: ''; position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: #c2571a; box-shadow: 0 0 0 1.5px white; }
+.sv-stage .sve-sheet .sv-empty { grid-column: 1 / -1; margin: 0; padding: 72px 24px; max-width: none; text-align: center; color: #52675f; }
+.sv-undo { position: fixed; z-index: 3; inset-block-end: 20px; inset-inline-start: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; max-width: min(480px,92vw); border-radius: 8px; background: var(--ink); color: white; box-shadow: 0 6px 24px #153d3340; }
+.sv-undo span { padding: 9px 0 9px 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sv-work.sve-layout-admin [role=status].sv-undo { color: white; }
+.sv-work .sv-undo button { flex: none; margin: 4px; border-color: transparent; background: transparent; color: white; text-decoration: underline; }
+.sv-work .sv-undo button:enabled:hover { background: #ffffff24; }
+.sv-work .sv-undo button:focus-visible { outline-color: white; outline-offset: -2px; }
+.sve-layout-body aside .sve-layout-notice:not(:empty) { padding: .6rem; border-radius: .4rem; background: #e0f2eb; color: #104536; }

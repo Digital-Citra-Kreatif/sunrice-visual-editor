@@ -149,7 +149,8 @@ try {
     assert.equal(await images.getAttribute('src'), before);
     await replace('Remove');
     assert.equal(await images.count(), 0);
-    await button('Undo').click();
+    await button('Undo', page.locator('.sv-undo')).click();
+    assert.equal(await images.getAttribute('src'), before);
     await saved();
     await page.unroute(lookUps);
 
