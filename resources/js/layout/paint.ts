@@ -3,7 +3,7 @@ import type { Inline, Paint, PaintScope, Section } from './model';
 
 // Recovery may come from session storage. Keep both property names and
 // constructors closed, even for a draft the server hasn't checked yet.
-const properties = new Set(('align-self text-wrap overflow-wrap background-image display flex-direction flex-wrap justify-content align-items object-fit text-align font-style text-decoration text-transform box-sizing font-family background-color color border-color font-weight line-height letter-spacing grid-template-columns border border-top border-bottom border-left border-right box-shadow width height min-width max-width min-height max-height font-size margin margin-top margin-bottom margin-left margin-right padding padding-left padding-right padding-top padding-bottom gap row-gap column-gap border-radius').split(' '));
+const properties = new Set(('align-self text-wrap overflow-wrap background-image display flex-direction flex-wrap justify-content align-items object-fit object-position text-align font-style text-decoration text-transform box-sizing font-family background-color color border-color font-weight line-height letter-spacing grid-template-columns border border-top border-bottom border-left border-right box-shadow width height min-width max-width min-height max-height font-size margin margin-top margin-bottom margin-left margin-right padding padding-left padding-right padding-top padding-bottom gap row-gap column-gap border-radius').split(' '));
 const fonts = ['georgia,serif','system-ui,sans-serif','arial,sans-serif','serif','sans-serif','monospace','system-ui','georgia','arial','georgia,times,serif','system-ui,arial,sans-serif','ui-sans-serif,system-ui,sans-serif','helvetica,arial,sans-serif'];
 
 export function cssValue(parts: (string | number)[]) {
@@ -15,6 +15,7 @@ export function cssValue(parts: (string | number)[]) {
         case 'font': return fonts[Number(a)];
         case 'hex': return '#' + a;
         case 'edge': return a+'px '+b+' #'+c;
+        case 'focus': return parts.length === 3 && [a,b].every(v=>typeof v==='number' && Number.isInteger(v) && v>=0 && v<=100) ? a+'% '+b+'%' : undefined;
         case 'shadow': return a+'px '+b+'px '+c+'px #'+d;
         case 'gradient': {
             const hex = /^(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/;
@@ -99,6 +100,7 @@ export function paint(node: Section, width?: number, scope?: PaintScope): CSSPro
         if (!properties.has(key)) continue;
         const name = key.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
         const css = cssValue(parts);
+        if (name === 'objectPosition' && parts?.[0] !== 'focus') continue;
         if (name === 'backgroundImage' && css !== 'none' && parts?.[0] !== 'gradient') continue;
         if (css && name === 'borderColor') {
             for (const side of borderSides) style['border' + side + 'Color'] = css;

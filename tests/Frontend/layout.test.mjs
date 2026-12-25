@@ -231,3 +231,16 @@ test('mobile navigation uses visible CMS labels and keeps distinct actions at th
     assert.deepEqual(view.map(item => item.label), ['Contact', 'Request quote']);
     assert.equal(action.label, 'Quote');
 });
+
+test('image focus accepts every anchor, applies at each device and resets to the imported crop', () => {
+    const node = {paint:{'object-position':['focus',20,0]}};
+    for (const x of [0,50,100]) for (const y of [0,50,100]) {
+        const edits = editPaint(node,'phone','object-position',['focus',x,y]);
+        const current = {...node,edits};
+        assert.equal(paint(current,390,'phone').objectPosition,x+'% '+y+'%');
+        assert.equal(paint(current,1440,'desktop').objectPosition,'20% 0%');
+        assert.equal(editPaint(current,'phone','object-position'),undefined);
+    }
+    for (const bad of [['focus',101,0],['focus',0,-1],['focus',0,'50'],['focus',20.5,10],['focus',0,50,0],['choice','other']])
+        assert.equal(paint({paint:{'object-position':bad}}).objectPosition,undefined);
+});
