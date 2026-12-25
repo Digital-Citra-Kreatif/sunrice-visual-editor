@@ -23,7 +23,7 @@ header{position:relative;height:60px;background:#7a5}header nav{display:flex;gap
 .turns{padding:40px;height:260px}
 .track{display:flex;overflow-x:auto}.pg{flex:0 0 100%;display:grid;grid-template-columns:repeat(4,1fr);gap:16px}.pg div{padding:20px 10px;background:#dde}
 .ear{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.point{position:relative;padding:20px 40px;min-height:180px}.point p{opacity:0;width:260px}.point.on p{opacity:1}
+.point{position:relative;padding:20px 40px;min-height:180px}.point p{opacity:0;width:260px}.point:hover p{opacity:1}
 .ended{padding:20px 40px;text-align:center}
 .call{padding:40px}.call a{position:relative;display:flex;justify-content:space-between;width:300px;height:60px;padding:18px 20px;background:#eee;overflow:hidden;isolation:isolate}
 .call a::before{content:'';position:absolute;inset:0;z-index:-1;background:#c00;transform:translateX(-101%)}

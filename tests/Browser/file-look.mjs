@@ -29,7 +29,10 @@ const cases = {
     both: page('.loading main{display:none}', '<main><section><h1>Under two curtains</h1></section></main><footer>' + '<p>A long foot of the page.</p>'.repeat(20) + '</footer>', '', ' class="loading"', ' class="is-loading loading"'),
     tongues: page('.lang-id .en{display:none}', '<section><h1>Selamat datang</h1></section><section class="en"><h2>Welcome to our long page</h2><p>Many more words than the rest of the page has altogether.</p></section>', '', '', ' class="lang-id"'),
     covers: page('.grain{position:fixed;inset:0;width:100%;height:100%;z-index:3}.first{position:fixed;inset:0;z-index:1;background:#123;color:#fff}main{position:relative;z-index:2;margin-top:100vh;background:#fff}', '<svg class="grain" viewBox="0 0 9 9"><path d="M0 0h1v1z"/></svg><div class="first"><h1>First screen</h1></div><main>' + more + '</main>'),
-    computers: page('.up{opacity:0;transform:translateY(30px)}.up.in{opacity:1}.tip{opacity:0}.card:hover .tip{opacity:1}@media(max-width:767px){.up,.tip{opacity:1;transform:none}}', '<section><h1>Hello</h1><p class="up">Comes up on a computer</p><div class="card"><h3>Card</h3><p class="tip">Under the pointer</p></div></section>' + more),
+    computers: page('.up{opacity:0;transform:translateY(30px)}section.seen .up{opacity:1}.no-js .up{opacity:1}.tip{opacity:0}.card:hover .tip{opacity:1}@media(max-width:767px){.up,.tip{opacity:1;transform:none}}', '<section><h1>Hello</h1><p class="up">Comes up on a computer</p><div class="card"><h3>Card</h3><p class="tip">Under the pointer</p></div></section>' + more),
+    chosen: page('.row p{opacity:0}.row .on p{opacity:1}.row .on b{opacity:0}@media(max-width:767px){.row p,.row .on b{opacity:1}}', '<section><h1>Hello</h1><ul class="row"><li><h3>One</h3><p>Words of one</p><b>Sign of one</b></li><li class="on"><h3>Two</h3><p>Words of two</p><b>Sign of two</b></li></ul></section>' + more),
+    shell: page('.app{position:fixed;inset:0;z-index:1;overflow:auto;background:#fff}', '<div class="app uploader is-loading"><section class="splash"><h1>Inside a shell</h1></section>' + more + '</div>'),
+    done: page('main{display:none}.preloader-finished main{display:block}.isLoading footer{display:none}', '<main><section><h1>All there</h1></section></main><footer><p>Harbour road</p></footer>', '', '', ' class="preloader-finished isLoading"'),
     logo: page('header img{width:120px;height:40px}', '<header><a href="/"><img src="logo.svg" alt="Harbour"></a><a href="/a">Rooms</a></header><section><h1>Hello</h1></section>' + more),
     apart: page('.tall{height:900px;display:flex;flex-direction:column;justify-content:space-between}', '<section class="tall"><h1>At the top</h1><p>At the bottom</p></section>' + more),
     units: page(':root,body{height:100%}.hero{height:100%}@media (height >= 1000px){.hero{height:3000px}}h1{margin-left:-1vmin}', '<section class="hero"><h1>Hello</h1></section>' + more),
@@ -77,7 +80,7 @@ try {
             const page = JSON.parse(body);
             const made = new DOMParser().parseFromString(page.html, 'text/html');
             all[name] = {
-                html: page.html, hidden: Array.from(made.querySelectorAll('p,h3')).filter(el => Array.from(el.classList).some(name => new RegExp('\\.' + name + '\\{[^}]*display:none').test(page.files[0].css))).map(el => el.textContent),
+                html: page.html, hidden: Array.from(made.querySelectorAll('p,h3,b')).filter(el => Array.from(el.classList).some(name => new RegExp('\\.' + name + '\\{[^}]*display:none').test(page.files[0].css))).map(el => el.textContent),
                 took, made: made.body.textContent, unread: plan.unread, without: plan.without, counts, report: report.map(line => line.status + ' ' + line.kind + ' ' + line.what), css: page.files[0].css,
                 links: Array.from(made.querySelectorAll('a'), a => a.getAttribute('href')), sections: made.body.firstElementChild.className,
                 lengths: [plan.lengths[0], inner.documentElement.scrollHeight], title: document.title, on: [inner.documentElement, inner.body].flatMap(el => el.getAttributeNames()).filter(name => name.startsWith('on')),
@@ -113,6 +116,9 @@ try {
     assert.ok(!seen.tongues.html.includes('Welcome to our') && seen.tongues.report.some(line => line.includes('Welcome to our')), 'A class for a language stays, and what it hides is in the list: ' + seen.tongues.report);
     assert.ok(seen.covers.made.includes('First screen'), 'A first screen that stands still is no curtain: ' + seen.covers.made);
     assert.ok(!seen.computers.hidden.includes('Comes up on a computer') && seen.computers.hidden.includes('Under the pointer'), 'Waits for scrolling, or for the pointer: ' + seen.computers.hidden);
+    assert.ok(seen.chosen.hidden.includes('Words of one') && !seen.chosen.hidden.includes('Words of two') && seen.chosen.hidden.includes('Sign of two') && !seen.chosen.hidden.includes('Sign of one'), 'Only the chosen card shows its words: ' + seen.chosen.hidden);
+    assert.ok(seen.shell.made.includes('Inside a shell'), 'A shell around the page is no curtain.');
+    assert.ok(seen.done.made.includes('All there') && seen.done.made.includes('Harbour road'), 'Done waiting, and waiting: ' + seen.done.made);
     assert.ok(seen.logo.without.every(([a, b]) => a + b === 0), 'A logo that became the drawing of its link is there: ' + seen.logo.without);
     assert.match(seen.apart.css, /grid-template-rows:60px [^;]*6\d\dpx/, 'One at the top, one at the bottom: ' + seen.apart.css.match(/grid-template-rows:[^;]*/g));
     assert.equal(seen.units.left, '-9px');

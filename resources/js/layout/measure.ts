@@ -89,7 +89,19 @@ export type Measurement = {
 };
 
 /** Classes that say that the page waits for its script. */
-const waiting = /^(?:no-?js|(?:[a-z]+[-_])*(?:pre-?load(?:ing|er)?|loading|unloaded|not[-_](?:loaded|ready))(?:[-_][a-z]+)*)$/i;
+const waiting = /^(?:no-?js|(?:[a-z]+[-_])*(?:pre-?load(?:ing|er)?|loading|unloaded|not[-_](?:loaded|ready))(?:[-_](?:active|on|page|screen|state))?)$/i;
+/** The selectors of a rule, apart. */
+function parts(list: string): string[] {
+    const found: string[] = [];
+    let deep = 0, from = 0;
+    for (let n = 0; n < list.length; n++) {
+        if (list[n] === '(') deep++;
+        else if (list[n] === ')') deep--;
+        else if (list[n] === ',' && !deep) { found.push(list.slice(from, n)); from = n + 1; }
+    }
+    return [...found, list.slice(from)];
+}
+const dashed = (name: string) => name.replace(/([a-z])([A-Z])/g, '$1-$2');
 /** What stands in a line of words. */
 const flowing = /^(a|abbr|b|bdi|bdo|br|cite|code|data|del|dfn|em|i|ins|kbd|mark|q|s|samp|small|span|strong|sub|sup|time|u|var|svg)$/;
 const none = (value: string) => value === 'none' || value === '';
@@ -199,7 +211,7 @@ export async function measure(html: string, order: Element[], widths: { phone: n
         // A page that hides itself until its script has run is shown as that script would.
         // “loading” or “no-js” on the page itself: a script takes it away, and nobody sees the page with it.
         const asleep: string[] = [];
-        for (const el of [inner.documentElement, inner.body]) for (const name of Array.from(el.classList)) if (waiting.test(name)) { el.classList.remove(name); asleep.push(name); }
+        for (const el of [inner.documentElement, inner.body]) for (const name of Array.from(el.classList)) if (waiting.test(dashed(name))) { el.classList.remove(name); asleep.push(name); }
         let woken = '';
         for (const el of [inner.documentElement, inner.body]) {
             const style = view.getComputedStyle(el);
@@ -216,8 +228,9 @@ export async function measure(html: string, order: Element[], widths: { phone: n
             if (style.position !== 'fixed' || !(parseInt(style.zIndex) > 0) || style.pointerEvents === 'none' || style.visibility !== 'visible' || parseFloat(style.opacity) < 0.05) continue;
             if (box.x > 0 || box.y > 0 || box.width < inner.documentElement.clientWidth || box.height < 900 || el.closest('svg')) continue;
             // Named as one, or a plain sheet of colour. A photo or a first screen the page slides over stays.
-            const named = /load(er|ing)|splash|curtain|spinner/i.test(el.id + ' ' + el.className);
-            if (!named && (!/^rgb\(/.test(style.backgroundColor) || style.backgroundImage !== 'none' || (el.textContent ?? '').trim().length > 40 || el.querySelector('img,svg,a,button,h1,h2,h3'))) continue;
+            const told = (el.textContent ?? '').trim().length, named = /(?:^|[\s_-])(?:loader|preloader|loading|splash|curtain|spinner)(?:$|[\s_-])/i.test(dashed(el.id + ' ' + el.className));
+            if (told > (named ? 160 : 40) || el.querySelector('h1,h2,h3')) continue;
+            if (!named && (!/^rgb\(/.test(style.backgroundColor) || style.backgroundImage !== 'none' || el.querySelector('img,svg,a,button'))) continue;
             el.style.setProperty('display', 'none', 'important');
             curtains.add(order[Number(el.dataset.svN)]);
             woken += '[data-sv-n="' + el.dataset.svN + '"]{display:none!important}';
@@ -232,19 +245,31 @@ export async function measure(html: string, order: Element[], widths: { phone: n
                 if (/^matrix\(1, 0, 0, 1,|^translate/.test(style.transform)) el.style.setProperty('transform', 'none', 'important');
             }
         }
-        // Faded until it scrolls into sight, or until the pointer is on it? The second has a rule for what is around it, or for the pointer.
+        // Faded until it scrolls into sight, or until the pointer is on it? Only the second has a rule that says so.
         const shows: string[] = [];
         for (const sheet of inner.styleSheets) (function read(rules: CSSRuleList) {
             for (const rule of rules) {
-                if ('selectorText' in rule && parseFloat((rule as CSSStyleRule).style.opacity) > 0.05) shows.push(...(rule as CSSStyleRule).selectorText.split(/,(?![^(]*\))/));
+                if ('selectorText' in rule && parseFloat((rule as CSSStyleRule).style.opacity) > 0.5) shows.push(...parts((rule as CSSStyleRule).selectorText).filter(one => /:(hover|focus|active)/.test(one.replace(/:not\([^)]*\)/g, ''))));
                 if ('cssRules' in rule) read((rule as CSSGroupingRule).cssRules);
             }
         })(sheet.cssRules);
-        const pointed = new Set<Element>();
-        for (const el of faint) if (!el.matches('section,article,header,footer,h1,h2,h3') && !el.querySelector('h1,h2,h3,img') && shows.some(rule => {
-            const last = rule.trim().split(/[\s>+~]+(?![^(]*\))/).pop()!.replace(/:(hover|focus|focus-within|focus-visible|active)/g, '');
-            try { return (!last || el.matches(last)) && !el.matches(rule); } catch { return true; }
-        })) pointed.add(order[Number((el as HTMLElement).dataset.svN)]);
+        const targets = [...new Set(shows.map(one => one.replace(/:(?:hover|focus-within|focus-visible|focus|active)/g, '').trim()))].filter(one => one && !/[\s>+~]$/.test(one));
+        const pointed = new Set<Element>(), dim = new Set<Element>(faint);
+        // Or one of a row is chosen, by a class more, and the same part is seen in only one of the two.
+        let steps = 100_000;
+        function unchosen(el: Element) {
+            for (let up = el.parentElement; up?.parentElement && !up.matches('section,header,footer,main,body'); up = up.parentElement)
+                for (const next of up.parentElement.children) {
+                    if (--steps < 0) return false;
+                    if (next === up || next.tagName !== up.tagName || next.classList.length === up.classList.length) continue;
+                    const [less, more] = next.classList.length > up.classList.length ? [up, next] : [next, up];
+                    if (![...less.classList].every(name => more.classList.contains(name))) continue;
+                    if ([...next.getElementsByTagName(el.tagName)].some(same => { steps--; return same.className === el.className && !dim.has(same); })) return true;
+                }
+            return false;
+        }
+        for (const el of faint) if (!el.matches('section,article,header,footer,h1,h2,h3') && !el.querySelector('h1,h2,h3,img') && (targets.some(one => { try { return el.matches(one); } catch { return false; } }) || unchosen(el)))
+            pointed.add(order[Number((el as HTMLElement).dataset.svN)]);
         function take(at: number, into: Map<Element, Looks>, wanted: (el: Element) => boolean) {
             const width = screens[at];
             const css = (el: Element, side?: string) => view.getComputedStyle(el, side);

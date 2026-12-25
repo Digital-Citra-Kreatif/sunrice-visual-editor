@@ -36,7 +36,7 @@ function screenHigh(look: string) {
         .replace(/\(\s*(min|max)-height\s*:\s*(\d{1,6}(?:\.\d{1,6})?)(px|em|rem)\s*\)/gi, (_, side, size, unit) => {
             const high = Number(size) * (unit.toLowerCase() === 'px' ? 1 : 16);
             return (side.toLowerCase() === 'min' ? high <= 900 : high >= 900) ? '(min-width:0px)' : '(max-width:0px)';
-        }).replace(/\(\s*height\s*>=?\s*(\d{1,6})px\s*\)/gi, (_, size) => Number(size) <= 900 ? '(min-width:0px)' : '(max-width:0px)')
+        }).replace(/\(\s*height\s*>(=?)\s*(\d{1,6})px\s*\)/gi, (_, same, size) => Number(size) < 900 || (same && Number(size) === 900) ? '(min-width:0px)' : '(max-width:0px)')
         .replace(/\(\s*orientation\s*:\s*(portrait|landscape)\s*\)/gi, (_, way) => way.toLowerCase() === 'portrait' ? '(max-width:900px)' : '(min-width:901px)'))
         .replace(/data:[^"'()\s]*|(?<![\w.]|\w-)(-?(?:\d{1,6}(?:\.\d{1,9})?|\.\d{1,9}))(?:([sld]?vh)|(vmin)|(vmax))\b/g, (all, size, high, small) => {
             const px = Number(size) * 9 + 'px';
