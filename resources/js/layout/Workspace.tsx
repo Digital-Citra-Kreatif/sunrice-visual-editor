@@ -43,7 +43,8 @@ const Layer = memo(function Layer({ node, name, level, selected, select }: {
     </button>;
 });
 
-export function Workspace({ props, draft, inline, width, setWidth, compare, toggle, review, saveTitle, children, notice, stage, showReleases }: {
+export function Workspace({ props, draft, inline, width, setWidth, compare, toggle, review, saveTitle, children, notice, stage, showReleases, newer }: {
+    newer: ReactNode;
     props: Props;
     draft: ReturnType<typeof useDraft>;
     inline: Inline;
@@ -229,6 +230,7 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
         </header>
         {imported && inline.importRelease && !localReview && <div className="sv-message" role="status">{inline.pageRelease ? 'Only static page elements, safe links and published image fields can enter review.' : 'Only static imported text and containers can enter local review. Links, images, bindings and presets stay private.'}</div>}
         <LiveNotice live={props.release.live} />
+        {newer}
         {(invalid || badLink || notice || draft.error || draft.recoveryUnavailable || draft.conflict) && <div className="sv-message" role="alert">
             {invalid && <button onClick={() => reveal(invalid.id)}>Shorten this section to 180 heading characters and 1,000 caption characters.</button>}
             {badLink && <button onClick={() => reveal(badLink.id)}>The link “{badLink.label}” has an address that can’t be used. Nothing is saved until it has another one. Show it</button>}

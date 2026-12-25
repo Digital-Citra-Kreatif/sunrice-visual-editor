@@ -164,6 +164,24 @@ asset invalidation job. The CSS and release pointer commit with the audit event.
 Keep the old releases and the Git fallback while rollback is supported. Record
 your operating environment and test the same stack after every cache change.
 
+### Two designers on one page
+
+Someone without a draft of their own starts from the live page, not from the configured
+original. A draft remembers which release it was started from (`release` on the saved
+revision; a client that doesn't send it keeps what the draft had).
+
+When someone else publishes after a draft was started, its designer sees **The live page is
+newer than your draft** and can start again from the live page (Undo brings the draft back) or
+keep the draft. The reviewer sees the same beside the comparison. Publishing such a
+version is refused with 409 unless the request names the release it undoes (`replace`), which the
+screen does after the publisher has confirmed it; the publishing history then says **Published over a newer
+page** (`activate-over`). Drafts from before this version name no release, so they ask once
+when something is live. Work that continues a designer's own published draft never asks.
+
+An imported live page can't be opened in a draft of sections, nor the other way round. The
+screen then opens a separate draft that starts from the live page. A new import counts as made to
+replace the page as it was at that moment.
+
 ## Recover a release
 
 1. In **Layout drafts**, the publisher selects a previous compatible release or

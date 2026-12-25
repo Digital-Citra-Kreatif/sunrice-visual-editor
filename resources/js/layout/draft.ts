@@ -1,7 +1,9 @@
 import { useMemo, useEffect, useRef, useState } from 'react';
 import { copyIdentity, draftPayload, LayoutRequestError, layoutRequest, type PendingSave, type Revision, type Section } from './model';
 
-type Recovery = { base: string | null; tree: Section[]; pending: PendingSave | null };
+type Recovery = { base: string | null; tree: Section[]; pending: PendingSave | null; from?: string | null };
+/** A page, and the published version it was started from. */
+type Step = { tree: Section[]; from?: string | null };
 type SaveAnswer = { revision?: Revision; conflict?: Revision };
 
 function recover(key: string, editable: boolean): Recovery | null {
@@ -19,24 +21,25 @@ export function useDraft(key: string, editable: boolean, url: string, workspace:
     const [head, setHead] = useState(initial);
     const [base, setBase] = useState(() => recovery ? recovery.base : initial.id);
     const [tree, setTree] = useState(() => recovery?.tree ?? initial.tree);
+    const [from, setFrom] = useState(() => recovery ? recovery.from : initial.release);
     const [pending, setPending] = useState<PendingSave | null>(() => recovery?.pending ?? null);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const [conflict, setConflict] = useState<Revision | null>(null);
-    const [undo, setUndo] = useState<Section[][]>([]);
-    const [redo, setRedo] = useState<Section[][]>([]);
+    const [undo, setUndo] = useState<Step[]>([]);
+    const [redo, setRedo] = useState<Step[]>([]);
     const [edits, setEdits] = useState(0);
     const saving = useRef(false);
     const leaving = useRef(false);
-    const dirty = useMemo(() => editable && (base !== head.id || pending !== null
+    const dirty = useMemo(() => editable && (base !== head.id || pending !== null || (from !== undefined && from !== (head.release ?? null))
         || (tree !== head.tree && JSON.stringify(tree) !== JSON.stringify(head.tree))),
-    [editable, base, head, pending, tree]);
+    [editable, base, from, head, pending, tree]);
     const [recoveryUnavailable, setRecoveryUnavailable] = useState(false);
 
     useEffect(() => {
         if (!editable) return;
         try {
-            if (dirty) sessionStorage.setItem(key, JSON.stringify({ base, tree, pending }));
+            if (dirty) sessionStorage.setItem(key, JSON.stringify({ base, tree, pending, from }));
             else sessionStorage.removeItem(key);
         } catch {
             setRecoveryUnavailable(true);
@@ -49,12 +52,12 @@ export function useDraft(key: string, editable: boolean, url: string, workspace:
         };
         window.addEventListener('beforeunload', warn);
         return () => window.removeEventListener('beforeunload', warn);
-    }, [base, dirty, editable, key, pending, tree]);
+    }, [base, dirty, editable, from, key, pending, tree]);
 
     async function save(copy?: string) {
         if (!editable || saving.current || !dirty) return;
         if (copy) copy = copyIdentity(workspace, copy);
-        const body = pending ?? (copy ? { workspace: copy, operation: copy, base: null, tree } : { workspace, base, operation: crypto.randomUUID(), tree });
+        const body = pending ?? (copy ? { workspace: copy, operation: copy, base: null, tree, release: from } : { workspace, base, operation: crypto.randomUUID(), tree, release: from });
         saving.current = true;
         setBusy(true);
         setError('');
@@ -72,7 +75,7 @@ export function useDraft(key: string, editable: boolean, url: string, workspace:
                     const latest = recover(key, editable)?.tree ?? body.tree;
                     try {
                         if (JSON.stringify(latest) !== JSON.stringify(body.tree)) {
-                            sessionStorage.setItem(destinationKey, JSON.stringify({ base: result.revision.id, tree: latest, pending: null }));
+                            sessionStorage.setItem(destinationKey, JSON.stringify({ base: result.revision.id, tree: latest, pending: null, from }));
                         }
                         sessionStorage.removeItem(key);
                     } catch {
@@ -111,7 +114,7 @@ export function useDraft(key: string, editable: boolean, url: string, workspace:
     function update(next: Section[], step = '') {
         const more = step !== '' && step === last.current.step && Date.now() - last.current.at < 800;
         last.current = { step, at: Date.now() };
-        if (!more) setUndo(previous => [...previous.slice(-29), tree]);
+        if (!more) setUndo(previous => [...previous.slice(-29), { tree, from }]);
         setRedo([]);
         setTree(next);
         setEdits(edits + 1);
@@ -122,9 +125,10 @@ export function useDraft(key: string, editable: boolean, url: string, workspace:
         const previous = undo.at(-1);
         if (!previous) return;
         last.current.step = '';
-        setRedo([...redo, tree]);
+        setRedo([...redo, { tree, from }]);
         setUndo(undo.slice(0, -1));
-        setTree(previous);
+        setTree(previous.tree);
+        setFrom(previous.from);
         setEdits(edits + 1);
     }
 
@@ -132,10 +136,17 @@ export function useDraft(key: string, editable: boolean, url: string, workspace:
         const next = redo.at(-1);
         if (!next) return;
         last.current.step = '';
-        setUndo([...undo, tree]);
+        setUndo([...undo, { tree, from }]);
         setRedo(redo.slice(0, -1));
-        setTree(next);
+        setTree(next.tree);
+        setFrom(next.from);
         setEdits(edits + 1);
+    }
+
+    /** The published page in place of this draft; Undo brings the draft back. */
+    function startFrom(published: Section[], release: string | null) {
+        update(published);
+        setFrom(release);
     }
 
     function useLatest() {
@@ -143,6 +154,7 @@ export function useDraft(key: string, editable: boolean, url: string, workspace:
         setHead(conflict);
         setBase(conflict.id);
         setTree(conflict.tree);
+        setFrom(conflict.release);
         setConflict(null);
         setPending(null);
         setUndo([]);
@@ -150,5 +162,5 @@ export function useDraft(key: string, editable: boolean, url: string, workspace:
         setError('');
     }
 
-    return { head, tree, edits, busy, dirty, error, conflict, recoveryUnavailable, canUndo: undo.length > 0, canRedo: redo.length > 0, save, update, undoEdit, redoEdit, useLatest };
+    return { head, tree, from, startFrom, edits, busy, dirty, error, conflict, recoveryUnavailable, canUndo: undo.length > 0, canRedo: redo.length > 0, save, update, undoEdit, redoEdit, useLatest };
 }
