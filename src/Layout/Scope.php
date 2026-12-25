@@ -76,6 +76,16 @@ final readonly class Scope
     }
 
     /**
+     * What names this page in an address of the panel; nothing on a site with one page.
+     *
+     * @return array{page?: string}
+     */
+    public function query(Request $request): array
+    {
+        return count(self::all($request)) > 1 ? ['page' => $this->key()] : [];
+    }
+
+    /**
      * The pages someone has a part in.
      *
      * @return list<self>

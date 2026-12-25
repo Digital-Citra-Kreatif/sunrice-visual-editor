@@ -57,7 +57,11 @@ final readonly class LayoutController
     {
         [$scope, $user, $fields] = $this->context($request);
         $target = $scope->kitParent !== null;
-        $query = $target ? ['kit' => $scope->key()] : $this->page($request, $scope);
+        $query = $target ? ['kit' => $scope->key()] : $scope->query($request);
+        if ($query !== [] && ! $target && ! $request->query->has('page')) {
+            // An address that is kept opens the same page later, whatever pages this person has a part in by then.
+            return redirect()->route('sunrice.admin.visual-editor.layout.show', $query + $request->query());
+        }
         $actor = Scope::actor($user);
         $workspace = $request->query('copy', 'main');
         abort_unless(is_string($workspace) && ($workspace === 'main' || Str::isUuid($workspace)), 404);
@@ -91,14 +95,19 @@ final readonly class LayoutController
             ($active->revision ?? null) === $head => 'Active',
             Releases::approvals($scope)->where('revision', $head)
                 ->where('expected_epoch', $state->epoch ?? null)->where('expires_at', '>', now())->exists() => 'Approved',
-            ($review = Revisions::reviews($scope)->where('revision', $head)->first(['returned_at'])) !== null => $review->returned_at === null ? 'In review' : 'Changes asked for',
+            ($review = Revisions::reviews($scope)->where('revision', $head)->first(['returned_at', 'requested_at'])) !== null => match (true) {
+                $review->returned_at !== null => 'Changes asked for',
+                // It went live since it was asked for, and was then taken back: it can be asked for again.
+                Releases::audit($scope)->where('revision', $head)->whereIn('action', Releases::WENT_LIVE)->where('occurred_at', '>=', $review->requested_at)->exists() => 'Draft',
+                default => 'In review',
+            },
             default => 'Draft',
         };
 
         $inline = config('sunrice-visual-editor.layout.inline') === true && $editable;
         $images = config('sunrice-visual-editor.layout.inline') !== true || ($inline && SunriceBridge::mayPickMedia($user))
             ? $renderer->images($scope, $fields) : [];
-        $shown = $target || $active === null ? null : $live->now($scope, $active);
+        $shown = $target || $active === null ? null : $live->now($scope, $active, config('sunrice-visual-editor.layout.inline') === true && ! SunriceBridge::mayPickMedia($user) ? null : $fields);
         $describe = static fn (?\stdClass $revision): array => ['tree' => $renderer->follow(Revisions::tree($revision, $scope), $fields)] + Revisions::describe($revision, $scope);
         // Stored in the site's time zone, shown in the reader's.
         $time = static fn (string $stored): string => Carbon::parse($stored)->toIso8601String();
@@ -312,7 +321,7 @@ final readonly class LayoutController
     public function kitPages(Request $request, LayoutRenderer $renderer): Response
     {
         [$scope, $user] = $this->context($request);
-        abort_unless(KitTargets::enabled($request) && $scope->designer($user), 404);
+        abort_unless(KitTargets::enabled($request) && $scope->designer($user) && $scope->key() === Scope::forRequest($request)?->key(), 404);
         $media = SunriceBridge::mayPickMedia($user);
         $pages = [];
         foreach (KitTargets::pages($scope) as $name => $page) {
@@ -420,7 +429,7 @@ final readonly class LayoutController
             $release = $this->previewRelease($scope, $user, $release);
 
             return response()->json(['url' => URL::temporarySignedRoute('sunrice.admin.visual-editor.layout.preview', now()->addMinutes(3), [
-                'revision' => $release->revision, 'release' => $release->id, 'actor' => Scope::actor($user), 'scope' => $scope->key(), ...$this->page($request, $scope),
+                'revision' => $release->revision, 'release' => $release->id, 'actor' => Scope::actor($user), 'scope' => $scope->key(), ...$scope->query($request),
             ], absolute: false), 'revision' => $request->query('compact') === '1' ? ['id' => $release->revision]
                 : Revisions::describe(Revisions::get($scope, $release->revision), $scope)]);
         }
@@ -433,7 +442,7 @@ final readonly class LayoutController
         return response()->json([
             'url' => URL::temporarySignedRoute('sunrice.admin.visual-editor.layout.preview', now()->addMinutes(3), [
                 'revision' => $id, 'actor' => Scope::actor($user), 'scope' => $scope->key(),
-                ...($scope->kitParent !== null ? ['kit' => $scope->key()] : $this->page($request, $scope)),
+                ...($scope->kitParent !== null ? ['kit' => $scope->key()] : $scope->query($request)),
                 ...($compare ? ['compare' => 'baseline'] : []),
             ], absolute: false),
             'revision' => $compact ? ['id' => $revision?->id] : Revisions::describe($revision, $scope),
@@ -548,7 +557,10 @@ final readonly class LayoutController
     {
         [$scope, $user] = $this->identity($request);
         $fields = SunriceBridge::layoutFields($scope, $user);
-        if ($fields === null && $scope->kitParent === null && ! $request->query->has('page')) {
+        $copy = $request->query('copy');
+        if ($fields === null && $scope->kitParent === null && ! $request->query->has('page')
+            // The address of a private copy is about its own page, and no other.
+            && ! (Str::isUuid($copy) && Revisions::head($scope, Scope::actor($user), $copy)->exists())) {
             // Opened without naming a page: one that is not published is no reason to hide the others.
             foreach (Scope::of($request, $user) as $other) {
                 if (($fields = SunriceBridge::layoutFields($other, $user)) !== null) {
@@ -572,7 +584,7 @@ final readonly class LayoutController
         $user = $request->user(Access::guard());
         $pages = Scope::of($request, $user);
         $named = $request->query('page');
-        $scope = $named === null ? $pages[0] ?? null : array_find($pages, static fn (Scope $page): bool => $page->key() === $named);
+        $scope = $named === null ? $this->unnamed($request, $pages, $user) : array_find($pages, static fn (Scope $page): bool => $page->key() === $named);
         abort_unless($scope !== null && $user !== null, 404);
 
         // Only the private controller resolves kit destinations. Public rendering
@@ -594,13 +606,19 @@ final readonly class LayoutController
     }
 
     /**
-     * What names this page in an address; nothing on a site with one page.
+     * The page of an address that names none: the first, or the one a private copy is of.
      *
-     * @return array{page?: string}
+     * @param  list<Scope>  $pages
      */
-    private function page(Request $request, Scope $scope): array
+    private function unnamed(Request $request, array $pages, ?Authenticatable $user): ?Scope
     {
-        return count(Scope::all($request)) > 1 ? ['page' => $scope->key()] : [];
+        $copy = $request->query('copy');
+        if ($user !== null && count($pages) > 1 && Str::isUuid($copy)) {
+            $of = DB::table('sve_layout_heads')->where(['actor' => Scope::actor($user), 'workspace' => $copy])->pluck('scope')->all();
+            $page = array_find($pages, static fn (Scope $page): bool => in_array($page->key(), $of, true));
+        }
+
+        return $page ?? $pages[0] ?? null;
     }
 
     /** @return list<array{url: string, path: string, locale: string, title: string, current: bool, task: ?string}> */

@@ -127,10 +127,9 @@ final class VisualEditorPlugin extends BasePlugin
         if ($path === null) {
             return [];
         }
-        $scopes = Scope::all(request());
-        $scope = array_find($scopes, static fn (Scope $scope): bool => $scope->translation === $entry->getKey() && $scope->designer($user));
+        $scope = array_find(Scope::all(request()), static fn (Scope $scope): bool => $scope->translation === $entry->getKey() && $scope->designer($user));
         $canvas = $scope === null ? [] : [['label' => 'Edit page layout',
-            'href' => route('sunrice.admin.visual-editor.layout.show', count($scopes) > 1 ? ['page' => $scope->key()] : [], false)]];
+            'href' => route('sunrice.admin.visual-editor.layout.show', $scope->query(request()), false)]];
 
         return Access::allowed($user) ? [...$canvas, [
             'label' => 'Edit with Visual Editor',

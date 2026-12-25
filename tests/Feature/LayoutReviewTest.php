@@ -146,9 +146,10 @@ it('takes no note on a version the designer has replaced, which nobody would rea
 })->with([5, 0])->group('databases');
 
 it('names versions the same way for everyone, with the people behind them', function () {
-    ($this->publish)($this->liveSection(['title' => 'First']));
-    $first = $this->head;
+    $this->head = $first = ($this->saved)('First');
     ($this->send)($first, "  Launch\u{202E}  page \n")->assertOk();
+    ($this->approve)($first);
+    $this->epoch = ($this->activate)($first)->assertOk()->json('epoch');
     ($this->publish)($this->liveSection(['title' => 'Second']));
 
     $props = ($this->props)($this->publisher);

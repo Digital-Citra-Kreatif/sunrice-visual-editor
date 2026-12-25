@@ -15,6 +15,9 @@ use Throwable;
 
 final class Releases
 {
+    /** What the audit log calls a version that went live. */
+    public const WENT_LIVE = ['activate', 'activate-over', 'rollback'];
+
     /** Where two people who publish at the same moment were tried, in the `databases` job. */
     public const DATABASES = ['sqlite', 'mysql', 'mariadb', 'pgsql'];
 

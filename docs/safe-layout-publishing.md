@@ -584,6 +584,9 @@ A designer can name a version when choosing **Request review**. That name, the t
 who made it are shown the same way in every list, question and history entry. A version without a name
 shows a short id instead.
 
+A version that visitors see now can't be sent for review: the request is refused with 409. One that was
+taken back, or is published but not shown, can be sent again.
+
 Any reviewer of the page can choose **Ask for changes** with a note of up to 1,000 characters. The version then counts
 as *Changes asked for*, an approval of it is removed, and the designer sees the note on the canvas until
 they send a new version for review. No message is sent outside the editor. A version that has ever been published can't be sent back, because

@@ -326,7 +326,7 @@ final class SunriceBridge
     public static function reportLayoutMedia(Scope $scope, array $ids): void
     {
         app(MediaUsages::class)->sync('visual-editor.layout', $scope->key(), $ids, 'Page layout: '.$scope->path,
-            route('sunrice.admin.visual-editor.layout.show', absolute: false), $scope->locale);
+            route('sunrice.admin.visual-editor.layout.show', $scope->query(request()), absolute: false), $scope->locale);
     }
 
     /** The smaller copies the media library keeps of a photo, or nothing. */
@@ -431,11 +431,12 @@ final class SunriceBridge
     /**
      * The same for the admin, which is on another address: what visitors of the page get now.
      *
+     * @param  array<string, mixed>|null  $read  what layoutFields() gave for someone: the content is the same for all
      * @return array<string, mixed>|null
      */
-    public static function visitorLayoutFields(Scope $scope): ?array
+    public static function visitorLayoutFields(Scope $scope, ?array $read = null): ?array
     {
-        $fields = self::layoutFields($scope);
+        $fields = $read ?? self::layoutFields($scope);
         if ($fields === null) {
             return null;
         }
