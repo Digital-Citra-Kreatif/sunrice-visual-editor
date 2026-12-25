@@ -1,4 +1,6 @@
 <article class="{{ $node['classes'] }}">
-    <h3>{{ $node['title'] }}</h3>
+    @if ($node['title'] !== '')
+        <h3>{{ $node['title'] }}</h3>
+    @endif
     <p>{{ $node['caption'] }}</p>
 </article>

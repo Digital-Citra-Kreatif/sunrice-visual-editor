@@ -10,7 +10,7 @@ use stdClass;
 
 final class PreviewReceipt
 {
-    /** @param array{html: string, css: string, dependencies: string} $rendered */
+    /** @param array{html: string, css: string, dependencies: string, ...} $rendered */
     public static function issue(Scope $scope, string $actor, stdClass $revision, array $rendered): string
     {
         return Crypt::encryptString(json_encode([

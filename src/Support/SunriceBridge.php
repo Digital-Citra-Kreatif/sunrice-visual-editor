@@ -36,6 +36,7 @@ use Sunrice\Cms\Support\Access as CmsAccess;
 use Sunrice\Cms\Support\SiteCache;
 use Sunrice\Cms\Support\Templates;
 use Sunrice\VisualEditor\Layout\Bindings;
+use Sunrice\VisualEditor\Layout\LayoutRenderer;
 use Sunrice\VisualEditor\Layout\LibraryImage;
 use Sunrice\VisualEditor\Layout\Scope;
 
@@ -325,7 +326,27 @@ final class SunriceBridge
             return null;
         }
 
-        return ['@library' => 'live'] + self::layoutValues($scope, $page->entry);
+        return self::live(self::layoutValues($scope, $page->entry));
+    }
+
+    /**
+     * The same for the admin, which is on another address: what visitors of the page get now.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function visitorLayoutFields(Scope $scope): ?array
+    {
+        $fields = self::layoutFields($scope);
+
+        return $fields === null ? null : self::live($fields);
+    }
+
+    /** @param array<string, mixed> $fields
+     * @return array<string, mixed>
+     */
+    private static function live(array $fields): array
+    {
+        return ['@library' => 'live', '@content' => LayoutRenderer::LIVE] + $fields;
     }
 
     public static function bypassLayoutCache(): void

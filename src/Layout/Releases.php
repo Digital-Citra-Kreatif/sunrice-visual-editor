@@ -22,18 +22,23 @@ final class Releases
             && in_array(Scope::actor($user), array_map('strval', $publishers), true);
     }
 
-    public static function configured(Scope $scope): bool
+    /** Why this site shows no published layout at all, in words for the publishing screen; null when it does. */
+    public static function obstacle(Scope $scope): ?string
     {
-        return config('sunrice-visual-editor.layout_activation') === true
-            && config('sunrice-visual-editor.layout.verified_host') === $scope->host
-            && in_array(app()->environment(), ['local', 'testing', 'staging'], true)
-            && DB::connection()->getDriverName() === 'sqlite'
-            && self::rendererVersion() !== null;
+        return match (true) {
+            config('sunrice-visual-editor.layout_activation') !== true => 'Publishing from here is switched off for this site.',
+            config('sunrice-visual-editor.layout.verified_host') !== $scope->host => 'This address is not the one set up for publishing.',
+            ! in_array(app()->environment(), ['local', 'testing', 'staging'], true) => 'Publishing from here works on a local or staging site only.',
+            DB::connection()->getDriverName() !== 'sqlite' => 'Publishing from here doesn’t support this site’s database yet.',
+            self::rendererVersion() === null => 'The version name of this site’s design is missing from its settings.',
+            ! SunriceBridge::layoutCacheIsBypassed() => 'The site’s page cache is on, or its security policy blocks the layout’s styles.',
+            default => null,
+        };
     }
 
     public static function available(Scope $scope): bool
     {
-        return self::configured($scope) && SunriceBridge::layoutCacheIsBypassed() && self::supportsRateLimiter();
+        return self::obstacle($scope) === null && self::supportsRateLimiter();
     }
 
     private static function supportsRateLimiter(): bool
@@ -89,11 +94,23 @@ final class Releases
     public static function selected(Scope $scope): ?stdClass
     {
         // Read pointer and artifact in the same database snapshot.
-        return DB::table('sve_layout_active as active')
-            ->join('sve_layout_releases as release', 'release.id', '=', 'active.release')
-            ->where('active.scope', $scope->key())
-            ->whereColumn('active.scope', 'release.scope')
-            ->first(['release.*']);
+        return self::artifacts($scope)
+            ->join('sve_layout_active as active', 'active.release', '=', 'release.id')
+            ->where('active.scope', $scope->key())->first();
+    }
+
+    public static function find(Scope $scope, string $id): ?stdClass
+    {
+        return self::artifacts($scope)->where('release.id', $id)->first();
+    }
+
+    /** Releases with the workspace their sections came from. */
+    private static function artifacts(Scope $scope): Builder
+    {
+        return DB::table('sve_layout_releases as release')
+            ->leftJoin('sve_layout_revisions as revision', 'revision.id', '=', 'release.revision')
+            ->where('release.scope', $scope->key())
+            ->select(['release.*', 'revision.workspace']);
     }
 
     public static function record(Scope $scope, string $actor, string $action, ?string $revision, ?string $from, ?string $to, int $started): void
@@ -105,10 +122,11 @@ final class Releases
         ]);
     }
 
-    /** @param array{html: string, css: string, dependencies: string} $rendered */
+    /** @param array{html: string, css: string, dependencies: string, ...} $rendered */
     public static function fingerprint(stdClass $revision, array $rendered): string
     {
-        $parts = [self::rendererVersion(), $revision->schema_version, $revision->digest, $rendered];
+        $parts = [self::rendererVersion(), $revision->schema_version, $revision->digest,
+            ['html' => $rendered['html'], 'css' => $rendered['css'], 'dependencies' => $rendered['dependencies']]];
         if (str_starts_with($revision->workspace, 'f5ed1700-') && ImportRelease::enabled()) {
             // Private preview receipts and approvals must not become release approvals.
             $parts[] = ImportRelease::pages() ? 'local-page-import-v1' : 'local-static-import-v1';

@@ -31,7 +31,7 @@ final readonly class ApproveLayoutRevision
         $fields = SunriceBridge::layoutFields($scope, $user);
         abort_if($fields === null, 409, 'The published entry is unavailable.');
         $tree = Revisions::tree($draft, $scope);
-        $rendered = $this->renderer->render($scope, $tree, $fields);
+        $rendered = $this->renderer->render($scope, $tree, ['@content' => LayoutRenderer::FOLLOW] + $fields);
         abort_unless(SunriceBridge::mayUseLayoutMedia($user, $tree), 403);
         $fingerprint = Releases::fingerprint($draft, $rendered);
 

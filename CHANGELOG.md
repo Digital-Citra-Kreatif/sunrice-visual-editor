@@ -5,6 +5,12 @@ minor version may change behaviour; what changes is said here.
 
 ## Unreleased
 
+- **A published layout stays published.** A package update, a replaced or removed picture, or a
+  text that became empty no longer drops the page back to the original one without a word.
+  A release now stores its markup, styles and content (new nullable columns, run
+  `php artisan migrate`); visitors get those, or the layout with the new content, and only
+  what is gone is left out. Earlier versions can be restored after an update. When visitors
+  don't see what was published, the layout screen says so with the reason, and so does the log.
 - **Security:** someone with `visual-editor.edit` but not `visual-editor.code` could still
   bring a script into a template. Closed, through the editor and the MCP tools alike:
   - a `javascript:` address after a Blade echo or comment, or written with an unfinished

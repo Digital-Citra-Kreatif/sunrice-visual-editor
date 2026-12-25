@@ -4,6 +4,7 @@ import { useDraft } from './draft';
 import { changes, layoutRequest, type Revision, type Inline, type EntryDraft } from './model';
 import { usePictures } from './usePictures';
 import { moment, versionName } from './names';
+import { LiveNotice, type Live } from './LiveNotice';
 import { Sections } from './Sections';
 import { Workspace } from './Workspace';
 
@@ -30,6 +31,8 @@ export type Props = {
         available: boolean;
         epoch: string | null;
         active: string | null;
+        /** What visitors get of the published version now. */
+        live: Live | null;
         history: { id: string; revision: string; created_at: string }[];
         audit: { action: string; actor: string; revision: string | null; to_release: string | null; occurred_at: string }[];
     };
@@ -39,16 +42,17 @@ const actions: Record<string, string> = { approve: 'Approved', activate: 'Publis
 type FrameData = { revision: string | null; html: string; css: string };
 type PreviewData = FrameData & { releaseEligible: boolean; publishable: boolean; imported: boolean; approvalReceipt: string | null; previous?: FrameData | null };
 
-function usePreview(endpoint: string, revision: string | null, generation: number, enabled: boolean, needTree = false, compareBaseline = false) {
+function usePreview(endpoint: string, revision: string | null, generation: number, enabled: boolean, needTree = false, compareBaseline = false, release: string | null = null) {
     const [result, setResult] = useState<{ request: string; data?: PreviewData; error?: string; model?: Revision } | null>(null);
-    const request = JSON.stringify([endpoint, revision, generation, needTree, compareBaseline]);
+    const request = JSON.stringify([endpoint, revision, generation, needTree, compareBaseline, release]);
     useEffect(() => {
         if (!enabled) return;
         const cancel = new AbortController();
         const url = new URL(endpoint, location.origin);
         if (compareBaseline) url.searchParams.set('compare', 'baseline');
         if (!needTree) url.searchParams.set('compact', '1');
-        if (revision) url.searchParams.set('revision', revision);
+        if (release) url.searchParams.set('release', release);
+        else if (revision) url.searchParams.set('revision', revision);
         void (async () => {
             try {
                 const link = await layoutRequest<{ url: string; revision: Revision | Pick<Revision, 'id'> }>(url.href, undefined, cancel.signal);
@@ -60,7 +64,7 @@ function usePreview(endpoint: string, revision: string | null, generation: numbe
             }
         })();
         return () => cancel.abort();
-    }, [endpoint, revision, request, enabled, needTree, compareBaseline]);
+    }, [endpoint, revision, request, enabled, needTree, compareBaseline, release]);
     return result?.request === request ? result : null;
 }
 
@@ -123,8 +127,9 @@ export function Layouts(props: Props) {
     const enabled = !studio || compare;
     const same = current === base.id;
     const compareBaseline = !same && base.id === null;
-    const separate = usePreview(endpoints.preview, base.id, generation, enabled && !same && !compareBaseline);
-    const proposed = usePreview(endpoints.preview, current, generation, enabled, !!(selected || restoreRevision), compareBaseline);
+    const candidate = restore || (same && !draft.dirty ? release.active : null);
+    const separate = usePreview(endpoints.preview, base.id, generation, enabled && !same && !compareBaseline, false, false, release.active);
+    const proposed = usePreview(endpoints.preview, current, generation, enabled, !!(selected || restoreRevision), compareBaseline && !candidate, candidate);
     const before = same ? proposed : compareBaseline ? {
         data: proposed?.data?.previous ?? undefined,
         error: proposed?.data?.previous === null ? 'The original page could not be rendered.' : proposed?.error,
@@ -271,13 +276,13 @@ export function Layouts(props: Props) {
                         <button type="button" disabled={!proposed?.data?.approvalReceipt || transitioning || standing} onClick={() => void transition('approve')}>{standing ? 'Approved' : 'Approve this version'}</button>
                     </div>}
                     {release.publisher && <section aria-label="Publishing" className="sve-layout-section">
-                        <p>Live now · {named(base.id)}</p>
+                        <p>Live now · {release.live?.state === 'original' ? 'Original page' : named(base.id)}</p>
                         {release.readOnly && <p>Changes are switched off for now. The live page keeps working.</p>}
                         {!release.available && <p>This page is published by your developer, not from here.</p>}
                         {release.available && !release.readOnly && <div className="sve-layout-fields">
                             {!restore && <div>
                                 <p role="status">{!selected ? 'Choose a version to publish.' : !proposed?.data ? 'Loading the version…' :
-                                    selected === base.id ? 'This version is live.' :
+                                    selected === base.id ? (release.live?.state === 'original' ? 'This version is published, but visitors don’t see it.' : 'This version is live.') :
                                     proposed.data.publishable ? 'Approved for ' + pageLabel + ' · ' + locale.toUpperCase() :
                                     'Can’t be published yet. It needs an approval from the last 24 hours, given after the latest change to the live page or its content.'}</p>
                                 {proposed?.data?.publishable && proposed.data.imported && <p>The imported page replaces the whole layout.</p>}
@@ -305,7 +310,7 @@ export function Layouts(props: Props) {
                         <a href={endpoints.source}>Open the template editor</a>
                     </details>
                 </aside>
-                {previews}
+                <div><LiveNotice live={release.live} />{previews}</div>
             </div>
         </main>
     );
