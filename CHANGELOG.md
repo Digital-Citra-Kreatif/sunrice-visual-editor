@@ -16,6 +16,8 @@ minor version may change behaviour; what changes is said here.
   the picture. The questions before publishing and restoring call the page by its title.
 - **The status command names pages whose look an update could change**, because no valid copy of them is stored.
 - Requires the Sunrice CMS 0.8.1 or newer. The editor uses classes that 0.8.0 doesn't have.
+- **Compare and the review previews use the site's own fonts.** The browser kept them out of the preview, so text
+  was a little narrower or wider there than on the page.
 - **Publishing layouts on a live site**, as an explicit choice for each site:
   `SUNRICE_VISUAL_EDITOR_LAYOUT_PRODUCTION=true`, off by default. `php artisan visual-editor:preflight`
   checks the setup and says what to do about each problem. `php artisan visual-editor:status` tells a
