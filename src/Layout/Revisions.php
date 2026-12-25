@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Sunrice\VisualEditor\Layout;
 
+use Closure;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use stdClass;
@@ -39,6 +41,33 @@ final class Revisions
     {
         return self::reviews($scope)->whereIn('revision', self::all($scope)->where('actor', '<>', $reviewer)->select('id'))
             ->latest('requested_at')->limit(50)->pluck('revision')->all();
+    }
+
+    /**
+     * What waits for someone on each page: a review to give, or an approved
+     * version to publish. In a few queries, however many pages there are.
+     *
+     * @param  list<Scope>  $scopes
+     * @return array<string, 'review'|'publish'>
+     */
+    public static function tasks(array $scopes, Authenticatable $user): array
+    {
+        $keys = static fn (Closure $part): array => array_map(static fn (Scope $scope): string => $scope->key(), array_values(array_filter($scopes, $part)));
+        // Only what is still someone's latest draft, and was not published since.
+        $latest = static fn (string $table, array $keys): Builder => DB::table($table.' as task')->whereIn('task.scope', $keys)
+            ->join('sve_layout_heads as head', 'head.revision', '=', 'task.revision')
+            ->whereNotExists(static fn (Builder $release) => $release->selectRaw('1')->from('sve_layout_releases')->whereColumn('sve_layout_releases.revision', 'task.revision'));
+        $approved = static fn (Builder $approval): Builder => $approval->from('sve_layout_approvals as approval')->selectRaw('1')
+            ->leftJoin('sve_layout_active as active', 'active.scope', '=', 'approval.scope')->whereColumn('approval.revision', 'task.revision')
+            ->where('approval.expires_at', '>', now())
+            ->where(static fn (Builder $same) => $same->whereColumn('active.epoch', 'approval.expected_epoch')
+                ->orWhere(static fn (Builder $none) => $none->whereNull('active.epoch')->whereNull('approval.expected_epoch')));
+        $review = $latest('sve_layout_reviews', $keys(static fn (Scope $scope): bool => $scope->reviewer($user)))
+            ->where('head.actor', '<>', Scope::actor($user))->whereNotExists($approved)->distinct()->pluck('task.scope')->all();
+        $publish = $latest('sve_layout_approvals', $keys(static fn (Scope $scope): bool => $scope->publisher($user)))
+            ->whereExists($approved)->distinct()->pluck('task.scope')->all();
+
+        return array_fill_keys($publish, 'publish') + array_fill_keys($review, 'review');
     }
 
     /** @return list<array<string, mixed>> */

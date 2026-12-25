@@ -55,7 +55,7 @@ final readonly class LayoutController
     {
         [$scope, $user, $fields] = $this->context($request);
         $target = $scope->kitParent !== null;
-        $query = $target ? ['kit' => $scope->key()] : [];
+        $query = $target ? ['kit' => $scope->key()] : $this->page($request, $scope);
         $actor = Scope::actor($user);
         $workspace = $request->query('copy', 'main');
         abort_unless(is_string($workspace) && ($workspace === 'main' || Str::isUuid($workspace)), 404);
@@ -63,7 +63,7 @@ final readonly class LayoutController
         abort_if($target && $head === null, 404);
         $inbox = $scope->reviewer($user) ? Revisions::requested($scope, $actor) : [];
 
-        $publish = ! $target && Releases::publisher($scope, $user);
+        $publish = ! $target && $scope->publisher($user);
         $state = Releases::state($scope)->first();
         $active = Releases::selected($scope);
         if (! $target && $head === null && $active !== null && $scope->designer($user) && ! $request->query->has('copy')
@@ -73,7 +73,7 @@ final readonly class LayoutController
                 ->where(['head.scope' => $scope->key(), 'head.actor' => $actor])->where('head.workspace', 'like', 'f5ed1700-%')
                 ->orderByDesc('revision.created_at')->orderBy('head.workspace')->value('head.workspace');
 
-            return redirect()->route('sunrice.admin.visual-editor.layout.show', ['copy' => $copy ?? Revisions::workspace($scope, $actor, $active)]);
+            return redirect()->route('sunrice.admin.visual-editor.layout.show', $query + ['copy' => $copy ?? Revisions::workspace($scope, $actor, $active)]);
         }
         $inbox = $publish ? array_values(array_unique([...$inbox, ...Releases::approvals($scope)->latest('expires_at')->limit(50)->pluck('revision')->all()])) : $inbox;
         $stage = match (true) {
@@ -99,14 +99,17 @@ final readonly class LayoutController
         $imported = $active !== null && str_starts_with((string) $active->workspace, 'f5ed1700-');
         $mixes = $imported === str_starts_with($workspace, 'f5ed1700-') && (! $imported || ImportRelease::enabled());
         if ($draft !== null && ! $target && Releases::overtaken($draft, $active)) {
-            $newer = ['at' => $time($active->created_at), 'url' => $mixes ? null : route('sunrice.admin.visual-editor.layout.show', [
+            $newer = ['at' => $time($active->created_at), 'url' => $mixes ? null : route('sunrice.admin.visual-editor.layout.show', $query + [
                 'copy' => $imported || Revisions::head($scope, $actor, 'main')->exists()
                     ? Revisions::workspace($scope, $actor, $active) : 'main',
             ], absolute: false)];
         }
+        $first = $scope->key() === Scope::forRequest($request)?->key();
         $response = Inertia::render('VisualEditor/Layouts', [
             'recoveryKey' => $scope->key().':'.$actor.':'.$workspace,
             'page' => $scope->path,
+            // Those this person has a part in, when there is more than this one.
+            'pages' => $target ? [] : $this->pages($request, $scope, $user),
             'locale' => $scope->locale,
             'workspace' => $workspace,
             'editable' => Scope::writable() && $scope->designer($user),
@@ -124,8 +127,8 @@ final readonly class LayoutController
                 'history' => $publish ? Releases::all($scope)->latest('created_at')->limit(25)->get(['id', 'revision', 'created_at'])->each(fn (\stdClass $item) => $item->created_at = $time($item->created_at)) : [],
                 'audit' => $publish ? Releases::audit($scope)->latest('id')->limit(25)->get(['action', 'actor', 'revision', 'from_release', 'to_release', 'occurred_at'])->each(fn (\stdClass $item) => $item->occurred_at = $time($item->occurred_at)) : [],
             ],
-            // Without a draft of their own, people start from what visitors see.
-            'head' => $draft === null ? ['id' => null, 'parent' => null, 'savedAt' => null, 'release' => $mixes ? $active?->id : null, 'tree' => $mixes ? $base['tree'] : $scope->initial]
+            // Without a draft of their own, designers start from what visitors see.
+            'head' => $draft === null ? ['id' => null, 'parent' => null, 'savedAt' => null, 'release' => $mixes ? $active?->id : null, 'tree' => $mixes && $scope->designer($user) ? $base['tree'] : $scope->initial]
                 : ['release' => $newer === null ? $active?->id : $draft->release] + $describe($draft),
             // Someone published after this draft was started.
             'newer' => $newer,
@@ -142,21 +145,21 @@ final readonly class LayoutController
                     'cards' => (object) array_intersect_key(array_filter($fields, 'is_array'), array_flip(array_keys($scope->fields, 'cards'))),
                 ] : null,
                 'submitUrl' => ! $target && ImportRelease::enabled() && Releases::available($scope)
-                    ? route('sunrice.admin.visual-editor.layout.review', absolute: false) : null,
+                    ? route('sunrice.admin.visual-editor.layout.review', $query, absolute: false) : null,
                 'pageRelease' => ! $target && ImportRelease::pages() && Releases::available($scope),
                 'importRelease' => ! $target && ImportRelease::enabled() && Releases::available($scope),
-                'kitUrl' => ! $target && FragmentImport::enabled($request) && config('sunrice-visual-editor.layout.kit_pages', []) !== [] ? route('sunrice.admin.visual-editor.layout.kit-pages', absolute: false) : null,
-                'canvasDraft' => ! $target && FragmentImport::enabled($request) ? route('sunrice.admin.visual-editor.layout.canvas-draft', [
+                'kitUrl' => ! $target && FragmentImport::enabled($request) && config('sunrice-visual-editor.layout.kit_pages', []) !== [] && $first ? route('sunrice.admin.visual-editor.layout.kit-pages', absolute: false) : null,
+                'canvasDraft' => ! $target && FragmentImport::enabled($request) ? route('sunrice.admin.visual-editor.layout.canvas-draft', $query + [
                     'copy' => $workspace, 'owner' => CanvasDraft::owner($scope, $user, $workspace),
                 ], absolute: false) : null,
                 'mediaPicker' => ! $target && FragmentImport::enabled($request) && SunriceBridge::mayPickMedia($user)
                     && app('router')->has('sunrice.admin.media.picker') ? route('sunrice.admin.media.picker', absolute: false) : null,
-                'importUrl' => ! $target && FragmentImport::enabled($request) ? route('sunrice.admin.visual-editor.layout.import', absolute: false) : null,
+                'importUrl' => ! $target && FragmentImport::enabled($request) ? route('sunrice.admin.visual-editor.layout.import', $query, absolute: false) : null,
                 'scope' => $scope->key(), 'locale' => $scope->locale, 'widths' => Responsive::widths(),
                 'entry' => $target ? null : SunriceBridge::layoutTitle($scope, $user),
-                'saveTitle' => route('sunrice.admin.visual-editor.layout.title', absolute: false),
+                'saveTitle' => route('sunrice.admin.visual-editor.layout.title', $query, absolute: false),
                 'fontImport' => ! $target && FragmentImport::enabled($request) && ($faces = FontImport::pending())
-                    ? ['url' => route('sunrice.admin.visual-editor.layout.import-font', absolute: false), 'faces' => $faces] : null,
+                    ? ['url' => route('sunrice.admin.visual-editor.layout.import-font', $query, absolute: false), 'faces' => $faces] : null,
                 'fontCss' => BrandAssets::css(),
                 'images' => (object) $images,
                 // The panel's own picker. It checks who may see the library, and who may upload, itself.
@@ -166,10 +169,10 @@ final readonly class LayoutController
             ] : null,
             'endpoints' => [
                 'save' => route('sunrice.admin.visual-editor.layout.save', $query, absolute: false),
-                'review' => route('sunrice.admin.visual-editor.layout.review', absolute: false),
+                'review' => route('sunrice.admin.visual-editor.layout.review', $query, absolute: false),
                 'preview' => route('sunrice.admin.visual-editor.layout.preview-link', $query, absolute: false),
-                'approve' => route('sunrice.admin.visual-editor.layout.approve', absolute: false),
-                'activate' => route('sunrice.admin.visual-editor.layout.activate', absolute: false),
+                'approve' => route('sunrice.admin.visual-editor.layout.approve', $query, absolute: false),
+                'activate' => route('sunrice.admin.visual-editor.layout.activate', $query, absolute: false),
                 // The template editor shows all source: only for who may open it.
                 'source' => Access::allowed($user) ? route('sunrice.admin.visual-editor.show', absolute: false) : null,
             ],
@@ -390,7 +393,7 @@ final readonly class LayoutController
             $release = $this->previewRelease($scope, $user, $release);
 
             return response()->json(['url' => URL::temporarySignedRoute('sunrice.admin.visual-editor.layout.preview', now()->addMinutes(3), [
-                'revision' => $release->revision, 'release' => $release->id, 'actor' => Scope::actor($user), 'scope' => $scope->key(),
+                'revision' => $release->revision, 'release' => $release->id, 'actor' => Scope::actor($user), 'scope' => $scope->key(), ...$this->page($request, $scope),
             ], absolute: false), 'revision' => $request->query('compact') === '1' ? ['id' => $release->revision]
                 : Revisions::describe(Revisions::get($scope, $release->revision), $scope)]);
         }
@@ -403,7 +406,7 @@ final readonly class LayoutController
         return response()->json([
             'url' => URL::temporarySignedRoute('sunrice.admin.visual-editor.layout.preview', now()->addMinutes(3), [
                 'revision' => $id, 'actor' => Scope::actor($user), 'scope' => $scope->key(),
-                ...($scope->kitParent !== null ? ['kit' => $scope->key()] : []),
+                ...($scope->kitParent !== null ? ['kit' => $scope->key()] : $this->page($request, $scope)),
                 ...($compare ? ['compare' => 'baseline'] : []),
             ], absolute: false),
             'revision' => $compact ? ['id' => $revision?->id] : Revisions::describe($revision, $scope),
@@ -438,7 +441,7 @@ final readonly class LayoutController
 
         // Readiness is advisory. Activation repeats the checks under the release lock.
         $publishable = false;
-        if ($draft !== null && Releases::publisher($scope, $user) && Scope::writable()
+        if ($draft !== null && $scope->publisher($user) && Scope::writable()
             && Releases::available($scope) && ImportRelease::permits($draft->workspace, $tree)) {
             $publishable = Releases::approvals($scope)->where('revision', $draft->id)
                 ->where('expected_epoch', Releases::state($scope)->value('epoch'))
@@ -503,6 +506,15 @@ final readonly class LayoutController
     {
         [$scope, $user] = $this->identity($request);
         $fields = SunriceBridge::layoutFields($scope, $user);
+        if ($fields === null && $scope->kitParent === null && ! $request->query->has('page')) {
+            // Opened without naming a page: one that is not published is no reason to hide the others.
+            foreach (Scope::of($request, $user) as $other) {
+                if (($fields = SunriceBridge::layoutFields($other, $user)) !== null) {
+                    $scope = $other;
+                    break;
+                }
+            }
+        }
         abort_if($fields === null, 404);
 
         if (config('sunrice-visual-editor.layout.inline') === true && ! SunriceBridge::mayPickMedia($user)) {
@@ -515,14 +527,16 @@ final readonly class LayoutController
     /** @return array{Scope, Authenticatable} */
     private function identity(Request $request): array
     {
-        $scope = Scope::forRequest($request);
         $user = $request->user(Access::guard());
-        abort_unless($scope !== null && $user !== null && ($scope->designer($user) || $scope->reviewer($user) || Releases::publisher($scope, $user)), 404);
+        $pages = Scope::of($request, $user);
+        $named = $request->query('page');
+        $scope = $named === null ? $pages[0] ?? null : array_find($pages, static fn (Scope $page): bool => $page->key() === $named);
+        abort_unless($scope !== null && $user !== null, 404);
 
         // Only the private controller resolves kit destinations. Public rendering
         // and the CMS page cache always use the original scope.
         if ($request->query->has('kit')) {
-            abort_unless(KitTargets::enabled($request) && $scope->designer($user)
+            abort_unless(KitTargets::enabled($request) && $scope->designer($user) && $scope->key() === Scope::forRequest($request)?->key()
                 && $request->routeIs('sunrice.admin.visual-editor.layout.show', 'sunrice.admin.visual-editor.layout.import',
                     'sunrice.admin.visual-editor.layout.save', 'sunrice.admin.visual-editor.layout.preview-link',
                     'sunrice.admin.visual-editor.layout.preview'), 404);
@@ -535,6 +549,37 @@ final readonly class LayoutController
         }
 
         return [$scope, $user];
+    }
+
+    /**
+     * What names this page in an address; nothing on a site with one page.
+     *
+     * @return array{page?: string}
+     */
+    private function page(Request $request, Scope $scope): array
+    {
+        return count(Scope::all($request)) > 1 ? ['page' => $scope->key()] : [];
+    }
+
+    /** @return list<array{url: string, path: string, locale: string, title: string, current: bool, task: ?string}> */
+    private function pages(Request $request, Scope $current, Authenticatable $user): array
+    {
+        $pages = Scope::of($request, $user);
+        if (count($pages) < 2) {
+            return [];
+        }
+        $titles = SunriceBridge::layoutPageTitles($pages, $user);
+        $pages = array_values(array_filter($pages, static fn (Scope $page): bool => isset($titles[$page->key()])));
+        if (count($pages) < 2) {
+            return [];
+        }
+        $tasks = Revisions::tasks($pages, $user);
+
+        return array_map(static fn (Scope $page): array => [
+            'url' => route('sunrice.admin.visual-editor.layout.show', ['page' => $page->key()], absolute: false),
+            'path' => $page->path, 'locale' => $page->locale, 'title' => $titles[$page->key()],
+            'current' => $page->key() === $current->key(), 'task' => $tasks[$page->key()] ?? null,
+        ], $pages);
     }
 
     /** @return array{state: string, notes: list<string>, html: ?string, css: string} */
@@ -550,7 +595,7 @@ final readonly class LayoutController
     {
         abort_unless(is_string($id) && Str::isUuid($id) && $scope->kitParent === null, 404);
         $release = Releases::find($scope, $id);
-        abort_unless($release !== null && (Releases::publisher($scope, $user) || Releases::selected($scope)?->id === $id), 404);
+        abort_unless($release !== null && ($scope->publisher($user) || Releases::selected($scope)?->id === $id), 404);
 
         return $release;
     }
@@ -567,7 +612,7 @@ final readonly class LayoutController
         abort_unless($revision !== null, 404);
         $owner = $scope->designer($user) && $revision->actor === Scope::actor($user);
         $reviewer = $scope->reviewer($user) && Revisions::reviews($scope)->where('revision', $id)->exists();
-        $publisher = Releases::publisher($scope, $user) && Releases::approvals($scope)->where('revision', $id)->exists();
+        $publisher = $scope->publisher($user) && Releases::approvals($scope)->where('revision', $id)->exists();
         abort_unless($owner || $reviewer || $publisher || Releases::selected($scope)?->revision === $id, 404);
 
         return $revision;

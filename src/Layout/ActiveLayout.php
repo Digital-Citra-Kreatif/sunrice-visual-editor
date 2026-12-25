@@ -16,8 +16,8 @@ final readonly class ActiveLayout
 
     public function render(): ?HtmlString
     {
-        $scope = Scope::forRequest(request());
-        if (! Access::enabled() || $scope === null || request()->getPathInfo() !== $scope->path
+        $scope = Scope::forPage(request());
+        if (! Access::enabled() || $scope === null
             || config('sunrice-visual-editor.layout_activation') !== true) {
             return null;
         }

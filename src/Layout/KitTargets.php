@@ -32,7 +32,8 @@ final class KitTargets
             // Keep even a copy of the root page separate from release-capable scopes.
             $pages[$name] = new Scope(
                 $base->site, $base->host, $page['path'], $base->template,
-                $base->locale, $page['translation'], $base->designers, [], $base->fields, [], $base->key(),
+                $base->locale, $page['translation'], $base->designers, [], [], $base->fields, [], $base->key(),
+                $base->cards, $base->collections,
             );
         }
 

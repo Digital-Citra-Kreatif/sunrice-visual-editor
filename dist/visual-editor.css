@@ -1673,6 +1673,7 @@
 .sv-work :is(header, .sv-body, .sv-devices, button, aside h2) { display: flex; align-items: center; }
 .sv-work header { padding: 11px 16px; border-bottom: 1px solid var(--line); gap: 6px; flex-wrap: wrap; }
 .sv-work header > h1 { font-weight: 650; font-size: 15px; margin: 0 16px 0 6px; }
+.sve-layout-admin select[aria-label='Page'] { max-width: 16rem; font: inherit; }
 .sv-work small { color: var(--muted); font-weight: 450; margin-left: 8px; }
 .sv-work button, .sv-work select { min-height: 32px; padding: 6px 9px; border: 1px solid var(--line); border-radius: 7px; background: white; gap: 6px; font-weight: 520; cursor: pointer; }
 .sv-work header button, .sv-work .sv-layers button { border-color: transparent; }

@@ -24,6 +24,9 @@ it('starts a second designer from the live page', function () {
     expect($props['head'])->toMatchArray(['id' => null, 'release' => $first])
         ->and($props['head']['tree'][0]['title'])->toBe('Work of the first')
         ->and($props['stage'])->toBeNull()->and($props['newer'])->toBeNull();
+    // Who only publishes gets it once, to compare with.
+    $other = ($this->props)($this->publisher);
+    expect($other['base']['tree'][0]['title'])->toBe('Work of the first')->and($other['head']['tree'])->toBe([]);
 
     $tree = [...$props['head']['tree'], $this->liveSection(['title' => 'Added by the second'])];
     $id = ($this->draft)($this->second, null, $tree, ['release' => $props['head']['release']])->assertOk()->json('revision.id');
