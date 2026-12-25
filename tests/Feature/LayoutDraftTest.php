@@ -1914,6 +1914,78 @@ it('offers the panel\'s own library, and uploads only through it', function () {
     expect($routes)->toBe([]);
 });
 
+it('draws a page in the edition it was imported with, and one without an edition as it always was', function () {
+    Storage::fake('public');
+    config(['sunrice-visual-editor.layout.inline' => true, 'sunrice-visual-editor.layout.library' => true]);
+    $photos = collect(['wide', 'second', 'third', 'tall'])->map(fn (string $name) => libraryImage($name, ['width' => 1600, 'height' => $name === 'tall' ? 2400 : 900]));
+    [$wide, , , $tall] = $photos;
+    $id = fn (int $n) => 'f5ed1700-0000-4000-8000-00000000000'.$n;
+    $photo = fn (Media $media, int $n) => ['id' => $id($n), 'type' => 'image', 'element' => 'img', 'title' => '', 'caption' => '', 'field' => '@media/'.$media->id, 'media' => $media->id, 'spacing' => 'normal', 'paint' => [], 'children' => [], 'alt' => 'Dunes'];
+    $page = ['id' => $id(0), 'type' => 'fragment', 'element' => 'div', 'title' => '', 'caption' => '', 'field' => null, 'media' => null, 'spacing' => 'normal', 'paint' => [], 'children' => [
+        ['sources' => ['phone' => ['field' => '@media/'.$tall->id, 'id' => $tall->id]]] + $photo($wide, 1), $photo($photos[1], 2), $photo($photos[2], 3),
+    ]];
+    enableLayoutBindings();
+    $this->actingAs($this->designer)->getJson($this->url.'/preview-link')->assertOk();
+    $render = fn (array $root) => app(LayoutRenderer::class)->render(Scope::forRequest(request()), [$root], ['@locale' => 'en', '@library' => true]);
+
+    $before = $render($page);
+    // To the byte: what a page without an edition printed before there were editions.
+    $img = fn (Media $media, int $n) => '<img  class="sv-element sv-e-'.$id($n).'" src="'.$media->url().'" alt="Dunes">'."\n";
+    expect($before['html'])->toBe('<div class="sve-layout sve-inline-page"><div class="sve-sheet">'."\n        ".'<div class="sv-element sv-e-'.$id(0).'"><picture class="sv-responsive-picture">'."\n"
+        .'<source media="(max-width: 767px)" srcset="'.$tall->url().'">'."\n".$img($wide, 1)."</picture>\n".$img($photos[1], 2).$img($photos[2], 3)."</div>\n</div>\n</div>\n")
+        ->and($before['css'])->not->toContain('aspect-ratio')->not->toContain('sv-edition');
+
+    $after = $render(['edition' => 2] + $page);
+    expect($after['html'])->toContain('sv-element sv-edition-2')
+        // What is on the first screen loads at once, the rest when it comes near.
+        ->toContain('<img  class="sv-element sv-e-'.$id(1).'" src="'.$wide->url().'" alt="Dunes" width="1600" height="900"')
+        ->toContain('<img loading="lazy" decoding="async"  class="sv-element sv-e-'.$id(3).'"')
+        ->and(substr_count($after['html'], 'loading="lazy"'))->toBe(1)
+        ->and($after['css'])->toContain('sv-e-'.$id(1).'{aspect-ratio:auto 1600/900}')->toMatch('/max-width:\d+px\)\{[^{}]*sv-e-'.$id(1).'\{aspect-ratio:auto 1600\/2400\}/');
+    // The smaller copies of the media library, where it has them.
+    $sized = fn (bool $lazy) => LayoutRenderer::photoAttributes(['image' => ['width' => 1600, 'height' => 900], 'sized' => ['lazy' => $lazy, 'srcset' => '/a.jpg?v=1&w=2 480w, /b.jpg 1600w']]);
+    expect($sized(false))->toBe(' width="1600" height="900" srcset="/a.jpg?v=1&amp;w=2 480w, /b.jpg 1600w" sizes="100vw"')
+        ->and($sized(true))->toEndWith('sizes="auto, 100vw"');
+});
+
+it('refuses an edition it does not know instead of drawing the page another way', function () {
+    app()->instance('env', 'local');
+    config(['sunrice-visual-editor.layout.inline' => true, 'sunrice-visual-editor.layout.library' => true, 'sunrice-visual-editor.layout.import' => true]);
+    $parser = new FragmentImport;
+    $tree = $parser->convert('<div data-edition="2"><p>Open every day</p></div>', [])['tree'];
+    $validate = fn (array $nodes) => (new SectionRegistry)->validate($nodes, []);
+    expect($validate($tree)[0]['edition'])->toBe(2);
+    foreach ([1, 3, '2', null, [2]] as $edition) {
+        expect(fn () => $validate([['edition' => $edition] + $tree[0]]))->toThrow(ValidationException::class, 'made with a newer version');
+    }
+    $inside = $tree;
+    $inside[0]['children'][0]['edition'] = 2;
+    expect(fn () => $validate($inside))->toThrow(ValidationException::class);
+    foreach (['<div data-edition="3"><p>x</p></div>', '<section data-edition="2"><p>x</p></section>'] as $html) {
+        expect(fn () => $parser->convert($html, []))->toThrow(ValidationException::class);
+    }
+});
+
+it('hides a link only where the import marked it as one that skips to the content', function () {
+    app()->instance('env', 'local');
+    config(['sunrice-visual-editor.layout.inline' => true, 'sunrice-visual-editor.layout.library' => true, 'sunrice-visual-editor.layout.import' => true]);
+    enableLayoutBindings();
+    $this->actingAs($this->designer)->getJson($this->url.'/preview-link')->assertOk();
+    $parser = new FragmentImport;
+    $registry = fn (array $nodes) => (new SectionRegistry)->validate($nodes, []);
+    $html = fn (string $mark) => '<div data-edition="2"><a href="#sv-target-1"'.$mark.'>See prices</a><section data-anchor="sv-target-1"><p>From two nights</p></section></div>';
+    $print = fn (string $mark) => app(LayoutRenderer::class)->render(Scope::forRequest(request()), $registry($parser->convert($html($mark), [])['tree']), ['@locale' => 'en', '@library' => true]);
+    expect($print('')['html'])->not->toContain('sv-skip')
+        ->and($print(' data-skip="true"')['html'])->toContain('class="sv-element sv-skip ')
+        ->and($print('')['css'])->toContain('a.sv-skip:is(')->not->toContain(':first-child:not(:focus)');
+    $tree = $parser->convert($html(''), [])['tree'];
+    foreach ([['children', 0, 'skip', 1], ['children', 1, 'skip', true]] as [$list, $n, $key, $value]) {
+        $forged = $tree;
+        $forged[0][$list][$n][$key] = $value;
+        expect(fn () => $registry($forged))->toThrow(ValidationException::class, 'Only a link can skip');
+    }
+});
+
 it('imports photos of the media library by their record, for those who may see it', function () {
     Storage::fake('public');
     app()->instance('env', 'local');

@@ -1891,7 +1891,7 @@
 :is(.sv-stage, .sv-sample) .sve-layout { text-rendering: auto; -webkit-font-smoothing: auto; font-feature-settings: normal; font-variation-settings: normal; }
 :is(.sv-stage, .sv-sample) .sv-menu, :is(.sv-stage, .sv-sample) .sv-menu * { box-sizing: content-box; }
 /* The browser's own look of a link that leads somewhere, under every style of the page itself. */
-.sve-layout .sve-sheet a.sv-element[data-link=true] { color: LinkText; text-decoration: underline; }
+.sve-layout .sve-sheet a.sv-element:is([data-link=true], [data-link=jump]) { color: LinkText; text-decoration: underline; }
 :is(.sv-stage, .sv-sample) .sv-menu a { text-decoration: underline; }
 .sv-work aside > .sv-from-library { margin-top: 14px; }
 .sv-reach { padding-inline: 4px 8px; margin-right: 2px; border-right: 1px solid var(--line); font-weight: 600; color: #087359; white-space: nowrap; }
@@ -2306,3 +2306,10 @@ body:has(> .sve-layout.sve-inline-page > .sve-sheet > .sv-element > :is(.sv-bar-
     & > :is(.sv-flow-slides,.sv-flow-metrics) { padding-block:0; }
     & > .sv-flow-slides > div { grid-template-rows:minmax(clamp(600px,48cqw,660px),auto); }
 }
+/* Pages imported since edition 2. This file is out: never change it, add an edition instead (src/Layout/Editions.php). */
+/* “Skip to content” is there for the keyboard, and shows itself when it has the focus. */
+.sve-layout.sve-inline-page .sve-sheet .sv-edition-2 a.sv-skip:is([href^="#"], [data-link=jump]):not(:focus) {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+/* Photos carry their size, so the page doesn't move while they load. The width of the place decides, never the file. */
+.sve-layout.sve-inline-page .sve-sheet .sv-edition-2 img.sv-element { max-width: 100%; }

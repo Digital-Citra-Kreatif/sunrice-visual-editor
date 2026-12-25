@@ -193,10 +193,18 @@ export function staticPage(
         header.nextElementSibling === hero.parentElement &&
         hero.parentElement.firstElementChild === hero &&
         hero.firstElementChild?.localName === 'img';
+    /** Whether this stands on a section that becomes a cover, a photo with text over it. */
+    function onPhoto(el: Element) {
+        const section = el.closest('section');
+        return !!section && section.querySelector('img') !== null &&
+            (section === hero || Array.from(section.classList).some(key => covers.has(key)));
+    }
     function band(el: Element, next: HTMLElement) {
         const ink = next.localName === 'p';
         const color = Array.from(el.classList, (name) => (ink ? inks : bands).get(name)).find(Boolean);
         if (!color) return;
+        // Dark or red words can't be read on a photo. There the light colour of the cover stays.
+        if (ink && onPhoto(el)) return;
         const channels = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
         if (!ink && channels[0] * 0.3 + channels[1] * 0.6 + channels[2] * 0.1 > 110) return;
         const ref = (ink ? 'ink' : 'bg') + color;
@@ -226,6 +234,8 @@ export function staticPage(
     const out = document.createDocumentFragment();
     const frame = document.createElement('div');
     frame.className = 'frame';
+    // The newest of src/Layout/Editions.php.
+    frame.dataset.edition = '2';
     out.append(frame);
     if (bodyFont || titleFont) {
         frame.dataset.fonts = [bodyFont ?? 'system-ui', titleFont].filter(Boolean).join(',');
@@ -271,8 +281,13 @@ export function staticPage(
     }
     // The link each one of the file became.
     const led = new Map<Element, HTMLElement>();
+    // The link before everything else that skips the menu says so, in its words or its class.
+    const first = root.querySelector('a[href],h1,header,main,section');
+    const skip = first?.matches('a[href^="#"]') && (/\b(skip|sr-only|visually-?hidden|screen-reader)/i.test(first.className)
+        || /^(skip|jump)\b.*\b(content|main)\b|^(langsung|lompat|loncat|lewati)\b.*\b(isi|konten|utama)\b/i.test((first.textContent ?? '').trim())) ? first : undefined;
     function point(next: HTMLElement, to: string, from: Element) {
         if (to) led.set(from, next);
+        if (from === skip) next.dataset.skip = 'true';
         if (to.startsWith('#')) links.set(next, to.slice(1));
         else if (to) next.setAttribute('href', to);
     }

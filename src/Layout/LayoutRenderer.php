@@ -150,6 +150,10 @@ final readonly class LayoutRenderer
         }
         foreach ($nodes as &$node) {
             $this->bind($node, $fields, $dependencies, $remaining, $notes);
+            if (isset($node['edition'])) {
+                $eager = 2;
+                $this->sizes($node, $fields, $eager);
+            }
         }
         unset($node);
         ksort($dependencies);
@@ -172,6 +176,38 @@ final readonly class LayoutRenderer
                 throw ValidationException::withMessages(['tree' => 'An image from the media library is no longer available. Choose another, or restore it from the library’s trash.']);
             }
         }
+    }
+
+    /**
+     * The space each photo takes before it has loaded, and its smaller copies.
+     *
+     * @param  array<string, mixed>  $node
+     * @param  array<string, mixed>  $fields
+     */
+    private function sizes(array &$node, array $fields, int &$eager): void
+    {
+        if (isset($node['image'])) {
+            $node['sized'] = ['lazy' => $eager-- <= 0, 'srcset' => SunriceBridge::layoutSrcset($fields[$node['field']] ?? null)];
+            foreach ($node['sources'] ?? [] as $device => $source) {
+                if (isset($node['variants'][$device])) {
+                    $node['sized'][$device] = SunriceBridge::layoutSrcset($fields[$source['field']] ?? null);
+                    $node['ratios'][$device] = SunriceBridge::layoutImage($fields[$source['field']] ?? null, $fields['@locale']);
+                }
+            }
+        }
+        foreach ($node['children'] as &$child) {
+            $this->sizes($child, $fields, $eager);
+        }
+    }
+
+    /** @param array<string, mixed> $node a photo with its sizes worked out */
+    public static function photoAttributes(array $node): string
+    {
+        $image = $node['image'];
+        ['srcset' => $srcset, 'lazy' => $lazy] = $node['sized'];
+
+        return ($image['width'] && $image['height'] ? ' width="'.(int) $image['width'].'" height="'.(int) $image['height'].'"' : '')
+            .($srcset === '' ? '' : ' srcset="'.e($srcset).'" sizes="'.($lazy ? 'auto, ' : '').'100vw"');
     }
 
     /** @param array<string,mixed> $fields

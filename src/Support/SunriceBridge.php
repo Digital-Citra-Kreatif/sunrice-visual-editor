@@ -291,6 +291,15 @@ final class SunriceBridge
             route('sunrice.admin.visual-editor.layout.show', absolute: false), $scope->locale);
     }
 
+    /** The smaller copies the media library keeps of a photo, or nothing. */
+    public static function layoutSrcset(mixed $value): string
+    {
+        // Several copies, or the photo alone says nothing the address doesn't.
+        $srcset = $value instanceof Media ? $value->srcset() : '';
+
+        return str_contains($srcset, ', ') ? $srcset : '';
+    }
+
     /** @return array{id: int, url: string, alt: string, width: ?int, height: ?int}|null */
     public static function layoutImage(mixed $value, string $locale): ?array
     {

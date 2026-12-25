@@ -39,6 +39,13 @@ minor version may change behaviour; what changes is said here.
 
   Links to pages, files, link fields and menu items work as before, and so does rich text.
   See `docs/permissions.md`.
+- **Layout canvas: photos on imported pages in the right size.** They carry their dimensions and
+  the media library's smaller copies, and those further down load when they come near: a phone
+  gets about a third of the bytes. Words on a photo keep a colour that can be read there, and a
+  “skip to content” link shows itself only to the keyboard. For pages imported from now on.
+- **Layout canvas: a page keeps the look it was imported with.** Each import records the edition of
+  the section styles it was made with. Pages imported before this are printed as they were, to
+  the byte. A page of a newer edition than the package knows says so instead of looking different.
 - **Layout canvas: the canvas shows the page as visitors get it.** Link colours, the height of
   headers and footers, the phone menu and where lines break were different on the canvas for
   imported pages. Nothing changes on published pages.

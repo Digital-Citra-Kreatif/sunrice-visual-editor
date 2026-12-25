@@ -56,6 +56,8 @@ export function pageBundle(
         for (const name of ['id', 'class', 'style'])
             if (el.hasAttribute(name)) attributes.set(name, el.getAttribute(name)!);
         if (adapted && el.hasAttribute('data-fonts')) attributes.set('data-fonts', el.getAttribute('data-fonts')!);
+        if (adapted && el.hasAttribute('data-edition')) attributes.set('data-edition', el.getAttribute('data-edition')!);
+        if (adapted && el.hasAttribute('data-skip')) attributes.set('data-skip', 'true');
         if (adapted && el.hasAttribute('data-emblem')) attributes.set('data-emblem', el.getAttribute('data-emblem')!);
         if (adapted && el.hasAttribute('data-flow')) attributes.set('data-flow', el.getAttribute('data-flow')!);
         if (adapted && el.hasAttribute('data-masthead'))
