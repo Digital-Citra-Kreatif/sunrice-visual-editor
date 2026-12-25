@@ -338,6 +338,40 @@ final class SunriceBridge
         return str_contains($srcset, ', ') ? $srcset : '';
     }
 
+    /**
+     * How many of these photos the media library still has to make smaller copies of.
+     *
+     * @param  list<int>  $ids
+     */
+    public static function photosWithoutCopies(array $ids): int
+    {
+        // Read as the media library reads them: a size it passes over makes no copy.
+        $sizes = [];
+        foreach ((array) config('sunrice-admin.media.image_sizes') as $name => $size) {
+            if (! is_string($name) || preg_match('/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/', $name) !== 1 || ! is_array($size)) {
+                continue;
+            }
+            [$width, $height] = array_map(static fn (mixed $side): ?int => is_numeric($side) ? max(1, (int) $side) : null, [$size[0] ?? null, $size[1] ?? null]);
+            if (($width !== null || $height !== null) && (($size[2] ?? 'fit') !== 'crop' || $width === null || $height === null)) {
+                $sizes[] = [$width ?? INF, $height ?? INF];
+            }
+        }
+        if ($ids === [] || $sizes === []) {
+            return 0;
+        }
+        $most = config('sunrice-admin.media.max_pixels');
+        $most = is_numeric($most) ? (int) $most : 40_000_000;
+
+        return Media::query()->whereKey($ids)->get()->filter(static function (Media $media) use ($sizes, $most): bool {
+            if (! $media->isResizable() || ! $media->width || ! $media->height || $media->width * $media->height > $most || self::layoutSrcset($media) !== '') {
+                return false;
+            }
+
+            // One that is no larger than any of the sizes never gets a smaller copy.
+            return array_any($sizes, static fn (array $size): bool => $media->width > $size[0] || $media->height > $size[1]);
+        })->count();
+    }
+
     /** @return array{id: int, url: string, alt: string, width: ?int, height: ?int}|null */
     public static function layoutImage(mixed $value, string $locale): ?array
     {

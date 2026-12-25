@@ -509,6 +509,9 @@ final readonly class LayoutController
             'overtakes' => $draft !== null && $scope->kitParent === null && Releases::overtaken($draft, $active = Releases::selected($scope))
                 ? ['release' => $active->id, 'at' => Carbon::parse($active->created_at)->toIso8601String()] : null,
             'imported' => $draft !== null && str_starts_with($draft->workspace, 'f5ed1700-'),
+            // A page is stored as it is published: photos whose smaller copies aren't made by then stay full size on it.
+            'uncopied' => array_column($tree, 'edition') === [] ? 0
+                : SunriceBridge::photosWithoutCopies(array_values(array_unique(array_column(array_filter($rendered['content'], is_array(...)), 'id')))),
             'revision' => $draft?->id,
             'html' => $rendered['html'],
             'css' => $rendered['css'],

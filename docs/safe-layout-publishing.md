@@ -617,6 +617,13 @@ is refused with a message to update the package, never drawn as another one.
 In edition 2 photos carry their width and height and the media library's smaller copies. The first
 two load at once, the others when they come near.
 
+A published page is kept as it was approved, so the copies have to be there by then. While the media
+library is still making them, whoever approves or publishes the page is told for how many photos.
+Nothing stops them: on a site whose queue isn't running the page can be published with the full
+photos. `php artisan queue:work` (or the site's worker) makes the copies, and `php artisan
+sunrice:media-sizes` makes them without a queue. An approval given before they were ready has to be
+given again. To give a page that is live already its copies, change something on it and publish that.
+
 ### Preserving a styled fragment
 
 A stylesheet link, inline style, `nav`, `aside`, `footer`, `figure` or `figcaption` switches the entire paste to nested

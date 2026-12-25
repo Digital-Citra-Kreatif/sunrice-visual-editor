@@ -2,11 +2,17 @@
 
 declare(strict_types=1);
 
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Sunrice\Admin\Actions\Media\TrashMedia;
+use Sunrice\Admin\Actions\Media\UploadMedia;
+use Sunrice\Admin\Media\Jobs\GenerateImageSizes;
+use Sunrice\Admin\Media\Media;
 use Sunrice\VisualEditor\Layout\ActiveLayout;
 use Sunrice\VisualEditor\Tests\Support\WithEveryField;
 use Sunrice\VisualEditor\Tests\Support\WithPublishedLayout;
@@ -35,6 +41,51 @@ it('shows the new photo after the CMS edit form replaced it, and says so in the 
         ->assertSee('The new photo')->assertDontSee($this->cover->path, false)->assertDontSee('Original page');
     $live = ($this->live)();
     expect($live['state'])->toBe('shown')->and($live['notes'][0])->toContain('“cover” was replaced');
+});
+
+it('says how many photos would stay full size on a page published now, and lets it be published', function () {
+    app()->detectEnvironment(fn (): string => 'local');
+    config(['sunrice-visual-editor.layout.library' => true, 'sunrice-visual-editor.layout.import' => true, 'sunrice-visual-editor.layout.import_release' => true, 'sunrice-visual-editor.layout.page_release' => true]);
+    $this->withoutMiddleware(PreventRequestForgery::class);
+    // The queue doesn't run: nothing makes copies.
+    config(['sunrice-admin.media.queue' => true, 'cache.limiter' => 'file']);
+    Queue::fake();
+    [$wide, $tall, $small] = array_map(fn (array $size): Media => app(UploadMedia::class)->handle(UploadedFile::fake()->image($size[0].'.jpg', $size[1], $size[2])),
+        [['wide', 2000, 900], ['tall', 1200, 1800], ['small', 60, 40]]);
+    $part = fn (string $element, array $more): array => $more + ['element' => $element, 'paint' => [], 'id' => 'f5ed1700-'.substr((string) Str::uuid(), 9)] + $this->liveSection(['type' => 'fragment']);
+    $photo = fn (Media $media, array $more = []): array => $part('img', $more + ['type' => 'image', 'field' => '@media/'.$media->id, 'media' => $media->id]);
+    $tree = [['edition' => 2] + $part('div', ['children' => [
+        // One a phone gets instead, one too small to have copies, and one that is there twice.
+        $photo($wide, ['sources' => ['phone' => ['field' => '@media/'.$tall->id, 'id' => $tall->id]]]), $photo($small), $photo($wide),
+    ]])];
+    $revision = ($this->draft)($this->designer, null, $tree, ['workspace' => 'f5ed1700-'.substr((string) Str::uuid(), 9)])->assertOk()->json('revision.id');
+    $uncopied = fn (): int => $this->actingAs($this->publisher)->getJson($this->getJson($this->url.'/preview-link?compact=1&revision='.$revision)->assertOk()->json('url'))->assertOk()->json('uncopied');
+    $approve = function () use ($revision): void {
+        $this->actingAs($this->designer);
+        ($this->approve)($revision);
+    };
+    $approve();
+    expect($uncopied())->toBe(2);
+    (new GenerateImageSizes($tall->id))->handle();
+    expect($uncopied())->toBe(1);
+    // Settings are read as the media library reads them.
+    $settings = config('sunrice-admin.media');
+    foreach ([[['max_pixels' => 1000], 0], [['max_pixels' => null], 1], [['image_sizes' => ['Large' => [800, null, 'fit']]], 0], [['image_sizes' => ['thumbnail' => [300, 300, 'crop']]], 0],
+        [['image_sizes' => ['low' => [null, 600]]], 1], [['image_sizes' => ['low' => [null, 900]]], 0], [['image_sizes' => ['wide' => [800, null, 'crop']]], 1]] as [$change, $count]) {
+        config(['sunrice-admin.media' => $change + $settings]);
+        expect($uncopied())->toBe($count);
+    }
+    config(['sunrice-admin.media' => $settings]);
+
+    // The copies are part of what is approved.
+    ($this->activate)($revision)->assertConflict();
+    $approve();
+    ($this->activate)($revision)->assertOk();
+    $before = ($this->page)()->assertSee($wide->path, false)->getContent();
+    // What is published stays as it is.
+    (new GenerateImageSizes($wide->id))->handle();
+    expect(($this->page)()->getContent())->toBe($before)->and($uncopied())->toBe(0);
+    app()->detectEnvironment(fn (): string => 'testing');
 });
 
 it('leaves out only the photo the CMS edit form removed', function () {
