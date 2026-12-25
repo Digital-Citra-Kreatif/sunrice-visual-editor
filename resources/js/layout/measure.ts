@@ -78,6 +78,8 @@ export type Measurement = {
     spoken: Set<Element>;
     /** Those of them that stay closed when the part they are in is opened. */
     deep: Set<Element>;
+    /** What shows a page that waits for its script before it shows itself. */
+    woken: string;
 };
 
 /** What stands in a line of words. */
@@ -187,8 +189,11 @@ export async function measure(html: string, order: Element[], widths: { phone: n
         // A rule of the file can be just as strong. Nothing in it is stronger than this.
         for (const el of inner.querySelectorAll<HTMLElement>('*')) for (const name of ['transition', 'animation']) el.style.setProperty(name, 'none', 'important');
         // A page that hides itself until its script has run is shown as that script would.
+        let woken = '';
         for (const el of [inner.documentElement, inner.body]) {
             const style = view.getComputedStyle(el);
+            const now = [style.display === 'none' ? 'display:block!important' : '', style.visibility !== 'visible' ? 'visibility:visible!important' : '', parseFloat(style.opacity) < 0.05 ? 'opacity:1!important' : ''].filter(Boolean);
+            if (now.length) woken += el.localName + '{' + now.join(';') + '}';
             if (style.display === 'none') el.style.setProperty('display', 'block', 'important');
             if (style.visibility !== 'visible') el.style.setProperty('visibility', 'visible', 'important');
             if (parseFloat(style.opacity) < 0.05) el.style.setProperty('opacity', '1', 'important');
@@ -414,7 +419,7 @@ export async function measure(html: string, order: Element[], widths: { phone: n
             if (left.size === closed.size) break;
             closed = left;
         }
-        return { looks, page, opened, deep, spoken };
+        return { looks, page, opened, deep, spoken, woken };
     } finally {
         frame.remove();
     }

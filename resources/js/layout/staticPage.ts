@@ -2,7 +2,7 @@ import { LayoutHints } from './layoutHints';
 import { drawing, emblem, family, linkIcon } from './brand';
 import { SectionFlow } from './sectionFlow';
 import { readLink } from './links';
-import { hard, lossReport, plain, popupsOf, popupWords, visible, type Fate } from './lossReport';
+import { between, hard, lossReport, plain, popupsOf, popupWords, visible, type Fate } from './lossReport';
 import type { PageSelection } from './pageTransfer';
 import { outline } from './compare';
 import { dress } from './dress';
@@ -892,15 +892,17 @@ export function staticPage(
     }
     // Its menu button works there too.
     if (burger) sketched.add(burger);
-    const report = lossReport(root, indices, selection.values, styles, used, fates, id => !selection.fields[id], sketched);
+    const report = lossReport(root, indices, selection.values, styles, used, fates, id => !selection.fields[id], sketched, link => { const to = address(link); return to && !reached.has(to) ? to : ''; });
     for (const [link, key] of lostTargets) report.push({ status: 'todo', kind: 'link', what: label(link), where: 'Page',
         todo: 'It jumped to “#' + key.slice(0, 40) + '”, which isn’t on the new page. Select it on the canvas, choose Link and say where it leads.' });
     const texts = selection.values.map((value, i) => [value, i] as const).filter(([value]) => /[\p{L}\p{N}]/u.test(value));
     const pressed = Array.from(root.querySelectorAll('a,button')).filter(el => label(el) && !el.closest(hard) && sources(el).length > 0);
+    // What stands between the fields of a form stays behind with it, and counts.
+    const formed = Array.from(root.querySelectorAll('form')).flatMap(between);
     const counts: Record<'texts' | 'photos' | 'links', [number, number]> = {
-        texts: [texts.filter(([, i]) => used.text.has(i)).length, texts.length],
-        photos: [used.images.size, Array.from(root.querySelectorAll('img')).filter(img => !img.closest(hard)).length],
-        links: [pressed.filter(el => sources(el).some(i => used.text.has(i))).length, pressed.length],
+        texts: [texts.filter(([, i]) => used.text.has(i)).length, texts.length + formed.length],
+        photos: [used.images.size, Array.from(root.querySelectorAll('img')).filter(img => !img.closest(hard.replace('form,', ''))).length],
+        links: [pressed.filter(el => sources(el).some(i => used.text.has(i))).length, pressed.length + new Set(formed.map(text => text.parentElement!.closest('a[href]')).filter(Boolean)).size],
     };
     const held = popupsOf(root).map(el => popupWords(el));
     const popups: [number, number] = [held.length, held.reduce((sum, words) => sum + words, 0)];

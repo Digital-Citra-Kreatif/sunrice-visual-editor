@@ -1,0 +1,93 @@
+// What the converter reads of a file, and what it says when it can't: a class on the page itself, a
+// stylesheet of another site, parts that wait for scrolling, and words that stay behind in a form.
+//
+//   npm run test:bridge
+import assert from 'node:assert/strict';
+import { build } from 'esbuild';
+import { chromium } from 'playwright-core';
+
+const css = '*{box-sizing:border-box;margin:0}body{font:16px/1.5 system-ui;color:#223}img{display:block}section{padding:60px 40px}h1{font-size:48px}';
+const page = (own, body, head = '', html = '', at = '') => `<!doctype html><html${html}><head><style>${css}${own}</style>${head}</head><body${at}>${body}</body></html>`;
+const more = '<section><h2>About our boats</h2><p>We build them by hand in the harbour every day.</p></section><section><h2>Visit us</h2><p>Open from nine until five on weekdays.</p></section>';
+const many = (n, extra) => Array.from({ length: n }, (_, i) => `<section><h2>Question ${i}</h2><p>Some words for ${i} here</p>${i === 3 ? extra : ''}</section>`).join('');
+const cases = {
+    stance: page('body.landing{background:#101820;color:#fff}.dark .landing h1{font-size:120px}', '<section><h1>Night boats</h1></section>' + more, '', ' class="dark" onclick="x()"', ' class="landing" style="padding-top:30px" onload="document.title=1"'),
+    remote: page('', '<section class="box"><h1>Hello</h1></section>' + more, '<link rel="stylesheet" href="https://cdn.example/bootstrap.min.css">'),
+    fonts: page('', '<section><h1>Hello</h1></section>' + more, '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter">'),
+    script: page('', '<section class="p-4 text-lg bg-red"><h1 class="font-bold mt-2 mb-4">Hello</h1><p class="flex gap-4 px-2">Words here</p></section>' + more, '<script src="https://cdn.example/wind.js"></script>'),
+    screen: page('.hero{height:100vh;background:#123;color:#fff}', '<section class="hero" data-note="10vh"><h1>Hello 5vh sea</h1></section>' + more),
+    reveal: page('body{visibility:hidden}.up{opacity:0;transform:translateY(40px)}.card{position:relative}.tip{position:absolute;left:0;top:0;opacity:0}', '<section class="up"><h1>Hello sea</h1><div class="card"><p>Always there</p><p class="tip">Only under the pointer</p></div></section>' + more),
+    twice: page('', '<section><h2>Rooms</h2><div role="tabpanel"><h3>Small</h3><a href="/small">Book now</a></div><div role="tabpanel" hidden><a href="/large">Book now</a></div><div hidden><a href="./small/">Book now</a></div></section>' + more),
+    form: page('', '<section><h2>Sign up</h2><form><h3>Free for members until March</h3><p>We never share your address.</p><img src="a.png" alt="Badge"><label>Name <input type="text"></label><a href="/privacy">Privacy terms</a><button>Send</button></form></section>' + more),
+    long: page('.c{display:none}', many(30, '<b></b><div class="c"><h4>Thing in hiding</h4></div>')),
+    fading: page('.bg{position:absolute;inset:0;height:400px;opacity:0}.bg.on{opacity:1}.bg img{width:100%;height:400px}.c{display:none}main{position:relative}', '<main><div class="bg on"><img src="a.png" alt="One"></div><div class="bg"><img src="b.png" alt="Two"><div class="c"><img src="c.png" alt="Deep"><img src="c.png" alt="Deep"></div></div><section style="height:400px;position:relative"><h1>Words over photo</h1></section>' + more + '</main>'),
+    escape: page(`.x{background:url("data:image/svg+xml,%3Csvg width='100%'/%3E")}`, '<section class="x"><h1>Hello</h1></section>' + more),
+    absent: page('.p{width:400px;height:300px}.dot{width:20px;height:20px}', '<section><h1>Hello sea</h1><img class="p" src="gone.png" alt="Not in the folder"><img class="p" src="a.png" alt="Here"><img class="dot" src="dot.gif" alt=""></section>' + more),
+    sold: page('.card{position:relative;height:200px;width:300px;background:#eee}.card p{position:absolute;inset:0}.card svg{position:absolute;right:20px;top:20px;width:60px;height:60px;opacity:0}', '<section><div class="card"><p>Rowing boat words</p><svg viewBox="0 0 24 24" aria-label="Sold out"><path d="M0 0L24 24L0 24Z" fill="#f00"/></svg></div></section>' + more),
+};
+
+const { outputFiles } = await build({
+    stdin: { contents: `export { localPage } from './localDocument';`, resolveDir: new URL('../../resources/js/layout', import.meta.url).pathname, loader: 'ts' },
+    bundle: true, write: false, format: 'iife', globalName: 'editor',
+});
+const channel = process.env.BROWSER_CHANNEL ?? 'chrome';
+const browser = await chromium.launch(channel === 'bundled' ? {} : { channel });
+try {
+    const tab = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    await tab.route('**/*', route => route.request().url() === 'https://editor.test/' ? route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }) : route.abort());
+    await tab.goto('https://editor.test/');
+    await tab.addScriptTag({ content: outputFiles[0].text });
+    const seen = await tab.evaluate(async cases => {
+        const canvas = Object.assign(document.createElement('canvas'), { width: 60, height: 40 });
+        const all = {};
+        for (const [name, source] of Object.entries(cases)) {
+            const files = [new File([source], 'index.html')];
+            for (const [i, photo] of ['a', 'b', 'c'].entries()) {
+                canvas.getContext('2d').fillStyle = ['#a33', '#3a3', '#33a'][i];
+                canvas.getContext('2d').fillRect(0, 0, 60, 40);
+                files.push(new File([await new Promise(done => canvas.toBlob(done))], photo + '.png'));
+            }
+            const doc = await editor.localPage(files), design = { text: {}, images: {} }, values = doc.parts.map(part => part.value);
+            await doc.measure({ tablet: 1023, phone: 767 });
+            const { plan, report, counts, body } = doc.page({ adapt: true, values, design, fields: Object.fromEntries(doc.images.map((_, i) => [i, 'photo' + i])), widths: { tablet: 1023, phone: 767 } });
+            // As the review draws it: a frame as high as the page, where nothing runs.
+            const frame = Object.assign(document.createElement('iframe'), { srcdoc: doc.picture(values, design, plan) });
+            frame.setAttribute('sandbox', 'allow-same-origin');
+            frame.style.cssText = 'width:1440px;border:0;height:' + plan.lengths[0] + 'px';
+            await new Promise(done => { frame.onload = done; document.body.append(frame); });
+            const inner = frame.contentDocument, view = frame.contentWindow;
+            const page = JSON.parse(body), made = new DOMParser().parseFromString(page.html, 'text/html');
+            all[name] = {
+                unread: plan.unread, without: plan.without, counts, report: report.map(line => line.status + ' ' + line.kind + ' ' + line.what), css: page.files[0].css,
+                links: Array.from(made.querySelectorAll('a'), a => a.getAttribute('href')), sections: made.body.firstElementChild.className,
+                lengths: [plan.lengths[0], inner.documentElement.scrollHeight], title: document.title, on: [inner.documentElement, inner.body].flatMap(el => el.getAttributeNames()).filter(name => name.startsWith('on')),
+                h1: inner.querySelector('h1') && view.getComputedStyle(inner.querySelector('h1')).fontSize, ground: view.getComputedStyle(inner.body).backgroundColor,
+                note: inner.querySelector('[data-note]')?.dataset.note, words: inner.body.textContent,
+                sight: Array.from(inner.querySelectorAll('h1,.card p'), el => { let on = view.getComputedStyle(el).visibility === 'visible'; for (let at = el; at; at = at.parentElement) if (view.getComputedStyle(at).opacity === '0') on = false; return on; }),
+            };
+            frame.remove();
+        }
+        return all;
+    }, cases);
+    if (process.env.SHOW) console.log(JSON.stringify(seen, null, 1));
+
+    for (const [name, now] of Object.entries(seen)) assert.ok(Math.abs(now.lengths[1] / now.lengths[0] - 1) < 0.02, 'The picture of the file is as long as the file: ' + name + ' ' + now.lengths);
+    assert.deepEqual([seen.stance.h1, seen.stance.ground, seen.stance.on], ['120px', 'rgb(16, 24, 32)', []], 'A look that hangs on a class of the page.');
+    assert.match(seen.stance.css, /font-size:[^;]*120px/, 'The new page has it too.');
+    assert.deepEqual(['remote', 'fonts', 'script', 'screen'].map(name => seen[name].unread), ['some', undefined, 'most', undefined]);
+    assert.ok(seen.screen.note === '10vh' && seen.screen.words.includes('5vh sea'), 'Only the look is changed for the picture.');
+    assert.deepEqual(seen.reveal.sight, [true, true, false], 'Parts that wait for scrolling are in the picture, those for the pointer are not.');
+    assert.ok(seen.twice.links.includes('/large') || seen.twice.report.some(line => line.includes('Book now → /large')), 'The same words that lead elsewhere: ' + JSON.stringify(seen.twice));
+    assert.equal(seen.twice.links.filter(to => /small/.test(to)).length, 1, 'A second copy of the same link stays out.');
+    for (const line of ['missing text Free for members until March · We never share your address.', 'missing link Privacy terms → /privacy', 'missing photo Badge']) assert.ok(seen.form.report.includes(line), line + JSON.stringify(seen.form.report));
+    assert.ok(seen.form.counts.texts[1] - seen.form.counts.texts[0] === 3 && seen.form.counts.photos[1] === 1 && seen.form.counts.links[1] - seen.form.counts.links[0] === 1, 'They count: ' + JSON.stringify(seen.form.counts));
+    // Sections under each other stay a column, however many there are.
+    const own = seen.long.sections.split(' ').map(name => new RegExp('\\.' + name + '\\{[^}]*grid-template-rows').test(seen.long.css));
+    assert.ok(!own.includes(true), 'Thirty sections and a line to press.');
+    assert.deepEqual(seen.absent.without, [1, 0, 0], 'A photo that is not in the folder is missed in its section.');
+    assert.ok(seen.sold.report.some(line => line.includes('Sold out')), 'A mark under the pointer is in the list: ' + seen.sold.report);
+    assert.ok(seen.fading.report.length >= 0 && seen.escape.css, 'Neither stops the import.');
+    console.log('File look: read from the page itself, drawn as visitors see it, and said when it can’t be.');
+} finally {
+    await browser.close();
+}

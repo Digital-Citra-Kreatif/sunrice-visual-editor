@@ -136,7 +136,7 @@ export function structure(frame: HTMLElement, from: Map<Element, Element>, words
     for (const el of frame.querySelectorAll('[data-shape]')) {
         const own = first(el);
         if (!own || !boxes.get(el)!.every(look => !look || look.faint)) continue;
-        if (Array.from(el.parentElement!.children).some(other => other !== el && other.textContent?.trim() && first(other) && !first(other)!.faint && area(shared(first(other)!, own)) > 0.2 * area(own))) el.remove();
+        if (Array.from(el.parentElement!.children).some(other => other !== el && other.textContent?.trim() && first(other) && !first(other)!.faint && area(shared(first(other)!, own)) > 0.2 * area(own))) { dropped.push(el); el.remove(); }
     }
     for (const el of Array.from(closed)) {
         if (!closed.has(el) || !frame.contains(el) || closed.has(el.parentElement!) || folded.includes(el)) continue;
@@ -219,6 +219,8 @@ export function structure(frame: HTMLElement, from: Map<Element, Element>, words
 
     // What nothing here opens is not lost: one line to press at the end of its section has it.
     for (const [band, parts] of rest) {
+        // It went with the photo that took its turn, and is in the list with that.
+        if (!frame.contains(band)) continue;
         const text = parts.map(part => part.textContent).join(' ').trim();
         const seen = new Set(Array.from(frame.querySelectorAll('img')).filter(img => !parts.some(part => part.contains(img))).map(img => img.getAttribute('src')));
         const worth = parts.some(part => [part, ...part.querySelectorAll('*')].some(at => at.matches('h1,h2,h3,h4,h5,h6,a[href]') || (at.localName === 'img' && (from.get(at)?.getAttribute('alt') || !seen.has(at.getAttribute('src')))))) || text.split(/\s+/).length >= 8;

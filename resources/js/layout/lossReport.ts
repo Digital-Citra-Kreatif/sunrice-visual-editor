@@ -19,6 +19,18 @@ const tidy = (text: string | null | undefined) => (text ?? '').replace(/\s+/g, '
 const short = (text: string, limit = 90) => (text.length > limit ? text.slice(0, limit - 1).trimEnd() + '…' : text);
 export const plain = (text: string | null) => (text ?? '').replace(/\s+/g, '').toLowerCase();
 
+/** Where a link leads, however it is written. */
+const goal = (el: Element) => {
+    const to = el.localName === 'a' ? (el.getAttribute('href') ?? '').trim().replace(/^\.\//, '').replace(/^index\.html(?=#|$)/, '').replace(/(?<=.)\/$/, '') : '';
+    return to && to !== '#' ? 'to:' + to : '';
+};
+/** The words that stand between the fields of a form. */
+export function between(form: Element): Text[] {
+    const texts = document.createTreeWalker(form, NodeFilter.SHOW_TEXT), found: Text[] = [];
+    while (texts.nextNode()) if (/[\p{L}\p{N}]/u.test(texts.currentNode.textContent ?? '') && !texts.currentNode.parentElement!.closest('label,button,select,textarea,script,style,svg,template,dialog,[role=button],[role=dialog]')) found.push(texts.currentNode as Text);
+    return found;
+}
+
 /** Everything a visitor sees at once, so that a hidden second copy of it can be told apart from content of its own. */
 export function visible(root: ParentNode): (el: Element) => boolean {
     const seen = new Set<string>();
@@ -26,6 +38,7 @@ export function visible(root: ParentNode): (el: Element) => boolean {
         if (node.nodeType === 3) seen.add(plain(node.textContent));
         else if (node.nodeType !== 1) node.childNodes.forEach(walk);
         else if (!(node as Element).matches(hard + ',' + quiet)) {
+            if (goal(node as Element)) seen.add(goal(node as Element));
             if ((node as Element).localName === 'img') seen.add('src:' + (node as Element).getAttribute('src'));
             node.childNodes.forEach(walk);
         }
@@ -33,6 +46,8 @@ export function visible(root: ParentNode): (el: Element) => boolean {
     return el => {
         const images = el.localName === 'img' ? [el] : Array.from(el.querySelectorAll('img'));
         if (images.some(img => !seen.has('src:' + img.getAttribute('src')))) return false;
+        // The same words that lead elsewhere are another link.
+        if ([el, ...el.querySelectorAll('a[href]')].some(link => goal(link) && !seen.has(goal(link)))) return false;
         const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
         while (texts.nextNode()) if (!seen.has(plain(texts.currentNode.textContent))) return false;
         return true;
@@ -75,7 +90,7 @@ function file(path: string | null): string {
 const named = (el: Element) => short(tidy(el.getAttribute('aria-label') || el.getAttribute('title') || el.querySelector('svg title')?.textContent || el.querySelector('img')?.getAttribute('alt')) || (el.querySelector('img') ? 'Photo without a name' : 'Icon without a name'), 80);
 
 export function lossReport(root: DocumentFragment, indices: WeakMap<Node, number>, values: string[], styles: string[],
-    used: { text: Set<number>; images: Set<number> }, fates: Map<Element, Fate>, unmatched: (id: number) => boolean, sketched = new Set<Element>()): Loss[] {
+    used: { text: Set<number>; images: Set<number> }, fates: Map<Element, Fate>, unmatched: (id: number) => boolean, sketched = new Set<Element>(), elsewhere: (link: Element) => string = () => ''): Loss[] {
     const found = new Map<string, Loss & { parts: string[] }>();
     // One line for each thing that is gone, not one for each of its words.
     function add(status: Loss['status'], kind: Loss['kind'], what: string, at: Element, todo: string, group?: Element) {
@@ -100,7 +115,9 @@ export function lossReport(root: DocumentFragment, indices: WeakMap<Node, number
         if (!el || popup) continue;
         const cause = el.closest(quiet);
         const text = tidy(values[i]);
-        if (arrived.has(plain(text))) add('repeat', 'text', text, el, 'It was in the file twice, so it is on the page once.', cause ?? el);
+        const link = el.closest('a[href]'), lost = link && elsewhere(link);
+        if (lost && arrived.has(plain(text))) add('missing', 'link', short(text) + ' → ' + short(lost, 60), el, 'These words are on the page, but this link leads elsewhere. Add it on the canvas.', link);
+        else if (arrived.has(plain(text))) add('repeat', 'text', text, el, 'It was in the file twice, so it is on the page once.', cause ?? el);
         else if (cause) add('missing', 'text', text, el, 'The file hides this text. If visitors should read it, add it on the canvas.', cause);
         else add('missing', 'text', text, el, 'Add this text on the canvas.', el.closest('button,a,p,li') ?? el);
     }
@@ -111,7 +128,8 @@ export function lossReport(root: DocumentFragment, indices: WeakMap<Node, number
         if (i !== undefined && used.images.has(i)) continue;
         if (img.closest('dialog,template,[role=dialog]')) continue;
         if (sketched.has(img)) continue;
-        if (i !== undefined && unmatched(i)) add('missing', 'photo', name, img, 'No photo was chosen for it. Go back to Photos and pick one, or add an image on the canvas.');
+        if (img.closest('form')) add('missing', 'photo', name, img, 'It stood in a form, and forms can’t be imported. Add it on the canvas.');
+        else if (i !== undefined && unmatched(i)) add('missing', 'photo', name, img, 'No photo was chosen for it. Go back to Photos and pick one, or add an image on the canvas.');
         else if (i !== undefined && shown.has(img.getAttribute('src'))) add('repeat', 'photo', name, img, 'The same photo is on the page once already.');
         else if (i !== undefined) add('missing', 'photo', name, img, 'The file hides this photo. If visitors should see it, add it on the canvas.');
         else add('missing', 'photo', name, img, /\.svg$|^data:image\/svg/i.test(img.getAttribute('src') ?? '')
@@ -152,6 +170,10 @@ export function lossReport(root: DocumentFragment, indices: WeakMap<Node, number
     for (const el of root.querySelectorAll('form')) {
         const fields = Array.from(el.querySelectorAll('label,[placeholder],[aria-label]'), item => tidy(item.textContent) || item.getAttribute('placeholder') || item.getAttribute('aria-label') || '').filter(Boolean);
         add('missing', 'form', short(fields.join(', ') || 'Form', 140), el, 'Forms can’t be imported. Link to a page with a form, to WhatsApp or to an email address instead.');
+        for (const text of between(el)) {
+            const link = text.parentElement!.closest('a[href]');
+            add('missing', link ? 'link' : 'text', tidy(text.textContent) + (link ? ' → ' + short(link.getAttribute('href')!, 60) : ''), el, 'It stood in a form, and forms can’t be imported. Add it on the canvas if visitors still need it.', el);
+        }
     }
     for (const el of root.querySelectorAll('input:not([type=hidden]),select,textarea')) {
         if (el.closest('form,dialog,[role=dialog],template')) continue;

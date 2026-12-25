@@ -20,6 +20,12 @@ export type Outline = {
     lengths: (number | undefined)[];
     bands: { name: string; boxes: (Box | undefined)[] }[];
     spots: Spot[];
+    /** How many photos of each section visitors see in the file, and not one like them on the new page. */
+    without?: number[];
+    /** Parts of the file that wait for a script or for scrolling, and are in sight on the new page. */
+    revealed?: Element[];
+    /** How much of the look of the file comes from where it isn't read: another site, or a script. */
+    unread?: 'some' | 'most';
 };
 /** The new page as it is drawn: its length, and the boxes of the parts by their place in the outline. */
 export type Drawn = { length: number; boxes: (Box | undefined)[] };
@@ -70,9 +76,12 @@ export function outline(root: DocumentFragment, frame: Element, from: Map<Elemen
         return { name: el.localName === 'header' ? 'Header' : el.localName === 'footer' ? 'Footer' : title ? '“' + short(title) + '”' : words ? 'The part with “' + short(words) + '”' : 'A part without words', boxes: looks(el)!.map(box) };
     });
     const spots: Spot[] = [];
+    const revealed = new Set<Element>();
     (function walk(el: Element, path: number[], above?: Element) {
         // What can be opened, or slid into sight, isn't where the file had it.
         if (el.matches('[data-menu],[data-shape],[data-spare]')) return;
+        // What lies over something else and is faded away waits for the pointer, or for its turn.
+        for (let up = from.get(el); up && !revealed.has(up); up = up.parentElement ?? undefined) if (looks(up)?.some(look => look?.faint) && looks(up)!.every(look => !look?.loose)) revealed.add(up);
         const photo = el.localName === 'img';
         // Words that stood loose in a part of the file have no part of their own there.
         const source = from.get(el) ?? above;
@@ -84,7 +93,11 @@ export function outline(root: DocumentFragment, frame: Element, from: Map<Elemen
         }
         Array.from(el.children).forEach((child, n) => walk(child, [...path, n], source));
     })(frame, []);
-    return { lengths: measured.page.map(look => look?.height), bands, spots };
+    // Whatever the reason: not in the folder, no photo chosen, or left out here.
+    const kept = new Set(Array.from(frame.querySelectorAll('img'), img => from.get(img)?.getAttribute('src')));
+    const without = sources.map(top => Array.from(top.querySelectorAll('img')).concat(top.matches('img') ? [top as HTMLImageElement] : [])
+        .filter(img => { const own = looks(img); return own?.some(look => look && area(look) >= 1600) && !kept.has(img.getAttribute('src')) && !shy(img, own); }).length);
+    return { lengths: measured.page.map(look => look?.height), bands, spots, without, revealed: Array.from(revealed) };
 }
 
 const screens = ['a computer', 'a tablet', 'a phone'];
@@ -119,6 +132,11 @@ export function compare(file: Outline, drawn: Drawn[]): Verdict {
         }
     };
 
+    file.without?.forEach((count, band) => { if (count) blame(band, 2, count === 1 ? 'a photo of it did not come along' : count + ' photos of it did not come along'); });
+    // Then the file itself is not drawn as visitors see it, and being like it says little.
+    if (file.unread) lines.push((file.unread === 'most' ? 'Most of' : 'Some of') + ' the look of your file comes from another site or from a script, and that can’t be read here. Compare the new page with the real website instead.');
+    if (file.unread === 'most') far = true;
+
     const long: { at: number; key: 'longer' | 'shorter'; size: number }[] = [];
     drawn.forEach(({ length }, at) => {
         const own = file.lengths[at];
@@ -142,6 +160,20 @@ export function compare(file: Outline, drawn: Drawn[]): Verdict {
     say(grown, (n, size, at) => {
         lines.push('The photo “' + short(file.spots[n].name) + '” is drawn ' + times(size) + ' as large as in the file ' + on(at) + '.');
         blame(file.spots[n].band, size, 'a photo is too large');
+    });
+
+    // A photo that didn't load, or shrank away. One that is seen on no screen of the file is no loss.
+    const lost: { at: number; key: number; size: number }[] = [];
+    drawn.forEach(({ boxes }, at) => file.spots.forEach((spot, n) => {
+        const [was, is] = [spot.boxes[at], boxes[n]];
+        if (spot.kind !== 'photo' || spot.shy || !was || area(was) < 1600 || was.x + was.width <= 0 || was.x >= [1440, 820, 390][at]) return;
+        // Of a section that is gone as a whole, that is said below.
+        if (!is && !file.spots.some((other, k) => other.band === spot.band && boxes[k])) return;
+        if (!is || area(is) < area(was) / 5) lost.push({ at, key: n, size: is ? area(was) / Math.max(1, area(is)) : Infinity });
+    }));
+    say(lost, (n, size, at) => {
+        lines.push('The photo “' + short(file.spots[n].name) + '” ' + (size === Infinity ? 'can’t be seen ' : 'is much smaller than in the file ') + on(at) + '.');
+        blame(file.spots[n].band, 2, size === Infinity ? 'a photo is missing' : 'a photo is too small');
     });
 
     // Where each section came to stand, by the parts of it that are drawn.

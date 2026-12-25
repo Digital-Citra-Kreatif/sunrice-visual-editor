@@ -720,7 +720,9 @@ export function dress(frame: HTMLElement, from: Map<Element, Element>, behind: S
     }
     const page = measured.page.map(look => over((look && ground(look).solid) ?? '#ffffff', '#ffffff'));
     wear(frame, 'f', measured.page.map((look, i) => look && new Map([['background-color', page[i]], ['color', readable(hex(look.style.color), page[i], 4.5)]])));
-    shaped.boxes.set(frame, measured.page.map(look => look && { ...look, x: 0, y: 0, width: look.width + 2 * look.x, height: look.height + look.y, style: { ...look.style, ...blank } }) as Looks);
+    // As long as its last part, which a line to press can have moved down.
+    const ends = (i: number) => Math.max(0, ...Array.from(frame.children, child => shaped.boxes.get(child)?.[i]).map(look => look && !look.loose ? bottom(look) : 0));
+    shaped.boxes.set(frame, measured.page.map((look, i) => look && { ...look, x: 0, y: 0, width: look.width + 2 * look.x, height: Math.max(look.height + look.y, ends(i)), style: { ...look.style, ...blank } }) as Looks);
     visit(frame, page, []);
     return { css, left };
 }

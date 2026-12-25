@@ -63,3 +63,27 @@ test('what the file itself hides is not missed', () => {
     for (const page of drawn) page.boxes[1] = undefined;
     assert.equal(compare(plan, drawn).level, 'close');
 });
+
+test('a photo that did not load, or shrank to a dot, is named', () => {
+    const plan = file(), drawn = same(plan);
+    drawn[0].boxes[3] = undefined;
+    drawn[2].boxes[5] = box(20, 1300, 20, 20);
+    const verdict = compare(plan, drawn);
+    assert.equal(compare(plan, [same(plan)[0], same(plan)[1], drawn[2]]).level, 'check');
+    assert.deepEqual(verdict.lines, ['The photo “photo-1.jpg” can’t be seen on a computer.', 'The photo “photo-2.jpg” is much smaller than in the file on a phone.']);
+    assert.deepEqual(verdict.sections.map(({ name, why }) => [name, why.split(' and ')[0]]), [['“Dinner”', 'a photo is too small'], ['“Rooms”', 'a photo is missing']]);
+});
+
+test('a file whose look comes from elsewhere is never called close', () => {
+    const plan = file();
+    const some = compare({ ...plan, unread: 'some' }, same(plan)), most = compare({ ...plan, unread: 'most' }, same(plan));
+    assert.deepEqual([some.level, most.level], ['check', 'far']);
+    assert.match(some.lines[0], /^Some of the look of your file comes from another site/);
+    assert.match(most.lines[0], /^Most of the look/);
+});
+
+test('photos that did not come along are never called close', () => {
+    const plan = file();
+    assert.deepEqual(compare({ ...plan, without: [0, 3, 1] }, same(plan)), { level: 'far', lines: [], sections: [{ name: '“Rooms”', why: '3 photos of it did not come along' }, { name: '“Dinner”', why: 'a photo of it did not come along' }] });
+    assert.equal(compare({ ...plan, without: [0, 1, 0] }, same(plan)).level, 'check');
+});

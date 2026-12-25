@@ -1,5 +1,6 @@
 import { emblem } from './brand';
 import {pageBundle,type PageSelection} from './pageTransfer';
+import type { Outline } from './compare';
 import {
     blankDesign,
     effective,
@@ -29,6 +30,8 @@ const attributes = new Set(
 );
 const escape = (s: string) =>
     s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+/** Sites that only send fonts. Without them the letters differ, and nothing else. */
+const fontHosts = /^(?:https?:)?\/\/(?:fonts\.googleapis\.com|fonts\.bunny\.net|use\.typekit\.net|api\.fontshare\.com|rsms\.me)\//i;
 const pathPattern = /^(?:[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\/)*[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/;
 // Resolve only inside the selected tree. Never fall back to browser URL resolution.
 function local(path: string, sheet = '') {
@@ -59,6 +62,8 @@ export type LocalPage = {
     images: Picture[];
     assets: Map<string, string>;
     validate: (design: LocalDesign) => void;
+    /** The file as visitors see it, on a screen as high as the one it was measured on, however high the frame is. */
+    picture: (values: string[], design: LocalDesign, plan?: Outline) => string;
     render: (values: string[], edit?: boolean, design?: LocalDesign, width?: number) => string;
 };
 
@@ -93,6 +98,8 @@ export async function localPage(files: File[]): Promise<LocalPage> {
     const template = document.createElement('template');
     template.innerHTML = source;
     const root = template.content;
+    // A template drops the outer two tags, and with them the class that half a stylesheet can hang on.
+    const outer = new DOMParser().parseFromString(source, 'text/html');
     if (root.querySelectorAll('*').length > 2000) throw new Error('Use at most 2,000 elements.');
     if (!root.querySelector('main,section,header,h1,article,div,p'))
         throw new Error('Choose a page with visible content.');
@@ -103,7 +110,11 @@ export async function localPage(files: File[]): Promise<LocalPage> {
     let remaining = 24000000;
     function asset(path: string, sheet = '') {
         if (path.startsWith('data:image/svg+xml,') && path.length <= 16000 && !assets.has(path)) {
-            const sanitized = vector(decodeURIComponent(path.slice('data:image/svg+xml,'.length)));
+            const written = path.slice('data:image/svg+xml,'.length);
+            let markup = written;
+            // “100%” in a drawing is no escape. Browsers draw it all the same.
+            try { markup = decodeURIComponent(written); } catch { markup = written.replace(/%([0-7][0-9a-f])/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16))); }
+            const sanitized = vector(markup);
             if (sanitized) assets.set(path, sanitized);
         }
         const url = assets.get(path.startsWith('data:image/svg+xml,') ? path : local(path, sheet));
@@ -143,6 +154,7 @@ export async function localPage(files: File[]): Promise<LocalPage> {
     const order: Element[] = [];
     let measured: Awaited<ReturnType<typeof measure>> | undefined;
     const styles:string[]=[];
+    let unread: Outline['unread'];
     const images: Picture[] = [];
     const presentAlt = new Set<number>();
     const positions = new Map<number, { start: number; id: number; slot: 'src' | 'alt' }[]>();
@@ -225,6 +237,11 @@ export async function localPage(files: File[]): Promise<LocalPage> {
         for (const child of node.childNodes) visit(child, depth + 1, vectorOnly);
         append('</' + tag + '>');
     }
+    /** What the page itself says about its look, without anything that runs. */
+    function stance(el: Element) {
+        return Array.from(el.attributes, ({ name, value }) => name === 'style' ? ' style="' + escape(css(value)) + '"'
+            : /^(class|id|lang|dir)$/.test(name) || (/^(aria|data)-[a-z0-9-]+$/.test(name) && !name.startsWith('data-sv-')) ? ' ' + name + '="' + escape(value) + '"' : '').join('');
+    }
     // Only serialize supported drawing primitives. Never reuse an SVG data
     // URI verbatim, or expose its scripts, links or foreign HTML to the frame.
     let drawings = 0;
@@ -273,10 +290,10 @@ export async function localPage(files: File[]): Promise<LocalPage> {
     }
     const nonce = document.querySelector<HTMLMetaElement>('meta[property=csp-nonce]')?.nonce ?? '';
     const styleTag = /^[a-zA-Z0-9+/_=-]+$/.test(nonce) ? '<style nonce="' + nonce + '"' : '<style';
-    const sheets = root.querySelectorAll('link[rel=stylesheet],style');
+    const sheets = root.querySelectorAll('link[rel~=stylesheet]:not([rel~=alternate]),style');
     if (sheets.length > 8) throw new Error('Use at most eight stylesheets.');
     append(
-        '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' +
+        '<!doctype html><html' + stance(outer.documentElement) + '><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' +
             policy +
             '"><meta name="viewport" content="width=device-width,initial-scale=1">',
     );
@@ -284,6 +301,7 @@ export async function localPage(files: File[]): Promise<LocalPage> {
         // Fonts and styles of other sites are never fetched. The page falls back to its own.
         if (sheet.localName === 'link' && /^(?:https?:)?\/\//i.test(sheet.getAttribute('href')?.trim() ?? '')) {
             notes.add('A stylesheet of another site was left out, such as web fonts');
+            if (!fontHosts.test(sheet.getAttribute('href')!.trim())) unread = 'some';
             continue;
         }
         const href = local(sheet.getAttribute('href') ?? '');
@@ -294,7 +312,11 @@ export async function localPage(files: File[]): Promise<LocalPage> {
         const condition = media ? ' media="' + escape(media) + '"' : '';
         append(styleTag + condition + '>' + css(text, sheet.localName === 'link' ? href : '') + '</style>');
     }
-    append('</head><body>');
+    // Classes that no stylesheet here knows get their look from another site, or from a script.
+    const known = new Set(Array.from(styles.join('\n').matchAll(/\.([a-z_-][\w-]*)/gi), ([, name]) => name));
+    const worn = new Set(Array.from(root.querySelectorAll('[class]')).filter(el => !el.closest('svg,template')).flatMap(el => Array.from(el.classList)));
+    if (worn.size >= 8 && Array.from(worn).filter(name => !known.has(name)).length > worn.size * 0.6) unread = 'most';
+    append('</head><body' + stance(outer.body) + '>');
     for (const child of root.childNodes) visit(child, 0);
     append('</body></html>');
     const validate = (design: LocalDesign) => validateDesign(design, parts.length, images, raster, remaining);
@@ -304,12 +326,22 @@ export async function localPage(files: File[]): Promise<LocalPage> {
         files: selected,
         page(selection, look = true, paint){
             validate(selection.design);
-            return pageBundle(root,indices,styles,images,selection,logos,look ? measured : undefined,measured,paint);
+            const data = pageBundle(root,indices,styles,images,selection,logos,look ? measured : undefined,measured,paint);
+            if (data.plan && unread) data.plan.unread = unread;
+            return data;
         },
         async measure(widths) {
             measured ??= await measure(opened.render(parts.map(part => part.value)), order, widths);
         },
         validate,
+        picture(values, design, plan) {
+            // In a frame as high as the page, a part “as high as the screen” would be as high as the page.
+            const steady = opened.render(values, false, design)
+                .replace(/<style[^>]*>[^<]*|\sstyle="[^"]*"/g, look => look.replace(/data:[^"'()\s]*|(?<![\w.]|\w-)(\d*\.?\d+)[sld]?vh\b/g, (all, size) => size ? Number(size) * 9 + 'px' : all));
+            // Scripts don't run in it, so what they would bring into sight is shown.
+            const shown = Array.from(plan?.revealed ?? [], el => order.indexOf(el)).filter(n => n >= 0).map(n => '[data-sv-n="' + n + '"]{opacity:1!important;transform:none!important}').join('');
+            return steady.replace('</head>', () => styleTag + '>' + (measured?.woken ?? '') + shown + '</style></head>');
+        },
         parts,
         source: encode(new Uint8Array(digest)),
         notes: [...notes],
