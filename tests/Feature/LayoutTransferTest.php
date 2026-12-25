@@ -348,7 +348,7 @@ it('keeps the name of a version, and says which site it came from', function () 
     expect($version['name'])->toBe('Harvest campaign')->and($version['origin']['host'])->toBe('localhost');
 });
 
-it('explains a file that is signed but not a layout', function (Closure $break) {
+it('explains a file that is signed but not a layout', function (Closure $break, string $reason = 'does not hold a complete page layout') {
     ($this->export)($this->imported, $this->workspace);
     LayoutFile::read($this->file, function (array $layout) use (&$whole): void {
         $whole = $layout;
@@ -359,7 +359,7 @@ it('explains a file that is signed but not a layout', function (Closure $break) 
     File::put($this->file, 'sunrice-layout-1 '.hash_hmac('sha256', "sunrice-layout-1\n".$manifest, str_repeat('k', 32))."\n".$manifest."\n");
     $pictures = Media::query()->count();
     [$code, $says] = ($this->receive)();
-    expect($says)->toContain('does not hold a complete page layout')->and($code)->toBe(1)
+    expect($says)->toContain($reason)->and($code)->toBe(1)
         ->and(DB::table('sve_layout_revisions')->count())->toBe(0)->and(Media::query()->count())->toBe($pictures);
 })->with([
     'no JSON' => [fn (): string => '{"schema":'],
@@ -377,6 +377,7 @@ it('explains a file that is signed but not a layout', function (Closure $break) 
     'a picture that is not in it' => [fn (array $layout): array => ['pictures' => []] + $layout],
     'sections that are words' => [fn (array $layout): array => ['tree' => ['hero']] + $layout],
     'sections without children' => [fn (array $layout): array => ['tree' => [['type' => 'hero']]] + $layout],
+    'frames of two editions' => [fn (array $layout): array => ['tree' => array_map(fn (int $edition): array => ['edition' => $edition, 'element' => 'div', 'id' => 'f5ed1700-'.substr((string) Str::uuid(), 9), 'children' => []] + $layout['tree'][0], [3, 2])] + $layout, 'This page has parts of two imports'],
 ]);
 
 it('receives a release that was exported again', function () {
