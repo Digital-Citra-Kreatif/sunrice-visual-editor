@@ -59,8 +59,9 @@ export class LayoutHints {
         const cols = style.gridTemplateColumns && tracks(style.gridTemplateColumns);
         if (tag === 'li' && /^[2-6][0-9]{2}px$/.test(style.height) && style.position === 'relative')
             css += 'min-height:' + style.height + ';';
-        if (cols && (style.display === 'grid' || (!style.display && media))) {
-            grid = 'display:grid;grid-template-columns:' + cols + ';';
+        if (!style.display || style.display === 'grid') {
+            if (style.display === 'grid') grid += 'display:grid;';
+            if (cols) grid += 'grid-template-columns:' + cols + ';';
             if (small.test(style.columnGap)) grid += 'column-gap:' + style.columnGap + ';';
             if (small.test(style.rowGap)) grid += 'row-gap:' + style.rowGap + ';';
         }
@@ -135,7 +136,8 @@ export class LayoutHints {
             !next.dataset.cover &&
             ['div', 'section'].includes(next.localName) &&
             (!next.dataset.flow || next.dataset.flow === 'metrics') &&
-            matches.some((h) => h.grid && !h.media);
+            matches.some((h) => !h.media && h.grid.includes('display:grid;')) &&
+            matches.some((h) => !h.media && h.grid.includes('grid-template-columns:'));
         const sections = next.localName === 'section' && !next.dataset.cover && !next.dataset.flow;
         const blocks = matches
             .sort((a, b) => a.specificity - b.specificity || a.order - b.order)
@@ -155,7 +157,8 @@ export class LayoutHints {
                 const rule = '.' + token + '{' + body + '}';
                 this.rules.push(media ? '@media ' + media + '{' + rule + '}' : rule);
             }
-            if (grid && !matches.some((h) => h.grid && /^\(max-width: [3-9]\d\dpx\)$/.test(h.media)))
+            // The media condition already passed the width-only check in staticPage.
+            if (grid && !matches.some((h) => h.grid.includes('grid-template-columns:') && h.media.startsWith('(max-width:')))
                 this.rules.push('@media (max-width:600px){.' + token + '{grid-template-columns:1fr}}');
         }
         if (grid) next.classList.remove('split', 'items', 'grid');

@@ -36,7 +36,7 @@ test('generated grid rules reuse a private class and preserve responsive overrid
     for (let i = 0; i < 20; i++) hints.apply(element('section', ['outer']), target('section'));
     assert.deepEqual(hints.rules, [
         '.detail0{display:grid;grid-template-columns:1fr 0.5fr;column-gap:24px;}',
-        '@media (max-width: 720px){.detail0{display:grid;grid-template-columns:1fr;}}',
+        '@media (max-width: 720px){.detail0{grid-template-columns:1fr;}}',
     ]);
 });
 
@@ -86,7 +86,24 @@ test('a shadow may omit zero spread but cannot add spread or a second layer', ()
         const hints = new LayoutHints();
         hints.inspect('.tile', style({ boxShadow: base + suffix }), '');
         hints.apply(element('div', ['tile']), target('div'));
-        const expected = ['',' 0px'].includes(suffix) ? ['.detail0{box-shadow:0px 5px 12px rgba(10, 20, 30, 0.5);}'] : [];
+        const expected = ['', ' 0px'].includes(suffix) ? ['.detail0{box-shadow:0px 5px 12px rgba(10, 20, 30, 0.5);}'] : [];
         assert.deepEqual(hints.rules, expected);
     }
+});
+
+test('separate grid gaps do not create grids or override a four-digit breakpoint', () => {
+    const hints = new LayoutHints();
+    hints.inspect('.cards', style({ display: 'grid' }), '');
+    hints.inspect('.cards', style({ gridTemplateColumns: 'repeat(3, 1fr)' }), '');
+    hints.inspect('.cards', style({ gridTemplateColumns: '1fr 1fr' }), '(max-width: 1024px)');
+    hints.inspect('.compact', style({ columnGap: '8px', rowGap: '8px' }), '(max-width: 720px)');
+    hints.apply(element('div', ['compact']), target('div'));
+    assert.deepEqual(hints.rules, []);
+    hints.apply(element('div', ['cards', 'compact']), target('div'));
+    assert.deepEqual(hints.rules, [
+        '.detail0{display:grid;}',
+        '.detail0{grid-template-columns:repeat(3,1fr);}',
+        '@media (max-width: 1024px){.detail0{grid-template-columns:1fr 1fr;}}',
+        '@media (max-width: 720px){.detail0{column-gap:8px;row-gap:8px;}}',
+    ]);
 });
