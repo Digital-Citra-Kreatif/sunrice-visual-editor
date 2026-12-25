@@ -55,7 +55,7 @@ export function Sections({ tree, fields, media, cards, inline, saveTitle, remain
                 const image = inline && pictureOf(inline, source);
                 const controls = <div className="sve-layout-fields">
                     {section.fonts && <button type="button" onClick={() => patch({ fonts: undefined })}>Remove site fonts ({section.fonts.split(',').join(', ')})</button>}
-                    {section.emblem && <button type="button" onClick={() => patch({ emblem: undefined })}>Remove logo or icon</button>}
+                    {section.emblem && <button type="button" onClick={() => patch({ emblem: undefined, quiet: undefined })}>Remove logo or icon</button>}
                     {section.flow && section.flow !== 'rail' && <button type="button" onClick={() => patch({ flow: undefined })}>Remove imported section layout</button>}
                     {section.cover && <button type="button" onClick={() => patch({ cover: undefined })}>Move cover image into page flow</button>}
                     {inline?.bindings && <Bindings node={section} inline={inline} patch={patch}/>}

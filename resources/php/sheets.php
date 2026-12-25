@@ -98,7 +98,7 @@ function declarations(string $text, string $where, array &$warnings, array $cons
             $name = str_starts_with(strtolower($value), 'linear-gradient(') ? 'background-image' : 'background-color';
         }
         $token = FragmentStyle::parse($name, $value);
-        if (! $token) {
+        if (! $token || (! PLACED && FragmentStyle::placed($name, $token))) {
             $warnings[] = "$where · $name omitted (unsupported property or value)";
 
             continue;

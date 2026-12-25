@@ -121,6 +121,9 @@ function MobileMenu({ nodes, inline }: { nodes: Section[]; inline: Inline }) {
     </details> : null;
 }
 
+/** Whether a link that leads somewhere is in it: then the page does not fold on it (Responsive::decorate). */
+const leads = (node: Section): boolean => !node.hidden && ((node.element === 'a' && !!node.href) || node.children.some(leads));
+
 /** Whether this layer is the selected one, or has it inside. */
 const holds = (node: Section, id: string): boolean => node.id === id || node.children.some(child => holds(child, id));
 
@@ -196,7 +199,7 @@ export function Element({ node, inline, editor, sampleWidth }: FragmentProps) {
     }
     if (node.shape) return <div {...attrs} aria-hidden={editor ? undefined : true} tabIndex={editor ? -1 : undefined}>{node.emblem && <Mark raw={node.emblem}/>}</div>;
     if (node.menu) return <div {...attrs} tabIndex={editor ? -1 : undefined}><button type="button" tabIndex={-1} aria-label="Menu"><span aria-hidden="true"/></button></div>;
-    if (node.fold && node.children.length > 1) {
+    if (node.fold && node.children.length > 1 && !node.children[0].hidden && !leads(node.children[0])) {
         // On the canvas it opens for as long as something in it is selected, so that all of it can be edited.
         const open = node.fold === 'open' || (!!editor && holds(node, editor.selected));
         const [first, ...rest] = node.children;

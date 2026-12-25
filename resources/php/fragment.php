@@ -210,6 +210,8 @@ if (! $root || libxml_get_errors()) {
 if ($blocked) {
     reject('Remove blocked content. '.implode(' • ', $blocked));
 }
+// Parts are placed over each other only in pages whose sections hold what lies in them.
+define('PLACED', ($root['children'][0]['attrs']['edition'] ?? null) === '3');
 applySheets($root, $files, $links, $warnings);
 if (array_diff_key($aliases, $paths)) {
     reject('Remove image mappings not used by this fragment.');

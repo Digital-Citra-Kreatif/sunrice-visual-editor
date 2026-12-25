@@ -260,7 +260,7 @@ final class FragmentStyle
             'shadow' => "{$a}px {$b}px {$c}px #$d",
             'gradient' => "linear-gradient({$a}deg,#$b,#$c)",
             'lines' => "$a / $b",
-            'rows' => implode(' ', array_map(static fn ($x) => is_int($x) ? "minmax({$x}px,auto)" : (str_ends_with($x, 'fr') ? 'minmax('.str_replace('-', 'px,', $x).')' : $x), array_slice($t, 1))),
+            'rows' => implode(' ', array_map(static fn ($x) => is_int($x) ? "minmax({$x}px,auto)" : (str_ends_with((string) $x, 'fr') ? 'minmax('.str_replace('-', 'px,', (string) $x).')' : $x), array_slice($t, 1))),
             'spans' => implode(' ', array_map(static fn ($x) => str_ends_with((string) $x, 'fr') ? "minmax(0,$x)" : $x, array_slice($t, 1))),
             'blend' => "linear-gradient({$a}deg,".implode(',', array_map(static fn ($x) => '#'.strtr((string) $x, '-', ' ').'%', array_slice($t, 2))).')',
             'fluid' => "clamp({$a}px,{$b}vw,{$c}px)",
@@ -305,13 +305,26 @@ final class FragmentStyle
     }
 
     // Recompile and parse again to reject forged tags, units, arity or values.
+    /**
+     * Places, layers and what else only pages of edition 3 have: their sections hold what lies in them,
+     * and other pages have nothing that would.
+     *
+     * @param  list<int|float|string>  $tokens
+     */
+    public static function placed(string $name, array $tokens): bool
+    {
+        return isset(self::LINES[$name]) || in_array($name, ['grid-template-rows', 'justify-self', 'white-space', 'z-index', 'opacity'], true)
+            || in_array($tokens[0] ?? null, ['spans', 'blend'], true)
+            || (in_array($name, ['display', 'grid-template-columns'], true) && $tokens === ['choice', 'none']);
+    }
+
     public static function valid(mixed $map): bool
     {
         if (! is_array($map) || count($map) > 32) {
             return false;
         }
         foreach ($map as $name => $tokens) {
-            if (! is_string($name) || strlen($name) > 32 || ! is_array($tokens) || ! array_is_list($tokens) || count($tokens) < 2
+            if (! is_string($name) || strlen($name) > 32 || ! is_array($tokens) || ! array_is_list($tokens) || count($tokens) < 2 || ! is_string($tokens[0])
                 || count($tokens) > (['rows' => 25, 'spans' => 13, 'blend' => 6][$tokens[0]] ?? 5)) {
                 return false;
             }

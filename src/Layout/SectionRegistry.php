@@ -13,6 +13,8 @@ final class SectionRegistry
 
     private int $emblems = 0;
 
+    private bool $placed = false;
+
     private const MAX_NODES = 500;
 
     private const PROPERTIES = [
@@ -45,6 +47,23 @@ final class SectionRegistry
         }
 
         return $this->nodes($input, $fields, $ids);
+    }
+
+    /** @param array<string,mixed> $data */
+    private static function places(array $data): bool
+    {
+        if (array_intersect_key($data, ['shape' => true, 'menu' => true, 'fold' => true, 'quiet' => true]) !== [] || ($data['flow'] ?? null) === 'rail') {
+            return true;
+        }
+        foreach ([$data['paint'], ...array_column($data['cascade'] ?? [], 2), ...array_values($data['edits'] ?? [])] as $paint) {
+            foreach ($paint as $name => $tokens) {
+                if (FragmentStyle::placed($name, $tokens)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -102,6 +121,17 @@ final class SectionRegistry
                 }
                 $lastCascade = $data['cascade'] ?? null;
                 $extra = ['element' => $element, 'paint' => $data['paint']] + array_intersect_key($data, ['cascade' => true, 'edits' => true]);
+            }
+            // Only the outer frame of edition 3 holds parts that lie over each other.
+            if ($depth === 1) {
+                $this->placed = ($data['edition'] ?? null) === 3;
+            }
+            if (! $this->placed && isset($extra['element']) && self::places($data)) {
+                throw ValidationException::withMessages(['tree' => 'Only pages of edition 3 have parts that lie over each other, fold or open a menu.']);
+            }
+            // The frame is what holds the page together: it is no part itself.
+            if ($depth === 1 && array_intersect_key($data, ['shape' => true, 'menu' => true, 'fold' => true]) !== []) {
+                throw ValidationException::withMessages(['tree' => 'The outer frame of a page can’t be a shape, a menu button or a folding text.']);
             }
             if (array_key_exists('anchor', $data)) {
                 if (! isset($extra['element']) || $type !== 'fragment' || ! is_string($data['anchor'])

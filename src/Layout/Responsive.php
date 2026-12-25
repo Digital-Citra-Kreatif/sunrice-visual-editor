@@ -101,7 +101,7 @@ final class Responsive
             if (in_array($node['element'], ['header', 'nav'], true) && ! isset($node['masthead'])) {
                 $node['children'] = self::buttons($node['children'], self::named($node['children']));
             }
-            if (isset($node['fold']) && (count($node['children']) < 2 || self::menu([$node['children'][0]]) !== [])) {
+            if (isset($node['fold']) && (count($node['children']) < 2 || ($node['children'][0]['hidden'] ?? false) || self::menu([$node['children'][0]]) !== [])) {
                 unset($node['fold']);
             }
             if (isset($node['cover'])) {
@@ -205,7 +205,8 @@ final class Responsive
     {
         foreach ($nodes as &$node) {
             if (($node['menu'] ?? null) === true) {
-                $node['links'] = array_values(array_unique($links, SORT_REGULAR));
+                // A navigation in a header comes later, and its button has the links of the whole header.
+                $node['links'] ??= array_values(array_unique($links, SORT_REGULAR));
             }
             $node['children'] = self::buttons($node['children'], $links);
         }
@@ -225,8 +226,11 @@ final class Responsive
         $listed = [];
         $collect = static function (array $nodes) use (&$collect, &$listed): void {
             foreach ($nodes as $node) {
+                if ($node['hidden'] ?? false) {
+                    continue;
+                }
                 if (($node['element'] ?? null) === 'nav') {
-                    array_push($listed, ...self::menu([$node]));
+                    array_push($listed, ...self::menu([$node], false));
                 } else {
                     $collect($node['children']);
                 }
@@ -235,7 +239,7 @@ final class Responsive
         $collect($nodes);
         $places = array_diff(array_column($listed, 'href'), ['#']);
 
-        return array_values(array_filter(self::menu($nodes), static fn (array $link): bool => in_array($link, $listed, true) || ! in_array($link['href'], $places, true)));
+        return array_values(array_filter(self::menu($nodes, false), static fn (array $link): bool => in_array($link, $listed, true) || ! in_array($link['href'], $places, true)));
     }
 
     /**
@@ -244,17 +248,18 @@ final class Responsive
      * @param  list<array<string,mixed>>  $nodes
      * @return list<array{href:string,label:string}>
      */
-    private static function menu(array $nodes): array
+    private static function menu(array $nodes, bool $skips = true): array
     {
         $links = [];
         foreach ($nodes as $node) {
-            if ($node['hidden'] ?? false) {
+            // “Skip to content” is for the keyboard, and no page of the menu.
+            if (($node['hidden'] ?? false) || (! $skips && isset($node['skip']))) {
                 continue;
             }
             if (($node['element'] ?? null) === 'a' && $node['href'] !== '') {
                 $links[] = ['href' => $node['href'], 'label' => $node['label']];
             }
-            array_push($links, ...self::menu($node['children']));
+            array_push($links, ...self::menu($node['children'], $skips));
         }
 
         return $links;

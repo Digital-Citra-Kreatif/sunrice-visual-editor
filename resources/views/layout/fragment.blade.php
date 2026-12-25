@@ -14,10 +14,10 @@
 </picture>
 @endisset
 @elseif (isset($node['shape']))
-<div class="sv-element sv-shape sv-e-{{ $node['id'] }}" aria-hidden="true">@isset($node['mark'])@include('sunrice-visual-editor::layout.mark', ['mark' => $node['mark']])@endisset</div>
+<div class="sv-element sv-shape sv-e-{{ $node['id'] }}"@isset($node['anchor']) id="{{ $node['anchor'] }}"@endisset aria-hidden="true">@isset($node['mark'])@include('sunrice-visual-editor::layout.mark', ['mark' => $node['mark']])@endisset</div>
 @elseif (($node['menu'] ?? null) === true)
 @if (!empty($node['links']))
-<div class="sv-element sv-menu-button sv-e-{{ $node['id'] }}"><button type="button" popovertarget="sv-menu-{{ $node['id'] }}" aria-label="Menu"><span aria-hidden="true"></span></button>
+<div class="sv-element sv-menu-button sv-e-{{ $node['id'] }}"@isset($node['anchor']) id="{{ $node['anchor'] }}"@endisset><button type="button" popovertarget="sv-menu-{{ $node['id'] }}" aria-label="Menu"><span aria-hidden="true"></span></button>
 <nav popover autofocus tabindex="-1" id="sv-menu-{{ $node['id'] }}" aria-label="Menu"><button type="button" popovertarget="sv-menu-{{ $node['id'] }}" popovertargetaction="hide" aria-label="Close menu">×</button>@foreach ($node['links'] as $link)<a{!! \Sunrice\VisualEditor\Layout\LinkTarget::attributes($link['href']) !!}>{{ $link['label'] }}</a>@endforeach</nav></div>
 @endif
 @elseif (isset($node['fold']))

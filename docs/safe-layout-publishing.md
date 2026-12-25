@@ -649,8 +649,10 @@ and has its own look and place. The server accepts these besides what other page
 list: `data-shape` (a colour or small drawing, with nothing in it), `data-menu` (the menu button of a
 header), `data-fold` (`shut` or `open`), `data-quiet` (a link that shows only its icon), `data-flow="rail"`,
 and in styles `grid-column` and `grid-row` up to 12 columns and 24 rows, rows of up to 20,000 px, `z-index`
-0–9 and `opacity` from 0.05. A section clips what is in it and layers only within itself, so nothing of a
-page can lie over another section or the admin.
+0–9 and `opacity` from 0.05. They are refused outside edition 3. The outer frame clips the
+page and layers only within itself, so nothing of a page can lie over the admin or what is around it. The parts of
+a section are layered among themselves; sections share the frame, so that a header can stand on the photo of the
+section below it.
 
 In editions 2 and 3 photos carry their width and height and the media library's smaller copies. The first
 two load at once, the others when they come near.

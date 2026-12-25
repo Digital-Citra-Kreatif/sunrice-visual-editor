@@ -48,6 +48,51 @@ it('lists the pages of a header menu once, without the logo or a button that lea
         ->and($menu('<a href="/">Studio</a><a href="/book">Book now</a>'))->toBe(['Studio' => '/', 'Book now' => '/book']);
 });
 
+it('gives the menu button the links of its whole header, wherever it stands', function () {
+    $menu = function (string $page): string {
+        preg_match('/<nav popover.*?<\/nav>/s', $page, $nav);
+
+        return $nav[0] ?? '';
+    };
+    $page = ($this->draw)('<div data-edition="3"><header><a data-skip="true" href="#sv-target-1">Skip to content</a><nav><a href="/work">Work</a></nav><nav><div data-menu="true"></div></nav></header><main data-anchor="sv-target-1"><p>x</p></main></div>')['html'];
+    expect($menu($page))->toContain('>Work<')->not->toContain('Skip to content');
+    // A link that only a hidden part names as well stays.
+    $tree = ($this->tree)('<div data-edition="3"><header><nav><a href="/book">Book a room</a></nav><a href="/book">Book</a><div data-menu="true"></div></header></div>');
+    $tree[0]['children'][0]['children'][0]['hidden'] = true;
+    $scope = new Scope('test-site', 'localhost', '/', 'cms.collections.show', 'en', 1, ['1'], ['2'], [], [], []);
+    $page = app(LayoutRenderer::class)->render($scope, ($this->check)($tree), ['@locale' => 'en', '@library' => true])['html'];
+    expect($menu($page))->toContain('>Book<')->not->toContain('Book a room');
+});
+
+it('takes parts that lie over each other only in a page of edition 3', function () {
+    // Pasted into another page they are left out with a warning, as before.
+    $made = (new FragmentImport)->convert('<section><p style="opacity:.5;z-index:3;grid-row:1 3;color:#112233">Text</p></section>', []);
+    expect(json_encode($made['tree']))->not->toContain('z-index', 'opacity', 'grid-row')
+        ->and(implode(' ', $made['warnings']))->toContain('z-index omitted', 'opacity omitted');
+    foreach ([['z-index' => ['number', 9]], ['display' => ['choice', 'none']], ['grid-template-columns' => ['spans', '3fr', '20px']]] as $paint) {
+        $tree = ($this->tree)('<div data-edition="2"><p>Text</p></div>');
+        $tree[0]['children'][0]['paint'] = $paint;
+        expect(fn () => ($this->check)($tree))->toThrow(ValidationException::class, 'Only pages of edition 3');
+        $tree[0]['edition'] = 3;
+        expect(($this->check)($tree))->toHaveCount(1);
+        $tree[0]['children'][0]['paint'] = [];
+        $tree[0]['children'][0]['cascade'] = [[0, 767, $paint]];
+        unset($tree[0]['edition']);
+        expect(fn () => ($this->check)($tree))->toThrow(ValidationException::class, 'Only pages of edition 3');
+    }
+});
+
+it('refuses a frame that is a part, and values of another kind, without an error', function () {
+    foreach (['<div data-edition="3" data-fold="open"><p>a</p><p>b</p></div>', '<div data-edition="3" data-shape="true"></div>'] as $html) {
+        expect(fn () => ($this->check)(($this->tree)($html)))->toThrow(ValidationException::class);
+    }
+    foreach ([['color' => [[], 1]], ['grid-template-rows' => ['rows', 1.5]], ['grid-template-rows' => ['rows', true]], ['grid-template-columns' => ['spans', 1, 2]], ['background-image' => ['blend', 90, 1, 2]], ['opacity' => ['number', '1']]] as $paint) {
+        $tree = ($this->tree)('<div data-edition="3"><p>Text</p></div>');
+        $tree[0]['children'][0]['paint'] = $paint;
+        expect(fn () => ($this->check)($tree))->toThrow(ValidationException::class);
+    }
+});
+
 it('folds a text under its line, unless the line is a link', function () {
     $fold = fn (string $line, string $state = 'shut') => ($this->draw)('<div data-edition="3"><div data-fold="'.$state.'">'.$line.'<p>From nine to five.</p></div></div>')['html'];
     expect($fold('<h3>When are you open?</h3>'))->toMatch('/<details class="sv-element sv-fold sv-e-[a-f0-9-]+"><summary><h3/')->toContain('From nine to five.')
