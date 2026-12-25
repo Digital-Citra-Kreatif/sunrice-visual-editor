@@ -101,6 +101,8 @@ function parts(list: string): string[] {
     }
     return [...found, list.slice(from)];
 }
+/** Classes of a part that has scrolled into sight. */
+const arrived = /^(?:(?:is|has|aos|js)[-_])?(?:in|in[-_]?view(?:port)?|visible|show(?:n|ed)?|seen|animated?|reveal(?:ed)?|appear(?:ed)?|entered|loaded)$/i;
 const dashed = (name: string) => name.replace(/([a-z])([A-Z])/g, '$1-$2');
 /** What stands in a line of words. */
 const flowing = /^(a|abbr|b|bdi|bdo|br|cite|code|data|del|dfn|em|i|ins|kbd|mark|q|s|samp|small|span|strong|sub|sup|time|u|var|svg)$/;
@@ -229,7 +231,7 @@ export async function measure(html: string, order: Element[], widths: { phone: n
             if (box.x > 0 || box.y > 0 || box.width < inner.documentElement.clientWidth || box.height < 900 || el.closest('svg')) continue;
             // Named as one, or a plain sheet of colour. A photo or a first screen the page slides over stays.
             const told = (el.textContent ?? '').trim().length, named = /(?:^|[\s_-])(?:loader|preloader|loading|splash|curtain|spinner)(?:$|[\s_-])/i.test(dashed(el.id + ' ' + el.className));
-            if (told > (named ? 160 : 40) || el.querySelector('h1,h2,h3')) continue;
+            if (told > (named ? 160 : 40) || (el.querySelector('h1,h2,h3') && !(told < 25 && /load|spinner/i.test(el.id + ' ' + el.className) && named && !el.querySelector('img,a')))) continue;
             if (!named && (!/^rgb\(/.test(style.backgroundColor) || style.backgroundImage !== 'none' || el.querySelector('img,svg,a,button'))) continue;
             el.style.setProperty('display', 'none', 'important');
             curtains.add(order[Number(el.dataset.svN)]);
@@ -249,11 +251,11 @@ export async function measure(html: string, order: Element[], widths: { phone: n
         const shows: string[] = [];
         for (const sheet of inner.styleSheets) (function read(rules: CSSRuleList) {
             for (const rule of rules) {
-                if ('selectorText' in rule && parseFloat((rule as CSSStyleRule).style.opacity) > 0.5) shows.push(...parts((rule as CSSStyleRule).selectorText).filter(one => /:(hover|focus|active)/.test(one.replace(/:not\([^)]*\)/g, ''))));
+                if ('selectorText' in rule && parseFloat((rule as CSSStyleRule).style.opacity) >= 0.95) shows.push(...parts((rule as CSSStyleRule).selectorText).filter(one => /:(hover|focus|active)/.test(one.replace(/:not\([^)]*\)/g, ''))));
                 if ('cssRules' in rule) read((rule as CSSGroupingRule).cssRules);
             }
         })(sheet.cssRules);
-        const targets = [...new Set(shows.map(one => one.replace(/:(?:hover|focus-within|focus-visible|focus|active)/g, '').trim()))].filter(one => one && !/[\s>+~]$/.test(one));
+        const targets = [...new Set(shows.map(one => one.replace(/:(?:hover|focus-within|focus-visible|focus|active)/g, '').replace(/:(?:is|where)\([\s,]*\)/g, '').trim()))].filter(one => one && !/[\s>+~]$/.test(one));
         const pointed = new Set<Element>(), dim = new Set<Element>(faint);
         // Or one of a row is chosen, by a class more, and the same part is seen in only one of the two.
         let steps = 100_000;
@@ -263,12 +265,12 @@ export async function measure(html: string, order: Element[], widths: { phone: n
                     if (--steps < 0) return false;
                     if (next === up || next.tagName !== up.tagName || next.classList.length === up.classList.length) continue;
                     const [less, more] = next.classList.length > up.classList.length ? [up, next] : [next, up];
-                    if (![...less.classList].every(name => more.classList.contains(name))) continue;
+                    if (![...less.classList].every(name => more.classList.contains(name)) || [...more.classList].some(name => !less.classList.contains(name) && arrived.test(dashed(name)))) continue;
                     if ([...next.getElementsByTagName(el.tagName)].some(same => { steps--; return same.className === el.className && !dim.has(same); })) return true;
                 }
             return false;
         }
-        for (const el of faint) if (!el.matches('section,article,header,footer,h1,h2,h3') && !el.querySelector('h1,h2,h3,img') && (targets.some(one => { try { return el.matches(one); } catch { return false; } }) || unchosen(el)))
+        for (const el of faint) if (!el.matches('section,article,header,footer,h1,h2,h3') && !el.querySelector('h1,h2,h3,img') && (!el.matches('img,picture,a,button') && targets.some(one => { try { return el.matches(one); } catch { return false; } }) || unchosen(el)))
             pointed.add(order[Number((el as HTMLElement).dataset.svN)]);
         function take(at: number, into: Map<Element, Looks>, wanted: (el: Element) => boolean) {
             const width = screens[at];
