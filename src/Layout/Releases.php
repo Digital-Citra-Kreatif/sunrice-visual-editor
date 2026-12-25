@@ -13,6 +13,9 @@ use Sunrice\VisualEditor\Support\SunriceBridge;
 
 final class Releases
 {
+    /** Where two people who publish at the same moment were tried, in the `databases` job. */
+    public const DATABASES = ['sqlite', 'mysql', 'mariadb', 'pgsql'];
+
     /** Why this site shows no published layout at all, in words for the publishing screen; null when it does. */
     public static function obstacle(Scope $scope): ?string
     {
@@ -20,7 +23,7 @@ final class Releases
             config('sunrice-visual-editor.layout_activation') !== true => 'Publishing from here is switched off for this site.',
             config('sunrice-visual-editor.layout.verified_host') !== $scope->host => 'This address is not the one set up for publishing.',
             ! in_array(app()->environment(), ['local', 'testing', 'staging'], true) => 'Publishing from here works on a local or staging site only.',
-            DB::connection()->getDriverName() !== 'sqlite' => 'Publishing from here doesn’t support this site’s database yet.',
+            ! in_array(DB::connection()->getDriverName(), self::DATABASES, true) => 'Publishing from here doesn’t support this site’s database.',
             self::rendererVersion() === null => 'The version name of this site’s design is missing from its settings.',
             ! SunriceBridge::layoutCacheIsBypassed() => 'The site’s page cache is on, or its security policy blocks the layout’s styles.',
             default => null,

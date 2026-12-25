@@ -14,6 +14,8 @@ use Sunrice\VisualEditor\Tests\Support\WithStarterSite;
  * their own work, and leaving the list ends an approval that isn't published.
  */
 
+pest()->group('databases');
+
 uses(WithStarterSite::class, WithEveryField::class, WithPublishedLayout::class);
 
 beforeEach(function () {

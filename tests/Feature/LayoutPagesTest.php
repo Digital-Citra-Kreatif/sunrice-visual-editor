@@ -21,6 +21,8 @@ use Sunrice\VisualEditor\Tests\Support\WithStarterSite;
  * and releases, and the first page as it was before there were more.
  */
 
+pest()->group('databases');
+
 uses(WithStarterSite::class, WithEveryField::class, WithPublishedLayout::class);
 
 beforeEach(function () {

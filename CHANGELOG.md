@@ -5,6 +5,9 @@ minor version may change behaviour; what changes is said here.
 
 ## Unreleased
 
+- **Publishing layouts works on MySQL, MariaDB and PostgreSQL**, not only on SQLite. When several people
+  publish, restore or save at the same moment, one wins and the others are told to reload. This is
+  tried with real processes on MySQL 8.4, MariaDB 10.11, PostgreSQL 17 and SQLite.
 - **Layouts for more than one page.** `layout.pages` adds pages and languages, each with its own drafts,
   approvals, releases and, where you say so, people. The layout screen gets a list of your pages,
   with what waits for your review or for publishing. A site with one page changes nothing.

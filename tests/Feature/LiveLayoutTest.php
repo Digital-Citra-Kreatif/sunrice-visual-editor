@@ -17,6 +17,8 @@ use Sunrice\VisualEditor\Tests\Support\WithStarterSite;
  * pictures or its texts afterwards.
  */
 
+pest()->group('databases');
+
 uses(WithStarterSite::class, WithEveryField::class, WithPublishedLayout::class);
 
 beforeEach(fn () => $this->setUpPublishedLayout());
