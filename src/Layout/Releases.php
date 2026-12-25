@@ -10,29 +10,71 @@ use Illuminate\Support\Facades\DB;
 use stdClass;
 use Sunrice\VisualEditor\Support\Access;
 use Sunrice\VisualEditor\Support\SunriceBridge;
+use Throwable;
 
 final class Releases
 {
     /** Where two people who publish at the same moment were tried, in the `databases` job. */
     public const DATABASES = ['sqlite', 'mysql', 'mariadb', 'pgsql'];
 
-    /** Why this site shows no published layout at all, in words for the publishing screen; null when it does. */
+    /**
+     * Why visitors get the original page on this site whatever is published,
+     * in words for the publishing screen; null when they get what is live.
+     * What only makes the next publish unsafe is refusal()'s: it takes no page down.
+     */
     public static function obstacle(Scope $scope): ?string
     {
         return match (true) {
             config('sunrice-visual-editor.layout_activation') !== true => 'Publishing from here is switched off for this site.',
             config('sunrice-visual-editor.layout.verified_host') !== $scope->host => 'This address is not the one set up for publishing.',
             ! in_array(app()->environment(), ['local', 'testing', 'staging'], true) => 'Publishing from here works on a local or staging site only.',
+            SunriceBridge::layoutStylesBlocked() => 'The site’s security policy blocks the layout’s styles.',
+            default => null,
+        };
+    }
+
+    /** Why nothing can be published on this site now; null when it can. */
+    public static function refusal(Scope $scope): ?string
+    {
+        return self::obstacle($scope) ?? match (true) {
             ! in_array(DB::connection()->getDriverName(), self::DATABASES, true) => 'Publishing from here doesn’t support this site’s database.',
             self::rendererVersion() === null => 'The version name of this site’s design is missing from its settings.',
-            ! SunriceBridge::layoutCacheIsBypassed() => 'The site’s page cache is on, or its security policy blocks the layout’s styles.',
+            SunriceBridge::layoutCacheForeign() => 'The site keeps whole pages in a way that would go on showing the old layout.',
+            ! self::supportsRateLimiter() => 'The site can’t limit how often people try, because its cache doesn’t keep that count.',
             default => null,
         };
     }
 
     public static function available(Scope $scope): bool
     {
-        return self::obstacle($scope) === null && self::supportsRateLimiter();
+        return self::refusal($scope) === null;
+    }
+
+    /**
+     * Tells the page cache what is live on these pages when it hasn't heard
+     * it yet, after that is committed, and remembers that it was told. A
+     * publish that was interrupted in between is caught up the next time.
+     */
+    public static function settle(Scope ...$scopes): bool
+    {
+        try {
+            $untold = DB::table('sve_layout_active')->whereIn('scope', array_map(static fn (Scope $scope): string => $scope->key(), $scopes))->whereNotNull('epoch')
+                ->where(static fn (Builder $query) => $query->whereNull('announced')->orWhereColumn('announced', '<>', 'epoch'))->pluck('epoch', 'scope');
+            if ($untold->isNotEmpty()) {
+                SunriceBridge::layoutChanged();
+            }
+            foreach ($untold as $scope => $epoch) {
+                DB::table('sve_layout_active')->where(['scope' => $scope, 'epoch' => $epoch])->update(['announced' => $epoch]);
+            }
+        } catch (Throwable $failure) {
+            logger()->error('Visual editor: the page cache could not be told about a published layout', [
+                'pages' => array_map(static fn (Scope $scope): string => $scope->host.$scope->path, $scopes), 'exception' => $failure::class, 'code' => $failure->getCode(),
+            ]);
+
+            return false;
+        }
+
+        return true;
     }
 
     private static function supportsRateLimiter(): bool

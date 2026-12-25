@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { changes, insertSection, removeSection } from '../../resources/js/layout/model.ts';
-import { kind, layerName, moment, ownDevices, versionName } from '../../resources/js/layout/names.ts';
+import { published, kind, layerName, moment, ownDevices, versionName } from '../../resources/js/layout/names.ts';
 
 const node = (id, data = {}, children = []) => ({ id, type: 'hero', title: '', caption: '', field: null, media: null, spacing: 'normal', children, ...data });
 const ids = tree => tree.map(item => item.children.length ? [item.id, ids(item.children)] : item.id);
@@ -68,4 +68,10 @@ test('the change summary names layers in words and never prints stored data', ()
     const [line] = changes([node('x', { title: 'Seeds' })], [node('x', { title: 'Seeds', styles: { phone: { spacing: 'compact' } } })]);
     assert.match(line, /^Seeds · .* changed$/);
     assert.match(changes([node('x', { title: 'Seeds' })], [node('x', { title: 'Seeds', spacing: 'roomy' })])[0], /changed from “normal” to “roomy”/);
+});
+
+test('publishing says so when visitors may not see it yet', () => {
+    assert.equal(published(true, { release: 'a', visible: true }), 'Published. Visitors see this version now.');
+    assert.equal(published(false, { release: null, visible: true }), 'Restored. Visitors see the original page now.');
+    assert.match(published(true, { release: 'a', visible: false }), /^Published\. Visitors may still see the page from before/);
 });

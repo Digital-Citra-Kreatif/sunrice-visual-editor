@@ -86,6 +86,12 @@ jobs:
         env:
           COMPOSER_AUTH: '{"github-oauth": {"github.com": "${{ github.token }}"}}'
 
+      # Sites with the CMS's page cache have it. This package doesn't need it, so it is in no composer.json here.
+      - name: Install the page cache
+        run: .github/run.sh page-cache composer require --dev spatie/laravel-responsecache --no-interaction --no-ansi
+        env:
+          COMPOSER_AUTH: '{"github-oauth": {"github.com": "${{ github.token }}"}}'
+
       - name: Wait for the database
         run: |
           for i in $(seq 60); do

@@ -47,3 +47,10 @@ export function versionName(id: string | null | undefined, savedAt?: string | nu
     const saved = moment(savedAt);
     return saved ? saved + ' · ' + id.slice(0, 6) : 'Version ' + id.slice(0, 6);
 }
+
+/** What to say after publishing or restoring. */
+export function published(fresh: boolean, result: { release: string | null; visible: boolean }): string {
+    const what = fresh ? ['Published.', 'this version'] : ['Restored.', result.release ? 'the earlier version' : 'the original page'];
+    return what[0] + (result.visible ? ' Visitors see ' + what[1] + ' now.'
+        : ' Visitors may still see the page from before for a while. This screen has just tried again; if the page has not changed in a few minutes, ask your developer to clear the site’s page cache.');
+}

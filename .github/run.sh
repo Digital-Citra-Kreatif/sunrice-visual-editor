@@ -19,5 +19,11 @@ name=$1
 shift
 "$@" 2>&1 | tee ".ci/$name.log"
 status=${PIPESTATUS[0]}
+# GitHub answers "too many requests" to downloads when several pull requests are checked at once.
+if [ "$status" -ne 0 ] && [ "$1" = composer ] && grep -q "HTTP/2 429" ".ci/$name.log"; then
+    sleep 45
+    "$@" 2>&1 | tee ".ci/$name.log"
+    status=${PIPESTATUS[0]}
+fi
 [ "$status" -eq 0 ] || touch ".ci/$name.failed"
 exit "$status"

@@ -280,11 +280,12 @@ it('activates a reviewed release atomically and restores the Blade fallback with
     $this->postJson($this->url.'/activate', releaseLayoutBody($id))->assertForbidden();
 
     $this->actingAs($publisher);
+    $version = config('sunrice-visual-editor.layout.renderer_version');
     config(['sunrice-visual-editor.layout_activation' => false]);
     $this->postJson($this->url.'/activate', releaseLayoutBody($id))->assertConflict();
-    config(['sunrice-visual-editor.layout_activation' => true, 'sunrice-cms.cache.pages' => true]);
+    config(['sunrice-visual-editor.layout_activation' => true, 'sunrice-visual-editor.layout.renderer_version' => null]);
     $this->postJson($this->url.'/activate', releaseLayoutBody($id))->assertConflict();
-    config(['sunrice-cms.cache.pages' => false]);
+    config(['sunrice-visual-editor.layout.renderer_version' => $version]);
     $limiter = config('cache.limiter');
     config(['cache.limiter' => 'database']);
     $this->postJson($this->url.'/activate', releaseLayoutBody($id))->assertConflict();
@@ -294,9 +295,9 @@ it('activates a reviewed release atomically and restores the Blade fallback with
 
     auth(Access::guard())->forgetUser();
     $this->get('/')->assertOk()->assertSee('Private caption')->assertSee($preview['html'], false)->assertSee($preview['css'], false)->assertDontSee('Git layout');
-    config(['sunrice-cms.cache.pages' => true]);
+    config(['sunrice-visual-editor.layout.verified_host' => 'elsewhere.test']);
     $this->get('/')->assertOk()->assertSee('Git layout')->assertDontSee('Private caption');
-    config(['sunrice-cms.cache.pages' => false]);
+    config(['sunrice-visual-editor.layout.verified_host' => 'localhost']);
     $revision = DB::table('sve_layout_revisions')->where('id', $id);
     $original = $revision->value('tree');
     $revision->update(['tree' => str_replace('Private caption', 'Unexpected copy', $original)]);
