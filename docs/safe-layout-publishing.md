@@ -212,8 +212,8 @@ the draft a new copy was made from). The editor therefore saves the live page fi
 from it. Otherwise the draft keeps the start it had, and the reviewer and the publisher are warned as below.
 That is also so when the live page can't be saved any more, because a picture of it is gone, say. They are
 warned too when such a draft is put back to the earlier work afterwards. A draft that starts from the live page
-and then brings back only some of the older texts is not told apart from new work: that is what the
-comparison is for. In a tab that was open while the editor was updated, a new draft may warn without need;
+and then brings back only some of the older texts, or a new copy of such a draft with older work in it, is
+not told apart from new work: that is what the comparison is for. In a tab that was open while the editor was updated, a new draft may warn without need;
 reload the editor after an update.
 
 When someone else publishes after a draft was started, its designer sees **The live page is

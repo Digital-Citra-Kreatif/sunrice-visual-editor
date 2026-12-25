@@ -158,6 +158,12 @@ it('keeps warning when a request only says that old work starts from the live pa
     'with new names for its sections' => [fn (Closure $save, string $old, array $page, array $live, Closure $fresh): array => $save($old, $fresh($page))],
     'with the new section of the live page' => [fn (Closure $save, string $old, array $page, array $live): array => $save($old, [...$page, $live[3]])],
     'with new names and a section of the live page' => [fn (Closure $save, string $old, array $page, array $live, Closure $fresh): array => $save($old, [...$fresh($page), $live[0]])],
+    'naming another draft of theirs that is' => [function (Closure $save, string $old, array $page, array $live): array {
+        $copy = (string) Str::uuid();
+        expect($save(null, $live, ['workspace' => $copy])['release'])->not->toBeNull();
+
+        return $save($old, $page, ['source' => $copy]);
+    }],
     'after the live page was saved in between' => [fn (Closure $save, string $old, array $page, array $live): array => $save($save($old, $live)['id'], $page)],
     'the same, with new names' => [fn (Closure $save, string $old, array $page, array $live, Closure $fresh): array => $save($save($old, $live)['id'], $fresh($page))],
     ...array_map(fn (Closure $tree): array => [function (Closure $save, string $old, array $page, array $live, Closure $fresh) use ($tree): array {

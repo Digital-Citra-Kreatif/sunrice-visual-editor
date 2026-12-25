@@ -74,7 +74,7 @@ final readonly class SaveLayoutDraft
         }
         $answer = $release;
         if (is_string($release) && $received === null && ! $import) {
-            [$release, $known] = $this->started($scope, $actor, $workspace, $base, $source ?: $workspace, $release, $tree, $published);
+            [$release, $known] = $this->started($scope, $actor, $workspace, $base, $base === null && is_string($source) ? $source : $workspace, $release, $tree, $published);
             // Told only to who can do something with it: an older page would save again and again.
             $answer = $known || $source === false ? $answer : $release;
         }
