@@ -126,7 +126,7 @@ export function Layouts(props: Props) {
     const studio = inline && !releases;
     const enabled = !studio || compare;
     const same = current === base.id;
-    const candidate = restore || (same && !draft.dirty ? release.active : null);
+    const candidate = restore || (same ? release.active : null);
     // A published version comes from its release, which has no original page beside it: that one is asked for on its own.
     const compareBaseline = !same && base.id === null && !candidate;
     const separate = usePreview(endpoints.preview, base.id, generation, enabled && !same && !compareBaseline, false, false, release.active);
