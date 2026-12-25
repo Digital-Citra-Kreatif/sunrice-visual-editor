@@ -3,7 +3,7 @@
 
 const host = '(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])';
 const page = /^\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]*$/;
-const web = new RegExp('^https://' + host + '(?::[1-9][0-9]{0,4})?(?:[/?#](?:[a-zA-Z0-9._~!$()*+,;:@/?#&=-]|%[a-fA-F0-9]{2})*)?$');
+const web = new RegExp('^https://' + host + '(?::([1-9][0-9]{0,4}))?(?:[/?#](?:[a-zA-Z0-9._~!$()*+,;:@/?#&=-]|%[a-fA-F0-9]{2})*)?$');
 const mailbox = /^[a-zA-Z0-9._+-]{1,64}@(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,24}$/;
 const phone = /^\+?[0-9]{3,20}$/;
 const anchor = /^#sv-target-[1-9][0-9]{0,2}$/;
@@ -73,7 +73,7 @@ function classify(text: string): Link {
 
 /** Whether a stored link is one the server accepts too. Drafts kept in the browser are checked before they are drawn. */
 export function storedLink(href: unknown): href is string {
-    return typeof href === 'string' && href.length <= 500 && (page.test(href) || anchor.test(href) || web.test(href)
+    return typeof href === 'string' && href.length <= 500 && (page.test(href) || anchor.test(href) || (web.test(href) && Number(web.exec(href)![1] ?? 0) <= 65535)
         || (href.startsWith('mailto:') && 'href' in mail(href.slice(7)) && !/["'<>\s]/.test(href)) || (href.startsWith('tel:') && phone.test(href.slice(4))));
 }
 
@@ -84,7 +84,8 @@ export function describeLink(href: string): string {
     if (href.startsWith('/')) return 'Opens the page ' + href + ' of this site.';
     if (href.startsWith('mailto:')) return 'Starts an email to ' + href.slice(7).split('?')[0] + '.';
     if (href.startsWith('tel:')) return 'Calls ' + href.slice(4) + '.';
-    const url = new URL(href);
-    const number = url.hostname === 'wa.me' ? url.pathname.slice(1) : url.hostname === 'api.whatsapp.com' ? (url.searchParams.get('phone') ?? '') : '';
-    return number ? 'Opens a WhatsApp chat with ' + number + ' in a new tab.' : 'Opens ' + url.hostname + ' in a new tab.';
+    // Not through URL: a stored name the browser can't read must not take the editor down.
+    const [, name = '', rest = ''] = /^https:\/\/([^/?#:]+)(.*)$/.exec(href) ?? [];
+    const number = name === 'wa.me' ? /^\/(\d+)/.exec(rest)?.[1] : name === 'api.whatsapp.com' ? /[?&]phone=(\d+)/.exec(rest)?.[1] : '';
+    return number ? 'Opens a WhatsApp chat with ' + number + ' in a new tab.' : 'Opens ' + name + ' in a new tab.';
 }

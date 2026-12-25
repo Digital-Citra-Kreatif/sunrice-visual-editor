@@ -50,7 +50,7 @@ final class LinkTarget
     // A named host only: no user name, address in numbers, or character a browser would read another way.
     private static function web(string $href): bool
     {
-        return preg_match('~^https://(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])(?::[1-9][0-9]{0,4})?(?:[/?#](?:[a-zA-Z0-9._\~!$()*+,;:@/?#&=-]|%[a-fA-F0-9]{2})*)?$~D', $href) === 1;
+        return preg_match('~^https://(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])(?::([1-9][0-9]{0,4}))?(?:[/?#](?:[a-zA-Z0-9._\~!$()*+,;:@/?#&=-]|%[a-fA-F0-9]{2})*)?$~D', $href, $m) === 1 && (int) ($m[1] ?? 0) <= 65535;
     }
 
     // One address, with a subject and text at most. A line break in the subject could add recipients.

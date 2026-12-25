@@ -1505,6 +1505,23 @@ it('saves the links designers type on the canvas and refuses the rest in plain w
     }
 });
 
+it('opens a draft whose stored link is no longer allowed, and takes the corrected one', function () {
+    config(['sunrice-visual-editor.layout.inline' => true, 'sunrice-visual-editor.layout.library' => true]);
+    $this->actingAs($this->designer);
+    $payload = layoutPayload();
+    $payload['tree'] = [['type' => 'cta', 'version' => 1, 'href' => 'https://example.com/', 'label' => 'Visit'] + $payload['tree'][0]];
+    $id = $this->postJson($this->url.'/save', $payload)->assertOk()->json('revision.id');
+    $tree = str_replace('example.com', 'example.com:65536', str_replace('\\/', '/', DB::table('sve_layout_revisions')->value('tree')));
+    DB::table('sve_layout_revisions')->update(['tree' => $tree, 'digest' => hash('sha256', $tree)]);
+    $this->get($this->url)->assertOk()->assertInertia(fn ($page) => $page->where('head.tree.0.href', 'https://example.com:65536/'));
+    $payload['base'] = $id;
+    $payload['operation'] = (string) Str::uuid();
+    $payload['tree'][0]['href'] = 'https://example.com:65536/';
+    expect($this->postJson($this->url.'/save', $payload)->assertUnprocessable()->json('errors.tree.0'))->toContain('This link can’t be used');
+    $payload['tree'][0]['href'] = 'https://example.com:8443/';
+    $this->postJson($this->url.'/save', $payload)->assertOk();
+});
+
 it('only releases links to visible unique imported anchors', function () {
     app()->instance('env', 'local');
     config(['sunrice-visual-editor.layout.inline' => true, 'sunrice-visual-editor.layout.library' => true, 'sunrice-visual-editor.layout.import' => true, 'sunrice-visual-editor.layout.import_release' => true, 'sunrice-visual-editor.layout.page_release' => true]);

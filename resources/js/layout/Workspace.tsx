@@ -1,3 +1,4 @@
+import { storedLink } from './links';
 import { appearance, withAppearance } from './appearance';
 import { deviceAt } from './paint';
 import { FragmentDialog } from './FragmentDialog';
@@ -70,9 +71,12 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
     const id = current?.id ?? '';
     const invalid = all.find(node => (node.title.length > 180 && Array.from(node.title).length > 180)
         || (node.caption.length > 1000 && Array.from(node.caption).length > 1000));
+    // Stored before the rules for links grew stricter: say which one, instead of a refused save.
+    const badLink = all.find(node => node.type === 'cta' && !!node.href && !storedLink(node.href));
     const parent = all.find(group => group.children.includes(current));
     const status = draft.conflict ? 'Save conflict'
         : invalid ? 'Fix text length'
+        : badLink ? 'Fix a link'
         : draft.busy ? 'Saving…'
         : draft.error ? 'Retry save'
         : editing ? 'Editing'
@@ -211,9 +215,9 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
                     {[0,.5,.75,1,1.25,1.5].map(n => <option key={n} value={n}>{n ? n*100+'%' : 'Fit'}</option>)}
                 </select>}
             </div>
-            <button className="sv-save" aria-label={status} data-warning={!!(draft.conflict || draft.error || invalid)}
-                title={draft.dirty && !draft.error && !draft.conflict && !invalid ? 'Saved by itself in a moment. Click to save now.' : undefined}
-                disabled={!!invalid || !draft.dirty || draft.busy || !!draft.conflict} onClick={() => void draft.save()}>
+            <button className="sv-save" aria-label={status} data-warning={!!(draft.conflict || draft.error || invalid || badLink)}
+                title={draft.dirty && !draft.error && !draft.conflict && !invalid && !badLink ? 'Saved by itself in a moment. Click to save now.' : undefined}
+                disabled={!!invalid || !!badLink || !draft.dirty || draft.busy || !!draft.conflict} onClick={() => void draft.save()}>
                 <span role="status">{status}</span>
             </button>
             <button aria-pressed={compare} onClick={toggle}><Icon name="Compare"/>Compare</button>
@@ -223,8 +227,9 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
                 <button className="sv-primary" disabled={!draft.head.id || draft.dirty || editing || stage === 'In review'} title={!draft.head.id ? 'Change something first' : undefined} onClick={review}>{stage === 'In review' && !draft.dirty ? 'In review' : 'Request review'}</button>}
         </header>
         {imported && inline.importRelease && !localReview && <div className="sv-message" role="status">{inline.pageRelease ? 'Only static page elements, safe links and published image fields can enter review.' : 'Only static imported text and containers can enter local review. Links, images, bindings and presets stay private.'}</div>}
-        {(invalid || notice || draft.error || draft.recoveryUnavailable || draft.conflict) && <div className="sv-message" role="alert">
+        {(invalid || badLink || notice || draft.error || draft.recoveryUnavailable || draft.conflict) && <div className="sv-message" role="alert">
             {invalid && <button onClick={() => reveal(invalid.id)}>Shorten this section to 180 heading characters and 1,000 caption characters.</button>}
+            {badLink && <button onClick={() => reveal(badLink.id)}>The link “{badLink.label}” has an address that can’t be used. Nothing is saved until it has another one. Show it</button>}
             {draft.error && <div><strong>Layout draft not saved. </strong>{draft.error}</div>}
             {draft.recoveryUnavailable && <div>Browser recovery unavailable.</div>}
             {notice && <div>{notice}</div>}

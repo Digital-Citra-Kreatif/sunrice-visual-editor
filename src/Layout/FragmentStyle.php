@@ -64,6 +64,10 @@ final class FragmentStyle
         if ($name === 'line-height' && is_numeric($v) && $v >= 0.8 && $v <= 3 && preg_match('/^\d?(?:\.\d{1,3})?$/D', $v)) {
             return ['number', 0 + $v];
         }
+        // The space a browser puts around a line of text: it follows the text size on every screen.
+        if (in_array($name, ['margin-top', 'margin-bottom'], true) && $v === '1em') {
+            return ['em', 1];
+        }
         if ($name === 'letter-spacing' && $v === '0em') {
             return ['em', 0];
         }
