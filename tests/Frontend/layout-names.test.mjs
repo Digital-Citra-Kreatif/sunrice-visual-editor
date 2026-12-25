@@ -54,12 +54,13 @@ test('a device is marked only where the layer has values of its own', () => {
     assert.deepEqual(ownDevices(node('x', { edits: { all: { color: 'red' }, desktop: { color: 'red' } }, sources: { tablet: {} } })), ['desktop', 'tablet']);
 });
 
-test('versions are named by when they were saved, in the reader\'s time', () => {
+test('a version has one name: what it was called, when it was saved and by whom', () => {
     const saved = new Date(2026, 11, 25, 9, 5).toISOString();
     assert.equal(moment(saved), '25 Dec 2026, 09:05');
-    assert.equal(versionName('abcdef12-3456', saved), '25 Dec 2026, 09:05 · abcdef');
+    assert.equal(versionName('abcdef12-3456', { savedAt: saved, by: 'Rina', name: null }), '25 Dec 2026, 09:05 · Rina · abcdef');
+    assert.equal(versionName('abcdef12-3456', { savedAt: saved, by: 'Rina', name: 'January prices' }), '“January prices” · 25 Dec 2026, 09:05 · Rina');
     assert.equal(versionName('abcdef12-3456'), 'Version abcdef');
-    assert.equal(versionName(null, saved), 'Original page');
+    assert.equal(versionName(null), 'Original page');
     assert.equal(moment('not a time'), '');
 });
 

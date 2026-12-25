@@ -77,6 +77,7 @@ Route::prefix('visual-editor/layout')->name('visual-editor.layout.')->middleware
     Route::post('approve', [LayoutController::class, 'approve'])->name('approve');
     Route::post('activate', [LayoutController::class, 'activate'])->name('activate');
     Route::post('review', [LayoutController::class, 'review'])->name('review');
+    Route::post('return', [LayoutController::class, 'sendBack'])->name('return');
     Route::get('preview-link', [LayoutController::class, 'previewLink'])->name('preview-link');
     Route::get('preview/{revision}', [LayoutController::class, 'preview'])->middleware('signed:relative')->name('preview');
 });

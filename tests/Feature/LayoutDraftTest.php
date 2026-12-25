@@ -337,8 +337,8 @@ it('names the versions on the page by when they were saved, and only those', fun
     foreach ([$this->designer, $this->reviewer] as $user) {
         $versions = (array) $this->actingAs($user)->get($this->url)->assertOk()->inertiaProps('versions');
         expect(array_keys($versions))->toBe([$second])
-            ->and(Carbon::parse($versions[$second])->equalTo($saved))->toBeTrue()
-            ->and($versions[$second])->toMatch('/[+-]\d\d:\d\d$/');
+            ->and(Carbon::parse($versions[$second]['savedAt'])->equalTo($saved))->toBeTrue()
+            ->and($versions[$second]['savedAt'])->toMatch('/[+-]\d\d:\d\d$/');
     }
     expect((array) $this->actingAs($this->other)->get($this->url)->assertOk()->inertiaProps('versions'))->toBe([]);
 });

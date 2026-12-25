@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Sunrice\VisualEditor\Actions\ActivateLayoutRelease;
+use Sunrice\VisualEditor\Actions\ReturnLayoutRevision;
 use Sunrice\VisualEditor\Actions\SaveLayoutDraft;
 use Sunrice\VisualEditor\Layout\Scope;
 use Sunrice\VisualEditor\Tests\Support\WithEveryField;
@@ -110,4 +111,31 @@ it('keeps one draft when the same save is sent several times at once', function 
     $save = fn () => app(SaveLayoutDraft::class)->handle($this->page, $this->designer, 'main', $this->second, $operation, $tree);
     expect(atOnce([$save, $save, $save, $save]))->toBe(['ok', 'ok', 'ok', 'ok'])
         ->and(DB::table('sve_layout_revisions')->where('operation', $operation)->count())->toBe(1);
+});
+
+it('publishes a version or sends it back, never both', function (int $delay) {
+    $publish = fn () => app(ActivateLayoutRelease::class)->handle($this->page, $this->publisher, $this->second, $this->started, false);
+    $return = fn (string $note) => function () use ($note, $delay): void {
+        usleep($delay);
+        app(ReturnLayoutRevision::class)->handle($this->page, $this->reviewer, $this->second, $note);
+    };
+    $results = atOnce([$return('Wrong price'), $publish, $return('Wrong photo'), $publish]);
+    sort($results);
+    expect($results)->toBe(['409', '409', '409', 'ok']);
+
+    $returned = DB::table('sve_layout_reviews')->where('revision', $this->second)->value('returned_at') !== null;
+    $published = DB::table('sve_layout_releases')->where('revision', $this->second)->exists();
+    expect($returned)->toBe(! $published)
+        // What is published keeps its approval, which going back to it needs. What is sent back has none.
+        ->and(DB::table('sve_layout_approvals')->where('revision', $this->second)->exists())->toBe($published)
+        ->and(DB::table('sve_layout_audit')->where('action', 'return')->count())->toBe($returned ? 1 : 0);
+    // Publishing draws the page first: with a head start for it, either may win.
+})->with([0, 30000, 60000]);
+
+it('takes one note when many reviewers send a version back at once', function () {
+    $return = fn (int $number) => fn () => app(ReturnLayoutRevision::class)->handle($this->page, $this->reviewer, $this->second, 'Note '.$number);
+    $results = atOnce(array_map($return, range(1, 8)));
+    sort($results);
+    expect($results)->toBe(['409', '409', '409', '409', '409', '409', '409', 'ok'])
+        ->and(DB::table('sve_layout_audit')->where('action', 'return')->count())->toBe(1);
 });

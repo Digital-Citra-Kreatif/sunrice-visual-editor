@@ -41,11 +41,22 @@ export function moment(value?: string | null): string {
     return Number.isNaN(time.getTime()) ? '' : clock.format(time);
 }
 
-/** A version by when it was saved. The short id tells two of the same minute apart. */
-export function versionName(id: string | null | undefined, savedAt?: string | null): string {
+export type Version = {
+    savedAt: string;
+    by: string;
+    /** What its designer called it when sending it for review. */
+    name: string | null;
+    published: boolean;
+    returned: { at: string; note: string } | null;
+};
+
+/** The one name a version has on every screen: what it was called, when it was saved and by whom. */
+export function versionName(id: string | null | undefined, version?: Version): string {
     if (!id) return 'Original page';
-    const saved = moment(savedAt);
-    return saved ? saved + ' · ' + id.slice(0, 6) : 'Version ' + id.slice(0, 6);
+    if (!version) return 'Version ' + id.slice(0, 6);
+    return [version.name && '“' + version.name + '”', moment(version.savedAt), version.by,
+        // Without a name, the short id tells two of the same minute apart.
+        !version.name && id.slice(0, 6)].filter(Boolean).join(' · ');
 }
 
 /** What to say after publishing or restoring. */

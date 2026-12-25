@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sunrice\VisualEditor\Layout;
 
+use Closure;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -110,6 +111,27 @@ final class Releases
     public static function state(Scope $scope): Builder
     {
         return DB::table('sve_layout_active')->where('scope', $scope->key());
+    }
+
+    /**
+     * Does the work while nobody else approves, publishes or sends back a version of this page.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $work
+     * @return T
+     */
+    public static function alone(Scope $scope, Closure $work): mixed
+    {
+        // Before the transaction: inside it, an existing row would first be shared by everyone who waits.
+        DB::table('sve_layout_active')->insertOrIgnore(['scope' => $scope->key()]);
+
+        return DB::transaction(static function () use ($scope, $work): mixed {
+            // Changes nothing. A write takes the lock on every database, SQLite's included.
+            self::state($scope)->update(['scope' => $scope->key()]);
+
+            return $work();
+        }, 3);
     }
 
     public static function all(Scope $scope): Builder

@@ -130,6 +130,7 @@ try {
     }
     assert.ok(revision);
     await click(designer, full ? 'Request review' : 'Submit text layout for review');
+    if (full) await click(designer, 'Send for review');
     await designer.getByText(/Sent to the reviewer|Waiting for|In review/).first().waitFor();
     await shot(designer, 'submitted');
     assert.ok(!(await publicPage()).includes(title));
@@ -269,6 +270,7 @@ try {
     } finally {
         await publisher.getByText(/^Live now · (?!Original page)/).first().waitFor();
         publisher.once('dialog', (d) => d.accept());
+        await publisher.getByLabel('Go back to').selectOption('original');
         await click(publisher, 'Restore this version');
         await publisher.getByText('Restored. Visitors see the original page now.').waitFor();
     }

@@ -33,6 +33,17 @@ final class Revisions
     }
 
     /**
+     * What became of a version that was sent for review. Some databases set the first
+     * timestamp of a row anew whenever it changes: when it was sent stays as it was.
+     *
+     * @param  array<string, mixed>  $values
+     */
+    public static function mark(Scope $scope, string $revision, array $values): void
+    {
+        self::reviews($scope)->where('revision', $revision)->update($values + ['requested_at' => DB::raw('requested_at')]);
+    }
+
+    /**
      * The versions waiting for one of the page's reviewers, newest first: other people's.
      *
      * @return list<string>
@@ -63,7 +74,7 @@ final class Revisions
             ->where(static fn (Builder $same) => $same->whereColumn('active.epoch', 'approval.expected_epoch')
                 ->orWhere(static fn (Builder $none) => $none->whereNull('active.epoch')->whereNull('approval.expected_epoch')));
         $review = $latest('sve_layout_reviews', $keys(static fn (Scope $scope): bool => $scope->reviewer($user)))
-            ->where('head.actor', '<>', Scope::actor($user))->whereNotExists($approved)->distinct()->pluck('task.scope')->all();
+            ->whereNull('task.returned_at')->where('head.actor', '<>', Scope::actor($user))->whereNotExists($approved)->distinct()->pluck('task.scope')->all();
         $publish = $latest('sve_layout_approvals', $keys(static fn (Scope $scope): bool => $scope->publisher($user)))
             ->whereExists($approved)->distinct()->pluck('task.scope')->all();
 

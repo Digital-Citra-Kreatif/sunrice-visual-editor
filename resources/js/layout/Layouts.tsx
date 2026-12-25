@@ -3,7 +3,8 @@ import { useMemo, useEffect, useRef, useState } from 'react';
 import { useDraft } from './draft';
 import { changes, layoutRequest, type Revision, type Inline, type EntryDraft } from './model';
 import { usePictures } from './usePictures';
-import { moment, published, versionName } from './names';
+import { moment, published, versionName, type Version } from './names';
+import { AskForChanges, RequestReview, ReturnedNotice } from './ReviewNotes';
 import { LiveNotice, NewerNotice, type Live } from './LiveNotice';
 import { PagePicker } from './PagePicker';
 import type { PageLink } from './pages';
@@ -21,12 +22,14 @@ export type Props = {
     head: Revision;
     /** The live page was published after this draft was started. `url` when it has to be opened as another draft. */
     newer: { at: string; url: string | null } | null;
-    stage: 'Draft' | 'In review' | 'Approved' | 'Active' | null;
+    stage: 'Draft' | 'In review' | 'Changes asked for' | 'Approved' | 'Active' | null;
     /** Every page this person has a part in; empty when there is only this one. */
     pages: PageLink[];
     inbox: string[];
-    /** When the versions named on this page were saved. */
-    versions: Record<string, string>;
+    /** The version of theirs that the reviewer sent back, until they send another. */
+    returned: string | null;
+    /** Every version named on this page. */
+    versions: Record<string, Version>;
     fields: Record<string, string>;
     inline: Inline | null;
     media: Record<string, number>;
@@ -41,12 +44,14 @@ export type Props = {
         active: string | null;
         /** What visitors get of the published version now. */
         live: Live | null;
-        history: { id: string; revision: string; created_at: string }[];
-        audit: { action: string; actor: string; revision: string | null; to_release: string | null; occurred_at: string }[];
+        history: { id: string; revision: string; created_at: string; by: string | null }[];
+        audit: { action: string; by: string; revision: string | null; occurred_at: string }[];
     };
-    endpoints: { save: string; preview: string; review: string; approve: string; activate: string; source: string | null };
+    endpoints: { save: string; preview: string; review: string; approve: string; return: string; activate: string; source: string | null };
 };
-const actions: Record<string, string> = { approve: 'Approved', activate: 'Published', 'activate-over': 'Published over a newer page', rollback: 'Restored' };
+const actions: Record<string, string> = { approve: 'Approved', activate: 'Published', 'activate-over': 'Published over a newer page', rollback: 'Restored', return: 'Sent back' };
+/** Going back to the page as the developer made it, which has no release. */
+const ORIGINAL = 'original';
 type FrameData = { revision: string | null; html: string; css: string };
 type PreviewData = FrameData & { releaseEligible: boolean; publishable: boolean; imported: boolean; approvalReceipt: string | null; overtakes?: { release: string; at: string } | null; previous?: FrameData | null };
 
@@ -105,6 +110,9 @@ function Preview({ label, name, data, width, shown }: { label: string; name: str
     );
 }
 
+/** The version to look at first: one that is neither live nor sent back, if there is one. */
+const waiting = ({ inbox, versions, base }: Props) => inbox.find(id => id !== base.id && !versions[id]?.returned) ?? inbox[0] ?? null;
+
 export function Layouts(props: Props) {
     const { recoveryKey, page, locale, workspace, editable, base, head, inbox, fields, media, endpoints, locked, release } = props;
     const pageLabel = page === '/' ? 'Home' : page;
@@ -119,7 +127,7 @@ export function Layouts(props: Props) {
     const draft = useDraft('sunrice-layout:' + recoveryKey, editable, endpoints.save, workspace, head, props.inline?.scope);
     const { pictures, keep } = usePictures(props.inline?.mediaLibrary, locale, draft.tree);
     const [requestedRevision, setRequestedRevision] = useState<string | null>(null);
-    const [selected, setSelected] = useState<string | null>(props.inline ? null : inbox[0] ?? null);
+    const [selected, setSelected] = useState<string | null>(props.inline ? null : waiting(props));
     const [width, setWidth] = useState(1024);
     const [generation, setGeneration] = useState(0);
     // The preview that has been drawn, and not another one of the same version: nobody approves or publishes a page they could not see yet.
@@ -129,40 +137,61 @@ export function Layouts(props: Props) {
     const [transitioning, setTransitioning] = useState(false);
     const [requesting, setRequesting] = useState(false);
     const named = (id: string | null) => versionName(id, props.versions[id ?? '']);
+    // What this reviewer sent back, or approved after all, since the page was opened.
+    const [answered, answer] = useState<Record<string, Version['returned']>>({});
     // The preview that was approved, by its receipt: a fresh one may show other content, and need approval again.
     const [approved, setApproved] = useState<string | null>(null);
     const [compare, setCompare] = useState(false);
     const [releases, setReleases] = useState(false);
     const restoreRevision = release.history.find(item => item.id === restore)?.revision;
-    const current = restoreRevision ?? selected ?? draft.head.id ?? (editable && !releases ? base.id : null);
+    const current = restore === ORIGINAL ? null : restoreRevision ?? selected ?? draft.head.id ?? (editable && !releases ? base.id : null);
     const inline = useMemo(() => props.inline && { ...props.inline, entry, pictures, keep }, [props.inline, entry, pictures, keep]);
     const studio = inline && !releases;
     const enabled = !studio || compare;
     const same = current === base.id;
-    const candidate = restore || (same ? release.active : null);
+    const candidate = restore === ORIGINAL ? null : restore || (same ? release.active : null);
     // A published version comes from its release, which has no original page beside it: that one is asked for on its own.
     const compareBaseline = !same && base.id === null && !candidate;
     const separate = usePreview(endpoints.preview, base.id, generation, enabled && !same && !compareBaseline, false, false, release.active);
-    const proposed = usePreview(endpoints.preview, current, generation, enabled, !!(selected || restoreRevision), compareBaseline, candidate);
+    const proposed = usePreview(endpoints.preview, current, generation, enabled, !!(selected || restore), compareBaseline, candidate);
     const before = same ? proposed : compareBaseline ? {
         data: proposed?.data?.previous ?? undefined,
         error: proposed?.data?.previous === null ? 'The original page could not be rendered.' : proposed?.error,
     } : separate;
     const overtakes = selected && proposed?.data?.overtakes;
-    const after = selected || restoreRevision ? proposed?.model?.tree : draft.tree;
+    const after = selected || restore ? proposed?.model?.tree : draft.tree;
     const diff = (!studio || compare) && after ? changes(base.tree, after) : [];
 
-    async function requestReview() {
-        if (!draft.head.id || draft.dirty || requesting) return;
+    /** Answers why it did not work, for the dialog that is still open then. */
+    async function requestReview(name: string): Promise<string | undefined> {
+        if (!draft.head.id || draft.dirty || requesting) return 'Your latest changes are still being saved. Try again in a moment.';
         setRequesting(true);
         try {
-            await layoutRequest(endpoints.review, { revision: draft.head.id });
+            await layoutRequest(endpoints.review, { revision: draft.head.id, name });
             setRequestedRevision(draft.head.id);
             setNotice('Sent for review. Visitors still see the live page until this is approved and published.');
         } catch (error) {
-            setNotice(error instanceof Error ? error.message : 'The review request failed.');
+            return error instanceof Error ? error.message : 'The review request failed.';
         } finally {
             setRequesting(false);
+        }
+    }
+
+    const returned = (id: string) => id in answered ? answered[id] : props.versions[id]?.returned ?? null;
+    async function sendBack(note: string) {
+        if (!selected || transitioning) return;
+        setTransitioning(true);
+        setNotice('');
+        try {
+            const back = await layoutRequest<{ returned: NonNullable<Version['returned']> }>(endpoints.return, { revision: selected, note });
+            answer(value => ({ ...value, [selected]: back.returned }));
+            setApproved(null);
+            setGeneration(value => value + 1);
+            setNotice('Sent back. The designer sees your note on the canvas.');
+        } catch (error) {
+            setNotice(error instanceof Error ? error.message : 'The version could not be sent back.');
+        } finally {
+            setTransitioning(false);
         }
     }
 
@@ -180,13 +209,14 @@ export function Layouts(props: Props) {
         setNotice('');
         try {
             if (action === 'approve') {
-                await layoutRequest(endpoints.approve, { revision: current, expected: release.epoch, receipt: proposed?.data?.approvalReceipt });
+                await layoutRequest(endpoints.approve, { revision: current, expected: release.epoch, receipt: proposed?.data?.approvalReceipt, returned: current && returned(current)?.at });
+                if (current) answer(value => ({ ...value, [current]: null }));
                 setApproved(proposed?.data?.approvalReceipt ?? null);
                 setNotice('Approved. ' + (release.publisher ? 'You can publish it now.' : 'Someone who may publish can now put it live.'));
                 if (release.publisher) setGeneration(value => value + 1);
             } else {
                 const result = await layoutRequest<{ release: string | null; visible: boolean }>(endpoints.activate, {
-                    target: action === 'activate' ? current : restore || null,
+                    target: action === 'activate' ? current : restore === ORIGINAL ? null : restore,
                     expected: release.epoch,
                     rollback: action === 'rollback',
                     ...(action === 'activate' && overtakes ? { replace: overtakes.release } : {}),
@@ -227,11 +257,11 @@ export function Layouts(props: Props) {
     if (studio && inline) return <>
         <Head title="Visual editor" />
         {inline.fontCss && <style nonce={document.querySelector<HTMLMetaElement>('meta[property="csp-nonce"]')?.nonce}>{inline.fontCss}</style>}
-        <Workspace {...{ props, draft, width, setWidth, compare, saveTitle }} inline={inline} newer={<NewerNotice newer={props.newer} draft={draft} base={base} release={release.active} />}
-            showReleases={() => { setSelected(inbox[0] ?? null); setReleases(true); }}
+        <Workspace {...{ props, draft, width, setWidth, compare, saveTitle }} inline={inline} newer={<>{props.returned && !requestedRevision && <ReturnedNotice version={props.versions[props.returned]} name={named(props.returned)} />}<NewerNotice newer={props.newer} draft={draft} base={base} release={release.active} /></>}
+            showReleases={() => { setSelected(waiting(props)); setReleases(true); }}
             notice={[notice, entryNotice].filter(Boolean).join(' ')} toggle={() => { setCompare(!compare); setGeneration(value => value + 1); }}
             stage={draft.head.id && draft.head.id === requestedRevision ? 'In review' : draft.head.id === head.id ? props.stage ?? 'Draft' : 'Draft'}
-            review={() => void requestReview()}>
+            review={requestReview}>
             <div className="sv-proof">
                 <button onClick={() => setGeneration(value => value + 1)}>Refresh previews</button>
                 <details><summary>Change summary</summary>{diff.map((line,index) => <p key={index}>{line}</p>)}</details>
@@ -265,14 +295,14 @@ export function Layouts(props: Props) {
                     }}>Back to canvas</button>}
                     {inbox.length > 0 && <label>Version to review<select value={selected ?? ''} onChange={event => setSelected(event.target.value || null)}>
                         <option value="">{editable ? 'My own draft' : 'Choose a version…'}</option>
-                        {inbox.map(id => <option key={id} value={id}>{named(id)}{id === base.id ? ' · live now' : ''}</option>)}
+                        {inbox.map(id => <option key={id} value={id}>{named(id)}{id === base.id ? ' · live now' : returned(id) ? ' · sent back' : ''}</option>)}
                     </select></label>}
                     {editable && !releases && selected === null && <>
                         <div className="sve-layout-actions">
                             <button type="button" disabled={!draft.canUndo} onClick={draft.undoEdit}>Undo</button>
                             <button type="button" disabled={!draft.canRedo} onClick={draft.redoEdit}>Redo</button>
                             <button type="button" disabled={!draft.dirty || draft.busy || !!draft.conflict} onClick={() => void draft.save()}>{draft.error ? 'Retry save' : 'Save draft'}</button>
-                            <button type="button" disabled={!draft.head.id || draft.dirty || requesting} onClick={() => void requestReview()}>Request review</button>
+                            <RequestReview label="Request review" disabled={!draft.head.id || draft.dirty || requesting} send={requestReview} />
                         </div>
                         <p role="status">{draft.busy ? 'Saving…' : draft.dirty ? 'Unsaved changes' : draft.head.id ? 'Draft saved' : 'No changes yet'}</p>
                         {draft.head.id && <p>Status · {draft.head.id === requestedRevision ? 'In review' : draft.head.id === head.id ? props.stage : 'Draft'}</p>}
@@ -291,7 +321,10 @@ export function Layouts(props: Props) {
                     {selected && proposed?.data?.releaseEligible === false && <p role="status">This version is a draft only and can’t be published.</p>}
                     {release.reviewer && selected !== null && <div className="sve-layout-actions">
                         <button type="button" disabled={!proposed?.data?.approvalReceipt || seen !== proposed.data || transitioning || standing} onClick={() => void transition('approve')}>{standing ? 'Approved' : 'Approve this version'}</button>
+                        {!props.versions[selected]?.published && !returned(selected) && inbox.includes(selected) &&
+                            <AskForChanges key={selected} disabled={!seen || seen !== proposed?.data || transitioning} approved={standing} send={sendBack} />}
                     </div>}
+                    {selected && returned(selected) && <p role="status">Sent back to the designer: <span className="sve-review-note">{returned(selected)?.note}</span></p>}
                     {release.publisher && <section aria-label="Publishing" className="sve-layout-section">
                         <p>Live now · {release.live?.state === 'original' ? 'Original page' : named(base.id)}</p>
                         {release.readOnly && <p>Changes are switched off for now. The live page keeps working.</p>}
@@ -306,13 +339,14 @@ export function Layouts(props: Props) {
                                 <button type="button" className="sve-publish" disabled={!selected || !proposed?.data?.publishable || proposed.data.revision !== selected || seen !== proposed.data || transitioning || draft.dirty || draft.busy || !!draft.conflict} onClick={() => void transition('activate')}>Publish now</button>
                             </div>}
                             <label>Go back to<select value={restore} onChange={event => setRestore(event.target.value)}>
-                                <option value="">Original page</option>
-                                {release.history.filter(item => item.id !== release.active).map(item => <option key={item.id} value={item.id}>Published {versionName(item.id, item.created_at)}</option>)}
+                                <option value="">Choose a version…</option>
+                                {release.history.filter(item => item.id !== release.active).map(item => <option key={item.id} value={item.id}>{named(item.revision)} · published {moment(item.created_at)}{item.by ? ' by ' + item.by : ''}</option>)}
+                                {release.active && <option value={ORIGINAL}>Original page</option>}
                             </select></label>
-                            <button type="button" disabled={transitioning || (!release.active && !restore)} onClick={() => void transition('rollback')}>Restore this version</button>
+                            <button type="button" disabled={transitioning || !restore} onClick={() => void transition('rollback')}>Restore this version</button>
                         </div>}
                         <details><summary>Publishing history</summary>
-                            <ul>{release.audit.map((event, index) => <li key={index}>{moment(event.occurred_at)} · {actions[event.action] ?? event.action} · account {event.actor}{event.revision ? ' · version ' + event.revision.slice(0, 6) : ''}</li>)}</ul>
+                            <ul>{release.audit.map((event, index) => <li key={index}>{moment(event.occurred_at)} · {actions[event.action] ?? event.action} · {event.by}{event.revision ? ' · ' + named(event.revision) : event.action === 'rollback' ? ' · Original page' : ''}</li>)}</ul>
                         </details>
                     </section>}
                     <p role="status" className="sve-layout-notice">{notice}</p>
@@ -331,6 +365,7 @@ export function Layouts(props: Props) {
                     {overtakes ? <div className="sve-live-notice" role="alert"><strong>The live page is newer than the start of this version.</strong>
                         <p>It was published {moment(overtakes.at)}. Publishing this version undoes what was changed there, unless this version has it too. Compare both below.</p></div>
                         : !selected && editable && <NewerNotice newer={props.newer} draft={draft} base={base} release={release.active} />}
+                    {!inline && props.returned && !requestedRevision && <ReturnedNotice version={props.versions[props.returned]} name={named(props.returned)} />}
                     {previews}</div>
             </div>
         </main>

@@ -480,7 +480,23 @@ linked CSS or inline styles the original library mapping applies.
   comments, forms, embedded content, SVG, mixed inline markup and unknown
   elements block conversion. Fix malformed or blocked input before retrying.
 
-### Editions of the section styles
+### Sending a version back, and names
+
+A designer can name a version when choosing **Request review**. That name, the time it was saved and
+who made it are shown the same way in every list, question and history entry. A version without a name
+shows a short id instead.
+
+Any reviewer of the page can choose **Ask for changes** with a note of up to 1,000 characters. The version then counts
+as *Changes asked for*, an approval of it is removed, and the designer sees the note on the canvas until
+they send a new version for review. No message is sent outside the editor. A version that has ever been published can't be sent back, because
+restoring it depends on its approval. Publishing and sending back take the same lock: one of them
+happens, never both.
+
+`POST /admin/visual-editor/layout/return` takes `revision` and `note`, from a reviewer of the page it was
+sent to. The name, the note and the time are kept in `sve_layout_reviews` (three nullable columns); run
+`php artisan migrate`. Each time a version is sent back it is recorded in `sve_layout_audit` as `return`.
+
+## Editions of the section styles
 
 The outer frame of an imported page carries `edition`, the version of the section styles it was
 imported with (`data-edition` in the fragment, a closed list in `src/Layout/Editions.php`). A page
@@ -1395,8 +1411,8 @@ A designated publisher can use **Publish** in the canvas toolbar or open
 the release panel directly in the visual editor. Compare the proposed
 revision with the current page. **Publish now** requires a current
 approval for the rendered dependencies and active epoch. Check the page,
-locale and version in the confirmation. Versions are named by when they
-were saved; the full ID is under **For developers**. The server checks the release
+locale and version in the confirmation, which names the version as the lists do
+(see below); the full ID is under **For developers**. The server checks the release
 again at activation. To undo it, choose a previous release or the
 original page under **Go back to** and select **Restore this version**.
 An older approval cannot be recycled after rollback. Refresh previews
