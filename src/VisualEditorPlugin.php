@@ -107,13 +107,13 @@ final class VisualEditorPlugin extends BasePlugin
      * site to open it on.
      *
      * The page whose layout is edited on the canvas is linked there too, and
-     * first, for its designers: the editor itself shows them its code.
+     * first, for its designers, who may not be allowed to open the editor.
      *
      * @return list<array{label: string, href: string}>
      */
     private static function entryLinks(EntryTranslation $entry, Authorizable $user): array
     {
-        if (! $user instanceof Authenticatable || ! Access::allowed($user)) {
+        if (! $user instanceof Authenticatable) {
             return [];
         }
         $path = SunriceBridge::pagePath($entry);
@@ -125,9 +125,9 @@ final class VisualEditorPlugin extends BasePlugin
         $canvas = $scope?->translation === $entry->getKey() && $scope->designer($user)
             ? [['label' => 'Edit page layout', 'href' => route('sunrice.admin.visual-editor.layout.show', [], false)]] : [];
 
-        return [...$canvas, [
+        return Access::allowed($user) ? [...$canvas, [
             'label' => 'Edit with Visual Editor',
             'href' => route('sunrice.admin.visual-editor.show', ['url' => $path], false),
-        ]];
+        ]] : $canvas;
     }
 }

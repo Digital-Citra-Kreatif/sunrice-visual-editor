@@ -7,6 +7,7 @@ namespace Sunrice\VisualEditor\Http\Controllers\Api;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
+use Sunrice\VisualEditor\Support\Access;
 use Sunrice\VisualEditor\Support\SunriceBridge;
 
 /**
@@ -29,6 +30,6 @@ class PageSearchController extends Controller
             'group' => 'Visual editor',
             'icon' => 'layout-template',
             'url' => route('sunrice.admin.visual-editor.show', ['url' => $page['path']]),
-        ], SunriceBridge::pages($search))]);
+        ], SunriceBridge::pages($search, Access::user()))]);
     }
 }

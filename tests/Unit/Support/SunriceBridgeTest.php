@@ -96,12 +96,12 @@ it('lists collections, globals and menus', function () {
 it('finds the site\'s pages by their titles, for the command palette', function () {
     $this->setUpStarterSite();
 
-    expect(SunriceBridge::pages('post', 2))->toHaveCount(2)
-        ->and(SunriceBridge::pages('about'))->toHaveCount(1)
-        ->and(SunriceBridge::pages('about')[0])->toMatchArray(['title' => 'About', 'collection' => 'Pages', 'path' => '/about'])
-        ->and(SunriceBridge::pages('nothing like it'))->toBe([])
+    expect(SunriceBridge::pages('post', null, 2))->toHaveCount(2)
+        ->and(SunriceBridge::pages('about', null))->toHaveCount(1)
+        ->and(SunriceBridge::pages('about', null)[0])->toMatchArray(['title' => 'About', 'collection' => 'Pages', 'path' => '/about'])
+        ->and(SunriceBridge::pages('nothing like it', null))->toBe([])
         // A % is a percent sign, not "anything".
-        ->and(SunriceBridge::pages('%'))->toBe([]);
+        ->and(SunriceBridge::pages('%', null))->toBe([]);
 });
 
 it('names the built-in type a field type is made of', function () {

@@ -36,6 +36,9 @@ final class Access
 
     public const BUILD = 'visual-editor.build';
 
+    /** Opening the layout screens: what any of the three layout permissions gives, not a permission to hand out. */
+    public const LAYOUTS = 'visual-editor.layouts';
+
     public const DRAFT = 'visual-editor.layout-draft';
 
     public const REVIEW = 'visual-editor.layout-review';
@@ -44,7 +47,8 @@ final class Access
 
     /** Each permission with the ones that include it. */
     private const INCLUDED_IN = [
-        self::OPEN => [self::OPEN, self::EDIT, self::CODE, self::DRAFT, self::REVIEW, self::PUBLISH],
+        self::OPEN => [self::OPEN, self::EDIT, self::CODE],
+        self::LAYOUTS => [self::DRAFT, self::REVIEW, self::PUBLISH],
         self::EDIT => [self::EDIT, self::CODE],
         self::CODE => [self::CODE],
         self::BUILD => [self::BUILD],
@@ -81,7 +85,7 @@ final class Access
         return auth(self::guard())->user();
     }
 
-    /** Whether someone may use the editor at all. */
+    /** Whether someone may open the template editor, which shows all template source. */
     public static function allowed(?Authenticatable $user): bool
     {
         return self::may($user, self::OPEN);
