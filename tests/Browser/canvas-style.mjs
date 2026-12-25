@@ -239,7 +239,7 @@ async function adapted() {
     const { bar, on, button, inspector, saved, shot, css, clear } = tools(page);
     await paste(page, '<link rel="stylesheet" href="page.css"><main><section class="g"><img src="cover" alt="The cafe"><div><h2>Bread</h2><p>Rye and almond.</p></div></section>'
         + '<section data-flow="flush" style="padding:8px"><div data-flow="metrics"><div><p>12</p></div><div><p>40</p></div></div></section>'
-        + `<section><ul><li><img src="cover" alt="A shelf" style="height:180px;object-fit:cover"><a href="/visit" data-emblem='["0 0 24 24",24,24,["M1 1L16 16","currentColor","none",10]]'>Plan a visit</a></li></ul></section></main>`,
+        + `<section><ul><li><img src="cover" alt="A shelf" style="height:180px;object-fit:cover"><a href="/visit" data-emblem='["0 0 24 24",24,24,["M3 4L21 12L3 20Z","currentColor","none",10]]'>Plan a visit</a></li></ul></section></main>`,
     '.g{display:grid;grid-template-columns:1fr 0.5fr;column-gap:24px;row-gap:12px;padding:32px;border-radius:12px;box-shadow:0px 8px 24px rgba(0,0,0,0.2);background-image:linear-gradient(90deg,#dfe8e4,#ffffff)}'
         + '.g > img{object-fit:cover;object-position:20% 80%;height:240px;width:100%;border-radius:8px}@media (max-width:600px){.g{grid-template-columns:1fr}}');
     const grid = '.sv-stage section', image = '.sv-stage section > img';
@@ -300,6 +300,7 @@ async function adapted() {
     const plain = await looks();
     const icon = () => page.locator(link + ' svg').evaluate(svg => svg.outerHTML);
     const drawn = await icon();
+    assert.equal(await css(link + ' svg', 'display'), 'inline', 'the icon stands before the text, as on the page');
     await bar.getByLabel('Text size', { exact: true }).fill('28');
     await on('Text color').click();
     await bar.getByLabel('Other', { exact: true }).fill('#aa3300');
@@ -342,13 +343,13 @@ async function sections() {
     await heading.click();
     const section = '.sv-stage [data-selected=true]';
     await clear('section');
-    await bar.getByLabel('Text size', { exact: true }).selectOption('small');
+    await bar.getByLabel('Heading size', { exact: true }).selectOption('small');
     assert.equal(await css('.sv-stage h1', 'fontSize'), '20px');
     await button('Phone').click();
-    await bar.getByLabel('Text size', { exact: true }).selectOption('large');
+    await bar.getByLabel('Heading size', { exact: true }).selectOption('large');
     assert.equal(await css('.sv-stage h1', 'fontSize'), '40px');
-    assert.equal(await inspector.getByLabel('phone scale').or(inspector.getByLabel('phone Heading size')).inputValue(), 'large');
-    await on('Reset text size').click();
+    assert.equal(await inspector.getByLabel('phone Heading size').inputValue(), 'large');
+    await on('Reset heading size').click();
     assert.equal(await css('.sv-stage h1', 'fontSize'), '20px');
     await button('Desktop').click();
     await on('Spacing').click();

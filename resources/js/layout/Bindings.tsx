@@ -40,7 +40,7 @@ export function Bindings({ node, inline, patch }: {
                         else delete bindings[slot];
                         patch({ bindings: Object.keys(bindings).length ? bindings : undefined });
                     }}>
-                        <option value="">Local {labels[slot]}</option>
+                        <option value="">{slot === 'cards' ? 'Cards on this page' : 'Typed on the page'}</option>
                         {selected && !options.includes(selected) && <option disabled value={selected}>{selected} · unavailable</option>}
                         {options.map(key => <option key={key}>{key}</option>)}
                     </select>
@@ -48,12 +48,12 @@ export function Bindings({ node, inline, patch }: {
                 {selected && <div aria-live="polite">
                     {options.includes(selected)
                         ? <strong>{rows ? count(rows.length) + ' · ' + rows[0].title : inline.published[selected]}</strong>
-                        : <strong role="alert">Unavailable. Restore local content to save.</strong>}
-                    <p>Local fallback · {fallback || 'Empty'}</p>
+                        : <strong role="alert">Unavailable. Choose another source to save.</strong>}
+                    <p>On this page · {fallback || 'Empty'}</p>
                 </div>}
                 {!options.length && <small>No compatible published field available.</small>}
             </div>;
         })}
-        <p>Applies at every width. Check Compare after saving. Publishing in CMS updates this content. Choose Local to unbind.</p>
+        <p>The same on every screen. Publishing in the CMS updates it here. Choose the first option to go back to what is on the page.</p>
     </fieldset>;
 }

@@ -8,6 +8,7 @@ use Closure;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\Validator;
@@ -77,6 +78,8 @@ final readonly class LayoutController
         $inline = config('sunrice-visual-editor.layout.inline') === true && $scope->designer($user) && Scope::writable();
         $images = config('sunrice-visual-editor.layout.inline') !== true || ($inline && SunriceBridge::mayPickMedia($user))
             ? $renderer->images($scope, $fields) : [];
+        // Stored in the site's time zone, shown in the reader's.
+        $time = static fn (string $stored): string => Carbon::parse($stored)->toIso8601String();
         $response = Inertia::render('VisualEditor/Layouts', [
             'recoveryKey' => $scope->key().':'.$actor.':'.$workspace,
             'page' => $scope->path,
@@ -92,12 +95,13 @@ final readonly class LayoutController
                 'available' => ! $target && Releases::available($scope),
                 'epoch' => $state->epoch ?? null,
                 'active' => $state->release ?? null,
-                'history' => $publish ? Releases::all($scope)->latest('created_at')->limit(25)->get(['id', 'revision', 'created_at']) : [],
-                'audit' => $publish ? Releases::audit($scope)->latest('id')->limit(25)->get(['action', 'actor', 'revision', 'from_release', 'to_release', 'occurred_at']) : [],
+                'history' => $publish ? Releases::all($scope)->latest('created_at')->limit(25)->get(['id', 'revision', 'created_at'])->each(fn (\stdClass $item) => $item->created_at = $time($item->created_at)) : [],
+                'audit' => $publish ? Releases::audit($scope)->latest('id')->limit(25)->get(['action', 'actor', 'revision', 'from_release', 'to_release', 'occurred_at'])->each(fn (\stdClass $item) => $item->occurred_at = $time($item->occurred_at)) : [],
             ],
             'head' => Revisions::describe(Revisions::get($scope, $head), $scope),
             'stage' => $stage,
             'inbox' => $inbox,
+            'versions' => (object) Revisions::all($scope)->whereIn('id', array_filter([...$inbox, $head, $active->revision ?? null]))->pluck('created_at', 'id')->map($time)->all(),
             'fields' => $scope->fields,
             'media' => (object) array_map(static fn (array $image): int => $image['id'], $images),
             'inline' => $inline ? [

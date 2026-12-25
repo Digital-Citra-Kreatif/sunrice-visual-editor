@@ -1,3 +1,5 @@
+import { kind } from './names.ts';
+
 export function descendants(tree: Section[]): Section[] {
     const result: Section[] = [];
     function visit(node: Section) {
@@ -94,14 +96,14 @@ export function changes(before: Section[], after: Section[]): string[] {
     const flatten = (nodes: Section[], prefix = ''): Map<string, Item> => {
         const found = new Map<string, Item>();
         nodes.forEach(({ children, ...section }, index) => {
-            found.set(section.id, { label: section.title || section.type, position: prefix + index, values: section });
+            found.set(section.id, { label: section.title || section.caption || section.label || kind(section), position: prefix + index, values: section });
             flatten(children, prefix + section.id + '/').forEach((value, id) => found.set(id, value));
         });
         return found;
     };
     const old = flatten(before);
     const next = flatten(after);
-    const labels = { fonts: 'site fonts', emblem: 'vector logo', flow: 'section layout', masthead: 'navigation layout', anchor: 'page target', cover: 'cover layout', sources: 'responsive images', bindings: 'CMS mappings', element: 'element', paint: 'imported styles', edits: 'style overrides', cascade: 'linked styles', type: 'section type', version: 'preset version', label: 'button label', href: 'link', title: 'heading', caption: 'caption', field: 'CMS field', media: 'media', spacing: 'spacing', styles: 'responsive styles', hidden: 'hidden', alt: 'alt text', decorative: 'decorative' } as const;
+    const labels = { fonts: 'site fonts', emblem: 'logo or icon', flow: 'section layout', masthead: 'navigation layout', anchor: 'page target', cover: 'cover layout', sources: 'responsive images', bindings: 'CMS mappings', element: 'element', paint: 'imported styles', edits: 'style overrides', cascade: 'linked styles', type: 'section type', version: 'preset version', label: 'button label', href: 'link', title: 'heading', caption: 'caption', field: 'CMS field', media: 'media', spacing: 'spacing', styles: 'responsive styles', hidden: 'hidden', alt: 'alt text', decorative: 'decorative' } as const;
     const display = (value: unknown) => {
         if (value === null || value === '') return 'empty';
         const text = typeof value === 'object' ? JSON.stringify(value) : String(value ?? 'default');
@@ -117,7 +119,10 @@ export function changes(before: Section[], after: Section[]): string[] {
             for (const field of Object.keys(labels) as (keyof typeof labels)[]) {
                 const prior = previous.values[field];
                 const current = section.values[field];
-                if (JSON.stringify(prior) !== JSON.stringify(current)) result.push(section.label + ' · ' + labels[field] + ' changed from ' + display(prior) + ' to ' + display(current));
+                if (JSON.stringify(prior) !== JSON.stringify(current)) result.push(section.label + ' · ' + labels[field] + ' changed'
+                    // Sets of values (styles, mappings) mean nothing written out as data.
+                    + ([prior, current].some(value => value !== null && typeof value === 'object') && field !== 'bindings' ? ''
+                        : ' from ' + display(prior) + ' to ' + display(current)));
             }
             if (section.position !== previous.position) result.push('Moved ' + section.label);
         }
@@ -219,6 +224,22 @@ export function withChildren(node: Section, children: Section[]): Section {
     const next = { ...node, children };
     if (node.cover && (children.length < 2 || children[0].element !== 'img')) delete next.cover;
     return next;
+}
+
+/** A new section goes under the top-level one that holds the selection, or last when nothing was chosen. */
+export function insertSection(tree: Section[], selection: string, node: Section): Section[] {
+    const at = tree.findIndex(item => descendants([item]).some(child => child.id === selection));
+    return at < 0 ? [...tree, node] : [...tree.slice(0, at + 1), node, ...tree.slice(at + 1)];
+}
+
+/** The tree without a layer, and the layer to select after it: the next one, else the one before, else its group. */
+export function removeSection(tree: Section[], id: string, parent?: Section): { tree: Section[]; next: string } | undefined {
+    const at = tree.findIndex(node => node.id === id);
+    if (at >= 0) return { tree: tree.filter(node => node.id !== id), next: (tree[at + 1] ?? tree[at - 1] ?? parent)?.id ?? '' };
+    for (const [index, node] of tree.entries()) {
+        const found = removeSection(node.children, id, node);
+        if (found) return { tree: tree.map((item, i) => i === index ? withChildren(node, found.tree) : item), next: found.next };
+    }
 }
 
 // A slot is the gap before an index in the original sibling list.

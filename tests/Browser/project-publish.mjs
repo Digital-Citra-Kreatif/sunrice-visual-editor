@@ -127,13 +127,13 @@ try {
     assert.ok(!(await publicPage()).includes(title));
     const reviewer = await login('reviewer');
     const compare = async (p) => {
-        await p.getByLabel('Layout revisions').selectOption(revision);
+        await p.getByLabel('Version to review').selectOption(revision);
         await p.frameLocator('iframe[title=Proposed]').getByText(title).waitFor();
     };
     await compare(reviewer);
     assert.equal(await button(reviewer, 'Publish now').count(), 0);
-    await click(reviewer, 'Approve revision');
-    await reviewer.getByText('Approved revision ' + revision + '.').waitFor();
+    await click(reviewer, 'Approve this version');
+    await reviewer.getByText(/^Approved\./).waitFor();
     const publisher = await login('publisher');
     await compare(publisher);
     await publisher.getByText(/^Approved for /).waitFor();
@@ -142,7 +142,7 @@ try {
     await click(publisher, 'Publish now');
     assert.ok(!(await publicPage()).includes(title));
     publisher.once('dialog', (d) => {
-        assert.ok(d.message().includes(revision));
+        assert.ok(d.message().includes(revision.slice(0, 6)));
         return d.accept();
     });
     const published = publisher.waitForResponse((r) => r.url() === layout + '/activate');
@@ -259,9 +259,10 @@ try {
             }
         }
     } finally {
-        await publisher.getByText(/^Active release · [0-9a-f-]+$/).waitFor();
-        await click(publisher, 'Restore selected release');
-        await publisher.getByText('Git baseline restored.').waitFor();
+        await publisher.getByText(/^Live now · (?!Original page)/).first().waitFor();
+        publisher.once('dialog', (d) => d.accept());
+        await click(publisher, 'Restore this version');
+        await publisher.getByText('Restored. Visitors see the original page now.').waitFor();
     }
     assert.ok((await publicPage()).includes('Seeds for coastal gardens.'));
     console.log('Private transfer, approval, cancellation, direct publish and rollback passed.');

@@ -3,6 +3,7 @@ import { useMemo, useEffect, useRef, useState } from 'react';
 import { useDraft } from './draft';
 import { changes, layoutRequest, type Revision, type Inline, type EntryDraft } from './model';
 import { usePictures } from './usePictures';
+import { moment, versionName } from './names';
 import { Sections } from './Sections';
 import { Workspace } from './Workspace';
 
@@ -17,6 +18,8 @@ export type Props = {
     head: Revision;
     stage: 'Draft' | 'In review' | 'Approved' | 'Active' | null;
     inbox: string[];
+    /** When the versions named on this page were saved. */
+    versions: Record<string, string>;
     fields: Record<string, string>;
     inline: Inline | null;
     media: Record<string, number>;
@@ -32,6 +35,7 @@ export type Props = {
     };
     endpoints: { save: string; preview: string; review: string; approve: string; activate: string; source: string };
 };
+const actions: Record<string, string> = { approve: 'Approved', activate: 'Published', rollback: 'Restored' };
 type FrameData = { revision: string | null; html: string; css: string };
 type PreviewData = FrameData & { releaseEligible: boolean; publishable: boolean; imported: boolean; approvalReceipt: string | null; previous?: FrameData | null };
 
@@ -60,7 +64,7 @@ function usePreview(endpoint: string, revision: string | null, generation: numbe
     return result?.request === request ? result : null;
 }
 
-function Preview({ label, data, width, compact }: { compact?: boolean; label: string; data?: FrameData; width: number }) {
+function Preview({ label, name, data, width }: { label: string; name: string; data?: FrameData; width: number }) {
     const container = useRef<HTMLDivElement>(null);
     const [scale, setScale] = useState(1);
     useEffect(() => {
@@ -69,7 +73,7 @@ function Preview({ label, data, width, compact }: { compact?: boolean; label: st
         return () => observer.disconnect();
     }, [width]);
     const [loaded, setLoaded] = useState<string | null>(null);
-    const version = data ? data.revision ?? 'Git baseline layout' : null;
+    const version = data ? data.revision ?? 'original' : null;
     const panelNonce = window.document.querySelector<HTMLMetaElement>('meta[property="csp-nonce"]')?.nonce ?? '';
     const nonce = /^[a-zA-Z0-9+/_=-]+$/.test(panelNonce) ? panelNonce : '';
     const styleSource = nonce ? "'nonce-" + nonce + "'" : "'unsafe-inline'";
@@ -78,7 +82,7 @@ function Preview({ label, data, width, compact }: { compact?: boolean; label: st
         + '<style' + (nonce ? ' nonce="' + nonce + '"' : '') + '>body{margin:0;font:16px/1.5 system-ui,sans-serif}' + data.css + '</style>' + data.html : null;
     return (
         <figure className="sve-layout-preview">
-            <figcaption>{label} · {version && loaded === version ? compact && data?.revision ? 'Saved revision' : version : 'Loading preview…'}</figcaption>
+            <figcaption>{label === 'Previous' ? 'Live now' : label} · {version && loaded === version ? name : 'Loading preview…'}</figcaption>
             <div className="sve-layout-viewport" ref={container}>
                 {document && <iframe key={version} title={label} sandbox="" referrerPolicy="no-referrer" onLoad={() => setLoaded(version)} srcDoc={document} style={{ width, height: (100 / scale) + '%', transform: 'scale(' + scale + ')' }} />}
             </div>
@@ -107,6 +111,9 @@ export function Layouts(props: Props) {
     const [notice, setNotice] = useState('');
     const [transitioning, setTransitioning] = useState(false);
     const [requesting, setRequesting] = useState(false);
+    const named = (id: string | null) => versionName(id, props.versions[id ?? '']);
+    // The preview that was approved, by its receipt: a fresh one may show other content, and need approval again.
+    const [approved, setApproved] = useState<string | null>(null);
     const restoreRevision = release.history.find(item => item.id === restore)?.revision;
     const current = restoreRevision ?? selected ?? draft.head.id;
     const [compare, setCompare] = useState(false);
@@ -120,7 +127,7 @@ export function Layouts(props: Props) {
     const proposed = usePreview(endpoints.preview, current, generation, enabled, !!(selected || restoreRevision), compareBaseline);
     const before = same ? proposed : compareBaseline ? {
         data: proposed?.data?.previous ?? undefined,
-        error: proposed?.data?.previous === null ? 'The Git baseline could not be rendered.' : proposed?.error,
+        error: proposed?.data?.previous === null ? 'The original page could not be rendered.' : proposed?.error,
     } : separate;
     const after = selected || restoreRevision ? proposed?.model?.tree : draft.tree;
     const diff = (!studio || compare) && after ? changes(base.tree, after) : [];
@@ -131,7 +138,7 @@ export function Layouts(props: Props) {
         try {
             await layoutRequest(endpoints.review, { revision: draft.head.id });
             setRequestedRevision(draft.head.id);
-            setNotice(props.inline ? 'Review requested.' : 'Review requested for revision ' + draft.head.id + '.');
+            setNotice('Sent for review. Visitors still see the live page until this is approved and published.');
         } catch (error) {
             setNotice(error instanceof Error ? error.message : 'The review request failed.');
         } finally {
@@ -144,14 +151,17 @@ export function Layouts(props: Props) {
         if (action === 'activate') {
             if (!release.publisher || !release.available || release.readOnly || restore || !selected ||
                 !proposed?.data?.publishable || proposed.data.revision !== selected || draft.dirty || draft.busy || draft.conflict) return;
-            if (!window.confirm('Publish the proposed layout for ' + pageLabel + ' (' + locale + ')?\nRevision ' + selected + '\nThis will replace the current layout for visitors.')) return;
+            if (!window.confirm('Publish the version from ' + named(selected) + ' on ' + pageLabel + ' (' + locale + ')?\nVisitors see it at once, in place of the page that is live now.')) return;
         }
+        if (action === 'rollback' && !window.confirm('Put ' + (restoreRevision ? 'the version from ' + named(restoreRevision) : 'the original page')
+            + ' back on ' + pageLabel + ' (' + locale + ')?\nVisitors see it at once, in place of the page that is live now.')) return;
         setTransitioning(true);
         setNotice('');
         try {
             if (action === 'approve') {
                 await layoutRequest(endpoints.approve, { revision: current, expected: release.epoch, receipt: proposed?.data?.approvalReceipt });
-                setNotice('Approved revision ' + current + '.');
+                setApproved(proposed?.data?.approvalReceipt ?? null);
+                setNotice('Approved. ' + (release.publisher ? 'You can publish it now.' : 'Someone who may publish can now put it live.'));
                 if (release.publisher) setGeneration(value => value + 1);
             } else {
                 const result = await layoutRequest<{ release: string | null }>(endpoints.activate, {
@@ -160,7 +170,7 @@ export function Layouts(props: Props) {
                     rollback: action === 'rollback',
                 });
                 try {
-                    sessionStorage.setItem('sunrice-layout-release:' + recoveryKey, result.release ? 'Active release ' + result.release + '.' : 'Git baseline restored.');
+                    sessionStorage.setItem('sunrice-layout-release:' + recoveryKey, action === 'activate' ? 'Published. Visitors see this version now.' : result.release ? 'Restored. Visitors see the earlier version now.' : 'Restored. Visitors see the original page now.');
                 } catch {
                     // The release state is persisted independently of the banner.
                 }
@@ -186,9 +196,11 @@ export function Layouts(props: Props) {
         }
     }, [recoveryKey]);
 
+    const receipt = proposed?.data?.approvalReceipt;
+    const standing = !!receipt && (receipt === approved || !!proposed?.data?.publishable);
     const previews = <section aria-label="Layout previews" className="sve-layout-comparison">
-        {before?.error ? <p role="alert">{before.error}</p> : <Preview compact={!!studio} key={'before-' + generation} label="Previous" width={width} data={before?.data} />}
-        {proposed?.error ? <p role="alert">{proposed.error}</p> : <Preview compact={!!studio} key={'proposed-' + generation + current} label="Proposed" width={width} data={proposed?.data} />}
+        {before?.error ? <p role="alert">{before.error}</p> : <Preview name={named(before?.data?.revision ?? null)} key={'before-' + generation} label="Previous" width={width} data={before?.data} />}
+        {proposed?.error ? <p role="alert">{proposed.error}</p> : <Preview name={studio && proposed?.data?.revision ? 'Your saved draft' : named(proposed?.data?.revision ?? null)} key={'proposed-' + generation + current} label="Proposed" width={width} data={proposed?.data} />}
     </section>;
     if (studio && inline) return <>
         <Head title="Layout drafts" />
@@ -211,7 +223,7 @@ export function Layouts(props: Props) {
         <main className="sve-layout-admin">
             <Head title="Layout drafts" />
             <header className="sve-layout-header">
-                <div><a href={endpoints.source}>Visual editor</a><h1>Layout drafts</h1><p>{page} · {locale}{workspace === 'main' ? '' : ' · Private copy'}</p></div>
+                <div><a href={Sunrice.adminUrl()}><span aria-hidden>←</span> Admin</a><h1>Layout drafts</h1><p>{pageLabel} · {locale.toUpperCase()}{workspace === 'main' ? '' : ' · Private copy'}</p></div>
                 <div className="sve-layout-actions">
                     <button type="button" aria-pressed={width >= 1024} onClick={() => setWidth(1024)}>Desktop</button>
                     <button type="button" aria-pressed={width === 768} onClick={() => setWidth(768)}>Tablet</button>
@@ -229,11 +241,10 @@ export function Layouts(props: Props) {
                         setRestore('');
                         setReleases(false);
                     }}>Back to canvas</button>}
-                    {inbox.length > 0 && <label>Layout revisions<select value={selected ?? ''} onChange={event => setSelected(event.target.value || null)}>
-                        <option value="">My draft or baseline</option>
-                        {inbox.map(id => <option key={id} value={id}>{id}</option>)}
+                    {inbox.length > 0 && <label>Version to review<select value={selected ?? ''} onChange={event => setSelected(event.target.value || null)}>
+                        <option value="">{editable ? 'My own draft' : 'Choose a version…'}</option>
+                        {inbox.map(id => <option key={id} value={id}>{named(id)}{id === base.id ? ' · live now' : ''}</option>)}
                     </select></label>}
-                    <details className="sve-layout-section"><summary>Locked Blade · {locked.path}</summary><p>{locked.reason}</p></details>
                     {editable && !releases && selected === null && <>
                         <div className="sve-layout-actions">
                             <button type="button" disabled={!draft.canUndo} onClick={draft.undoEdit}>Undo</button>
@@ -241,12 +252,12 @@ export function Layouts(props: Props) {
                             <button type="button" disabled={!draft.dirty || draft.busy || !!draft.conflict} onClick={() => void draft.save()}>{draft.error ? 'Retry save' : 'Save draft'}</button>
                             <button type="button" disabled={!draft.head.id || draft.dirty || requesting} onClick={() => void requestReview()}>Request review</button>
                         </div>
-                        <p role="status">{draft.busy ? 'Saving…' : draft.dirty ? 'Pending changes' : draft.head.id ? 'Draft saved' : 'Git baseline layout'}</p>
-                        {draft.head.id && <p>Revision status · {draft.head.id === requestedRevision ? 'In review' : draft.head.id === head.id ? props.stage : 'Draft'}</p>}
+                        <p role="status">{draft.busy ? 'Saving…' : draft.dirty ? 'Unsaved changes' : draft.head.id ? 'Draft saved' : 'No changes yet'}</p>
+                        {draft.head.id && <p>Status · {draft.head.id === requestedRevision ? 'In review' : draft.head.id === head.id ? props.stage : 'Draft'}</p>}
                         {draft.error && <p role="alert">{draft.error}</p>}
                         {draft.recoveryUnavailable && <p role="alert">This browser could not store recovery data.</p>}
                         {draft.conflict && <section role="alert">
-                            <p>Another tab saved revision {draft.conflict.id}. Your edits are still here.</p>
+                            <p>Another tab saved a newer draft. Your edits are still here.</p>
                             <ul>{changes(draft.conflict.tree, draft.tree).map((entry, index) => <li key={index}>{entry}</li>)}</ul>
                             <div className="sve-layout-actions">
                                 <button type="button" disabled={draft.busy} onClick={() => void draft.save(crypto.randomUUID())}>Save as private copy</button>
@@ -255,36 +266,43 @@ export function Layouts(props: Props) {
                         </section>}
                         <Sections inline={null} saveTitle={saveTitle} tree={draft.tree} fields={fields} media={media} onChange={draft.update} />
                     </>}
-                    {selected && proposed?.data?.releaseEligible === false && <p role="status">Draft only · this revision cannot be activated.</p>}
+                    {selected && proposed?.data?.releaseEligible === false && <p role="status">This version is a draft only and can’t be published.</p>}
                     {release.reviewer && selected !== null && <div className="sve-layout-actions">
-                        <button type="button" disabled={!proposed?.data?.approvalReceipt || transitioning} onClick={() => void transition('approve')}>Approve revision</button>
+                        <button type="button" disabled={!proposed?.data?.approvalReceipt || transitioning || standing} onClick={() => void transition('approve')}>{standing ? 'Approved' : 'Approve this version'}</button>
                     </div>}
                     {release.publisher && <section aria-label="Publishing" className="sve-layout-section">
-                        <p>{release.active ? 'Active release · ' + release.active : 'Active release · Git baseline'}</p>
-                        {release.readOnly && <p>Read-only emergency mode</p>}
-                        {!release.available && <p>Deployment through Git</p>}
+                        <p>Live now · {named(base.id)}</p>
+                        {release.readOnly && <p>Changes are switched off for now. The live page keeps working.</p>}
+                        {!release.available && <p>This page is published by your developer, not from here.</p>}
                         {release.available && !release.readOnly && <div className="sve-layout-fields">
                             {!restore && <div>
-                                <p role="status">{!selected ? 'Choose a reviewed revision.' : !proposed?.data ? 'Check the proposed preview.' :
-                                    proposed.data.publishable ? 'Approved for ' + pageLabel + ' · ' + locale :
-                                    'Publication unavailable. Check approval, changes and release settings.'}</p>
-                                {proposed?.data?.publishable && proposed.data.imported && <p>This replaces the managed layout with the proposed import.</p>}
+                                <p role="status">{!selected ? 'Choose a version to publish.' : !proposed?.data ? 'Loading the version…' :
+                                    selected === base.id ? 'This version is live.' :
+                                    proposed.data.publishable ? 'Approved for ' + pageLabel + ' · ' + locale.toUpperCase() :
+                                    'Can’t be published yet. It needs an approval from the last 24 hours, given after the latest change to the live page or its content.'}</p>
+                                {proposed?.data?.publishable && proposed.data.imported && <p>The imported page replaces the whole layout.</p>}
                                 <button type="button" className="sve-publish" disabled={!selected || !proposed?.data?.publishable || proposed.data.revision !== selected || transitioning || draft.dirty || draft.busy || !!draft.conflict} onClick={() => void transition('activate')}>Publish now</button>
                             </div>}
-                            <label>Restore layout<select value={restore} onChange={event => setRestore(event.target.value)}>
-                                <option value="">Git baseline</option>
-                                {release.history.filter(item => item.id !== release.active).map(item => <option key={item.id} value={item.id}>{item.created_at} · {item.id}</option>)}
+                            <label>Go back to<select value={restore} onChange={event => setRestore(event.target.value)}>
+                                <option value="">Original page</option>
+                                {release.history.filter(item => item.id !== release.active).map(item => <option key={item.id} value={item.id}>Published {versionName(item.id, item.created_at)}</option>)}
                             </select></label>
-                            <button type="button" disabled={transitioning || (!release.active && !restore)} onClick={() => void transition('rollback')}>Restore selected release</button>
+                            <button type="button" disabled={transitioning || (!release.active && !restore)} onClick={() => void transition('rollback')}>Restore this version</button>
                         </div>}
-                        <details><summary>Release audit</summary>
-                            <ul>{release.audit.map((event, index) => <li key={index}>{event.occurred_at} · {event.action} · account {event.actor}{event.revision ? ' · ' + event.revision : ''}</li>)}</ul>
+                        <details><summary>Publishing history</summary>
+                            <ul>{release.audit.map((event, index) => <li key={index}>{moment(event.occurred_at)} · {actions[event.action] ?? event.action} · account {event.actor}{event.revision ? ' · version ' + event.revision.slice(0, 6) : ''}</li>)}</ul>
                         </details>
                     </section>}
-                    <p role="status">{notice}</p>
+                    <p role="status" className="sve-layout-notice">{notice}</p>
                     <details className="sve-layout-section" open={selected !== null}>
                         <summary>Change summary</summary>
                         {diff.length === 0 ? <p>No layout changes.</p> : <ul>{diff.map((entry, index) => <li key={index}>{entry}</li>)}</ul>}
+                    </details>
+                    <details className="sve-layout-section"><summary>For developers</summary>
+                        <p>{locked.path}. {locked.reason}</p>
+                        {current && <p>Version {current}</p>}
+                        {release.active && <p>Release {release.active}</p>}
+                        <a href={endpoints.source}>Open the template editor</a>
                     </details>
                 </aside>
                 {previews}

@@ -36,6 +36,10 @@ export const tokens = {
     spacing: ['compact', 'normal', 'roomy'], align: ['start', 'center', 'end'], scale: ['small', 'medium', 'large'],
     columns: ['one', 'two', 'three'], gap: ['small', 'medium', 'large'], fit: ['cover', 'contain'],
 };
+/** The ready-made choices in words: the same beside the layer and in the side panel. */
+export const words: Record<string, string> = { compact: 'Compact', normal: 'Normal', roomy: 'Roomy', start: 'Left', center: 'Center', end: 'Right',
+    small: 'Small', medium: 'Medium', large: 'Large', one: 'One', two: 'Two', three: 'Three', cover: 'Fill the frame', contain: 'Show all of it', fill: 'Stretch', theme: 'Default' };
+export const tokenNames: Record<Token, string> = { scale: 'Heading size', align: 'Alignment', columns: 'Columns', gap: 'Card gap', fit: 'Image fit', spacing: 'Spacing' };
 export type Token = keyof typeof tokens;
 
 export function hasToken(node: Section, key: Token): boolean {

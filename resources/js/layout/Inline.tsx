@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { inherited, type Section, type Size } from './model';
-import { hasToken, setToken, tokenAt, tokens, type Token } from './styleEdit';
+import { hasToken, setToken, tokenAt, tokenNames, tokens, type Token, words } from './styleEdit';
 
 type TextProps = { label: string; value: string; limit: number; cms?: boolean; apply(value: string): Promise<void> | void };
 
@@ -64,18 +64,19 @@ export function Styles({ node, widths, patch, current }: { current?: Size; node:
     const size = current ?? 'base';
     return <fieldset>
         <legend>Styles · {size === 'base' ? 'Desktop' : size === 'phone' ? 'Phone' : 'Tablet'}</legend>
-        <p>{widths[size] ? 'Up to ' + widths[size] + ' px' : 'All widths'} · Reset to inherit</p>
+        <p>{widths[size] ? 'Only on screens up to ' + widths[size] + ' px wide. Reset to follow the larger screen.'
+            : 'For every screen, unless tablet or phone has a value of its own.'}</p>
         {(Object.entries(tokens) as [Token, string[]][]).map(([key, choices]) => {
             if (!hasToken(node, key)) return null;
             const baseSpacing = key === 'spacing' && size === 'base';
             const value = tokenAt(node, size, key).own;
             const change = (next: string) => patch(setToken(node, size, key, next));
             return <div key={key} className="sve-layout-actions">
-                <label>{key}<select aria-label={size + ' ' + key} value={value} onChange={event => change(event.target.value)}>
-                    {!baseSpacing && <option value="">Inherited · {inherited(node, size, key)}</option>}
-                    {choices.map(choice => <option key={choice}>{choice}</option>)}
+                <label>{tokenNames[key]}<select aria-label={size + ' ' + (key === 'scale' || key === 'align' || key === 'gap' || key === 'fit' ? tokenNames[key] : key)} value={value} onChange={event => change(event.target.value)}>
+                    {!baseSpacing && <option value="">{size === 'base' ? words[inherited(node, size, key)] : 'Same · ' + words[inherited(node, size, key)]}</option>}
+                    {choices.map(choice => <option key={choice} value={choice}>{words[choice]}</option>)}
                 </select></label>
-                <button type="button" disabled={!value} aria-label={'Reset ' + key} onClick={() => change('')}>Reset</button>
+                <button type="button" disabled={!value || (baseSpacing && value === 'normal')} aria-label={'Reset ' + tokenNames[key].toLowerCase()} onClick={() => change('')}>Reset</button>
             </div>;
         })}
     </fieldset>;

@@ -270,7 +270,7 @@ export function Canvas(props: Props) {
             {...{ stage, siblings, focus, inspect, scale, move, patch, tree, inline, width, size }} />}
         <div className="sv-stage" ref={stage} aria-label="Editable canvas">
             <div style={{ width, zoom: scale, margin: 'auto' }}>
-                <div className="sve-layout sve-inline-page"><div className="sve-sheet">{tree.map(render)}</div></div>
+                <div className="sve-layout sve-inline-page"><div className="sve-sheet">{tree.length ? tree.map(render) : <p className="sv-empty">This page is empty. Add a section to start.</p>}</div></div>
             </div>
         </div>
     </div>;

@@ -106,6 +106,9 @@ final class VisualEditorPlugin extends BasePlugin
      * those who may open the editor, while the entry has a page on the
      * site to open it on.
      *
+     * The page whose layout is edited on the canvas is linked there too, and
+     * first, for its designers: the editor itself shows them its code.
+     *
      * @return list<array{label: string, href: string}>
      */
     private static function entryLinks(EntryTranslation $entry, Authorizable $user): array
@@ -115,7 +118,14 @@ final class VisualEditorPlugin extends BasePlugin
         }
         $path = SunriceBridge::pagePath($entry);
 
-        return $path === null ? [] : [[
+        if ($path === null) {
+            return [];
+        }
+        $scope = Scope::forRequest(request());
+        $canvas = $scope?->translation === $entry->getKey() && $scope->designer($user)
+            ? [['label' => 'Edit page layout', 'href' => route('sunrice.admin.visual-editor.layout.show', [], false)]] : [];
+
+        return [...$canvas, [
             'label' => 'Edit with Visual Editor',
             'href' => route('sunrice.admin.visual-editor.show', ['url' => $path], false),
         ]];

@@ -120,6 +120,7 @@ try {
     assert.equal(await firstKind(), 'hero');
     await stage.locator('img').evaluate(el => el.decode());
     await shot('editor');
+    await page.getByText('For developers', { exact: true }).click();
     const source = page.getByRole('link', { name: /HTML \/ Blade source/ });
     assert.equal(await source.getAttribute('href'), '/admin/visual-editor');
     await stage.locator('h3').first().click();
@@ -143,6 +144,8 @@ try {
     await page.getByLabel('Zoom').selectOption('0.5');
     assert.equal(await stage.locator('.sve-inline-page').evaluate(el => el.getBoundingClientRect().width), 512);
     await page.getByLabel('Zoom').selectOption('0');
+    // A new section goes under the selected one.
+    await stage.locator('h3').last().click();
     await button(page, 'Add card group').click();
     await button(page, 'Add card').click();
     await type(stage.locator('h3').last(), 'New seed');
@@ -260,7 +263,7 @@ try {
     }
     await button(page, 'Compare').click();
     await title.click();
-    await inspect.getByLabel('Published heading').selectOption('title');
+    await inspect.getByLabel('Heading comes from').selectOption('title');
     await button(inspect, 'Edit CMS draft title · en').press('Enter');
     await inspect.getByRole('textbox').fill('Draft ' + crypto.randomUUID());
     await button(inspect, 'Save CMS draft').click();
@@ -277,7 +280,7 @@ try {
     await page.route('**/layout/save', route => route.fulfill({ status: 503, json: { message: 'Temporarily unavailable' } }), { times: 1 });
     await type(stage.locator('section > p').first(), 'First tab');
     await page.keyboard.press('Enter');
-    await page.getByText('Autosave pending', { exact: true }).waitFor();
+    await page.getByText('Unsaved changes', { exact: true }).waitFor();
     await button(page, 'Retry save').waitFor();
     await shot('retry');
     await button(page, 'Retry save').click();

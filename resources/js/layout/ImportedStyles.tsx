@@ -6,7 +6,7 @@ import type { Inline, Paint, PaintScope, Section } from './model';
 
 type Props = { styles?: Inline['projectStyles']; widths: Inline['widths']; width?: number; node: Section; patch(data: Partial<Section>): void };
 
-const labels = { phone: 'Phone', tablet: 'Tablet', desktop: 'Desktop', all: 'All widths' };
+const labels = { phone: 'Phone', tablet: 'Tablet', desktop: 'Desktop', all: 'All screens' };
 export function Numeric({ value, set, shown, ...props }: { value?: number; shown?: number; step: number; set(n: number): void; min: number; max: number; 'aria-label': string; disabled: boolean }) {
     const [partial, setPartial] = useState<string>();
     return <input type="number" {...props} value={partial ?? value ?? ''} placeholder={shown === undefined ? '—' : String(shown)}
@@ -41,8 +41,8 @@ export function ImportedStyles({ node, patch, width = 1024, widths, styles = [] 
     const full = Object.keys(local).length >= limit;
     const set = (key?: string, value?: Paint[string]) => patch(setPaint(node, scope, key, value));
     const row = (key: string, name: string, control: ReactNode, detail?: string) => {
-        const source = local[key] ? 'Overridden' : global[key] ? 'From all widths' : paint[key] ? 'Imported'
-            : /^(color|font-|text-|line-height|letter-spacing)/.test(key) ? 'Inherited / default' : 'Default';
+        const source = local[key] ? 'Changed here' : global[key] ? 'Changed for all screens' : paint[key] ? 'From the import'
+            : /^(color|font-|text-|line-height|letter-spacing)/.test(key) ? 'Follows the page' : 'Not set';
         const masked = all && node.edits?.[device]?.[key];
         return <div className="sv-property" key={key} data-edited={!!local[key]}>
             <div>{name}<small>{masked ? labels[device]+' wins' : source}</small>{detail && <small>{detail}</small>}</div>
@@ -80,12 +80,12 @@ export function ImportedStyles({ node, patch, width = 1024, widths, styles = [] 
     const styled = chosen && projectStyle(node, scope, chosen.paint);
     const text = !['img','figure'].includes(node.element ?? '');
     return <fieldset className="sv-import-styles">
-        <legend>Imported styles</legend>
-        <label>Edit scope<select value={scope} onChange={e => setAll(e.target.value === 'all')}>
+        <legend>Styles · {labels[scope]}</legend>
+        <label>Change it on<select value={scope} onChange={e => setAll(e.target.value === 'all')}>
             <option value={device}>{labels[device]} only · {ranges[device]} px</option>
-            <option value="all">All widths</option>
+            <option value="all">All screens</option>
         </select></label>
-        <p>{all ? 'Device overrides take priority.' : 'Switch preview width to edit another device.'}</p>
+        <p>{all ? 'A value set for one device still wins there.' : 'Pick another device in the top bar to change it there.'}</p>
         {styles.length > 0 && <>
             <label>Project style<select value={choiceIndex} onChange={e => choose(e.target.value)}>
                 <option value="">Choose a style…</option>
@@ -101,7 +101,7 @@ export function ImportedStyles({ node, patch, width = 1024, widths, styles = [] 
         {node.edits && <p>Edited for {(Object.keys(labels) as PaintScope[]).filter(key => node.edits?.[key]).map(key => labels[key].toLowerCase()).join(', ')}.</p>}
         {Object.keys(local).length > 0 && <button type="button" onClick={() => set()}>Reset {labels[scope].toLowerCase()} edits</button>}
         {node.edits && <button type="button" onClick={() => patch({ edits: undefined })} title="Remove all overrides on this layer at every width">Restore imported styles</button>}
-        {full && <p role="alert">32 overrides reached. Reset one to add another.</p>}
+        {full && <p role="alert">32 changes reached. Reset one to make another.</p>}
         {text && color('color','Text color')}
         {color('background-color','Background')}
         {paint['background-image']?.[0] === 'gradient' && <p>The gradient covers the background color.</p>}
@@ -115,15 +115,15 @@ export function ImportedStyles({ node, patch, width = 1024, widths, styles = [] 
             {number('font-size','Font size',8,160)}
             {number('font-weight','Weight',100,999,'number')}
             {number('line-height','Line height',8,240)}
-            {number('letter-spacing','Tracking',-4,16)}
+            {number('letter-spacing','Letter spacing',-4,16)}
             {choice('text-align','Align',['left','center','right','start','end','justify'])}
         </>}
-        <details><summary>Spacing{Object.keys(local).some(k => /margin|padding|gap/.test(k)) && ' · overridden'}</summary>
+        <details><summary>Spacing{Object.keys(local).some(k => /margin|padding|gap/.test(k)) && ' · changed'}</summary>
             {['padding','margin'].flatMap(name => sides.map(side => number(name+'-'+side,name+' '+side)))}
             {number('row-gap','Row gap')}
             {number('column-gap','Column gap')}
         </details>
-        <details><summary>Size and layout{Object.keys(local).some(k => /^(min-|max-|width|height|border-radius|display|flex-|grid-)/.test(k)) && ' · overridden'}</summary>
+        <details><summary>Size and layout{Object.keys(local).some(k => /^(min-|max-|width|height|border-radius|display|flex-|grid-)/.test(k)) && ' · changed'}</summary>
             {percent('width','Fluid width')}
             {percent('max-width','Fluid cap')}
             {['width','height','min-width','max-width','min-height','max-height'].map(key => number(key,key,0,1920))}

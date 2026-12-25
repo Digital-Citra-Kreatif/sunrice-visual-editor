@@ -63,6 +63,26 @@ it('links it for whoever may open the editor, and for nobody else', function () 
     get(entryPage($this->about))->assertOk()->assertInertia(fn (AssertableInertia $page) => $page->where('links', []));
 });
 
+it('links the layout canvas first, on the entry it edits and for its designers only', function () {
+    $designer = entryEditor(Access::OPEN, Access::DRAFT);
+    $home = EntryTranslation::query()->where('title', 'Home')->with('entry.collection')->firstOrFail();
+    config(['sunrice-visual-editor.layout' => [
+        'site' => 'test-site', 'host' => 'localhost', 'path' => '/', 'template' => 'cms.collections.show',
+        'locale' => $home->locale, 'translation' => $home->id, 'designers' => [(string) $designer->id],
+        'reviewer' => '999', 'fields' => ['title' => 'text'], 'initial' => [],
+    ]]);
+    $code = ['label' => 'Edit with Visual Editor', 'href' => '/admin/visual-editor?url=%2F'];
+
+    actingAs($designer, Access::guard());
+    get(entryPage($home))->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('links', [['label' => 'Edit page layout', 'href' => '/admin/visual-editor/layout'], $code]));
+    get('/admin/visual-editor/layout')->assertOk();
+    get(entryPage($this->about))->assertInertia(fn (AssertableInertia $page) => $page->has('links', 1));
+
+    actingAs(entryEditor(Access::OPEN, Access::DRAFT), Access::guard());
+    get(entryPage($home))->assertInertia(fn (AssertableInertia $page) => $page->where('links', [$code]));
+});
+
 it('links a home translation whose URL has no trailing slash', function () {
     actingAsSuperAdmin();
     $home = EntryTranslation::query()->where('title', 'Home')->with('entry.collection')->firstOrFail();

@@ -5,6 +5,7 @@ import type { Change, Inline, PaintScope, Section, Size } from './model';
 import { sides } from './paint';
 import { CanvasStyle, type Row } from './CanvasStyle';
 import { nearestSpacing, setPaint, setToken, settable, tokenAt, tokens } from './styleEdit';
+import { kind } from './names';
 
 type Props = {
     stage: RefObject<HTMLDivElement | null>;
@@ -71,7 +72,7 @@ function destination(element: HTMLElement, siblings: Section[], source: number, 
         if (distance >= best) continue;
         best = distance;
         guide = slot === source || slot === source + 1 ? undefined : {
-            slot, text: (end !== reverse ? 'After ' : 'Before ') + (siblings[index].element || siblings[index].type),
+            slot, text: (end !== reverse ? 'After ' : 'Before ') + kind(siblings[index]).toLowerCase(),
             box: horizontal ? { left: edge - 2, top: r.top, width: 4, height: r.height }
                 : { left: r.left, top: edge - 2, width: r.width, height: 4 },
         };
@@ -266,8 +267,8 @@ export function CanvasTools({ stage, node, siblings, scope, scale, move, patch, 
     })();
     return <>
         <div className="sv-context" role="group" aria-label="Layer actions">
-            <strong>{node.element || node.type}</strong>
-            <span>Order · all widths</span>
+            <strong>{kind(node)}</strong>
+            <span title="The order is the same on every screen">Move</span>
             <button type="button" aria-label="Move earlier" title="Alt + ↑" disabled={index === 0} onClick={() => move(index-1)}>↑</button>
             <button type="button" aria-label="Move later" title="Alt + ↓" disabled={index === siblings.length-1} onClick={() => move(index+2)}>↓</button>
             {!!resizable && <>
@@ -277,7 +278,7 @@ export function CanvasTools({ stage, node, siblings, scope, scale, move, patch, 
             </>}
             {node.element && local?.width && <button type="button" aria-label={'Reset '+scope+' width'}
                 title={'Reset '+scope+' width'} onClick={() => { apply(); focus(); }}>↶<span>Reset width</span></button>}
-            <button type="button" onClick={inspect} title="Alt + Enter">Inspect</button>
+            <button type="button" onClick={inspect} title="Go to this layer's settings · Alt + Enter">Settings</button>
         </div>
         <div className="sv-style" ref={bar} role="group" aria-label="Style on the canvas" aria-keyshortcuts="Alt+F10"
             data-docked={!place} data-dragging={!!guide} style={place && { top: place.top + 44, left: place.left }}
