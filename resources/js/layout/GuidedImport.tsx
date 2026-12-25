@@ -1,5 +1,6 @@
 import { MediaPickerInput } from '@imajiner/admin-sdk/ui';
 import { useEffect, useMemo, useRef, useState, type SyntheticEvent } from 'react';
+import { convertPage } from './convertPage';
 import { importFonts } from './fontImport';
 import { Sample } from './Library';
 import { blankDesign, pictureAt, type LocalDesign } from './localDesign';
@@ -170,12 +171,15 @@ export function GuidedImport({ inline, page, opened, disabled, pending, back }: 
         const result = await run('Converting the page…', async () => {
             const { doc, design, values } = source;
             const { places, notes } = photoPlaces(doc.images.map((image, i) => design.images[i] ?? image), fields);
-            const data = doc.page({ values, design, fields: places, widths: inline.widths, adapt: !strict });
-            if (new TextEncoder().encode(data.body).length > 100000) throw Error('This page is too large to import at once. Split the file into two pages.');
-            const fonts = inline.fontImport ? await importFonts(doc.files, data.fonts, inline.fontImport) : [];
-            const answer = await layoutRequest<Omit<Proof, 'body' | 'report'>>(inline.importUrl!, data.body, undefined, '');
+            // Without its look the page can still come along, with the general rules.
+            let fonts: string[] | undefined;
+            const { data, answer, notes: plain } = await convertPage(doc, { values, design, fields: places, widths: inline.widths, adapt: !strict },
+                async ({ body, fonts: families }) => {
+                    fonts ??= inline.fontImport ? await importFonts(doc.files, families, inline.fontImport) : [];
+                    return layoutRequest<Omit<Proof, 'body' | 'report'>>(inline.importUrl!, body, undefined, '');
+                });
             if (!answer.ticket || !answer.tree?.length) throw Error('Nothing on this page could be imported.');
-            return { ...answer, body: data.body, report: [...notes, ...data.report], counts: data.counts, warnings: [...fonts, ...doc.notes, ...data.warnings, ...answer.warnings] };
+            return { ...answer, body: data.body, report: [...notes, ...data.report], counts: data.counts, warnings: [...plain, ...(fonts ?? []), ...doc.notes, ...data.warnings, ...answer.warnings] };
         });
         if (result) {
             setRead(false);

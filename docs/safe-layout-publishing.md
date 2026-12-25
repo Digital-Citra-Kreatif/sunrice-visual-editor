@@ -497,6 +497,14 @@ preview and publication.
    says where it was and what to do. The list can be saved as a text file. Creating the
    draft asks to confirm that it was read.
 
+The look comes from the file as the browser draws it. `measure.ts` renders the inert preview (no
+scripts, no requests) in a hidden sandboxed frame at 1440, 820 and 390 px and reads colours, letters,
+borders and boxes. `dress.ts` writes them as rules of the closed style dialect, and the server checks
+these as any other. Positions are never copied: boxes become a stack, a row or columns, with gaps as
+margins. A section whose parts lie over each other, or slide by script, keeps the general layout and
+takes only colours and letters. Words that would be hard to read on their new ground (contrast under 3)
+become dark or white. Curved edges, icons, photos behind words and what a script draws don't come along.
+
 A button becomes a link without an address, with its photo and text kept; tabs become
 links to their panels, and hidden panels are shown. `lossReport.ts` works out the list from
 what arrived, not from what the converter meant to do. `npm run test:bridge` checks in Chrome that
@@ -648,7 +656,7 @@ unlinked, select the complete matching set and paste again.
 
 - Use up to eight links and files within 100,000 bytes combined, including
   JSON encoding. The existing 262,144-byte converted tree limit still applies.
-  Use up to 512 blocks per file, 256 selectors overall and 32 matching entries per element. Each rule's
+  Use up to 1024 blocks per file, 512 selectors overall and 32 matching entries per element. Each rule's
   declaration block has the same limits and value grammar as inline styles.
 - Use tags, `*`, ASCII class and ID names, compound selectors, comma lists,
   descendants and direct children. Keep each selector within eight compounds

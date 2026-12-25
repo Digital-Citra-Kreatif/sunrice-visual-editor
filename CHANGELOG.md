@@ -22,6 +22,10 @@ minor version may change behaviour; what changes is said here.
   with what waits for your review or for publishing. A site with one page changes nothing.
 - **Several people can review a page.** `layout.reviewers` takes a list beside `reviewer`. Any of them
   can approve, except for their own work, and a reviewer added later sees the open requests.
+- **Imported websites look more like the original.** The import now looks at how the file is drawn on
+  a computer, a tablet and a phone, and takes over its colours, text sizes, buttons, columns and spacing
+  where they can be written safely. Parts that lie on top of each other or need a script keep the general
+  layout. An imported page may use 512 CSS selectors instead of 256. Pages imported earlier stay as they are.
 - **Autosaves no longer pile up.** Every pause in typing stored the whole page again, for good. A draft
   now keeps its 30 latest autosaves, and always what is live, published before, approved or sent for
   review. `php artisan visual-editor:clean-up` clears what older versions left behind, and with
