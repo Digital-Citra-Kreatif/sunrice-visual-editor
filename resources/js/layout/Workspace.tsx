@@ -248,8 +248,8 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
                 {all.filter(node => !fallbackCards.has(node)).map(layer)}
                 {(props.release.publisher || props.inbox.length > 0) && <button disabled={editing || draft.busy || draft.dirty || !!draft.conflict} onClick={showReleases}>Review and releases</button>}
                 <details><summary>For developers</summary>
-                    <a href={props.endpoints.source} target="_blank" rel="noreferrer">HTML / Blade source ↗</a>
-                    <p>Open Template · HTML there. Changing it takes code access.</p>
+                    {props.endpoints.source && <><a href={props.endpoints.source} target="_blank" rel="noreferrer">HTML / Blade source ↗</a>
+                        <p>Open Template · HTML there. Changing it takes code access.</p></>}
                     {props.locked.path}<p>{props.locked.reason}</p>
                 </details>
             </aside>}

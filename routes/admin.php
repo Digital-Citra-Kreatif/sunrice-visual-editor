@@ -66,7 +66,7 @@ Route::prefix('visual-editor/api')->name('visual-editor.api.')->middleware(Edito
     Route::get('templates/{path}', [TemplateController::class, 'show'])->where('path', $path)->name('templates.show');
 });
 
-Route::prefix('visual-editor/layout')->name('visual-editor.layout.')->middleware([EditorAccess::class, PrivateLayout::class])->group(function () {
+Route::prefix('visual-editor/layout')->name('visual-editor.layout.')->middleware([EditorAccess::class.':layouts', PrivateLayout::class])->group(function () {
     Route::get('/', [LayoutController::class, 'show'])->name('show');
     Route::get('kit-pages', [LayoutController::class, 'kitPages'])->name('kit-pages');
     Route::post('canvas-draft', [LayoutController::class, 'canvasDraft'])->name('canvas-draft');

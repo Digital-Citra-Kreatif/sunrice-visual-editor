@@ -79,6 +79,12 @@ it('links the layout canvas first, on the entry it edits and for its designers o
     get('/admin/visual-editor/layout')->assertOk();
     get(entryPage($this->about))->assertInertia(fn (AssertableInertia $page) => $page->has('links', 1));
 
+    $only = entryEditor(Access::DRAFT);
+    config(['sunrice-visual-editor.layout.designers' => [(string) $only->id]]);
+    actingAs($only, Access::guard());
+    get(entryPage($home))->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('links', [['label' => 'Edit page layout', 'href' => '/admin/visual-editor/layout']]));
+
     actingAs(entryEditor(Access::OPEN, Access::DRAFT), Access::guard());
     get(entryPage($home))->assertInertia(fn (AssertableInertia $page) => $page->where('links', [$code]));
 });

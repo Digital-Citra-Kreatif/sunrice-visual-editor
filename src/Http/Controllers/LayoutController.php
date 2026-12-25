@@ -170,7 +170,8 @@ final readonly class LayoutController
                 'preview' => route('sunrice.admin.visual-editor.layout.preview-link', $query, absolute: false),
                 'approve' => route('sunrice.admin.visual-editor.layout.approve', absolute: false),
                 'activate' => route('sunrice.admin.visual-editor.layout.activate', absolute: false),
-                'source' => route('sunrice.admin.visual-editor.show', absolute: false),
+                // The template editor shows all source: only for who may open it.
+                'source' => Access::allowed($user) ? route('sunrice.admin.visual-editor.show', absolute: false) : null,
             ],
         ])->toResponse($request);
 

@@ -5,6 +5,10 @@ minor version may change behaviour; what changes is said here.
 
 ## Unreleased
 
+- **Layout permissions no longer show template source.** Someone with only a layout permission could
+  read every template, stylesheet and script. They now need `visual-editor.open` for that, as
+  everyone else: **add it to roles that used both**. And the command palette no longer finds a
+  page that is hidden from visitors, unless you may view its collection in the CMS.
 - **Large layouts save on MySQL and MariaDB.** Drafts over 64 KB were refused there with a message to
   try again, which never helped. The columns now hold every layout the editor accepts
   (`php artisan migrate`), and a page that is too large says so.

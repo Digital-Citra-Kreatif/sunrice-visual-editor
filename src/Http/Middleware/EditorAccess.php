@@ -13,7 +13,8 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * Lets a request to the editor's API through only for someone who has the
  * permission it takes: `EditorAccess::class.':source-edit'` for what changes a
- * file, nothing more than opening the editor for what reads. The API
+ * file, nothing more than opening the editor for what reads. The layout
+ * screens take a layout permission (`:layouts`), which opens no template. The API
  * answers a refusal as JSON; the editor's page (`:page`) with the panel's
  * own error page. The command palette's searches (`:search`) answer
  * someone who may not open the editor with nothing found, not a refusal.
@@ -27,10 +28,13 @@ final class EditorAccess
             'build' => Access::BUILD,
             'code', 'source-code' => Access::CODE,
             'source-edit' => Access::EDIT,
+            'layouts' => Access::LAYOUTS,
             default => Access::OPEN,
         };
         if (! Access::may($request->user(Access::guard()), $permission)) {
             abort_if($needs === 'page', 403);
+            // Who works on templates only: as for a page someone has no part in.
+            abort_if($needs === 'layouts' && Access::allowed($request->user(Access::guard())), 404);
             if ($needs === 'search' && $request->isMethod('GET')) {
                 return response()->json(['items' => []]);
             }

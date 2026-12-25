@@ -6,6 +6,7 @@ namespace Sunrice\VisualEditor\Support;
 
 use Illuminate\Contracts\Auth\Access\Authorizable;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
@@ -408,15 +409,23 @@ final class SunriceBridge
     /**
      * Live pages whose title has these words, in any language: each
      * entry's title, its collection's and the page's path on the site.
+     * Of what a plugin hides from visitors (members' pages) only those in
+     * collections the person may view in the CMS.
      *
      * @return list<array{id: int, title: string, collection: string, path: string}>
      */
-    public static function pages(string $search, int $limit = 8): array
+    public static function pages(string $search, ?Authenticatable $user, int $limit = 8): array
     {
         $words = addcslashes($search, '%_\\');
         $found = [];
-        foreach (EntryTranslation::query()->live()->with('entry.collection')->where('title', 'like', '%'.$words.'%')
-            ->orderByRaw('length(title)')->limit($limit * 2)->get() as $translation) {
+        $query = EntryTranslation::query()->live()->with('entry.collection')->where('title', 'like', '%'.$words.'%');
+        $visibility = app(EntryVisibility::class);
+        if ($visibility->active()) {
+            $own = CmsAccess::collections($user instanceof Authorizable ? $user : null)->modelKeys();
+            $query->where(fn (Builder $query) => $query->whereIn('collection_id', $own)
+                ->orWhereIn('id', $visibility->apply(EntryTranslation::query()->select('id'), everyone: true)->toBase()));
+        }
+        foreach ($query->orderByRaw('length(title)')->limit($limit * 2)->get() as $translation) {
             $path = self::sitePath($translation);
             if ($path !== null && count($found) < $limit) {
                 $found[] = ['id' => $translation->id, 'title' => $translation->title, 'collection' => $translation->entry->collection->title, 'path' => $path];

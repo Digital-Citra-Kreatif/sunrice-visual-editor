@@ -169,4 +169,6 @@ public issue.
 | `visual-editor.layout-publish` | Activate and restore approved layout releases |
 
 Layout permissions grant access to the layout workspace only when the account
-is named in its site configuration and permitted to view the CMS entry.
+is named in its site configuration and permitted to view the CMS entry. They do not open
+the template editor, which shows the source of every template, stylesheet and script:
+that takes `visual-editor.open`. Give both to someone who needs both.

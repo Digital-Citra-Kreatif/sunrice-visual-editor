@@ -38,7 +38,7 @@ export type Props = {
         history: { id: string; revision: string; created_at: string }[];
         audit: { action: string; actor: string; revision: string | null; to_release: string | null; occurred_at: string }[];
     };
-    endpoints: { save: string; preview: string; review: string; approve: string; activate: string; source: string };
+    endpoints: { save: string; preview: string; review: string; approve: string; activate: string; source: string | null };
 };
 const actions: Record<string, string> = { approve: 'Approved', activate: 'Published', 'activate-over': 'Published over a newer page', rollback: 'Restored' };
 type FrameData = { revision: string | null; html: string; css: string };
@@ -313,7 +313,7 @@ export function Layouts(props: Props) {
                         <p>{locked.path}. {locked.reason}</p>
                         {current && <p>Version {current}</p>}
                         {release.active && <p>Release {release.active}</p>}
-                        <a href={endpoints.source}>Open the template editor</a>
+                        {endpoints.source && <a href={endpoints.source}>Open the template editor</a>}
                     </details>
                 </aside>
                 <div><LiveNotice live={release.live} />
