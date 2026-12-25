@@ -163,12 +163,12 @@ under the earlier look have to be given again. Run the preflight after each depl
 
 The production switch comes after everything it depends on.
 
-## For the owner to decide
+## Decided by the owner
 
-Built with the recommended answer. Each is a small change later.
+On 25 December 2026, as built:
 
-- **May an author publish their own approved version?** Recommended: yes. A second person has
-  approved exactly that version. Small teams often have two people.
-- **How long is an approval valid?** Recommended: 24 hours, as now.
-- **Does restoring an earlier version need approval?** Recommended: no. It is what people need in
-  a hurry.
+- **An author may publish their own version** after someone else approved it. A second person has seen
+  it by then.
+- **An approval is valid for 24 hours.**
+- **Going back to an earlier published version needs no approval.** It is what people need in a hurry,
+  and that version was approved before.

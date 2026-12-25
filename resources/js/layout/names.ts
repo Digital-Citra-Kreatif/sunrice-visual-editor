@@ -48,15 +48,31 @@ export type Version = {
     name: string | null;
     published: boolean;
     returned: { at: string; note: string } | null;
+    /** The other copy of the site it came from in a file, and when it was published there. */
+    origin: { host: string; at: string } | null;
 };
 
 /** The one name a version has on every screen: what it was called, when it was saved and by whom. */
 export function versionName(id: string | null | undefined, version?: Version): string {
     if (!id) return 'Original page';
     if (!version) return 'Version ' + id.slice(0, 6);
-    return [version.name && '“' + version.name + '”', moment(version.savedAt), version.by,
+    return [version.name && '“' + version.name + '”', moment(version.savedAt), version.by, version.origin && 'from ' + version.origin.host,
         // Without a name, the short id tells two of the same minute apart.
         !version.name && id.slice(0, 6)].filter(Boolean).join(' · ');
+}
+
+/** What is lost by publishing a version while a newer one is live. `at`: when that one was published here. */
+export function undoes(at: string, version?: Version, live?: Version): { title: string; text: string } {
+    const [from, now] = [version?.origin, live?.origin];
+    if (from && now && Date.parse(from.at) < Date.parse(now.at)) return {
+        title: 'This version is older than the live page.',
+        text: 'It was published on ' + from.host + ' on ' + moment(from.at) + ', and the live one on ' + (now.host === from.host ? '' : now.host + ' on ') + moment(now.at)
+            + '. Publishing it takes the page back to the older version.',
+    };
+    return {
+        title: 'The live page is newer than the start of this version.',
+        text: 'It was published ' + moment(at) + '. Publishing this version undoes what was changed there, unless this version has it too.',
+    };
 }
 
 /** What to say after publishing or restoring. */

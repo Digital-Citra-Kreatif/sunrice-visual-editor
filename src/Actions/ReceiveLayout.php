@@ -6,6 +6,7 @@ namespace Sunrice\VisualEditor\Actions;
 
 use Closure;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use Sunrice\VisualEditor\Layout\BrandAssets;
@@ -18,6 +19,7 @@ use Sunrice\VisualEditor\Layout\Responsive;
 use Sunrice\VisualEditor\Layout\Revisions;
 use Sunrice\VisualEditor\Layout\Scope;
 use Sunrice\VisualEditor\Layout\SectionRegistry;
+use Sunrice\VisualEditor\Layout\Versions;
 use Sunrice\VisualEditor\Support\SunriceBridge;
 
 /**
@@ -83,6 +85,10 @@ final readonly class ReceiveLayout
             throw new RuntimeException('The layout has sections that can’t be published on this site.');
         }
 
+        if (array_diff(LibraryImage::ids($tree), array_column($layout['pictures'], 'id')) !== []) {
+            throw new RuntimeException(LayoutFile::MALFORMED);
+        }
+
         $notes = $ids = [];
         $added = 0;
         foreach ($layout['pictures'] as $item) {
@@ -111,16 +117,28 @@ final readonly class ReceiveLayout
 
         // It replaces an earlier version from there. What was published on this site since is not in it, and who publishes is told.
         $live = Releases::selected($scope);
-        $replaces = $live === null || Releases::audit($scope)->where(['action' => 'receive', 'revision' => $live->revision])->exists();
-        if (! $replaces) {
+        $came = Carbon::parse($layout['published'])->setTimezone(config('app.timezone'))->startOfSecond();
+        $received = $live !== null && Releases::audit($scope)->where(['action' => 'receive', 'revision' => $live->revision])->exists();
+        $there = $received ? Revisions::get($scope, $live->revision) : null;
+        $before = $there?->origin_published_at;
+        $elsewhere = $before !== null && $there->origin !== $layout['host'];
+        // Files may arrive in another order than their versions were published in, and from more than one copy of the site.
+        $replaces = $live === null || ($before !== null && ! $elsewhere && $came->greaterThanOrEqualTo(Carbon::parse($before)));
+        if ($received && ! $replaces) {
+            $notes[] = match (true) {
+                $before === null => 'The page that is live also came in a file, and it is not known when that version was published on the other site: this one may be older. Compare the two before publishing it.',
+                $elsewhere => 'The page that is live came from '.$there->origin.' and this version comes from '.$layout['host'].', so it may not have what was changed there. Compare the two before publishing it.',
+                default => 'This version is OLDER than the page that is live: it was published on the other site on '.$came->format('j F Y, H:i').', and the live one on '.Carbon::parse($before)->format('j F Y, H:i').'. Publishing it takes the page back. Compare the two first.',
+            };
+        } elseif (! $replaces) {
             $notes[] = 'The page that is live was changed on this site, and this version doesn’t have those changes. Compare the two before publishing it.';
         }
-        $saved = $this->save->handle($scope, $user, $workspace, null, $operation, $tree, null, $replaces ? $live?->id : null, received: true);
+        $saved = $this->save->handle($scope, $user, $workspace, null, $operation, $tree, null, $replaces ? $live?->id : null, received: ['origin' => $layout['host'], 'origin_published_at' => $came]);
         if (isset($saved['conflict'])) {
             throw new RuntimeException('This file is being received by someone else too. Nothing was stored; try again.');
         }
         $revision = $saved['revision']['id'];
-        $this->review->handle($scope, $user, $revision);
+        $this->review->handle($scope, $user, $revision, Versions::name(mb_substr($layout['name'] ?? '', 0, Versions::NAME)));
         Releases::record($scope, $actor, 'receive', $revision, null, null, $started);
         if (str_contains(json_encode($tree, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES), 'https://'.$layout['host']) && $layout['host'] !== $scope->host) {
             $notes[] = 'Some links lead to '.$layout['host'].', the site it came from. Correct them there and export the page again.';

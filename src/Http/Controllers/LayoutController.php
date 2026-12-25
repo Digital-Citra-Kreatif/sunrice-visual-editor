@@ -414,9 +414,8 @@ final readonly class LayoutController
     public function review(Request $request, RequestLayoutReview $review): Response
     {
         [$scope, $user] = $this->context($request);
-        $data = $request->validate(['revision' => ['required', 'uuid'], 'name' => ['nullable', 'string', 'max:80']]);
-        $name = trim((string) preg_replace('/[\p{C}\s]+/u', ' ', $data['name'] ?? ''));
-        $this->write($scope, $user, 'review', fn () => $review->handle($scope, $user, $data['revision'], $name === '' ? null : $name));
+        $data = $request->validate(['revision' => ['required', 'uuid'], 'name' => ['nullable', 'string', 'max:'.Versions::NAME]]);
+        $this->write($scope, $user, 'review', fn () => $review->handle($scope, $user, $data['revision'], Versions::name($data['name'] ?? '')));
 
         return response()->json(['requested' => true]);
     }
