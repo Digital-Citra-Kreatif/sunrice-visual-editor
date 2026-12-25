@@ -231,7 +231,7 @@ export async function measure(html: string, order: Element[], widths: { phone: n
             if (box.x > 0 || box.y > 0 || box.width < inner.documentElement.clientWidth || box.height < 900 || el.closest('svg')) continue;
             // Named as one, or a plain sheet of colour. A photo or a first screen the page slides over stays.
             const told = (el.textContent ?? '').trim().length, named = /(?:^|[\s_-])(?:loader|preloader|loading|splash|curtain|spinner)(?:$|[\s_-])/i.test(dashed(el.id + ' ' + el.className));
-            if (told > (named ? 160 : 40) || (el.querySelector('h1,h2,h3') && !(told < 25 && /load|spinner/i.test(el.id + ' ' + el.className) && named && !el.querySelector('img,a')))) continue;
+            if (told > (named ? 160 : 40) || (el.querySelector('h1') || el.querySelector('h2,h3') && !(told < 25 && /load|spinner/i.test(el.id + ' ' + el.className) && named && !el.querySelector('img,a')))) continue;
             if (!named && (!/^rgb\(/.test(style.backgroundColor) || style.backgroundImage !== 'none' || el.querySelector('img,svg,a,button'))) continue;
             el.style.setProperty('display', 'none', 'important');
             curtains.add(order[Number(el.dataset.svN)]);
@@ -248,14 +248,20 @@ export async function measure(html: string, order: Element[], widths: { phone: n
             }
         }
         // Faded until it scrolls into sight, or until the pointer is on it? Only the second has a rule that says so.
-        const shows: string[] = [];
+        const shows: string[] = [], arrives: string[] = [];
         for (const sheet of inner.styleSheets) (function read(rules: CSSRuleList) {
             for (const rule of rules) {
-                if ('selectorText' in rule && parseFloat((rule as CSSStyleRule).style.opacity) >= 0.95) shows.push(...parts((rule as CSSStyleRule).selectorText).filter(one => /:(hover|focus|active)/.test(one.replace(/:not\([^)]*\)/g, ''))));
+                if ('selectorText' in rule && parseFloat((rule as CSSStyleRule).style.opacity) >= 0.95) for (const one of parts((rule as CSSStyleRule).selectorText)) {
+                    if (/:(hover|focus|active)/.test(one.replace(/:not\([^)]*\)/g, ''))) { shows.push(one); continue; }
+                    // The same rule as before the part arrived.
+                    const before = one.replace(/\.(-?[a-z_][\w-]*)/gi, (all, name) => arrived.test(dashed(name)) ? '' : all).trim();
+                    if (before !== one.trim() && before) arrives.push(before);
+                }
                 if ('cssRules' in rule) read((rule as CSSGroupingRule).cssRules);
             }
         })(sheet.cssRules);
         const targets = [...new Set(shows.map(one => one.replace(/:(?:hover|focus-within|focus-visible|focus|active)/g, '').replace(/:(?:is|where)\([\s,]*\)/g, '').trim()))].filter(one => one && !/[\s>+~]$/.test(one));
+        const fits = (el: Element, list: string[]) => list.some(one => { try { return el.matches(one); } catch { return false; } });
         const pointed = new Set<Element>(), dim = new Set<Element>(faint);
         // Or one of a row is chosen, by a class more, and the same part is seen in only one of the two.
         let steps = 100_000;
@@ -270,7 +276,7 @@ export async function measure(html: string, order: Element[], widths: { phone: n
                 }
             return false;
         }
-        for (const el of faint) if (!el.matches('section,article,header,footer,h1,h2,h3') && !el.querySelector('h1,h2,h3,img') && (!el.matches('img,picture,a,button') && targets.some(one => { try { return el.matches(one); } catch { return false; } }) || unchosen(el)))
+        for (const el of faint) if (!el.matches('section,article,header,footer,h1,h2,h3') && !el.querySelector('h1,h2,h3,img') && !fits(el, arrives) && (!el.matches('img,picture') && fits(el, targets) || unchosen(el)))
             pointed.add(order[Number((el as HTMLElement).dataset.svN)]);
         function take(at: number, into: Map<Element, Looks>, wanted: (el: Element) => boolean) {
             const width = screens[at];

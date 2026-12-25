@@ -14,6 +14,8 @@ export type Shaped = {
     gathered: [Element, number][];
     /** Links of the header that only the menu has. */
     folded: Element[];
+    /** Parts of the file that wait for the pointer, or for their turn, on some screens: there they are not on the page. */
+    away: Element[];
 };
 type Turn = 0 | 1 | 2;
 const turns: Turn[] = [0, 1, 2];
@@ -38,7 +40,7 @@ export const drawn = (look: Look) => !/^rgba\(.*, 0\)$|^transparent$/.test(look.
 
 export function structure(frame: HTMLElement, from: Map<Element, Element>, words: Map<Element, [Element, number]>, measured: Measurement, address: (link: Element) => string): Shaped {
     const boxes = new Map<Element, Looks>();
-    const dropped: Element[] = [], folded: Element[] = [], twins: Shaped['twins'] = [], gathered: Shaped['gathered'] = [];
+    const away: Element[] = [], dropped: Element[] = [], folded: Element[] = [], twins: Shaped['twins'] = [], gathered: Shaped['gathered'] = [];
     const first = (el: Element): Look | undefined => boxes.get(el)?.find(Boolean);
     const closed = new Set<Element>();
     for (const el of frame.querySelectorAll('*')) {
@@ -48,6 +50,7 @@ export function structure(frame: HTMLElement, from: Map<Element, Element>, words
         if (all) {
             // Shown for good on one screen and only under the pointer on another: there it stays away.
             const mixed = measured.pointed.has(source) && all.some(look => look && !look.faint) && all.some(look => look?.faint);
+            if (mixed) away.push(source);
             boxes.set(el, all.map(look => mixed && look?.faint ? undefined : look) as Looks);
             if (!measured.looks.has(source)) closed.add(el);
         } else if (text) {
@@ -420,5 +423,5 @@ export function structure(frame: HTMLElement, from: Map<Element, Element>, words
         top.append(menu);
     }
     for (const link of folded) boxes.delete(link);
-    return { boxes, dropped, folded, twins, gathered };
+    return { boxes, dropped, folded, twins, gathered, away };
 }

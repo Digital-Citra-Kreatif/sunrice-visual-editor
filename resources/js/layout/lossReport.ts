@@ -93,7 +93,7 @@ function file(path: string | null): string {
 const named = (el: Element) => short(tidy(el.getAttribute('aria-label') || el.getAttribute('title') || el.querySelector('svg title')?.textContent || el.querySelector('img')?.getAttribute('alt')) || (el.querySelector('img') ? 'Photo without a name' : 'Icon without a name'), 80);
 
 export function lossReport(root: DocumentFragment, indices: WeakMap<Node, number>, values: string[], styles: string[],
-    used: { text: Set<number>; images: Set<number> }, fates: Map<Element, Fate>, unmatched: (id: number) => boolean, sketched = new Set<Element>(), elsewhere: (link: Element) => string = () => ''): Loss[] {
+    used: { text: Set<number>; images: Set<number> }, fates: Map<Element, Fate>, unmatched: (id: number) => boolean, sketched = new Set<Element>(), elsewhere: (link: Element) => string = () => '', away: Element[] = []): Loss[] {
     const found = new Map<string, Loss & { parts: string[] }>();
     // One line for each thing that is gone, not one for each of its words.
     function add(status: Loss['status'], kind: Loss['kind'], what: string, at: Element, todo: string, group?: Element) {
@@ -124,6 +124,10 @@ export function lossReport(root: DocumentFragment, indices: WeakMap<Node, number
         else if (cause) add('missing', 'text', text, el, 'The file hides this text. If visitors should read it, add it on the canvas.', cause);
         else add('missing', 'text', text, el, 'Add this text on the canvas.', el.closest('button,a,p,li') ?? el);
     }
+    // What waits for the pointer on a computer and stands there on a phone.
+    for (const el of away) if (!away.some(other => other !== el && other.contains(el)) && (el.localName === 'img' || /\p{L}/u.test(el.textContent ?? '')))
+        add('todo', el.localName === 'img' ? 'photo' : 'text', el.localName === 'img' ? tidy(el.getAttribute('alt')) || file(el.getAttribute('src')) : tidy(el.textContent), el,
+            'The file shows this on some screens only under the pointer, or on the card that is chosen. There it isn’t on the page. If visitors should always see it, add it on the canvas.', el.closest('section,header,footer') ?? el);
     const shown = new Set(Array.from(root.querySelectorAll('img')).filter(img => used.images.has(indices.get(img) ?? -1)).map(img => img.getAttribute('src')));
     for (const img of root.querySelectorAll('img')) {
         const i = indices.get(img);
