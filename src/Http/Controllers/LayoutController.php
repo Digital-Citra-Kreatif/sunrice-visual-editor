@@ -97,8 +97,8 @@ final readonly class LayoutController
                 ->where('expected_epoch', $state->epoch ?? null)->where('expires_at', '>', now())->exists() => 'Approved',
             ($review = Revisions::reviews($scope)->where('revision', $head)->first(['returned_at', 'requested_at'])) !== null => match (true) {
                 $review->returned_at !== null => 'Changes asked for',
-                // Published since it was asked for, and then taken back: it can be asked for again.
-                Releases::all($scope)->where('revision', $head)->where('created_at', '>=', $review->requested_at)->exists() => 'Draft',
+                // It went live since it was asked for, and was then taken back: it can be asked for again.
+                Releases::audit($scope)->where('revision', $head)->whereIn('action', Releases::WENT_LIVE)->where('occurred_at', '>=', $review->requested_at)->exists() => 'Draft',
                 default => 'In review',
             },
             default => 'Draft',

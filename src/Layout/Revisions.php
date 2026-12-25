@@ -87,8 +87,9 @@ final class Revisions
                 && Releases::mayApprove($pages[$approval->scope], $approval->reviewer, self::tree($stored, $pages[$approval->scope]));
         });
         $review = $latest('sve_layout_reviews', $review)->whereNull('task.returned_at')->where('head.actor', '<>', Scope::actor($user))
-            // Published since it was asked for. After going back it can be asked for again.
-            ->whereNotExists(static fn (Builder $release) => $release->selectRaw('1')->from('sve_layout_releases')->whereColumn('sve_layout_releases.revision', 'task.revision')->whereColumn('sve_layout_releases.created_at', '>=', 'task.requested_at'))
+            // It went live since it was asked for: published, or gone back to. Taken back, it can be asked for again.
+            ->whereNotExists(static fn (Builder $audit) => $audit->selectRaw('1')->from('sve_layout_audit')->whereColumn('sve_layout_audit.scope', 'task.scope')->whereColumn('sve_layout_audit.revision', 'task.revision')
+                ->whereIn('sve_layout_audit.action', Releases::WENT_LIVE)->whereColumn('sve_layout_audit.occurred_at', '>=', 'task.requested_at'))
             ->distinct()->get(['task.scope', 'task.revision'])->whereNotIn('revision', $approvals->pluck('revision'))->pluck('scope')->all();
         $publish = $approvals->whereIn('scope', $publish)->pluck('scope')->all();
 

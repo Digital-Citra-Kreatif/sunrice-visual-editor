@@ -224,15 +224,26 @@ it('offers a version that was approved again after going back', function () {
     $path = '/id/things/semuanya';
     $a = DB::table('sve_layout_active')->where('scope', $this->keys[1])->sole();
     $id = DB::table('sve_layout_releases')->value('revision');
-    // What is live now is not asked for again, by a page that was open since before.
-    $asked = DB::table('sve_layout_reviews')->value('requested_at');
+    // What visitors see is not asked for again. Published but not shown, it is.
     $this->travel(1)->minutes();
+    ($this->to)($this->designer, 'review', 1, ['revision' => $id])->assertConflict()->assertJsonPath('message', 'This version is live already. Change something first, then request a review.');
+    expect($tasks($this->reviewer)[$path])->toBeNull();
+    $digest = DB::table('sve_layout_releases')->value('css_digest');
+    DB::table('sve_layout_releases')->update(['css_digest' => 'damaged']);
     ($this->to)($this->designer, 'review', 1, ['revision' => $id])->assertOk();
-    expect($tasks($this->reviewer)[$path])->toBeNull()->and(DB::table('sve_layout_reviews')->value('requested_at'))->toBe($asked);
+    expect($tasks($this->reviewer)[$path])->toBe('review');
+    DB::table('sve_layout_releases')->update(['css_digest' => $digest]);
     $stage = fn (): ?string => ($this->props)($this->designer, '?page='.$this->keys[1])['stage'];
     expect($stage())->toBe('Active');
     $epoch = ($this->to)($this->publisher, 'activate', 1, ['target' => null, 'expected' => $a->epoch, 'rollback' => true])->assertOk()->json('epoch');
     // The button that asks for a review is only there for a draft.
+    $this->travel(1)->minutes();
+    ($this->to)($this->designer, 'review', 1, ['revision' => $id])->assertOk();
+    // Gone back to while it waited: live again, and nothing to review.
+    $this->travel(1)->minutes();
+    $epoch = ($this->to)($this->publisher, 'activate', 1, ['target' => $a->release, 'expected' => $epoch, 'rollback' => true])->assertOk()->json('epoch');
+    expect($tasks($this->reviewer)[$path])->toBeNull()->and($stage())->toBe('Active');
+    $epoch = ($this->to)($this->publisher, 'activate', 1, ['target' => null, 'expected' => $epoch, 'rollback' => true])->assertOk()->json('epoch');
     expect($stage())->toBe('Draft');
     $this->travel(1)->minutes();
     ($this->to)($this->designer, 'review', 1, ['revision' => $id])->assertOk();
