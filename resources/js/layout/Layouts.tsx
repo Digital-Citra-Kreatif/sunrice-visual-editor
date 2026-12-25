@@ -7,7 +7,7 @@ import { moment, published, undoes, versionName, type Version } from './names';
 import { AskForChanges, RequestReview, ReturnedNotice } from './ReviewNotes';
 import { LiveNotice, NewerNotice, type Live, type Newer } from './LiveNotice';
 import { PagePicker } from './PagePicker';
-import type { PageLink } from './pages';
+import { largePhotos, type PageLink } from './pages';
 import { Sections } from './Sections';
 import { Workspace } from './Workspace';
 
@@ -55,7 +55,7 @@ const actions: Record<string, string> = { approve: 'Approved', activate: 'Publis
 /** Going back to the page as the developer made it, which has no release. */
 const ORIGINAL = 'original';
 type FrameData = { revision: string | null; html: string; css: string };
-type PreviewData = FrameData & { releaseEligible: boolean; publishable: boolean; imported: boolean; approvalReceipt: string | null; overtakes?: { release: string; at: string } | null; previous?: FrameData | null };
+type PreviewData = FrameData & { releaseEligible: boolean; publishable: boolean; imported: boolean; approvalReceipt: string | null; overtakes?: { release: string; at: string } | null; uncopied?: number; previous?: FrameData | null };
 
 function usePreview(endpoint: string, revision: string | null, generation: number, enabled: boolean, needTree = false, compareBaseline = false, release: string | null = null) {
     const [result, setResult] = useState<{ request: string; data?: PreviewData; error?: string; model?: Revision } | null>(null);
@@ -166,6 +166,7 @@ export function Layouts(props: Props) {
     // Whose version it would undo it with: the one that is looked at, or a received one of their own.
     const undone = overtakes ? undoes(overtakes.at, props.versions[selected], props.versions[base.id ?? ''])
         : !selected && props.received && props.newer ? undoes(props.newer.at, props.versions[head.id ?? ''], props.versions[base.id ?? '']) : null;
+    const large = selected && !restore && proposed?.data?.uncopied ? largePhotos(proposed.data.uncopied) : null;
     const after = selected || restore ? proposed?.model?.tree : draft.tree;
     const diff = (!studio || compare) && after ? changes(base.tree, after) : [];
 
@@ -208,7 +209,7 @@ export function Layouts(props: Props) {
             if (!release.publisher || !release.available || release.readOnly || restore || !selected ||
                 !proposed?.data?.publishable || proposed.data.revision !== selected || draft.dirty || draft.busy || draft.conflict) return;
             if (!window.confirm('Publish the version from ' + named(selected) + ' on ' + pageLabel + ' (' + locale + ')?\nVisitors see it at once, in place of the page that is live now.'
-                + (undone ? '\n\n' + undone.title + ' ' + undone.text : ''))) return;
+                + (undone ? '\n\n' + undone.title + ' ' + undone.text : '') + (large ? '\n\n' + large : ''))) return;
         }
         if (action === 'rollback' && !window.confirm('Put ' + (restoreRevision ? 'the version from ' + named(restoreRevision) : 'the original page')
             + ' back on ' + pageLabel + ' (' + locale + ')?\nVisitors see it at once, in place of the page that is live now.')) return;
@@ -341,7 +342,7 @@ export function Layouts(props: Props) {
                                 <p role="status">{!selected ? 'Choose a version to publish.' : !proposed?.data ? 'Loading the version…' :
                                     selected === base.id ? (release.live?.state === 'original' ? (proposed.data.publishable ? 'Approved again. Publish it to show it to visitors.' : 'This version is published, but visitors don’t see it. Ask a reviewer to approve it again, then publish it.') : 'This version is live.') :
                                     proposed.data.publishable ? 'Approved for ' + pageLabel + ' · ' + locale.toUpperCase() :
-                                    'Can’t be published yet. It needs an approval from the last 24 hours, given after the latest change to the live page or its content.'}</p>
+                                    'Can’t be published yet. It needs an approval from the last 24 hours, given after the latest change to the live page, its content or the sizes of its photos.'}</p>
                                 {proposed?.data?.publishable && proposed.data.imported && <p>The imported page replaces the whole layout.</p>}
                                 <button type="button" className="sve-publish" disabled={!selected || !proposed?.data?.publishable || proposed.data.revision !== selected || seen !== proposed.data || transitioning || draft.dirty || draft.busy || !!draft.conflict} onClick={() => void transition('activate')}>Publish now</button>
                             </div>}
@@ -372,6 +373,7 @@ export function Layouts(props: Props) {
                     {props.received && <p className="sve-live-notice" role="status">This page was made on another copy of the site, so it is read only here. Change and publish it there, then ask your developer to send the new version.</p>}
                     {undone ? <div className="sve-live-notice" role="alert"><strong>{undone.title}</strong><p>{undone.text} Compare both below.</p></div>
                         : !selected && editable && <NewerNotice newer={props.newer} draft={draft} base={base} release={release.active} />}
+                    {large && <p className="sve-live-notice" role="status">{large}</p>}
                     {!inline && props.returned && !requestedRevision && <ReturnedNotice version={props.versions[props.returned]} name={named(props.returned)} />}
                     {previews}</div>
             </div>

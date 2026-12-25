@@ -10,6 +10,8 @@ minor version may change behaviour; what changes is said here.
   for imported pages too, with importing itself off. A file that is older than the live page is announced,
   and publishing it asks first. Needs `php artisan migrate` (two nullable columns). See
   [Take published work to another site](docs/safe-layout-publishing.md#take-published-work-to-another-site).
+- **A warning before full-size photos go live.** While the media library is still making the smaller copies of
+  an imported page's photos, whoever approves or publishes the page is told how many are missing. Nobody is stopped.
 - **Publishing layouts on a live site**, as an explicit choice for each site:
   `SUNRICE_VISUAL_EDITOR_LAYOUT_PRODUCTION=true`, off by default. `php artisan visual-editor:preflight`
   checks the setup and says what to do about each problem. `php artisan visual-editor:status` tells a
