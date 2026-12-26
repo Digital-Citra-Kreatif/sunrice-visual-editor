@@ -12,8 +12,8 @@ import {
 } from './localDesign';
 import { documentBridge } from './documentBridge';
 import { measure } from './measure';
-import { formed } from './lossReport';
-import { classless, dressedByScript, elsewhere, filled, fontHosts, naming, remote, slots, written, type Unread } from './unread';
+import { formed, hard } from './lossReport';
+import { classless, dressedByScript, elsewhere, filled, fontHosts, remote, slots, written, type Unread } from './unread';
 // Local-only static preview. Never insert source nodes or CSS in the admin DOM.
 const htmlTags = new Set(
     'form label textarea select option input a abbr address bdi bdo cite data del dfn hgroup ins kbd menu picture q samp search var fieldset legend output article aside b blockquote br button caption code dd details div dl dt em figcaption figure footer h1 h2 h3 h4 h5 h6 header hr i img li main mark nav ol p s section small span strong sub summary sup table tbody td tfoot th thead time tr u ul'.split(
@@ -74,6 +74,8 @@ export type LocalPage = {
     parts: TextPart[];
     source: string;
     notes: string[];
+    /** The look that comes from elsewhere, in words. */
+    apart: string[];
     images: Picture[];
     assets: Map<string, string>;
     validate: (design: LocalDesign) => void;
@@ -135,7 +137,7 @@ export async function localPage(files: File[]): Promise<LocalPage> {
             if (sanitized) assets.set(path, sanitized);
         }
         const url = assets.get(path.startsWith('data:image/svg+xml,') ? path : local(path, sheet));
-        if (!url) notes.add(path.startsWith('data:') ? 'A picture written in the stylesheet can’t be used here.' : '“' + path.split(/[?#]/)[0].slice(-60) + '” is not in the folder, or is no picture that can be used here.');
+        if (!url) notes.add(path.startsWith('data:') ? 'A picture that is written in the file itself can’t be used here. Save it as a file in the folder.' : '“' + path.split(/[?#]/)[0].slice(-60) + '” is not in the folder, or is no picture that can be used here.');
         remaining -= url?.length ?? 0;
         if (remaining < 0) throw new Error('The photos and drawings of this page are too large together, counted each time they are used. Make them smaller and choose the folder again.');
         return url ?? '';
@@ -143,12 +145,18 @@ export async function localPage(files: File[]): Promise<LocalPage> {
     /** Stylesheets of other sites, which are never fetched. */
     const outside: string[] = [];
     /** A fault as someone finds it again: the file, and the line in it. `first` is the line this CSS starts at. */
-    const fault = (text: string, at: number, sheet: string, first: number, what: string) =>
-        new Error('“' + (sheet || 'index.html') + '”, line ' + (first + text.slice(0, at).split('\n').length - 1) + ': ' + what + ' Then choose the folder again.');
-    /** The line of index.html that holds this. */
-    const lineOf = (text: string) => source.slice(0, Math.max(0, source.indexOf(text))).split('\n').length;
+    const fault = (text: string, at: number, sheet: string, first: () => number, what: string) => {
+        const line = first();
+        return new Error('“' + (sheet || 'index.html') + '”' + (line ? ', line ' + (line + text.slice(0, at).split('\n').length - 1) : '') + ': ' + what + ' Then choose the folder again.');
+    };
+    /** The line of index.html that holds this, asked for only when it is said. 0: it is written in another way there. */
+    const lineOf = (text: string) => () => {
+        const lined = source.replace(/\r\n?/g, '\n'), at = lined.indexOf(text);
+        return at < 0 ? 0 : lined.slice(0, at).split('\n').length;
+    };
+    const top = () => 1;
     /** Without its comments, and without the stylesheets it asks other sites for. Every line stays where it was. */
-    function bare(input: string, sheet = '', first = 1) {
+    function bare(input: string, sheet = '', first = top) {
         // Scan once even on repeated unterminated comment openers.
         const pieces: string[] = [];
         let cursor = 0;
@@ -160,16 +168,23 @@ export async function localPage(files: File[]): Promise<LocalPage> {
             pieces.push(input.slice(cursor, start), input.slice(start, end).replace(/[^\n]+/g, ''));
             cursor = end + 2;
         }
-        return (pieces.join('') + input.slice(cursor)).replace(/@import\s*(?:url\(\s*(?:"([^"]*)"|'([^']*)'|([^)"']*))\s*\)|"([^"]*)"|'([^']*)')[^;{}"']*(?:;|$)/gi, (all, a, b, c, d, e) => {
-            const address = (a ?? b ?? c ?? d ?? e).trim();
-            if (!remote.test(address)) return all;
+        const text = pieces.join('') + input.slice(cursor), kept: string[] = [];
+        let from = 0;
+        // One look at a short piece for each: a list without an end takes no longer than one with it.
+        for (const { index } of text.matchAll(/@import\b/gi)) {
+            if (index < from) continue;
+            const found = /^@import\s*(?:url\(\s*)?(?:"([^"]*)"|'([^']*)'|([^\s"'()]+))\s*\)?[^;{}"']{0,200}(;|$)/i.exec(text.slice(index, index + 1000));
+            const address = found?.slice(1, 4).find(part => part !== undefined)?.trim() ?? '';
+            if (!found || !remote.test(address) || (!found[4] && index + found[0].length < text.length)) continue;
             if (!fontHosts.test(address)) outside.push(address);
-            else notes.add('Fonts of ' + naming(address).replace(/^“[^”]*” of |[“”]/g, '').split('/')[0] + ' are not fetched. The page uses fonts of this site.');
-            return all.replace(/[^\n]+/g, '');
-        });
+            else notes.add('Fonts of ' + address.split('/')[2].slice(0, 60) + ' are not fetched. The page uses fonts of this site.');
+            kept.push(text.slice(from, index), found[0].replace(/[^\n]+/g, ''));
+            from = index + found[0].length;
+        }
+        return kept.join('') + text.slice(from);
     }
     /** `written` has no comments left. */
-    function css(written: string, sheet = '', first = 1) {
+    function css(written: string, sheet = '', first = top) {
         // A character written as its number, like a dash in a content rule. Never one CSS gives a meaning to.
         const input = written.replace(/\\([0-9a-f]{2,6})(?![0-9a-f])\s?/gi, (raw, hex) => {
             const code = parseInt(hex, 16);
@@ -239,7 +254,7 @@ export async function localPage(files: File[]): Promise<LocalPage> {
                 : !vectorOnly && el.namespaceURI === 'http://www.w3.org/1999/xhtml' && htmlTags.has(tag))
         ) {
             // What the list of the review names is not said here as well.
-            if (tag.includes('-') && !vectorOnly && (el.textContent?.trim() || el.querySelector('img'))) notes.add('Parts written as <' + tag.slice(0, 40) + '> can’t be read. Compare the page with your file, and add on the canvas what is missing.');
+            if (!el.matches(hard) && !vectorOnly && !el.closest('svg') && (el.textContent?.trim() || el.querySelector('img'))) notes.add('Parts written as <' + tag.slice(0, 40) + '> can’t be read. Compare the page with your file, and add on the canvas what is missing.');
             return;
         }
         const path = tag === 'img' ? local(el.getAttribute('src') ?? '') : '';
@@ -356,7 +371,7 @@ export async function localPage(files: File[]): Promise<LocalPage> {
         }
         const href = local(address);
         if (sheet.localName === 'link' && !/\.css$/i.test(href)) throw new Error('index.html links to the stylesheet “' + address.slice(0, 120) + '”, and that is no file of this folder. Write its place from index.html, such as “css/style.css”, and choose the folder again.');
-        const [name, raw] = sheet.localName === 'style' ? ['', sheet.textContent ?? ''] : [href, await read(href)], first = name ? 1 : lineOf(raw);
+        const [name, raw] = sheet.localName === 'style' ? ['', sheet.textContent ?? ''] : [href, await read(href)], first = name ? top : lineOf(raw);
         const text = bare(raw, name, first);
         const media = sheet.getAttribute('media');
         styles.push(media ? '@media '+media+'{'+text+'}' : text);
@@ -371,7 +386,7 @@ export async function localPage(files: File[]): Promise<LocalPage> {
         scripts.push(from);
         // Only looked through for the parts it fills. It never runs.
         const file = files.find(one => (one.webkitRelativePath ? one.webkitRelativePath.split('/').slice(1).join('/') : one.name) === local(from.split(/[?#]/)[0]));
-        if (file && file.size <= 1000000) code.push(await file.text());
+        if (file && file.size <= 1000000 && code.join('').length < 2000000) code.push(await file.text());
     }
     if (!unread.some(one => one.far) && classless(root, styles)) unread.push(dressedByScript(scripts));
     const script = code.join('\n'), empty = slots(root, script), added = written(root, script);
@@ -408,6 +423,7 @@ export async function localPage(files: File[]): Promise<LocalPage> {
         parts,
         source: encode(new Uint8Array(digest)),
         notes: [...notes],
+        apart: unread.map(one => one.why),
         render(values, edit = false, design = blankDesign(), width = 1440) {
             validate(design);
             if (

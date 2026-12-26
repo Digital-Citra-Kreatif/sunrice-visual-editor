@@ -168,8 +168,10 @@ const aside = (a: Box, z: Box) => Math.min(Math.abs(a.x - z.x), Math.abs(a.x + a
 
 /** Short words in a row that goes on below: one word more or less on a line, and all after it stand elsewhere. */
 const wrapped = (all: [Box, Box][], a: Box, z: Box) => {
-    const row = (own: Box, other: Box) => own !== other && Math.abs(own.y + own.height / 2 - other.y - other.height / 2) < 8 && other.height < 40;
-    return a.height < 40 && z.height < 40 && Math.abs(a.y - z.y) < 120 && all.some(([other]) => row(a, other)) && all.some(([, other]) => row(z, other));
+    const row = (own: Box, other: Box) => Math.abs(own.y + own.height / 2 - other.y - other.height / 2) < 8 && other.height < 40;
+    const was = all.filter(([other]) => row(a, other)), is = all.filter(([, other]) => row(z, other));
+    // The two rows have other words in them. A row that moved as a whole has the same.
+    return a.height < 40 && z.height < 40 && Math.abs(a.y - z.y) < 120 && was.length > 1 && is.length > 1 && (was.some(([, other]) => !row(z, other)) || is.some(([other]) => !row(a, other)));
 };
 
 const shared = (a: Box, z: Box) => Math.max(0, Math.min(a.x + a.width, z.x + z.width) - Math.max(a.x, z.x)) * Math.max(0, Math.min(a.y + a.height, z.y + z.height) - Math.max(a.y, z.y));
@@ -300,12 +302,13 @@ export function compare(file: Outline, drawn: Drawn[]): Verdict {
 
     // Words under a photo or under other words, that the file keeps apart.
     const covered = new Map<string, { band: number; at: Set<number> }>();
+    // A photo the file itself writes on is a ground, and may reach further here.
+    const grounds = drawn.map((_, at) => new Set(file.spots.filter(near => near.kind === 'photo' && near.boxes[at] && file.spots.some(other => other.kind === 'text' && other.boxes[at] && shared(other.boxes[at]!, near.boxes[at]!) > 0.5 * area(other.boxes[at]!)))));
     drawn.forEach(({ boxes, inks }, at) => inks && file.spots.forEach((spot, n) => {
         const words = inks[n];
         if (spot.kind !== 'text' || spot.shy || !words || !spot.boxes[at] || !(spot.heading || words.height > 24)) return;
         for (const [k, near] of file.spots.entries()) {
-            // A photo the file itself writes on is a ground, and may reach further here.
-            if (near.kind === 'photo' && near.boxes[at] && file.spots.some(other => other.kind === 'text' && other.boxes[at] && shared(other.boxes[at]!, near.boxes[at]!) > 0.5 * area(other.boxes[at]!))) continue;
+            if (grounds[at].has(near)) continue;
             const [is, was] = [near.kind === 'photo' ? boxes[k] : inks[k], near.boxes[at]];
             if (k === n || !is || !was || near.shy || shared(words, is) < 0.3 * Math.min(area(words), area(is)) || shared(spot.boxes[at]!, was) > 0.02 * Math.min(area(spot.boxes[at]!), area(was))) continue;
             const why = '“' + short(spot.name, 40) + '” ' + (near.kind === 'photo' ? 'and a photo lie over each other' : 'and other words lie over each other');

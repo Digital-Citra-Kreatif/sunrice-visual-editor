@@ -11,7 +11,7 @@ import { layoutRequest, type Inline, type Section } from './model';
 import { look, photoPlaces, photoRows, same, searchName, type Look } from './photoMatch';
 import { asPicture, choices, libraryField, lookUp, pictureOf, type LibraryItem } from './pictures';
 
-type Proof = { ticket: string; tree: Section[]; warnings: string[]; body: string; report: Loss[]; counts?: Record<'texts' | 'photos' | 'links', [number, number]>; popups?: [number, number]; plan?: Outline; html: string };
+type Proof = { ticket: string; tree: Section[]; warnings: string[]; body: string; report: Loss[]; counts?: Record<'texts' | 'photos' | 'links', [number, number]>; popups?: [number, number]; plan?: Outline; apart?: string[]; html: string };
 type Opened = { doc: LocalPage; design: LocalDesign; values: string[] };
 const steps = ['File', 'Photos', 'Review'] as const;
 const kinds: Record<Loss['kind'], string> = {
@@ -184,7 +184,7 @@ export function GuidedImport({ inline, page, opened, disabled, pending, back }: 
                 });
             if (!answer.ticket || !answer.tree?.length) throw Error('Nothing on this page could be imported.');
             // What the converter did on its way is in the pictures and in the list. Only the file's own CSS is told line by line.
-            return { ...answer, body: data.body, report: [...notes, ...data.report], counts: data.counts, popups: data.popups, plan: data.plan, html: doc.picture(values, design, data.plan),
+            return { ...answer, body: data.body, report: [...notes, ...data.report], counts: data.counts, popups: data.popups, plan: data.plan, apart: data.plan ? [] : doc.apart, html: doc.picture(values, design, data.plan),
                 warnings: [...plain, ...(fonts ?? []), ...doc.notes, ...(strict ? answer.warnings.filter(note => !/^(Applied in link order|Supported styles only)/.test(note)) : [])] };
         });
         if (result) {
@@ -300,7 +300,8 @@ export function GuidedImport({ inline, page, opened, disabled, pending, back }: 
             <LookCompare html={proof.html} plan={proof.plan} own={strict} tree={proof.tree} inline={inline} judged={judge}/>
             <div>
                 {proof.counts && <ul className="sv-counts">{count('texts', proof.counts.texts)}{count('photos', proof.counts.photos)}{count('links and buttons', proof.counts.links)}{proof.popups && proof.popups[1] > 0 && <li>{proof.popups[0]} {proof.popups[0] === 1 ? 'popup' : 'popups'} with <strong>{proof.popups[1]} words</strong> {proof.popups[0] === 1 ? 'stays' : 'stay'} behind</li>}</ul>}
-                {strict && <p>Everything in the file came along, or the import would have stopped. Check the notes on styles below.</p>}
+                {strict && <p>What the file itself holds came along, or the import would have stopped. Check the notes on styles below.</p>}
+                {proof.apart?.map(line => <p key={line} role="alert">{line}</p>)}
                 {groups.map(([status, name, help]) => {
                     const lines = proof.report.filter(line => line.status === status);
                     return lines.length > 0 && <details key={status} open={status !== 'repeat'}>

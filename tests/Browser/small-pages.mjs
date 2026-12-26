@@ -105,6 +105,20 @@ const pages = {
         },
         widths: [1440],
     },
+    // Scripts that only watch or move an empty part, and a header in the window a script opens: nothing is missing.
+    watched: {
+        css: 'section{padding:40px}#back{height:60px;background:#334455}',
+        body: '<div class="top">Company</div><div id="back"></div><section><h1>Hello</h1><p>All of it is here</p></section><div id="end"></div><div class="footer">The end</div><script>const end = document.getElementById("end"); new IntersectionObserver(() => {}).observe(end); const back = document.getElementById("back"); addEventListener("scroll", () => { back.style.top = "1px"; }); const news = document.createElement("div"); news.innerHTML = "<header>News</header><footer>Close</footer>";</script>',
+        check({ unread }) { assert.equal(unread, undefined, JSON.stringify(unread)); },
+        widths: [1440],
+    },
+    // Words in tags of before, or in no tag at all, are named. An odd name stops nothing.
+    odd: {
+        css: 'section{padding:40px}',
+        body: '<section><h1>Prices</h1><center>Centered words</center><p>Only today</p><x-(>Odd</x-(></section>',
+        check({ notes }) { for (const tag of ['center', 'x-(']) assert.ok(notes.some(note => note.includes('<' + tag + '>')), tag + JSON.stringify(notes)); },
+        widths: [1440],
+    },
     // One word of a title in red: a text has one look here, so the list names it.
     accent: {
         css: 'section{padding:40px}h1{font-size:48px}b{color:#cc0000}',
@@ -360,6 +374,28 @@ try {
         }, css);
         assert.match(said, says);
         assert.match(said, /Then choose the folder again\.$/);
+    }
+    if (!process.argv[2]) {
+        const said = await page.evaluate(async () => {
+            const file = (name, text) => Object.defineProperty(new File([text], name), 'webkitRelativePath', { value: 'site/' + name });
+            const open = html => window.editor.localPage([file('index.html', html)]).then(doc => doc.apart.join(' '), error => error.message);
+            const began = performance.now(), slow = [];
+            // Imports that never end, and many blank lines before many styles.
+            for (const css of ['@import url(' + ' '.repeat(60000), '@import url(//x.example/) '.repeat(4000) + '{', '@import '.repeat(12000)]) slow.push(await open('<style>' + css + '</style><h1>Hello</h1>'));
+            await open('\n'.repeat(300000) + '<h1>Hello</h1>' + '<p style="color:red">Words</p>'.repeat(1000));
+            const took = performance.now() - began;
+            return {
+                took, slow,
+                windows: await open('<!doctype html>\r\n<h1>Hello</h1>\r\n<style>\r\n.a{}\r\n.b\\:c{}\r\n</style>'),
+                written: await open('<h1>Hello</h1>\n<p style="background:url(&quot;a.png&quot;) \\0">Words</p>'),
+                // These say so too when the page is not measured. A name with “icon” in it is no icon sheet.
+                kit: await open('<style>@import "https://cdn.silicon.example/main.css";</style><h1>Hello</h1>'),
+            };
+        });
+        assert.ok(said.took < 4000 && said.slow.every(text => /^“index\.html”, line 1: /.test(text)), JSON.stringify(said).slice(0, 600));
+        assert.match(said.windows, /^“index\.html”, line 5: there is a “\\”/);
+        assert.match(said.written, /^“index\.html”: there is a “\\”/);
+        assert.match(said.kit, /^Your file takes its look from “main\.css” of cdn\.silicon\.example\./);
     }
     // A frame that is wider than the window, sent by hand, is cut off at its edge.
     if (!process.argv[2]) {

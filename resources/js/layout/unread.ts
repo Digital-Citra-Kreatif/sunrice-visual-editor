@@ -11,7 +11,7 @@ export type Slot = { el: Element; name: string };
 /** Sites that only send fonts. Without them the letters differ, and nothing else. */
 export const fontHosts = /^(?:https?:)?\/\/(?:fonts\.googleapis\.com|fonts\.bunny\.net|use\.typekit\.net|api\.fontshare\.com|rsms\.me)\//i;
 /** Stylesheets that draw icons, or move what is there already. */
-const extras = /icon|awesome|symbols|\baos\b|animate|cursor/i;
+const extras = /^(?:https?:)?\/\/(?:[\w-]+\.)?fontawesome\.com\/|^(?:https?:)?\/\/[^/?#]+\/[^?#]*(?:\bicons?\b|icons?[._/-]|awesome|symbols|\baos\b|\banimate\b|\bcursor\b)/i;
 export const remote = /^(?:https?:)?\/\//i;
 const tidy = (text: string | null | undefined) => (text ?? '').replace(/\s+/g, ' ').trim();
 
@@ -45,22 +45,37 @@ export function dressedByScript(scripts: string[]): Unread {
 }
 
 const boxes = 'div,ul,ol,main,section,article,aside,nav,header,footer,tbody,table';
+const literal = (text: string) => text.replace(/[^\w-]/g, '\\$&');
+const puts = '\\s*\\??\\.\\s*(?:innerHTML|outerHTML|textContent|innerText|append|prepend|insertBefore|insertAdjacent|replaceChildren|replaceWith|html\\()';
+const makers = '(?:render|mount|fill|draw|build|insert|populate|hydrate|createRoot|createApp)\\w*\\(';
+/** Whether a script puts something into the part with this id. One that only watches, moves or dresses it doesn't. */
+function writes(code: string, id: string): boolean {
+    const named = new RegExp('["\'`#]' + literal(id) + '["\'`\\s]', 'g');
+    for (let n = 0, hit = named.exec(code); hit && n < 6; hit = named.exec(code), n++) {
+        const before = code.slice(Math.max(0, hit.index - 160), hit.index), after = code.slice(hit.index + hit[0].length, hit.index + hit[0].length + 60);
+        if (new RegExp('^["\'`]?\\s*\\)*' + puts).test(after) || new RegExp(makers + '[^;]*$', 'i').test(before)) return true;
+        const held = /([\w$]{1,60})\s*=\s*[^=;\n]{0,80}$/.exec(before)?.[1];
+        if (held && (new RegExp('(?:^|[^\\w$])' + held.replaceAll('$', '\\$') + puts).test(code) || new RegExp(makers + '[^;)]{0,80}(?<![\\w$])' + held.replaceAll('$', '\\$') + '(?![\\w$])', 'i').test(code))) return true;
+    }
+    return false;
+}
 /** The parts that wait for a script to fill them. Whether they take part in the page is for the measuring to say. */
 export function slots(root: ParentNode, code: string): Slot[] {
     const found: Slot[] = [];
     for (const el of root.querySelectorAll('*')) {
         if (el.closest('template,svg,dialog,[role=dialog],[aria-live],[role=status],[role=alert]')) continue;
-        if (el.localName.includes('-') ? !new RegExp('define\\(\\s*["\'`]' + el.localName + '["\'`]').test(code) : !el.id || !el.matches(boxes)) continue;
+        if (el.localName.includes('-') ? !new RegExp('define\\(\\s*["\'`]' + literal(el.localName) + '["\'`]').test(code) : !el.id || !el.matches(boxes)) continue;
         if (tidy(el.textContent) || el.querySelector('img,svg,video,iframe,canvas,input,textarea,select')) continue;
-        if (!el.localName.includes('-') && !new RegExp('["\'`#]' + el.id.replace(/[^\w-]/g, '\\$&') + '["\'`\\s]').test(code)) continue;
+        if (!el.localName.includes('-') && !writes(code, el.id)) continue;
         found.push({ el, name: el.id || el.localName });
     }
     return found.filter(slot => !found.some(other => other !== slot && other.el.contains(slot.el))).slice(0, 40);
 }
 /** A whole header or footer that the file doesn't have, and a script writes. */
 export function written(root: ParentNode, code: string): string[] {
-    if (!/insertAdjacentHTML|innerHTML|outerHTML|document\.write|\.(?:append|prepend|before|after|replaceWith)\(/.test(code)) return [];
-    return ['header', 'main', 'footer'].filter(tag => !root.querySelector(tag) && new RegExp('<' + tag + '[\\s>]', 'i').test(code));
+    // Into the page itself. In the window that a script opens there can be a header as well.
+    if (!/document\.body\s*\.\s*(?:insertAdjacent|innerHTML|append|prepend|insertBefore|replaceChildren)|document\.write/.test(code)) return [];
+    return ['header', 'main', 'footer'].filter(tag => !root.querySelector(tag + ',[class~="' + tag + '" i],[class*="' + tag + '-" i],[class*="-' + tag + '" i],[id*="' + tag + '" i],[role=' + ({ header: 'banner', main: 'main', footer: 'contentinfo' })[tag] + ']') && new RegExp('<' + tag + '[\\s>]', 'i').test(code));
 }
 
 /** What scripts add to the page, in words. The parts that take no place of their own in it, like the box of a message, don't count. */

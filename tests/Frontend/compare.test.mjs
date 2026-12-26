@@ -116,6 +116,14 @@ test('a covered title is named, and one that stands on a photo in the file is no
     assert.equal(compare(plan, drawn).sections.some(({ why }) => /lie over/.test(why)), false);
 });
 
+test('a menu that moved to the other side is not a row that wraps', () => {
+    const plan = file();
+    const links = [0, 1, 2, 3, 4].map(n => ({ path: [0, n + 2], kind: 'text', name: 'Link ' + n, band: 0, boxes: every(box(700 + n * 100, 10, 60, 20)) }));
+    const menu = { ...plan, spots: [...plan.spots, ...links] };
+    const drawn = same(menu).map(page => ({ ...page, boxes: page.boxes.map((own, n) => n > 5 ? { ...own, x: own.x - 640 } : own) }));
+    assert.ok(compare(menu, drawn).sections.some(({ why }) => /stand in other places/.test(why)));
+});
+
 test('names that wrap otherwise, and slides that take turns, stand where they should', () => {
     const plan = file();
     // Six names in the middle of a phone: two rows of three, and three rows of two on the new page.
