@@ -78,10 +78,18 @@ const pages = {
     // The name of the site is never taken away for the button of the menu.
     name: {
         css: 'header{display:flex;justify-content:space-between;align-items:center;padding:16px}nav{display:flex;gap:20px}.logo{font-size:20px;font-weight:700}@media(max-width:767px){nav{display:none}.logo{width:220px}.book{width:130px}}',
-        body: '<header><a class="book" href="/book">Book now here</a><nav><a href="/a">One</a><a href="/b">Two</a><a href="/c">Three</a></nav><a class="logo" href="/">The Long Company of Us All</a></header><section><h1>Hello</h1></section>',
+        body: '<header><a class="book" href="/book">Book now here</a><nav><a href="/a">One</a><a href="/b">Two</a><a href="/c">Three</a></nav><a class="logo" href="/home">The Long Company of Us All</a></header><section><h1>Hello</h1></section>',
         check({ now, at, width, menu }) {
             assert.ok(now['The Long Company of Us All'], at + 'the name is there');
             if (width === 390) assert.equal(menu.length, 1);
+        },
+    },
+    'name-alone': {
+        css: 'header{display:block;padding:16px}nav{display:flex;gap:20px}.logo{display:block;font-size:24px;font-weight:700}@media(max-width:767px){nav{display:none}}',
+        body: '<header><a class="logo" href="/home">The Long Company Name of Us</a><nav><a href="/a">One</a><a href="/b">Two</a><a href="/c">Three</a></nav></header><section><h1>Hello</h1></section>',
+        check({ now, at, width, menu }) {
+            assert.ok(now['The Long Company Name of Us'], at + 'the name is there');
+            if (width === 390) clear(menu[0], now, at);
         },
     },
     // A header that keeps a button on a phone, and one that has the first screen in it.

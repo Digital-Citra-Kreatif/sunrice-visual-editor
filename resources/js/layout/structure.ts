@@ -467,8 +467,8 @@ export function structure(frame: HTMLElement, from: Map<Element, Element>, words
         const under = lead && { ...edge, y: lead.y + lead.height + 8 };
         const found = spots.find(free);
         if (found) return found;
-        // No room at all: a link that the menu has too makes some, and never the name of the site.
-        const last = links.filter(link => !link.querySelector('img,svg') && !/^(|\/|#|#top|\.\/|(\.\/)?index\.html)$/.test(address(link).split('|').pop()!.trim()) && boxes.get(link)?.[i] && area(shared(edge, boxes.get(link)![i]!)) > 0)[0];
+        // No room at all: one of the menu's own links, or a button that leads where one of them does, makes some. The name of the site never does.
+        const last = links.filter(link => link !== links[0] && boxes.get(link)?.[i] && (link.closest('nav') && !link.querySelector('img,svg') || drawn(boxes.get(link)![i]!)) && area(shared(edge, boxes.get(link)![i]!)) > 0)[0];
         if (last) boxes.set(last, boxes.get(last)!.map((look, n) => n === i ? undefined : look) as Looks);
         return !last && under && free(under) ? under : edge;
     };
