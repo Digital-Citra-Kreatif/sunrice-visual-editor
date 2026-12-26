@@ -405,7 +405,7 @@ export async function localPage(files: File[]): Promise<LocalPage> {
     }
     if (renamed.size) {
         for (const el of [outer.documentElement, outer.body, ...root.querySelectorAll('[class]')])
-            if (Array.from(el.classList).some(name => renamed.has(name))) el.setAttribute('class', Array.from(el.classList, name => renamed.get(name) ?? name).join(' '));
+            if (Array.from(el.classList).some(name => renamed.has(name))) el.setAttribute('class', [...el.classList, ...Array.from(el.classList).flatMap(name => renamed.get(name) ?? [])].join(' '));
         // The outer tag was written before the stylesheets were read.
         chunks[0] = '<!doctype html><html' + stance(outer.documentElement) + '>' + chunks[0].slice(opening.length);
     }

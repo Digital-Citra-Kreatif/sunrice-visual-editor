@@ -167,7 +167,7 @@ function used(code: string, from: number, until: number, name: string, deep = 0)
     const handed = new RegExp('([\\w$.]{1,60})\\(\\s*' + whole(name) + '\\s*[,)]', 'g');
     for (const hit of text.matchAll(handed)) if (++n < 20 && !still.test(hit[1]) && !pressed(code, from + hit.index)) return 'may';
 }
-const each = '\\s*\\??\\.\\s*(?:forEach|each|map)\\(\\s*(?:async\\s*)?(?:function\\b[^(]{0,40})?\\(?\\s*([\\w$]{1,40})(?:\\s*,\\s*([\\w$]{1,40}))?';
+const each = '\\s*\\??\\.\\s*(?:forEach|each|map)\\(\\s*(?:async\\s*)?(?:function\\b[^(]{0,40})?\\(?\\s*([\\w$]{1,40})(?:\\s*,\\s*([\\w$]{1,40}))?(?:[^(){}=>]{0,80}\\)(?=\\s*(?:=>|\\{)))?';
 /** Functions that watch, move or measure what they are given. */
 const still = /(?:^|\.)(?:observe|unobserve|getComputedStyle|contains|removeChild|remove|if|while|switch|for|return|to|from|fromTo|set|timeline|animate|animation|log|push|add|has|delete|indexOf|includes|isArray|toArray|matches|closest|scrollTo|Array|Boolean|Number|String|Splide|Swiper|Flickity|create|refresh|splitText|SplitText|catch|then|resolve|get)$/i;
 /** The dots under a slider and the like: they say where one is, and nothing more. */

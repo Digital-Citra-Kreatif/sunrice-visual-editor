@@ -238,6 +238,18 @@ const pages = {
         check({ unread }) { assert.ok(unread?.length === 1 && !unread[0].far && /writes one part that is empty in the file: in “Goods”/.test(unread[0].why), JSON.stringify(unread)); },
         widths: [1440],
     },
+    'script-each-arrow': {
+        css: 'section{padding:40px}',
+        body: `<section><h1>Hello</h1><p>All of it is here</p></section><section><h2>Goods</h2><div class="goods"></div></section><script>document.querySelectorAll(".goods").forEach((el) => { el.innerHTML = "<b>Tea</b>"; });</script>`,
+        check({ unread }) { assert.match(unread?.[0]?.why ?? '', /in “Goods”/); },
+        widths: [1440],
+    },
+    'script-each-function': {
+        css: 'section{padding:40px}',
+        body: `<section><h1>Hello</h1><p>All of it is here</p></section><section><h2>Goods</h2><div class="goods"></div></section><script>document.querySelectorAll(".goods").forEach(function (el, n) { el.innerHTML = "<b>Tea</b>"; });</script>`,
+        check({ unread }) { assert.match(unread?.[0]?.why ?? '', /in “Goods”/); },
+        widths: [1440],
+    },
     'script-held': {
         css: 'section{padding:40px}',
         body: `<section><h1>Hello</h1><p>All of it is here</p></section><section><h2>Goods</h2><ul class="goods"></ul></section><script>const list = document.querySelector(".goods"); list.innerHTML = ""; for (const one of goods) { const li = document.createElement("li"); li.textContent = one; list.appendChild(li); }</script>`,
@@ -277,11 +289,11 @@ const pages = {
     },
     // Class names as Tailwind writes them: with a sign, with a digit in front, and on the outer tag.
     'tailwind-names': {
-        css: '@property --tw-x{syntax:"<length>";inherits:false;initial-value:0px}section{padding:40px}h1{font-size:2rem}@media (min-width:768px){.md\\:text-xl{font-size:20px}.md\\:w-1\\/2{width:50%}.\\32xl\\:text-\\[\\#aa0000\\]{color:#aa0000}}',
+        css: '@property --tw-x{syntax:"<length>";inherits:false;initial-value:0px}section{padding:40px}h1{font-size:2rem}@media (min-width:768px){.md\\:text-xl{font-size:20px}.md\\:w-1\\/2{width:50%}.\\32xl\\:text-\\[\\#aa0000\\]{color:#aa0000}}[class~="md:w-1/2"]{font-weight:700}',
         body: '<html class="md:text-xl"><section><h1 class="2xl:text-[#aa0000]">Hello</h1><p class="md:w-1/2">All of it is here, and it goes on for a while, so that this text has more than one line in half of the window, and only then.</p></section>',
         check({ same, now, width }) {
             same(['Hello']);
-            if (width === 1440) { assert.equal(now.Hello.size, 40); assert.equal(now.Hello.color, 'rgb(170, 0, 0)'); assert.ok(Object.values(now)[1].width <= 720); }
+            if (width === 1440) { assert.equal(now.Hello.size, 40); assert.equal(now.Hello.color, 'rgb(170, 0, 0)'); assert.ok(Object.values(now)[1].width <= 720); assert.equal(Object.values(now)[1].weight, 700); }
         },
     },
     // Links to other files have no address on this site yet. The menu for a phone has them all the same, and the list names each.
