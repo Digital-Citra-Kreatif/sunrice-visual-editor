@@ -376,8 +376,9 @@ export async function localPage(files: File[]): Promise<LocalPage> {
     const styleTag = /^[a-zA-Z0-9+/_=-]+$/.test(nonce) ? '<style nonce="' + nonce + '"' : '<style';
     const sheets = root.querySelectorAll('link[rel~=stylesheet]:not([rel~=alternate]),style');
     if (sheets.length > 8) throw new Error('index.html has ' + sheets.length + ' stylesheets, and 8 is the most. Put some of them together in one file.');
+    const opening = '<!doctype html><html' + stance(outer.documentElement) + '>';
     append(
-        '<!doctype html><html' + stance(outer.documentElement) + '><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' +
+        opening + '<head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' +
             policy +
             '"><meta name="viewport" content="width=device-width,initial-scale=1">',
     );
@@ -400,8 +401,12 @@ export async function localPage(files: File[]): Promise<LocalPage> {
         const condition = media ? ' media="' + escape(media) + '"' : '';
         append(styleTag + condition + '>' + css(text, name, first) + '</style>');
     }
-    if (renamed.size) for (const el of [outer.body, ...root.querySelectorAll('[class]')])
-        if (Array.from(el.classList).some(name => renamed.has(name))) el.setAttribute('class', Array.from(el.classList, name => renamed.get(name) ?? name).join(' '));
+    if (renamed.size) {
+        for (const el of [outer.documentElement, outer.body, ...root.querySelectorAll('[class]')])
+            if (Array.from(el.classList).some(name => renamed.has(name))) el.setAttribute('class', Array.from(el.classList, name => renamed.get(name) ?? name).join(' '));
+        // The outer tag was written before the stylesheets were read.
+        chunks[0] = '<!doctype html><html' + stance(outer.documentElement) + '>' + chunks[0].slice(opening.length);
+    }
     unread = elsewhere(outside);
     for (const script of root.querySelectorAll('script')) {
         if (!/^(|module|text\/(java|babel)script|text\/babel|application\/javascript)$/i.test(script.type)) continue;
