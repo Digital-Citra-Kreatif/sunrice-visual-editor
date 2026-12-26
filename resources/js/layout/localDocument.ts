@@ -173,9 +173,9 @@ export async function localPage(files: File[]): Promise<LocalPage> {
         // One look at a short piece for each: a list without an end takes no longer than one with it.
         for (const { index } of text.matchAll(/@import\b/gi)) {
             if (index < from) continue;
-            const found = /^@import\s*(?:url\(\s*)?(?:"([^"]*)"|'([^']*)'|([^\s"'()]+))\s*\)?[^;{}"']{0,200}(;|$)/i.exec(text.slice(index, index + 4000));
-            const address = found?.slice(1, 4).find(part => part !== undefined)?.trim() ?? '';
-            if (!found || !remote.test(address) || (!found[4] && index + found[0].length < text.length)) continue;
+            const found = /^@import\s*(?:url\(\s*(?:"([^"]*)"|'([^']*)'|([^\s"'()]+))\s*\)|"([^"]*)"|'([^']*)')[^;{}"']{0,200}(;|$)/i.exec(text.slice(index, index + 4000));
+            const address = found?.slice(1, 6).find(part => part !== undefined)?.trim() ?? '';
+            if (!found || !remote.test(address) || (!found[6] && index + found[0].length < text.length)) continue;
             if (!fontHosts.test(address)) outside.push(address);
             else notes.add('Fonts of ' + address.split('/')[2].slice(0, 60) + ' are not fetched. The page uses fonts of this site.');
             kept.push(text.slice(from, index), found[0].replace(/[^\n]+/g, ''));

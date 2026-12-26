@@ -149,6 +149,30 @@ const pages = {
         check({ unread }) { assert.ok(unread?.some(one => one.far && /writes the header of this page/.test(one.why)), JSON.stringify(unread)); },
         widths: [1440],
     },
+    shared: {
+        css: 'section{padding:40px}',
+        body: '<div id="top"></div><section><h1>Hello</h1><p>All of it is here</p></section><div id="foot"></div><script>function part(id, file) { fetch(file).then(async got => { document.getElementById(id).innerHTML = await got.text(); }); } part("top", "top.html"); part("foot", "foot.html");</script>',
+        check({ unread }) { assert.ok(unread?.length === 1 && /“top”.*“foot”/.test(unread[0].why), JSON.stringify(unread)); },
+        widths: [1440],
+    },
+    named: {
+        css: 'section{padding:40px}',
+        body: '<div id="top"></div><section><h1>Hello</h1><p>All of it is here</p></section><div id="foot"></div><script>["top", "foot"].forEach(async id => { document.getElementById(id).innerHTML = await (await fetch(id + ".html")).text(); });</script>',
+        check({ unread }) { assert.ok(unread?.length === 1 && /“top”.*“foot”/.test(unread[0].why), JSON.stringify(unread)); },
+        widths: [1440],
+    },
+    bare: {
+        css: 'section{padding:40px}',
+        body: '<section><h1>Hello</h1><p>All of it is here</p></section><div id="end"></div><script>buildMenu()\nconst end = document.getElementById("end")\nnew IntersectionObserver(more).observe(end)\nrenderYear()\ndocument.getElementById("end").classList.add("ready")\ndocument.body.scrollIntoView({ block: "end" })</script>',
+        check({ unread }) { assert.equal(unread, undefined, JSON.stringify(unread)); },
+        widths: [1440],
+    },
+    short: {
+        css: 'section{padding:40px}',
+        body: '<section><h1>Hello</h1><p>All of it is here</p></section><div id="end"></div><script>var e;buildMenu(),e=document.getElementById("end"),io.observe(e);</script>',
+        check({ unread }) { assert.equal(unread, undefined, JSON.stringify(unread)); },
+        widths: [1440],
+    },
     // Words in tags of before, or in no tag at all, are named. An odd name stops nothing.
     odd: {
         css: 'section{padding:40px}',
@@ -418,7 +442,7 @@ try {
             const open = html => window.editor.localPage([file('index.html', html)]).then(doc => doc.apart.join(' '), error => error.message);
             const began = performance.now(), slow = [];
             // Imports that never end, and many blank lines before many styles.
-            for (const css of ['@import url(' + ' '.repeat(60000), '@import url(//x.example/) '.repeat(4000) + '{', '@import '.repeat(12000)]) slow.push(await open('<style>' + css + '</style><h1>Hello</h1>'));
+            for (const css of ['@import url(' + ' '.repeat(60000), '@import url(//x.example/) '.repeat(4000) + '{', '@import '.repeat(12000), ('@import'.repeat(550) + '""').repeat(50), '@import url(//x.example/'.repeat(8000)]) slow.push(await open('<style>' + css + '</style><h1>Hello</h1>'));
             await open('\n'.repeat(300000) + '<h1>Hello</h1>' + '<p style="color:red">Words</p>'.repeat(1000));
             // A script of one endless word.
             await open('<h1>Hello</h1><div id="a"></div><script>var a=document.getElementById("a");' + 'render'.repeat(80000) + '</script>');

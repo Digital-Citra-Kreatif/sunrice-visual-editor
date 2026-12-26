@@ -49,8 +49,17 @@ const literal = (text: string) => text.replace(/[^\w-]/g, '\\$&');
 const puts = '\\s*\\??\\.\\s*(?:innerHTML|outerHTML|textContent|innerText|append|prepend|insertBefore|insertAdjacent|replaceChildren|replaceWith|html\\(|load\\()';
 /** What only watches, moves or dresses a part. */
 const minds = '\\s*\\??\\.\\s*(?:style|classList|className|dataset|addEventListener|on\\w{1,20}\\s*[(=]|getBoundingClientRect|offset|client|scroll|setAttribute|removeAttribute|hidden|focus|animate|closest|getContext)';
-const makers = '(?:render|mount|fill|draw|build|insert|populate|hydrate|createRoot|createApp)\\w{0,40}\\((?:(?!\\)\\s*\\{|=>)[^;])';
-const looksUp = /(?:getElementById|querySelector|\$|jQuery)\(\s*["'`]?$/;
+const makers = '(?:render|mount|fill|draw|build|insert|populate|hydrate|createRoot|createApp)\\w{0,40}\\(';
+/** In the brackets of a call that makes something: `render(page, document.getElementById(`. Not after it, and not in a function of that name. */
+const within = (before: string) => Array.from(before.matchAll(new RegExp(makers, 'gi'))).some(({ index, 0: call }) => {
+    const rest = before.slice(index + call.length);
+    if (/;|=>|\)\s*\{/.test(rest)) return false;
+    let open = 1;
+    for (const sign of rest) if (sign === '(') open++; else if (sign === ')' && !--open) return false;
+    return true;
+});
+/** The part is looked up by its name, or its name is handed on: `load("header", "header.html")`. */
+const taken = /(?:getElementById|querySelector|\$|jQuery)\(\s*["'`]?$|(?<!classList\.\w{1,12}|createElement|addEventListener|scrollTo|[gs]etItem)[([][^()[\]:{}]{0,80}$/;
 /** Whether a script puts something into the part with this id. `may`: it takes the part, and what for can't be told. */
 function writes(code: string, id: string): 'yes' | 'may' | undefined {
     const named = new RegExp('["\'`#]' + literal(id) + '["\'`\\s]', 'g');
@@ -58,18 +67,19 @@ function writes(code: string, id: string): 'yes' | 'may' | undefined {
     for (let n = 0, hit = named.exec(code); hit && n < 6; hit = named.exec(code), n++) {
         const before = code.slice(Math.max(0, hit.index - 160), hit.index), from = hit.index + hit[0].length, after = code.slice(from, from + 60);
         const called = '^["\'`]?\\s*\\)*';
-        if (new RegExp(called + puts).test(after) || new RegExp(makers + '*$', 'i').test(before) || /\bel\s*:\s*["'`]?$/.test(before)) return 'yes';
-        if (new RegExp(called + minds).test(after) || /observe\([^;]*$/.test(before)) continue;
+        if (new RegExp(called + minds).test(after) || /observe\([^;)]*$/.test(before)) continue;
+        if (new RegExp(called + puts).test(after) || within(before) || /\bel\s*:\s*["'`]?$/.test(before)) return 'yes';
         const held = /([\w$]{1,60})\s*[=:]\s*[^=:;\n]{0,80}$/.exec(before)?.[1]?.replaceAll('$', '\\$');
         if (held) {
             // Until the name is given to something else: short names are used again and again.
             const rest = code.slice(from, from + 20000), whole = '(?<![\\w$])' + held + '(?![\\w$])';
             const scope = rest.slice(0, new RegExp(whole + '\\s*=(?![=>])').exec(rest)?.index);
-            const put = scope.search(new RegExp(whole + puts + '|' + makers + '{0,80}?' + whole, 'i')), mind = scope.search(new RegExp(whole + minds + '|observe\\(\\s*' + whole));
+            const put = scope.search(new RegExp(whole + puts + '|' + makers + '(?:[^;()]|\\([^;()]{0,60}\\)){0,80}?' + whole + '(?![^()]{0,60}\\)\\s*\\{)', 'i')), mind = scope.search(new RegExp(whole + minds + '|observe\\(\\s*' + whole));
             if (put >= 0 && (mind < 0 || put < mind)) return 'yes';
             if (put < 0 && mind >= 0) continue;
         }
-        may ||= looksUp.test(before);
+        // “#name” is a link or a rule of a stylesheet too.
+        may ||= hit[0][0] !== '#' ? taken.test(before) : taken.exec(before)?.[0].match(/^(?:getElementById|querySelector|\$|jQuery)/) != null;
     }
     return may ? 'may' : undefined;
 }
