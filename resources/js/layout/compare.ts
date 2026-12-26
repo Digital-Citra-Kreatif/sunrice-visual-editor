@@ -269,7 +269,10 @@ export function compare(file: Outline, drawn: Drawn[]): Verdict {
     /** One of some that take turns at the same place, or lie outside the window until they are slid into sight. */
     const waits = (n: number, at: number) => {
         const own = file.spots[n], here = own.boxes[at];
-        return !!here && !!own.shy && file.spots.some((spot, k) => k !== n && spot.kind === own.kind && spot.band === own.band && spot.boxes[at] && Math.abs(spot.boxes[at]!.x - here.x) < 4 && Math.abs(spot.boxes[at]!.y - here.y) < 4);
+        return !!here && !!own.shy && file.spots.some((spot, k) => k !== n && spot.band === own.band && spot.boxes[at] && (spot.kind === own.kind
+            ? Math.abs(spot.boxes[at]!.x - here.x) < 4 && Math.abs(spot.boxes[at]!.y - here.y) < 4
+            // The words of one that waits lie on the photo that is in sight.
+            : spot.kind === 'photo' && !spot.shy && shared(spot.boxes[at]!, here) > area(here) / 2));
     };
     // Where each section came to stand, by the parts of it that are drawn.
     let broken = 0;

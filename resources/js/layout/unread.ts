@@ -46,9 +46,9 @@ export function dressedByScript(scripts: string[]): Unread {
 
 const boxes = 'div,ul,ol,main,section,article,aside,nav,header,footer,tbody,table';
 const literal = (text: string) => text.replace(/[^\w-]/g, '\\$&');
-const puts = '\\s*\\??\\.\\s*(?:innerHTML|outerHTML|textContent|innerText|append|prepend|insertBefore|insertAdjacent|replaceChildren|replaceWith|html\\(|load\\()';
-/** What only watches, moves or dresses a part. */
-const minds = '\\s*\\??\\.\\s*(?:style|classList|className|dataset|addEventListener|on\\w{1,20}\\s*[(=]|getBoundingClientRect|offset|client|scroll|setAttribute|removeAttribute|hidden|focus|animate|closest|getContext)';
+const puts = '\\s*\\??\\.\\s*(?:(?:innerHTML|outerHTML|textContent|innerText)\\s*\\+?=(?!=)|(?:append|prepend|insertBefore|insertAdjacent|replaceChildren|replaceWith)\\w*\\s*\\(|html\\(\\s*(?!\\))|load\\()';
+/** What only reads, watches, moves or dresses a part. */
+const minds = '\\s*\\??\\.\\s*(?:style|classList|className|dataset|addEventListener|on\\w{1,20}\\s*[(=]|getBoundingClientRect|offset|client|scroll|setAttribute|removeAttribute|hidden|focus|animate|closest|getContext|child|matches|contains|(?:innerHTML|outerHTML|textContent|innerText)(?!\\s*\\+?=(?!=))|html\\(\\s*\\))';
 const makers = '(?:render|mount|fill|draw|build|insert|populate|hydrate|createRoot|createApp)\\w{0,40}\\(';
 /** In the brackets of a call that makes something: `render(page, document.getElementById(`. Not after it, and not in a function of that name. */
 const within = (before: string) => Array.from(before.matchAll(new RegExp(makers, 'gi'))).some(({ index, 0: call }) => {
@@ -59,7 +59,7 @@ const within = (before: string) => Array.from(before.matchAll(new RegExp(makers,
     return true;
 });
 /** The part is looked up by its name, or its name is handed on: `load("header", "header.html")`. */
-const taken = /(?:getElementById|querySelector|\$|jQuery)\(\s*["'`]?$|(?<!classList\.\w{1,12}|createElement|addEventListener|scrollTo|[gs]etItem)[([][^()[\]:{}]{0,80}$/;
+const taken = /(?:getElementById|querySelector|\$|jQuery)\(\s*["'`]?$|(?<!classList\.\w{1,12}|createElement|addEventListener|scrollTo|[gs]etItem)[([][^()[\]:{}]{0,80}$|\b(?:id|target|selector|container|element)\s*:\s*["'`]?$/;
 /** Whether a script puts something into the part with this id. `may`: it takes the part, and what for can't be told. */
 function writes(code: string, id: string): 'yes' | 'may' | undefined {
     const named = new RegExp('["\'`#]' + literal(id) + '["\'`\\s]', 'g');
@@ -78,8 +78,8 @@ function writes(code: string, id: string): 'yes' | 'may' | undefined {
             if (put >= 0 && (mind < 0 || put < mind)) return 'yes';
             if (put < 0 && mind >= 0) continue;
         }
-        // “#name” is a link or a rule of a stylesheet too.
-        may ||= hit[0][0] !== '#' ? taken.test(before) : taken.exec(before)?.[0].match(/^(?:getElementById|querySelector|\$|jQuery)/) != null;
+        // “#name” is a part of a rule of a stylesheet too: then it is not all of the text.
+        may ||= taken.test(before) && (hit[0][0] !== '#' || /[([,:]\s*["'`]$/.test(before) && /["'`]$/.test(hit[0]) || /(?:querySelector|\$|jQuery)\(\s*["'`]$/.test(before));
     }
     return may ? 'may' : undefined;
 }
@@ -90,7 +90,10 @@ export function slots(root: ParentNode, code: string): Slot[] {
         if (el.closest('template,svg,dialog,[role=dialog],[aria-live],[role=status],[role=alert]')) continue;
         if (el.localName.includes('-') ? !new RegExp('define\\(\\s*["\'`]' + literal(el.localName) + '["\'`]').test(code) : !el.id || !el.matches(boxes)) continue;
         if (tidy(el.textContent) || el.querySelector('img,svg,video,iframe,canvas,input,textarea,select')) continue;
-        const how = el.localName.includes('-') ? 'yes' : writes(code, el.id);
+        // An element of its own name in a line of words or a button is an icon. In the middle of the page it is the page.
+        const own = el.localName.includes('-');
+        if (own && el.parentElement?.closest('a,button,p,li,span,label,h1,h2,h3,h4,h5,h6')) continue;
+        const how = own ? el.parentElement?.matches('main,[role=main]') || !root.querySelector('section,article,h1,h2') ? 'yes' : 'may' : writes(code, el.id);
         if (how) found.push({ el, name: el.id || el.localName, sure: how === 'yes' });
     }
     return found.filter(slot => !found.some(other => other !== slot && other.el.contains(slot.el))).slice(0, 40);
@@ -110,7 +113,8 @@ export function written(root: ParentNode, code: string): string[] {
 
 /** What scripts add to the page, in words. The parts that take no place of their own in it, like the box of a message, don't count. */
 export function filled(empty: Slot[], added: string[], names: string[], looks: (el: Element) => Looks | undefined, bare: Set<Element> | undefined): Unread | undefined {
-    const waiting = empty.filter(({ el }) => (bare?.has(el) || looks(el)?.some(look => look && !look.loose && look.width > 200)) && !loose(el, looks));
+    // One of its own name is never measured: the box around it is.
+    const waiting = empty.map(slot => ({ ...slot, at: slot.el.localName.includes('-') ? slot.el.parentElement : slot.el })).filter(({ at }) => !at || (bare?.has(at) || looks(at)?.some(look => look && !look.loose && look.width > 200)) && !loose(at, looks));
     if (!waiting.length && !added.length) return;
     const where = (el: Element) => tidy(el.closest('section,article')?.querySelector('h1,h2,h3')?.textContent).slice(0, 48);
     const parts = [...new Set(waiting.map(({ el, name }) => where(el) ? 'in “' + where(el) + '”' : '“' + name + '”'))];

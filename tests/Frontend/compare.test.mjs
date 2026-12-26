@@ -140,6 +140,14 @@ test('names that wrap otherwise, and slides that take turns, stand where they sh
     const slides = { ...plan, spots: [...plan.spots, ...[0, 1, 2, 3].map(n => ({ path: [1, n + 2], kind: 'photo', name: 'slide', band: 1, shy: true, boxes: every(box(20, 700, 300, 200)) }))] };
     const row = same(slides).map(page => ({ ...page, boxes: page.boxes.map((own, n) => n > 5 ? box(20 + (n - 6) * 390, 700, 300, 200) : own) }));
     assert.deepEqual(compare(slides, row).sections, []);
+    // The cards of the second tab lie under those of the first. On the new page they are beside them, with their names.
+    const cards = [0, 1, 2].flatMap(n => [
+        { path: [1, n * 2 + 2], kind: 'photo', name: 'card', band: 1, boxes: every(box(20 + n * 130, 700, 120, 160)) },
+        ...['photo', 'text', 'text', 'text'].map((kind, k) => ({ path: [1, 9 + n * 5 + k], kind, name: 'hidden', band: 1, shy: true, boxes: every(kind === 'photo' ? box(20 + n * 130, 700, 120, 160) : box(40 + n * 130 + k * 5, 740 + k * 30, 60, 20)) })),
+    ]);
+    const tabs = { ...plan, spots: [...plan.spots, ...cards] };
+    const beside = same(tabs).map(page => ({ ...page, boxes: page.boxes.map((own, n) => tabs.spots[n].shy ? { ...own, x: own.x + 700 } : own) }));
+    assert.deepEqual(compare(tabs, beside).sections, []);
 });
 
 test('photos that did not come along are never called close', () => {
