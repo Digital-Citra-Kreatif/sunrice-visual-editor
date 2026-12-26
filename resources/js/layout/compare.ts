@@ -38,6 +38,8 @@ export type Outline = {
     revealed?: Element[];
     /** What the file gets from where it isn't read: another site, or a script. */
     unread?: Unread[];
+    /** Links at the top that a phone shows nowhere: the new page got no menu for them. */
+    menuless?: string[];
 };
 /** The new page as it is drawn: its length, and the boxes of the parts by their place in the outline. */
 export type Drawn = { length: number; boxes: (Box | undefined)[]; looks?: (Letters | undefined)[]; inks?: (Box | undefined)[] };
@@ -225,6 +227,8 @@ export function compare(file: Outline, drawn: Drawn[]): Verdict {
         lines.push(why);
         far ||= much;
     }
+
+    if (file.menuless?.length) lines.push('On a phone the new page has no menu, so visitors can’t reach ' + file.menuless.slice(0, 3).map(name => '“' + short(name, 24) + '”').join(', ') + (file.menuless.length > 3 ? ' and ' + (file.menuless.length - 3) + ' more' : '') + ' at the top. In your file, put those links in a <nav> inside the <header>, and choose the folder again.');
 
     const long: { at: number; key: 'longer' | 'shorter'; size: number }[] = [];
     drawn.forEach(({ length }, at) => {

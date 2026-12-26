@@ -170,3 +170,9 @@ test('a photo that is gone on one screen and small on another is said apart', ()
     drawn[2].boxes[3] = box(20, 700, 20, 20);
     assert.deepEqual(compare(plan, drawn).lines, ['The photo “photo-1.jpg” can’t be seen on a computer.', 'The photo “photo-1.jpg” is much smaller than in the file on a phone.']);
 });
+
+test('a header whose links a phone shows nowhere is named, and the page is not called close', () => {
+    const verdict = compare({ lengths: [], bands: [], spots: [], menuless: ['About us', 'Services', 'Work', 'Contact'] }, []);
+    assert.equal(verdict.level, 'check');
+    assert.match(verdict.lines[0], /^On a phone the new page has no menu, so visitors can’t reach “About us”, “Services”, “Work” and 1 more at the top\./);
+});

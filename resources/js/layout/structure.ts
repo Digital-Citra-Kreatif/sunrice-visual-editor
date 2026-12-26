@@ -14,6 +14,8 @@ export type Shaped = {
     gathered: [Element, number][];
     /** Links of the header that only the menu has. */
     folded: Element[];
+    /** Links of the header that a phone shows nowhere: there is no menu with them. */
+    lost: Element[];
     /** Parts of the file that wait for the pointer, or for their turn, on some screens: there they are not on the page. */
     away: Element[];
 };
@@ -116,8 +118,8 @@ export function structure(frame: HTMLElement, from: Map<Element, Element>, words
     const arrival = (source: Element | null): Element | undefined => {
         for (let at = source; at; at = at.parentElement) { const next = news.get(at); if (next && frame.contains(next)) return next; }
     };
-    // A link within the page has its address only later.
-    const goes = (link: Element) => !address(link).endsWith('|');
+    // Every link of the file, also one that has no address here yet, like “about.html”: someone gives it one on the canvas. A button is none.
+    const goes = (link: Element) => !address(link).endsWith('|') || !!link.textContent?.trim() && !!from.get(link)?.closest('a');
     // What the menu button opens may stand beside the header, or there is no header at all. It belongs to the button.
     for (const menu of frame.querySelectorAll('[data-menu]')) {
         const top = header(menu), id = from.get(menu)?.getAttribute('aria-controls');
@@ -363,8 +365,20 @@ export function structure(frame: HTMLElement, from: Map<Element, Element>, words
         }
         if (inside === el || at.matches('[data-fold]')) continue;
         // Its frame has what is drawn over it: then it goes below that frame, not on top of it.
-        const later = Array.from(inside.querySelectorAll('*')).some(other => !!(el.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING) && !el.contains(other) && boxes.get(other)?.[i] && boxes.get(other)![i]!.z >= own.z && area(shared(boxes.get(other)![i]!, own)) > 0.2 * Math.min(area(own), area(boxes.get(other)![i]!)));
-        if (later) { boxes.set(el, boxes.get(el)!.map((look, n) => look && { ...look, z: Math.min(look.z, boxes.get(inside)?.[n]?.z ?? look.z) }) as Looks); inside.before(el); }
+        const parts = Array.from(inside.querySelectorAll('*')).filter(other => !el.contains(other) && !other.contains(el) && boxes.get(other)?.[i] && area(shared(boxes.get(other)![i]!, own)) > 0.2 * Math.min(area(own), area(boxes.get(other)![i]!)));
+        const later = (other: Element) => !!(el.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING);
+        const over = parts.filter(other => later(other) && boxes.get(other)![i]!.z >= own.z);
+        if (over.length) {
+            // It can lie on a photo or a colour of that frame as well, which would cover it then. That goes along, when it is placed too and says nothing.
+            const outer = (some: Element[]) => some.filter(part => !some.some(other => other !== part && other.contains(part)));
+            const placed = (part: Element) => !part.closest('[data-flow],[data-fold]') && boxes.get(part)!.every(look => !look || look.loose);
+            const under = outer(parts.filter(other => !later(other) && !other.textContent?.trim() && boxes.get(other)![i]!.z <= own.z && (other.localName === 'img' || drawn(boxes.get(other)![i]!)) && placed(other))), above = outer(over);
+            // All three are placed: they stay on each other, over the frame.
+            if (under.length && above.every(placed)) { inside.after(...under, el, ...above); continue; }
+            const low = (part: Element) => boxes.set(part, boxes.get(part)!.map((look, n) => look && { ...look, z: Math.min(look.z, boxes.get(inside)?.[n]?.z ?? look.z) }) as Looks);
+            for (const part of [...under, el]) low(part);
+            inside.before(...under, el);
+        }
         else if (own.z < 0 || own.z < (first(inside)?.z ?? 0) || (own.z === 0 && el.matches('img,[data-shape]'))) inside.before(el); else inside.after(el);
     }
 
@@ -488,6 +502,12 @@ export function structure(frame: HTMLElement, from: Map<Element, Element>, words
         if (next) { next.before(menu); continue; }
         top.append(menu);
     }
+    // A row of links at the top that is gone on a phone, and in no menu. It can be a plain box, which the page has no menu for.
+    const seen = (el: Element, i: Turn) => { const look = boxes.get(el)?.[i]; return !!look && !look.faint && look.opacity !== 0 && look.x < measured.page[i]!.width && right(look) > 0 && right(look) - look.x >= 1; };
+    const menus = Array.from(frame.querySelectorAll('[data-menu]')).filter(menu => boxes.get(menu)?.[2]).map(header);
+    const all = Array.from(frame.querySelectorAll('a')), top = (link: Element) => !link.closest('footer') && boxes.get(link)![0]!.y < (header(link) ? 300 : 200);
+    const lost = !measured.page[0] || !measured.page[2] || frame.querySelector('[data-masthead]') ? [] : all.filter(link => goes(link) && link.textContent?.trim() && seen(link, 0) && top(link) && !seen(link, 2)
+        && !menus.some(own => own?.contains(link)) && !all.some(other => other !== link && address(other) === address(link) && (seen(other, 2) || menus.some(own => own?.contains(other)))));
     for (const link of folded) boxes.delete(link);
-    return { boxes, dropped, folded, twins, gathered, away };
+    return { boxes, dropped, folded, twins, gathered, away, lost: lost.length > 1 ? lost : [] };
 }

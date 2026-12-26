@@ -142,6 +142,26 @@ export async function localPage(files: File[]): Promise<LocalPage> {
         if (remaining < 0) throw new Error('The photos and drawings of this page are too large together, counted each time they are used. Make them smaller and choose the folder again.');
         return url ?? '';
     }
+    /** Class names with a sign in them, like the “md:flex” that Tailwind writes, and a plain name for each. */
+    const renamed = new Map<string, string>();
+    /**
+     * `.md\:flex` becomes `.md_x3a_flex`, here and in the page. So no “\” of a class name goes further, and what
+     * is checked below reads what the browser reads. Only signs are taken: a “\” before a letter could hide a word.
+     */
+    const plainNames = (text: string) => text.replace(/\.((?:[\w-]|\\[0-9a-f]{1,6}[ \t]?|\\[^\sa-z0-9])+)/gi, (raw, name: string) => {
+        if (!name.includes('\\')) return raw;
+        let fit = true;
+        const own = name.replace(/\\(?:([0-9a-f]{1,6})[ \t]?|(.))/gi, (_, hex, sign) => {
+            const code = hex ? parseInt(hex, 16) : sign.charCodeAt(0), letter = String.fromCharCode(code);
+            if (code < 0x21 || code > 0x7e || /[a-z\\<]/i.test(letter)) fit = false;
+            return letter;
+        });
+        if (!fit) return raw;
+        const plain = (/^\d/.test(own) ? '_' : '') + own.replace(/[^\w-]/g, sign => '_x' + sign.charCodeAt(0).toString(16) + '_');
+        renamed.set(own, plain);
+        return '.' + plain;
+    // Tailwind says of what kind its own variables are, as “<length>”. Any kind will do.
+    }).replace(/(@property\s+--[\w-]+\s*\{[^{}"]{0,200}?\bsyntax\s*:\s*)(?:"[^"\n]{1,80}"|'[^'\n]{1,80}')/gi, '$1"*"');
     /** Stylesheets of other sites, which are never fetched. */
     const outside: string[] = [];
     /** A fault as someone finds it again: the file, and the line in it. `first` is the line this CSS starts at. */
@@ -374,12 +394,14 @@ export async function localPage(files: File[]): Promise<LocalPage> {
         const href = local(address);
         if (sheet.localName === 'link' && !/\.css$/i.test(href)) throw new Error('index.html links to the stylesheet “' + address.slice(0, 120) + '”, and that is no file of this folder. Write its place from index.html, such as “css/style.css”, and choose the folder again.');
         const [name, raw] = sheet.localName === 'style' ? ['', sheet.textContent ?? ''] : [href, await read(href)], first = name ? top : lineOf(raw);
-        const text = bare(raw, name, first);
+        const text = bare(plainNames(raw), name, first);
         const media = sheet.getAttribute('media');
         styles.push(media ? '@media '+media+'{'+text+'}' : text);
         const condition = media ? ' media="' + escape(media) + '"' : '';
         append(styleTag + condition + '>' + css(text, name, first) + '</style>');
     }
+    if (renamed.size) for (const el of [outer.body, ...root.querySelectorAll('[class]')])
+        if (Array.from(el.classList).some(name => renamed.has(name))) el.setAttribute('class', Array.from(el.classList, name => renamed.get(name) ?? name).join(' '));
     unread = elsewhere(outside);
     for (const script of root.querySelectorAll('script')) {
         if (!/^(|module|text\/(java|babel)script|text\/babel|application\/javascript)$/i.test(script.type)) continue;

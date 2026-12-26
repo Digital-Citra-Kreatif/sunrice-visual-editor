@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Validation\ValidationException;
+use Sunrice\VisualEditor\Layout\Editions;
 use Sunrice\VisualEditor\Layout\FragmentImport;
 use Sunrice\VisualEditor\Layout\LayoutRenderer;
 use Sunrice\VisualEditor\Layout\Scope;
@@ -34,6 +35,24 @@ it('gives a header a menu of its own links that needs no script', function () {
     expect(substr_count($menu, '>Work<'))->toBe(1)->and($menu)->toContain('>Contact<', 'href="#sv-target-1"');
     // A menu button outside a header has nothing to open, and isn't drawn.
     expect(($this->draw)('<div data-edition="3"><section><div data-menu="true"></div><p>Text</p></section></div>')['html'])->not->toContain('popover');
+});
+
+it('never changes the stylesheet of an edition that is out', function () {
+    // Pages that were made with an edition are drawn with it for good. To draw something otherwise, add an edition: see docs/safe-layout-publishing.md.
+    $finished = [
+        2 => 'feeee73e83dd25a1ad15fcd5ba1f68b8ac7344b169688443e9630aed45bf0a06',
+        3 => 'd2452d9387ac510e25108c6e4f2a8e7d119cd2c177838f4a2a4376d3a7c45303',
+    ];
+    expect(array_keys($finished))->toBe(Editions::KNOWN, 'Give the new edition its line here once it is finished.');
+    foreach ($finished as $edition => $digest) {
+        expect(hash('sha256', Editions::css($edition)))->toBe($digest, 'resources/css/edition-'.$edition.'.css was changed, and pages that are published with it would change. Put it back and add an edition instead.');
+    }
+});
+
+it('shows a link without an address in the menu too, and not the name of the site', function () {
+    $page = ($this->draw)('<div data-edition="3"><header><a>Studio</a><nav><a>About us</a><a href="/work">Work</a></nav><a>Book now</a><div data-menu="true"></div></header></div>')['html'];
+    preg_match('/<nav popover.*?<\/nav>/s', $page, $menu);
+    expect($menu[0])->toContain('<a>About us</a>', '<a href="/work">Work</a>', '<a>Book now</a>')->not->toContain('Studio');
 });
 
 it('lists the pages of a header menu once, without the logo or a button that leads to one of them', function () {

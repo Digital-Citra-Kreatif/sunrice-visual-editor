@@ -19,6 +19,7 @@ use Sunrice\Admin\Media\MediaUsages;
 use Sunrice\Admin\Panel;
 use Sunrice\Cms\Models\EntryTranslation;
 use Sunrice\Cms\Site\EntryVisibility;
+use Sunrice\VisualEditor\Actions\SaveLayoutDraft;
 use Sunrice\VisualEditor\Actions\SaveLayoutTitle;
 use Sunrice\VisualEditor\Http\Middleware\PrivateLayout;
 use Sunrice\VisualEditor\Layout\BrandAssets;
@@ -691,7 +692,15 @@ it('requires a fresh scoped review and creates an independent private workspace 
     $report = $send($html)->assertOk()->assertJsonPath('tree.0.version', 2)->assertJsonPath('tree.1.children.1.title', 'Two')->assertJsonPath('tree.2.href', '/visit')->json();
     expect($send($html)->json('tree'))->toBe($report['tree']);
     $ticket = $report['ticket'];
-    $send($html.' ', $ticket)->assertStatus(409);
+    $send($html.' ', $ticket)->assertStatus(409)->assertJsonPath('message', 'The page or its photos changed since the review. Review the page again, then create the draft.');
+    // Each refusal says its own reason: the screen shows it as it is.
+    $this->travel(4)->minutes();
+    $send($html, $ticket)->assertStatus(409)->assertJsonPath('message', 'The review was open for more than three minutes. Review the page again, then create the draft.');
+    $this->travelBack();
+    $heads = array_map(fn (int $n) => ['scope' => Scope::forRequest(Request::create('http://localhost/'))->key(), 'actor' => (string) $this->designer->id, 'workspace' => (string) Str::uuid(), 'revision' => null], range(1, SaveLayoutDraft::COPIES));
+    DB::table('sve_layout_heads')->insert($heads);
+    expect($send($html, $ticket)->assertStatus(409)->json('message'))->toContain('You have 100 drafts and copies of this page')->not->toContain('three minutes');
+    DB::table('sve_layout_heads')->whereIn('workspace', array_column($heads, 'workspace'))->delete();
     $this->actingAs($this->other);
     $send($html, $ticket)->assertStatus(409);
     $this->actingAs($this->reviewer);

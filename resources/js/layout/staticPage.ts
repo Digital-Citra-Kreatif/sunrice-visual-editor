@@ -938,6 +938,7 @@ export function staticPage(
     const held = popupsOf(root).map(el => popupWords(el));
     const popups: [number, number] = [held.length, held.reduce((sum, words) => sum + words, 0)];
     const plan = known && outline(root, frame, from, shaped?.boxes ?? new Map(), known);
+    if (plan && shaped?.lost.length) plan.menuless = shaped.lost.map(link => (link.textContent ?? '').replace(/\s+/g, ' ').trim());
     const single = [...new Set(plan?.spots.filter(spot => spot.several && !spot.shy).map(spot => spot.name))];
     if (single.length) report.push({ status: 'todo', kind: 'text', what: single.slice(0, 12).join(' · ') + (single.length > 12 ? ' · and ' + (single.length - 12) + ' more' : ''), where: 'Page',
         todo: 'Some words in these texts had a colour, size or weight of their own. A text has one look here, so check that it is the one you want.' });

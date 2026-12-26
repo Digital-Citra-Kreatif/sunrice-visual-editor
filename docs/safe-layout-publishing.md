@@ -574,7 +574,8 @@ preview and publication.
    videos, drawings, background photos, photos left out), what is there but needs
    finishing (a button without an address) and what was in the file twice. Each entry
    says where it was and what to do. The list can be saved as a text file. Creating the
-   draft asks to confirm that it was read.
+   draft asks to confirm that both pages were compared, on a computer and on a phone, and that
+   the list was read.
 
 The look comes from the file as the browser draws it. `measure.ts` renders the inert preview (no
 scripts, no requests) in a hidden sandboxed frame at 1440, 820 and 390 px and reads colours, letters,
@@ -599,12 +600,44 @@ not look like the file.
 Photos that did not load, or were not in the folder, are missed in their section. Words are compared too: another
 colour that nobody takes for the same one, letters a quarter smaller or larger, a much lighter or bolder title, and
 words under a photo or under other words that the file keeps apart. Shades, slides that take turns and names that wrap
-elsewhere are no difference.
+elsewhere are no difference. A result without differences is no approval, and the review says so: backgrounds, shadows,
+drawings, the menu and what scripts add are not measured. Look at both widths yourself, and open the phone menu under
+**Compare** once the draft is made.
+
+Links to other files, such as `about.html`, have no address on the site yet. They stand on the page and in the phone
+menu as words, and the list names each: select it, choose **Link** and say where it leads. When the links at the top are
+gone on a phone and the page gets no menu for them, because they are in no `<header>` or `<nav>`, the review says that.
 
 What the file gets from elsewhere is in neither picture, so `unread.ts` looks for it in the file: a stylesheet of
-another site, a script that brings the look (classes without a rule), and empty parts that a script names or writes.
+another site, a script that brings the look (classes without a rule), and empty parts that a script names or writes,
+by their `id`, class or an attribute such as `data-include`, numbers that a script counts up, and what a script puts
+beside something with `insertAdjacentHTML` or `append`. When that can't be told for sure it says “may”.
 The review then says what is missing, where it comes from and what to do, and never calls the page close. Scripts are
 only read as text for that. Nothing is fetched and no script runs. With **Keep the file’s own CSS** nothing is measured, so nothing is compared.
+
+A finished Tailwind stylesheet can be read, of version 3 and 4: save it in the folder and link to it in `index.html`.
+Class names with a sign in them (`.md\:flex`) get a plain name first, in the stylesheet and on the page. A `\` anywhere
+else is refused, because it can hide a word.
+
+#### What the import does not do well
+
+These are known, and stay as they are for now. Avoid such parts in a file, or repair them on the canvas afterwards:
+
+- **Soft light and drawings made with CSS.** A blurred glow becomes a disc with a hard edge, a photo that is mirrored
+  comes out straight, figures drawn with borders and gradients stay behind without being listed, and a colour over a
+  photo can be stronger than in the file. Use a finished image for these.
+- **Light text on a dark background that a script or a faraway part draws** can become dark on dark. Give the section
+  itself its background colour.
+- **Side space on a phone** can be missing when the file makes it in an unusual way. Give each section its own padding.
+- **A section wider than the window** can become a strip that scrolls sideways, with its heading and button out of
+  sight. Avoid rows that run out of the window, but for a row of cards.
+- **Popups.** The text of closed popups can come out as a line such as “+3 …” at the end of a section. Take popups out
+  of the file, or remove that line.
+- **“The file hides this text”** can be said of a panel that visitors do see, when a script shows it. Look at the file
+  before you add the text again.
+- **Round icons** in a row that shrinks can become ovals. Give them a fixed width and height.
+- **An old draft with parts of two formats** is refused for review with “Only static page elements, safe links and
+  published image fields can enter review”. The reason is the two formats: import the page again.
 
 A button becomes a link without an address, with its photo and text kept; tabs become
 links to their panels, and hidden panels are shown. `lossReport.ts` works out the list from

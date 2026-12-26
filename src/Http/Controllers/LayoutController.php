@@ -386,7 +386,8 @@ final readonly class LayoutController
             $dependencies = $renderer->dependencies($tree, $fields);
             $confirm = $request->header('X-Confirm-Import');
             $ticket = $confirm === null ? ['f5ed1700'.substr((string) Str::uuid(), 8), (string) now()->addMinutes(3)->timestamp] : explode('.', $confirm, 3);
-            abort_unless(isset($ticket[1]) && Str::isUuid($ticket[0]) && ctype_digit($ticket[1]) && (int) $ticket[1] >= now()->timestamp, 409);
+            abort_unless(isset($ticket[1]) && Str::isUuid($ticket[0]) && ctype_digit($ticket[1]) && (int) $ticket[1] >= now()->timestamp, 409,
+                'The review was open for more than three minutes. Review the page again, then create the draft.');
             [$workspace,$expires] = $ticket;
             $signature = hash_hmac('sha256', serialize(['layout-import', $workspace, $expires, $actor, $scope->key(), $html, $report, $dependencies]), app('encrypter')->getKey());
             if ($confirm === null) {
@@ -394,7 +395,7 @@ final readonly class LayoutController
 
                 return response()->json(['tree' => $tree, 'warnings' => $report['warnings'], 'count' => $report['count'], 'ticket' => "$workspace.$expires.$signature"]);
             }
-            abort_unless(hash_equals($signature, $ticket[2] ?? ''), 409, 'The review changed. Preview again.');
+            abort_unless(hash_equals($signature, $ticket[2] ?? ''), 409, 'The page or its photos changed since the review. Review the page again, then create the draft.');
             // Stable across a lost acknowledgement and unique to this copy.
             array_walk_recursive($tree, static function (&$value, $key) use ($workspace) {
                 if ($key === 'id' && is_string($value)) {
@@ -402,7 +403,7 @@ final readonly class LayoutController
                 }
             });
             $result = $this->write($scope, $user, 'import', fn () => $save->handle($scope, $user, $workspace, null, $workspace, $tree, import: true));
-            abort_if(isset($result['conflict']), 409);
+            abort_if(isset($result['conflict']), 409, 'This draft was made already. Open it from the list of drafts, or review the page again to make another one.');
             $revision = $result['revision']['id'];
             $outcome = 'created';
 

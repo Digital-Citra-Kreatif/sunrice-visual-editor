@@ -230,7 +230,7 @@ final class Responsive
                     continue;
                 }
                 if (($node['element'] ?? null) === 'nav') {
-                    array_push($listed, ...self::menu([$node], false));
+                    array_push($listed, ...self::menu([$node], false, true));
                 } else {
                     $collect($node['children']);
                 }
@@ -239,16 +239,23 @@ final class Responsive
         $collect($nodes);
         $places = array_diff(array_column($listed, 'href'), ['#']);
 
-        return array_values(array_filter(self::menu($nodes, false), static fn (array $link): bool => in_array($link, $listed, true) || ! in_array($link['href'], $places, true)));
+        $links = self::menu($nodes, false, true);
+        // The name of the site without an address says nothing among the pages.
+        if ($listed !== [] && ($links[0]['href'] ?? null) === '' && ! in_array($links[0], $listed, true)) {
+            array_shift($links);
+        }
+
+        return array_values(array_filter($links, static fn (array $link): bool => in_array($link, $listed, true) || $link['href'] === '' || ! in_array($link['href'], $places, true)));
     }
 
     /**
-     * Mobile links reuse the validated destinations, never the source DOM or its IDs.
+     * Mobile links reuse the validated destinations, never the source DOM or its IDs. `$open` takes those along
+     * that have no address yet: the header shows them as words, and so does its menu.
      *
      * @param  list<array<string,mixed>>  $nodes
      * @return list<array{href:string,label:string}>
      */
-    private static function menu(array $nodes, bool $skips = true): array
+    private static function menu(array $nodes, bool $skips = true, bool $open = false): array
     {
         $links = [];
         foreach ($nodes as $node) {
@@ -256,10 +263,10 @@ final class Responsive
             if (($node['hidden'] ?? false) || (! $skips && isset($node['skip']))) {
                 continue;
             }
-            if (($node['element'] ?? null) === 'a' && $node['href'] !== '') {
+            if (($node['element'] ?? null) === 'a' && ($node['href'] !== '' || ($open && trim($node['label']) !== ''))) {
                 $links[] = ['href' => $node['href'], 'label' => $node['label']];
             }
-            array_push($links, ...self::menu($node['children'], $skips));
+            array_push($links, ...self::menu($node['children'], $skips, $open));
         }
 
         return $links;

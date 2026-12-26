@@ -110,7 +110,7 @@ try {
     await shot('guided-review');
     const [download] = await Promise.all([page.waitForEvent('download'), button('Save this list as a file').click()]);
     assert.match(await readFile(await download.path(), 'utf8'), /Never on the site[\s\S]*Your name[\s\S]*Book now/);
-    await page.getByLabel(/I have compared both pages, and read/).check();
+    await page.getByLabel(/I have compared both pages on a computer and a phone/).check();
     await Promise.all([page.waitForURL(/copy=f5ed/), button('Create private draft').click()]);
     await page.locator('.sv-stage h1').getByText('Harbour rooms').waitFor();
     assert.equal(await page.locator('.sv-stage img').count(), 1);

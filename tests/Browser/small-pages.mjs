@@ -231,6 +231,81 @@ const pages = {
         check({ unread }) { assert.deepEqual(unread?.map(one => one.far), [false]); assert.match(unread[0].why, /“Where we are”/); },
         widths: [1440],
     },
+    // Parts that a script finds by their class, an attribute or their place, numbers it counts up, and what it puts beside something.
+    'script-class': {
+        css: 'section{padding:40px}',
+        body: `<section><h1>Hello</h1><p>All of it is here</p></section><section><h2>Goods</h2><div class="grid goods"></div></section><script>const goods = ["Tea"]; document.querySelector(".goods").innerHTML = goods.map(one => "<h3>" + one + "</h3>").join("");</script>`,
+        check({ unread }) { assert.ok(unread?.length === 1 && !unread[0].far && /writes one part that is empty in the file: in “Goods”/.test(unread[0].why), JSON.stringify(unread)); },
+        widths: [1440],
+    },
+    'script-held': {
+        css: 'section{padding:40px}',
+        body: `<section><h1>Hello</h1><p>All of it is here</p></section><section><h2>Goods</h2><ul class="goods"></ul></section><script>const list = document.querySelector(".goods"); list.innerHTML = ""; for (const one of goods) { const li = document.createElement("li"); li.textContent = one; list.appendChild(li); }</script>`,
+        check({ unread }) { assert.ok(unread?.length === 1 && !unread[0].far && /in “Goods”/.test(unread[0].why), JSON.stringify(unread)); },
+        widths: [1440],
+    },
+    'script-include': {
+        css: 'section{padding:40px}',
+        body: `<div data-include="top.html"></div><section><h1>Hello</h1><p>All of it is here</p></section><div data-include="foot.html"></div><script>document.querySelectorAll("[data-include]").forEach(async one => { one.innerHTML = await (await fetch(one.dataset.include)).text(); });</script>`,
+        check({ unread }) { assert.ok(unread?.length === 1 && unread[0].far && /2 parts that are empty in the file: “top\.html” and “foot\.html”/.test(unread[0].why), JSON.stringify(unread)); },
+        widths: [1440],
+    },
+    'script-pieced': {
+        css: 'section{padding:40px}',
+        body: `<section><h1>Hello</h1><p>All of it is here</p></section><section><h2>Goods</h2><div class="goods"></div></section><script>for (const [group, items] of Object.entries({ goods })) for (const item of items) document.querySelector("." + group).append(card(item));</script>`,
+        check({ unread }) { assert.ok(unread?.length === 1 && !unread[0].far && /may write one part .*in “Goods”/.test(unread[0].why), JSON.stringify(unread)); },
+        widths: [1440],
+    },
+    'script-beside': {
+        css: 'section{padding:40px}',
+        body: `<section><h1>Hello</h1><p>All of it is here</p></section><script>document.querySelector("section").insertAdjacentHTML("afterend", "<section><h2>Goods</h2></section>");</script>`,
+        check({ unread }) { assert.ok(unread?.length === 1 && !unread[0].far && /may write something more in “Hello”/.test(unread[0].why), JSON.stringify(unread)); },
+        widths: [1440],
+    },
+    'script-count': {
+        css: 'section{padding:40px}',
+        body: `<section><h1>Hello</h1><p>All of it is here</p></section><section><h2>Numbers</h2><p><b data-count="1200"></b> customers</p><p><b data-count="35">0</b> towns</p></section><script>document.querySelectorAll("[data-count]").forEach(one => { one.textContent = one.dataset.count; });</script>`,
+        check({ unread }) { assert.ok(unread?.length === 1 && !unread[0].far && /writes 2 numbers or words in “Numbers”/.test(unread[0].why), JSON.stringify(unread)); },
+        widths: [1440],
+    },
+    // The same ways, with nothing to miss: the year, a press, a mark that moves, a copy for a strip, a number that is in the file.
+    'script-harmless': {
+        css: 'section{padding:40px}',
+        body: `<section><h1>Hello</h1><p>All of it is here</p></section><div class="bar"></div><div class="goods-dots"></div><div data-places="strip"></div><div class="steps"></div><div class="answer"></div><div class="goods"></div><section class="strip"><p>One</p></section><section><p><b data-count="1200">1,200</b> customers</p></section><p>© <span class="year"></span> Company</p><script>document.querySelector(".year").textContent = new Date().getFullYear(); const year = new Date().getFullYear(); document.querySelectorAll(".year").forEach(one => { one.textContent = year; }); document.querySelectorAll("[data-places]").forEach(one => { const make = () => one.replaceChildren(...Array.from({ length: 3 }, (_, i) => { const x = document.createElement("button"); x.setAttribute("aria-label", "Place " + i); return x; })); make(); }); for (const at of [1, 2]) { const step = document.createElement("span"); step.className = "step"; document.querySelector(".steps").appendChild(step); } for (const at of [1, 2]) document.querySelector(".goods-dots").append(dot(at)); gsap.to(".bar", { width: "100%" }); document.querySelector(".bar").style.width = "0"; document.querySelector("a.send")?.addEventListener("click", () => { document.querySelector(".answer").innerHTML = "<p>Thank you</p>"; }); const goods = document.querySelector(".goods"); goods.innerHTML = ""; io.observe(goods); const strip = document.querySelector(".strip"); strip.append(strip.firstChild.cloneNode(true)); document.querySelectorAll("[data-count]").forEach(one => { one.textContent = one.dataset.count; }); document.body.insertAdjacentHTML("beforeend", "<div class=toast></div>");</script>`,
+        check({ unread }) { assert.equal(unread, undefined); },
+        widths: [1440],
+    },
+    // Links to other files have no address on this site yet. The menu for a phone has them all the same, and the list names each.
+    'menu-files': {
+        css: '.top{display:flex;gap:30px;padding:20px 40px}.top nav,.top .links{display:flex;gap:30px}.open{display:none}section{padding:40px}@media (max-width:767px){.top nav,.top .links{display:none}}',
+        body: '<header class="top"><a href="index.html">Company</a><nav><a href="about.html">About us</a><a href="services.html">Services</a><a href="contact.html">Contact</a></nav></header><section><h1>Hello</h1><p>All of it is here</p></section>',
+        check({ menu, now, report, menuless, width, at }) {
+            assert.equal(menu.length, width === 390 ? 1 : 0, at + 'a button for the menu');
+            assert.equal(menuless, undefined);
+            if (width === 1440) for (const text of ['About us', 'Services', 'Contact']) assert.ok(now[text], at + text);
+            for (const text of ['About us', 'Services', 'Contact']) assert.ok(report.some(line => line.kind === 'link' && line.what.includes(text)), 'The list names “' + text + '”');
+        },
+    },
+    // A row of links that is no header: the page has no menu for it, and the review says so.
+    'menu-none': {
+        css: '.top{display:flex;gap:30px;padding:20px 40px}.top nav,.top .links{display:flex;gap:30px}.open{display:none}section{padding:40px}@media (max-width:767px){.top nav,.top .links{display:none}}',
+        body: '<div class="top"><b>Company</b><div class="links"><a href="about.html">About us</a><a href="/services">Services</a></div></div><section><h1>Hello</h1><p>All of it is here</p></section>',
+        check({ menu, menuless, at }) {
+            assert.equal(menu.length, 0, at);
+            assert.deepEqual(menuless, ['About us', 'Services']);
+        },
+    },
+    // Someone who stands out of a frame, before its photo and behind the words on it.
+    between: {
+        css: 'section{position:relative;padding:40px 40px 60px}h1{font-size:40px;line-height:50px}.frame{position:relative;height:300px;margin-top:200px}.back{position:absolute;inset:0;background:#223344}.who{position:absolute;right:40px;bottom:0;width:400px;height:440px;z-index:1}.bar{position:absolute;inset:auto 20px 20px;height:80px;z-index:2;background:#ffffff;padding:20px}',
+        body: '<section><div><h1>Hello</h1><div class="frame"><div class="back"></div><img class="who" src="a.png" alt="Someone"><div class="bar"><h2>With words on it</h2></div></div></div></section><section><p>After</p></section>',
+        check({ same, colors, at }) {
+            same(['Hello', 'With words on it', 'After']);
+            const spots = [[1200 / 1440, 250], [1200 / 1440, 400], [600 / 1440, 400], [1200 / 1440, 545]];
+            assert.deepEqual(colors(spots).now.map(near), colors(spots).was.map(near), at + 'the photo lies on the frame, and the words on the photo');
+        },
+        widths: [1440],
+    },
     // Header and footer written by a script of the folder.
     written: {
         css: 'section{padding:40px}',
@@ -413,7 +488,7 @@ try {
                 }
                 return found;
             };
-            const result = { report: made.report, counts: made.counts, notes: doc.notes, unread: made.plan?.unread, on: {} };
+            const result = { report: made.report, counts: made.counts, notes: doc.notes, unread: made.plan?.unread, menuless: made.plan?.menuless, on: {} };
             for (const width of widths) {
                 const [one, two] = [await draw(html, width), await draw('<!doctype html><style>' + styles + '</style>' + out.replace(/<link[^>]*>/, ''), width)];
                 const view = two.contentDocument;
@@ -463,7 +538,11 @@ try {
     for (const [css, says] of Object.entries({
         '\n\n.a{width:calc(1px)}\n@media (width <= 600px){.a{color:red}}': /^“css\/site\.css”, line 4: there is a “<”.*max-width: 600px/,
         '/* one\ntwo */\n@import "more.css";': /^“css\/site\.css”, line 3: it loads another stylesheet with @import\. Put a link/,
-        '.a{}\n.md\\:flex{display:flex}': /^“css\/site\.css”, line 2: there is a “\\”/,
+        '.a{}\n.b:before{content:"\\41"}': /^“css\/site\.css”, line 2: there is a “\\”/,
+        // A name with a sign in it is read. One that hides a letter, or a word of the stylesheet, is not.
+        '.a{}\n.md\\:\\66 lex{display:flex}': /^“css\/site\.css”, line 2: there is a “\\”/,
+        '.md\\:flex{display:flex}\n\\40 import "more.css";': /^“css\/site\.css”, line 2: there is a “\\”/,
+        '.md\\:flex{background:u\\72l(https://example.com/a.png)}': /^“css\/site\.css”, line 1: there is a “\\”/,
         '.a{}\n/* open': /^“css\/site\.css”, line 2: a comment starts there/,
     })) {
         const said = await page.evaluate(async css => {
@@ -485,10 +564,13 @@ try {
             await open('<h1>Hello</h1><div id="a"></div><script>var a=document.getElementById("a");' + 'render'.repeat(80000) + '</script>');
             // Many looked up, and then nothing but blanks.
             await open('<h1>Hello</h1>' + Array.from({ length: 100 }, (_, n) => '<div id="s' + n + '"></div>').join('') + '<script>' + Array.from({ length: 100 }, (_, n) => 'v' + n + '=$("#s' + n + '");v' + n + '.style;').join('') + ' '.repeat(16000) + '</script>');
+            // Long scripts that look up, write and hand on again and again, by class and by name.
+            for (const code of ['document.querySelector(".a").append(b);', 'var x=document.querySelector(".a");x.forEach(y=>{y.style;run(x)});', 'x.append(y);{', '$("."+g).append(', 'q(".a").insertAdjacentHTML("afterend",z);({', '.a\\:'])
+                await open('<h1 class="a">Hello</h1><div class="a"></div><p><b data-count="5"></b></p><style>' + (code[0] === '.' ? code.repeat(60000) + 'b{}' : '') + '</style><script>' + code.repeat(400000 / code.length) + '</script>').catch(() => {});
             const took = performance.now() - began;
             return {
                 took, slow,
-                windows: await open('<!doctype html>\r\n<h1>Hello</h1>\r\n<style>\r\n.a{}\r\n.b\\:c{}\r\n</style>'),
+                windows: await open('<!doctype html>\r\n<h1>Hello</h1>\r\n<style>\r\n.a{}\r\np:before{content:"\\41"}\r\n</style>'),
                 written: await open('<h1>Hello</h1>\n<p style="background:url(&quot;a.png&quot;) \\0">Words</p>'),
                 // Only for paper; and one that is for the screen as soon as it is there.
                 paper: await open('<link rel="stylesheet" media="print" href="https://cdn.example.com/print.css"><h1>Hello</h1>'),
@@ -498,7 +580,7 @@ try {
             };
         });
         assert.deepEqual([said.paper, /“print\.css”/.test(said.late)], ['', true]);
-        assert.ok(said.took < 4000 && said.slow.every(text => /^“index\.html”, line 1: /.test(text)), JSON.stringify(said).slice(0, 600));
+        assert.ok(said.took < 6000 && said.slow.every(text => /^“index\.html”, line 1: /.test(text)), JSON.stringify(said).slice(0, 600));
         assert.match(said.windows, /^“index\.html”, line 5: there is a “\\”/);
         assert.match(said.written, /^“index\.html”: there is a “\\”/);
         assert.match(said.kit, /^Your file takes its look from “main\.css” of cdn\.silicon\.example\./);
