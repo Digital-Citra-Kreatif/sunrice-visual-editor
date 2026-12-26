@@ -169,14 +169,21 @@ const pages = {
     },
     extra: {
         css: 'section{padding:40px}',
-        body: '<main><section><h1>Hello</h1><p>All of it is here</p></section><p>Sun <sun-icon></sun-icon></p></main><cookie-note></cookie-note><script>for (const name of ["job-board", "sun-icon", "cookie-note"]) customElements.define(name, class extends HTMLElement {}); customElements.define("job-board", Board); customElements.define("sun-icon", Icon); customElements.define("cookie-note", Note);</script>',
-        check({ unread }) { assert.ok(unread?.length === 1 && !unread[0].far && /“cookie-note”/.test(unread[0].why), JSON.stringify(unread)); },
+        body: '<main><section><h1>Hello</h1><p>All of it is here</p></section><p>Sun <sun-icon></sun-icon></p><p>There is enough to read on this page to be a page There is enough to read on this page to be a page There is enough to read on this page to be a page There is enough to read on this page to be a page There is enough to read on this page to be a page</p><ul><li><cookie-note></cookie-note></li></ul></main><cookie-note></cookie-note><script>for (const name of ["job-board", "sun-icon", "cookie-note"]) customElements.define(name, class extends HTMLElement {}); customElements.define("job-board", Board); customElements.define("sun-icon", Icon); customElements.define("cookie-note", Note);</script>',
+        check({ unread }) { assert.ok(unread?.length === 1 && !unread[0].far && /2 parts/.test(unread[0].why), JSON.stringify(unread)); },
         widths: [1440],
     },
     asked: {
         css: 'section{padding:40px}',
         body: '<section><h1>Hello</h1><p>All of it is here</p></section><div id="end"></div><script>const end = document.getElementById("end"); if (end.innerHTML === "" && !end.textContent.length) console.log(document.getElementById("end").innerHTML);</script>',
         check({ unread }) { assert.equal(unread, undefined, JSON.stringify(unread)); },
+        widths: [1440],
+    },
+    // One that is looked at, and then handed to a function: a question.
+    handed: {
+        css: 'section{padding:40px}',
+        body: '<section><h1>Hello</h1><p>All of it is here</p></section><div id="list"></div><script>const list = document.getElementById("list"); if (list.children.length === 0) showItems(list);</script>',
+        check({ unread }) { assert.ok(unread?.length === 1 && !unread[0].far && /“list”/.test(unread[0].why), JSON.stringify(unread)); },
         widths: [1440],
     },
     chosen: {

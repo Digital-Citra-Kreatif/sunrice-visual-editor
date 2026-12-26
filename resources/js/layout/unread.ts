@@ -76,7 +76,9 @@ function writes(code: string, id: string): 'yes' | 'may' | undefined {
             const scope = rest.slice(0, new RegExp(whole + '\\s*=(?![=>])').exec(rest)?.index);
             const put = scope.search(new RegExp(whole + puts + '|' + makers + '(?:[^;()]|\\([^;()]{0,60}\\)){0,80}?' + whole + '(?![^()]{0,60}\\)\\s*\\{)', 'i')), mind = scope.search(new RegExp(whole + minds + '|observe\\(\\s*' + whole));
             if (put >= 0 && (mind < 0 || put < mind)) return 'yes';
-            if (put < 0 && mind >= 0) continue;
+            // Looked at first, and then handed to a function that may fill it.
+            const handed = new RegExp('(?<!observe|getComputedStyle|contains|removeChild|\\b(?:if|while|switch|for|to|from))\\s*\\(\\s*' + whole + '\\s*[,)]');
+            if (put < 0 && mind >= 0 && !handed.test(scope)) continue;
         }
         // “#name” is a part of a rule of a stylesheet too: then it is not all of the text.
         may ||= taken.test(before) && (hit[0][0] !== '#' || /[([,:]\s*["'`]$/.test(before) && /["'`]$/.test(hit[0]) || /(?:querySelector|\$|jQuery)\(\s*["'`]$/.test(before));
@@ -86,14 +88,15 @@ function writes(code: string, id: string): 'yes' | 'may' | undefined {
 /** The parts that wait for a script to fill them. Whether they take part in the page is for the measuring to say. */
 export function slots(root: ParentNode, code: string): Slot[] {
     const found: Slot[] = [];
+    const words = Array.from(root.querySelectorAll('*')).filter(el => !el.matches('script,style,noscript,title')).flatMap(el => Array.from(el.childNodes)).filter(node => node.nodeType === 3).reduce((sum, node) => sum + (node.textContent?.match(/\S+/g)?.length ?? 0), 0);
     for (const el of root.querySelectorAll('*')) {
         if (el.closest('template,svg,dialog,[role=dialog],[aria-live],[role=status],[role=alert]')) continue;
         if (el.localName.includes('-') ? !new RegExp('define\\(\\s*["\'`]' + literal(el.localName) + '["\'`]').test(code) : !el.id || !el.matches(boxes)) continue;
         if (tidy(el.textContent) || el.querySelector('img,svg,video,iframe,canvas,input,textarea,select')) continue;
-        // An element of its own name in a line of words or a button is an icon. In the middle of the page it is the page.
+        // An element of its own name in a line of words or a button is an icon. On a page of almost no words it is the page.
         const own = el.localName.includes('-');
-        if (own && el.parentElement?.closest('a,button,p,li,span,label,h1,h2,h3,h4,h5,h6')) continue;
-        const how = own ? el.parentElement?.matches('main,[role=main]') || !root.querySelector('section,article,h1,h2') ? 'yes' : 'may' : writes(code, el.id);
+        if (own && el.parentElement?.closest('a,button,p,span,label,h1,h2,h3,h4,h5,h6') || own && el.parentElement?.localName === 'li' && tidy(el.parentElement.textContent)) continue;
+        const how = own ? words < 40 ? 'yes' : 'may' : writes(code, el.id);
         if (how) found.push({ el, name: el.id || el.localName, sure: how === 'yes' });
     }
     return found.filter(slot => !found.some(other => other !== slot && other.el.contains(slot.el))).slice(0, 40);
