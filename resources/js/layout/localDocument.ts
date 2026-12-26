@@ -419,7 +419,7 @@ export async function localPage(files: File[]): Promise<LocalPage> {
         const file = files.find(one => (one.webkitRelativePath ? one.webkitRelativePath.split('/').slice(1).join('/') : one.name) === local(from.split(/[?#]/)[0]));
         if (file && file.size <= 1000000 && code.join('').length < 2000000) code.push(await file.text());
     }
-    if (!unread.some(one => one.far) && classless(root, styles)) unread.push(dressedByScript(scripts));
+    if (!unread.some(one => one.far) && classless(root, styles, renamed)) unread.push(dressedByScript(scripts));
     const script = code.join('\n'), empty = slots(root, script), added = written(root, script);
     append('</head><body' + stance(outer.body) + '>');
     for (const child of root.childNodes) visit(child, 0);

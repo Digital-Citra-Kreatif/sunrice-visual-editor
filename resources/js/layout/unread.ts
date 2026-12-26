@@ -32,10 +32,10 @@ export function elsewhere(sheets: string[]): Unread[] {
 }
 
 /** Most classes of the page have no rule in the stylesheets of the file: something else gives them their look. */
-export function classless(root: ParentNode, styles: string[]): boolean {
+export function classless(root: ParentNode, styles: string[], renamed: ReadonlyMap<string, string> = new Map()): boolean {
     const known = new Set(Array.from(styles.join('\n').matchAll(/\.([a-z_-][\w-]*)/gi), ([, name]) => name));
-    // Those of icons don't count.
-    const worn = new Set(Array.from(root.querySelectorAll('[class]')).filter(el => !el.closest('svg,template,i') && (el.childElementCount || el.textContent?.trim())).flatMap(el => Array.from(el.classList)));
+    // Those of icons don't count, nor a name that stands there under its plain one as well.
+    const worn = new Set(Array.from(root.querySelectorAll('[class]')).filter(el => !el.closest('svg,template,i') && (el.childElementCount || el.textContent?.trim())).flatMap(el => Array.from(el.classList)).filter(name => !renamed.has(name)));
     return worn.size >= 8 && Array.from(worn).filter(name => !known.has(name)).length > worn.size * 0.6;
 }
 export function dressedByScript(scripts: string[]): Unread {
@@ -46,9 +46,9 @@ export function dressedByScript(scripts: string[]): Unread {
 
 const boxes = 'div,ul,ol,main,section,article,aside,nav,header,footer,tbody,table';
 const literal = (text: string) => text.replace(/[^\w-]/g, '\\$&');
-const puts = '\\s*\\??\\.\\s*(?:(?:innerHTML|outerHTML|textContent|innerText)\\s*\\+?=(?!=)|(?:append|prepend|insertBefore|insertAdjacent|replaceChildren|replaceWith)\\w*\\s*\\(|html\\(\\s*(?!\\))|load\\()';
+const puts = '\\s*\\??\\.\\s*(?:(?:innerHTML|outerHTML|textContent|innerText)\\s*\\+?=(?!=)|(?:append|prepend|insertBefore|insertAdjacent|replaceChildren|replaceWith)\\w*\\s*\\(|(?:html|text)\\(\\s*(?!\\))|load\\()';
 /** What only reads, watches, moves or dresses a part. */
-const minds = '\\s*\\??\\.\\s*(?:style|classList|className|dataset|addEventListener|on\\w{1,20}\\s*[(=]|getBoundingClientRect|offset|client|scroll|setAttribute|removeAttribute|hidden|focus|animate|closest|getContext|child|matches|contains|(?:innerHTML|outerHTML|textContent|innerText)(?!\\s*\\+?=(?!=))|html\\(\\s*\\))';
+const minds = '\\s*\\??\\.\\s*(?:style|classList|className|dataset|addEventListener|on\\w{1,20}\\s*[(=]|getBoundingClientRect|offset|client|scroll|setAttribute|removeAttribute|hidden|focus|animate|closest|getContext|child|matches|contains|(?:innerHTML|outerHTML|textContent|innerText)(?!\\s*\\+?=(?!=))|(?:html|text)\\(\\s*\\))';
 const makers = '(?:render|mount|fill|draw|build|insert|populate|hydrate|createRoot|createApp)\\w{0,40}\\(';
 /** In the brackets of a call that makes something: `render(page, document.getElementById(`. Not after it, and not in a function of that name. */
 const within = (before: string) => Array.from(before.matchAll(new RegExp(makers, 'gi'))).some(({ index, 0: call }) => {

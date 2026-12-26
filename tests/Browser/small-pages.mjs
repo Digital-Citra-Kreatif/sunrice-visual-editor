@@ -250,6 +250,12 @@ const pages = {
         check({ unread }) { assert.match(unread?.[0]?.why ?? '', /in “Goods”/); },
         widths: [1440],
     },
+    'script-text': {
+        css: 'section{padding:40px}',
+        body: `<section><h1>Hello</h1><p>All of it is here</p></section><section><h2>Goods</h2><div class="goods"></div><p>© <span class="year"></span> Company</p><p class="sent"></p></section><script>$(".goods").text("Tea"); $(".year").text(new Date().getFullYear()); $("h1").text(); $("form").on("submit", function () { $(".sent").text("Thanks!"); });</script>`,
+        check({ unread }) { assert.ok(unread?.length === 1 && /writes one part that is empty in the file: in “Goods”/.test(unread[0].why), JSON.stringify(unread)); },
+        widths: [1440],
+    },
     'script-held': {
         css: 'section{padding:40px}',
         body: `<section><h1>Hello</h1><p>All of it is here</p></section><section><h2>Goods</h2><ul class="goods"></ul></section><script>const list = document.querySelector(".goods"); list.innerHTML = ""; for (const one of goods) { const li = document.createElement("li"); li.textContent = one; list.appendChild(li); }</script>`,
@@ -295,6 +301,13 @@ const pages = {
             same(['Hello']);
             if (width === 1440) { assert.equal(now.Hello.size, 40); assert.equal(now.Hello.color, 'rgb(170, 0, 0)'); assert.ok(Object.values(now)[1].width <= 720); assert.equal(Object.values(now)[1].weight, 700); }
         },
+    },
+    // A name with a sign in it counts once: most of the names here have a rule.
+    'tailwind-few': {
+        css: 'section{padding:40px}' + Array.from({ length: 10 }, (_, n) => '.md\\:p-' + n + '{padding-top:' + n + 'px}').join(''),
+        body: '<section><h1>Hello</h1>' + Array.from({ length: 10 }, (_, n) => '<p class="md:p-' + n + (n < 6 ? ' own-' + n : '') + '">All of it is here, part ' + n + '</p>').join('') + '</section>',
+        check({ unread }) { assert.ok(!unread?.length, JSON.stringify(unread)); },
+        widths: [1440],
     },
     // Links to other files have no address on this site yet. The menu for a phone has them all the same, and the list names each.
     'menu-files': {
