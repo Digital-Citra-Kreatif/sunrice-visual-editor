@@ -240,8 +240,13 @@ final class Responsive
         $places = array_diff(array_column($listed, 'href'), ['#']);
 
         $links = self::menu($nodes, false, true);
-        // The name of the site without an address says nothing among the pages.
-        if ($listed !== [] && ($links[0]['href'] ?? null) === '' && ! in_array($links[0], $listed, true)) {
+        // The name of the site without an address says nothing among the pages. It is what a header starts with:
+        // after a logo or a name that is no link, the first link is one to keep.
+        $start = $nodes;
+        while (($start[0] ?? null) !== null && ($start[0]['element'] ?? null) !== 'a' && $start[0]['children'] !== []) {
+            $start = $start[0]['children'];
+        }
+        if ($listed !== [] && ($start[0]['element'] ?? null) === 'a' && $start[0]['href'] === '' && ($links[0]['href'] ?? null) === '' && ! in_array($links[0], $listed, true)) {
             array_shift($links);
         }
 

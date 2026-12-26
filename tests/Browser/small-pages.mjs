@@ -322,6 +322,13 @@ const pages = {
         },
         widths: [1440],
     },
+    // A label on the card is seen on it, on a computer and a phone.
+    'between-label': {
+        css: 'h1{font-size:40px;line-height:50px}section{padding:40px}.frame{position:relative;height:300px;margin-top:200px}.back{position:absolute;left:0;bottom:0;width:46%;height:300px;background:#223344}.who{position:absolute;left:8%;bottom:0;width:34%;height:420px;object-fit:cover}.bar{position:absolute;left:10%;bottom:20px;width:80%;height:120px;background:#ffffff;padding:20px}.label{position:absolute;right:12%;bottom:40px;width:22%;height:60px;background:#aa0000;color:#ffffff}',
+        body: '<section><h1>Hello</h1><div class="frame"><div class="back"></div><img class="who" src="a.png" alt="Someone"><div class="bar"><b>On it</b></div><div class="label"><b>New</b></div></div></section><section><p>After</p></section>',
+        check({ colors, at }) { assert.deepEqual(colors([[0.8, 560]]).now.map(near), colors([[0.8, 560]]).was.map(near), at + 'the label is seen'); },
+        widths: [1440, 390],
+    },
     'between-cut': {
         css: 'h1{font-size:40px;line-height:50px}.frame{position:relative;height:300px;margin-top:200px}.back{position:absolute;inset:0;background:#223344}.who{position:absolute;right:40px;bottom:0;width:400px;height:440px;z-index:1}.txt{position:relative;color:#ffffff;width:45%;padding:20px}.bar{position:absolute;inset:auto 20px 20px 50%;height:80px;z-index:2;background:#ffffff;padding:20px}.clip{position:absolute;inset:0;overflow:hidden}.clip img{position:absolute;top:-100px;width:100%;height:600px}section{padding:40px}',
         body: '<section><h1>Hello</h1><div class="frame"><div class="clip"><img src="a.png" alt="Ground"></div><img class="who" src="a.png" alt="Someone"><div class="bar"><b>On it</b></div></div></section><section><p>After</p></section>',
@@ -576,6 +583,9 @@ try {
         '.a{}\n.md\\:\\66 lex{display:flex}': /^“css\/site\.css”, line 2: there is a “\\”/,
         '.md\\:flex{display:flex}\n\\40 import "more.css";': /^“css\/site\.css”, line 2: there is a “\\”/,
         '.md\\:flex{background:u\\72l(https://example.com/a.png)}': /^“css\/site\.css”, line 1: there is a “\\”/,
+        // Not read to its end, and a sign in a text that only looks like a name.
+        '.a{}\n.md\\:gr\u00f6\u00dfe{color:red}': /^“css\/site\.css”, line 2: there is a “\\”/,
+        '.a{}\n.b:before{content:"Fine.\\""}': /^“css\/site\.css”, line 2: there is a “\\”/,
         '.a{}\n/* open': /^“css\/site\.css”, line 2: a comment starts there/,
     })) {
         const said = await page.evaluate(async css => {
@@ -598,8 +608,8 @@ try {
             // Many looked up, and then nothing but blanks.
             await open('<h1>Hello</h1>' + Array.from({ length: 100 }, (_, n) => '<div id="s' + n + '"></div>').join('') + '<script>' + Array.from({ length: 100 }, (_, n) => 'v' + n + '=$("#s' + n + '");v' + n + '.style;').join('') + ' '.repeat(16000) + '</script>');
             // Long scripts that look up, write and hand on again and again, by class and by name.
-            for (const code of ['document.querySelector(".a").append(b);', 'var x=document.querySelector(".a");x.forEach(y=>{y.style;run(x)});', 'x.append(y);{', 'var x=document.querySelector(".a");x.style.top=0;', 'function f(){x.append(y)}f();', '$("."+g).append(', 'q(".a").insertAdjacentHTML("afterend",z);({', '.a\\:'])
-                await open('<h1 class="a">Hello</h1><div class="a"></div><p><b data-count="5"></b></p><style>' + (code[0] === '.' ? code.repeat(60000) + 'b{}' : '') + '</style><script>' + code.repeat(400000 / code.length) + '</script>').catch(() => {});
+            for (const code of ['document.querySelector(".a").append(b);', 'var x=document.querySelector(".a");x.forEach(y=>{y.style;run(x)});', 'x.append(y);{', 'var x=document.querySelector(".a");x.style.top=0;', 'function f(){x.append(y)}f();', '$("."+g).append(', 'q(".a").insertAdjacentHTML("afterend",z);({', '.a\\:', '.\\111111', '."\\"', './*'])
+                await open('<h1 class="a">Hello</h1><div class="a"></div><p><b data-count="5"></b></p><style>' + (code[0] === '.' ? code.repeat(60000) + '\u00f6b{}' : '') + '</style><script>' + code.repeat(400000 / code.length) + '</script>').catch(() => {});
             const took = performance.now() - began;
             return {
                 took, slow,

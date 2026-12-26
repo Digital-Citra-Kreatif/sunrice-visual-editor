@@ -53,6 +53,10 @@ it('shows a link without an address in the menu too, and not the name of the sit
     $page = ($this->draw)('<div data-edition="3"><header><a>Studio</a><nav><a>About us</a><a href="/work">Work</a></nav><a>Book now</a><div data-menu="true"></div></header></div>')['html'];
     preg_match('/<nav popover.*?<\/nav>/s', $page, $menu);
     expect($menu[0])->toContain('<a>About us</a>', '<a href="/work">Work</a>', '<a>Book now</a>')->not->toContain('Studio');
+    // A name that is no link: then the first link is a page.
+    $page = ($this->draw)('<div data-edition="3"><header><p>Studio</p><a>Book now</a><nav><a href="/work">Work</a></nav><div data-menu="true"></div></header></div>')['html'];
+    preg_match('/<nav popover.*?<\/nav>/s', $page, $menu);
+    expect($menu[0])->toContain('<a>Book now</a>', '<a href="/work">Work</a>');
 });
 
 it('lists the pages of a header menu once, without the logo or a button that leads to one of them', function () {

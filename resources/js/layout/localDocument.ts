@@ -147,9 +147,11 @@ export async function localPage(files: File[]): Promise<LocalPage> {
     /**
      * `.md\:flex` becomes `.md_x3a_flex`, here and in the page. So no “\” of a class name goes further, and what
      * is checked below reads what the browser reads. Only signs are taken: a “\” before a letter could hide a word.
+     * Comments and texts stay as they are.
      */
-    const plainNames = (text: string) => text.replace(/(?<!["'])\.((?:[\w-]|\\[0-9a-f]{1,6}[ \t]?|\\(?!\*\/)[^\sa-z0-9])+)/gi, (raw, name: string) => {
-        if (!name.includes('\\')) return raw;
+    const plainNames = (text: string) => text.replace(/\/\*[^]*?(?:\*\/|$)|"(?:[^"\\\n]|\\[^])*"?|'(?:[^'\\\n]|\\[^])*'?|\.((?:[\w-]|\\[0-9a-f]{1,6}[ \t]?|\\[^\sa-z0-9])+)/gi, (raw, name: string | undefined, at: number) => {
+        // A name that goes on with another sign was not read to its end.
+        if (!name?.includes('\\') || /[^\0-\x7f]/.test(text[at + raw.length] ?? '')) return raw;
         let fit = true;
         const own = name.replace(/\\(?:([0-9a-f]{1,6})[ \t]?|(.))/gi, (_, hex, sign) => {
             const code = hex ? parseInt(hex, 16) : sign.charCodeAt(0), letter = String.fromCharCode(code);
