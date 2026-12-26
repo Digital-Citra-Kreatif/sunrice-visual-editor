@@ -108,10 +108,8 @@ try {
         }
         await click(designer, 'Review');
         await button(designer, 'Create private draft').waitFor();
-        if (adapt) {
-            assert.ok(await button(designer, 'Create private draft').isDisabled());
-            await designer.getByLabel(/I have read/).check();
-        }
+        assert.ok(await button(designer, 'Create private draft').isDisabled());
+        await designer.getByLabel(/I have compared both pages/).check();
     } else {
         await designer.getByRole('button', { name: /^Prepare (for publishing|text only)$/ }).click();
         await click(designer, 'Review selected text (1)');

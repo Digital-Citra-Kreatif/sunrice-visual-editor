@@ -38,9 +38,9 @@ const step = async (name, action) => {
     }
 };
 
-const until = async (what, check) => {
+const until = async (what, check, most = 50) => {
     let last;
-    for (let tries = 0; tries < 50; tries++) {
+    for (let tries = 0; tries < most; tries++) {
         last = await check();
         if (last === true) {
             return;
@@ -1514,7 +1514,9 @@ await step('find nothing, quietly, in the command palette for someone who may no
         return (await palette.isVisible().catch(() => false)) || 'not yet';
     });
     await palette.fill('hero');
-    await page.waitForTimeout(1200);
+    // Both pages that are searched have answered, however long this server takes: it answers one at a time.
+    await until('The searches of the editor do not answer', async () => asked.length >= 2 || `${asked.length} of 2 answered`, 200);
+    await page.waitForLoadState('networkidle');
     page.off('response', answered);
     await page.keyboard.press('Escape');
     if (asked.length !== 2 || asked.some((each) => !each.startsWith('200 '))) throw new Error(`The editor's searches answered: ${asked.join(', ') || 'nothing'}`);

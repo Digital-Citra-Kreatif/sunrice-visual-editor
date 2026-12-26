@@ -23,8 +23,6 @@ const groups: [Loss['status'], string, string][] = [
     ['todo', 'On the page, needs finishing', 'Do these on the canvas after the import.'],
     ['repeat', 'Left out because it was there twice', 'Nothing to do.'],
 ];
-/** Whether someone has to say that they looked before a draft is made. */
-const unread = (proof: Proof, verdict?: Verdict) => !proof.plan || (!!verdict && verdict.level !== 'close') || proof.report.some(line => line.status !== 'repeat');
 const stop = (event: SyntheticEvent) => event.stopPropagation();
 
 /** The report as text, to keep beside the canvas while finishing the page. */
@@ -197,9 +195,9 @@ export function GuidedImport({ inline, page, opened, disabled, pending, back }: 
         if (!proof) return;
         await run('Creating the private draft…', async () => {
             const { workspace } = await layoutRequest<{ workspace: string }>(inline.importUrl!, proof.body, undefined, proof.ticket).catch(reason => {
-                // A review is good for three minutes. Make it again instead of leaving a dead end.
-                if (reason?.status === 409) prove(undefined);
-                throw reason?.status === 409 ? Error('The review was open for more than three minutes. Choose Review again, then create the draft.') : reason;
+                // The site says why. When only a new review helps, go back to it instead of leaving a dead end.
+                if (reason?.status === 409 && /review the page again/i.test(reason.message)) prove(undefined);
+                throw reason;
             });
             const next = new URL(location.href);
             next.searchParams.set('copy', workspace);
@@ -318,13 +316,13 @@ export function GuidedImport({ inline, page, opened, disabled, pending, back }: 
                 {proof.warnings.length > 0 && <details><summary>{strict ? 'Notes on styles' : 'Good to know'} · {new Set(proof.warnings).size}</summary>{[...new Set(proof.warnings)].map(line => <p key={line}>{line}</p>)}</details>}
             </div>
         </div>}
-        {at === 2 && proof && unread(proof, verdict) && <label><input type="checkbox" checked={read} disabled={locked} onChange={event => setRead(event.target.checked)}/> {!proof.plan || (verdict && verdict.level !== 'close') ? 'I have compared both pages, and read what is missing and what needs finishing' : 'I have read what is missing and what needs finishing'}</label>}
+        {at === 2 && proof && <label><input type="checkbox" checked={read} disabled={locked} onChange={event => setRead(event.target.checked)}/> I have compared both pages on a computer and a phone, and read what is missing and what needs finishing</label>}
         <p role="status">{busy}</p>
         {error && <p role="alert">{error}</p>}
         <div className="sv-row sv-steps-foot">
             <button type="button" disabled={locked} onClick={() => { fail(''); if (proof) prove(undefined); else if (source && !opened) open(undefined); else back(); }}>Back</button>
             {at === 1 && <button type="button" className="sv-primary" disabled={locked || waiting.length > 0} title={waiting.length ? 'Choose a photo for each open one, or leave it out' : undefined} onClick={() => void review()}>Review</button>}
-            {at === 2 && <button type="button" className="sv-primary" disabled={locked || (!!proof?.plan && !verdict) || (!read && !!proof && unread(proof, verdict))} onClick={() => void create()}>{verdict?.level === 'far' ? 'Create the draft anyway' : 'Create private draft'}</button>}
+            {at === 2 && <button type="button" className="sv-primary" disabled={locked || (!!proof?.plan && !verdict) || !read} onClick={() => void create()}>{verdict?.level === 'far' ? 'Create the draft anyway' : 'Create private draft'}</button>}
         </div>
     </section>;
 }

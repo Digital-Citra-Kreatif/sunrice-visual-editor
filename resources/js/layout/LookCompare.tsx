@@ -5,6 +5,9 @@ import { type Inline, type Section } from './model';
 
 const screens = [['Computer', 1440], ['Tablet', 820], ['Phone', 390]] as const;
 
+/** What the comparison knows, and what only someone who looks can tell. It stands under every result. */
+const checked = 'Measured were the length of the page, where its photos and texts stand, and the size, colour and weight of the letters. Backgrounds, shadows, drawings, the menu and what a script adds were not. Look at Computer and at Phone below, from top to bottom. Once the draft is made, open its phone menu under Compare.';
+
 /** Waits until every photo is there, or can't be; a page without them has another length. */
 async function settled(root: Element) {
     await Promise.race([
@@ -71,14 +74,14 @@ export function LookCompare({ html, plan, own, tree, inline, judged }: {
             : !plan ? <div className="sv-look-verdict" data-level="far" role="alert"><p><strong>The new page could not be compared with your file.</strong></p><p>Its colours, sizes and columns could not be read. Look at both pictures before you go on: the new page may look very different.</p></div>
             : !verdict ? <p role="status">Comparing the new page with your file…</p>
             : <div className="sv-look-verdict" data-level={verdict.level} role={verdict.level === 'far' ? 'alert' : 'status'}>
-                <p><strong>{verdict.level === 'far' ? 'The new page does not look like your file.' : verdict.level === 'check' ? 'The new page looks like your file, but not everywhere.' : 'The new page is as long as your file, and its photos and sections stand where they did.'}</strong></p>
+                <p><strong>{verdict.level === 'far' ? 'The new page does not look like your file.' : verdict.level === 'check' ? 'The new page looks like your file, but not everywhere.' : 'No large difference was measured. That is no approval: compare the two pages yourself.'}</strong></p>
                 {verdict.level === 'far' && <p>Import it only if you want to rebuild those parts on the canvas.</p>}
-                {verdict.level === 'close' && <p>Letters can differ where this site does not have the fonts of the file, and what a script adds to the file is in neither picture. Compare the two.</p>}
                 {verdict.lines.length > 0 && <ul>{verdict.lines.slice(0, 8).map(line => <li key={line}>{line}</li>)}</ul>}
                 {verdict.lines.length > 8 && <p>And {verdict.lines.length === 9 ? '1 more photo' : verdict.lines.length - 8 + ' more photos'}.</p>}
                 {verdict.sections.length > 0 && <><p>Look at {verdict.sections.length === 1 ? 'this section' : 'these sections'} first:</p>
                     <ul>{verdict.sections.slice(0, 6).map(({ name, why }) => <li key={name}><strong>{name}</strong>: {why}.</li>)}</ul>
                     {verdict.sections.length > 6 && <p>And {verdict.sections.length === 7 ? '1 more section' : verdict.sections.length - 6 + ' more sections'}.</p>}</>}
+                <p>{checked}</p>
             </div>}
         <div className="sv-look-screens" role="group" aria-label="Screen">{screens.map(([name], i) => <button type="button" key={name} aria-pressed={screen === i} onClick={() => show(i)}>{name}</button>)}</div>
         <div className="sv-look-pair" ref={view} role="region" tabIndex={0} aria-label="Your file and the new page beside each other">

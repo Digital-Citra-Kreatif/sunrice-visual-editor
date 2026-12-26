@@ -142,6 +142,28 @@ export async function localPage(files: File[]): Promise<LocalPage> {
         if (remaining < 0) throw new Error('The photos and drawings of this page are too large together, counted each time they are used. Make them smaller and choose the folder again.');
         return url ?? '';
     }
+    /** Class names with a sign in them, like the “md:flex” that Tailwind writes, and a plain name for each. */
+    const renamed = new Map<string, string>();
+    /**
+     * `.md\:flex` becomes `.md_x3a_flex`, here and in the page. So no “\” of a class name goes further, and what
+     * is checked below reads what the browser reads. Only signs are taken: a “\” before a letter could hide a word.
+     * Comments and texts stay as they are.
+     */
+    const plainNames = (text: string) => text.replace(/\/\*[^]*?(?:\*\/|$)|"(?:[^"\\\n]|\\[^])*"?|'(?:[^'\\\n]|\\[^])*'?|\.((?:[\w-]|\\[0-9a-f]{1,6}[ \t]?|\\[^\sa-z0-9])+)/gi, (raw, name: string | undefined, at: number) => {
+        // A name that goes on with another sign was not read to its end.
+        if (!name?.includes('\\') || /[^\0-\x7f]/.test(text[at + raw.length] ?? '')) return raw;
+        let fit = true;
+        const own = name.replace(/\\(?:([0-9a-f]{1,6})[ \t]?|(.))/gi, (_, hex, sign) => {
+            const code = hex ? parseInt(hex, 16) : sign.charCodeAt(0), letter = String.fromCharCode(code);
+            if (code < 0x21 || code > 0x7e || /[a-z\\<]/i.test(letter)) fit = false;
+            return letter;
+        });
+        if (!fit) return raw;
+        const plain = (/^-?\d/.test(own) ? '_' : '') + own.replace(/[^\w-]/g, sign => '_x' + sign.charCodeAt(0).toString(16) + '_');
+        renamed.set(own, plain);
+        return '.' + plain;
+    // Tailwind says of what kind its own variables are, as “<length>”. Any kind will do.
+    }).replace(/(@property\s+--[\w-]+\s*\{[^{}"]{0,200}?\bsyntax\s*:\s*)(?:"[^"\n]{1,80}"|'[^'\n]{1,80}')/gi, '$1"*"');
     /** Stylesheets of other sites, which are never fetched. */
     const outside: string[] = [];
     /** A fault as someone finds it again: the file, and the line in it. `first` is the line this CSS starts at. */
@@ -356,8 +378,9 @@ export async function localPage(files: File[]): Promise<LocalPage> {
     const styleTag = /^[a-zA-Z0-9+/_=-]+$/.test(nonce) ? '<style nonce="' + nonce + '"' : '<style';
     const sheets = root.querySelectorAll('link[rel~=stylesheet]:not([rel~=alternate]),style');
     if (sheets.length > 8) throw new Error('index.html has ' + sheets.length + ' stylesheets, and 8 is the most. Put some of them together in one file.');
+    const opening = '<!doctype html><html' + stance(outer.documentElement) + '>';
     append(
-        '<!doctype html><html' + stance(outer.documentElement) + '><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' +
+        opening + '<head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' +
             policy +
             '"><meta name="viewport" content="width=device-width,initial-scale=1">',
     );
@@ -374,11 +397,17 @@ export async function localPage(files: File[]): Promise<LocalPage> {
         const href = local(address);
         if (sheet.localName === 'link' && !/\.css$/i.test(href)) throw new Error('index.html links to the stylesheet “' + address.slice(0, 120) + '”, and that is no file of this folder. Write its place from index.html, such as “css/style.css”, and choose the folder again.');
         const [name, raw] = sheet.localName === 'style' ? ['', sheet.textContent ?? ''] : [href, await read(href)], first = name ? top : lineOf(raw);
-        const text = bare(raw, name, first);
+        const text = bare(plainNames(raw), name, first);
         const media = sheet.getAttribute('media');
         styles.push(media ? '@media '+media+'{'+text+'}' : text);
         const condition = media ? ' media="' + escape(media) + '"' : '';
         append(styleTag + condition + '>' + css(text, name, first) + '</style>');
+    }
+    if (renamed.size) {
+        for (const el of [outer.documentElement, outer.body, ...root.querySelectorAll('[class]')])
+            if (Array.from(el.classList).some(name => renamed.has(name))) el.setAttribute('class', [...el.classList, ...Array.from(el.classList).flatMap(name => renamed.get(name) ?? [])].join(' '));
+        // The outer tag was written before the stylesheets were read.
+        chunks[0] = '<!doctype html><html' + stance(outer.documentElement) + '>' + chunks[0].slice(opening.length);
     }
     unread = elsewhere(outside);
     for (const script of root.querySelectorAll('script')) {
@@ -390,7 +419,7 @@ export async function localPage(files: File[]): Promise<LocalPage> {
         const file = files.find(one => (one.webkitRelativePath ? one.webkitRelativePath.split('/').slice(1).join('/') : one.name) === local(from.split(/[?#]/)[0]));
         if (file && file.size <= 1000000 && code.join('').length < 2000000) code.push(await file.text());
     }
-    if (!unread.some(one => one.far) && classless(root, styles)) unread.push(dressedByScript(scripts));
+    if (!unread.some(one => one.far) && classless(root, styles, renamed)) unread.push(dressedByScript(scripts));
     const script = code.join('\n'), empty = slots(root, script), added = written(root, script);
     append('</head><body' + stance(outer.body) + '>');
     for (const child of root.childNodes) visit(child, 0);

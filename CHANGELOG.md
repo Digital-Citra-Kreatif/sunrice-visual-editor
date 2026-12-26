@@ -21,6 +21,14 @@ minor version may change behaviour; what changes is said here.
 - **The review of an import says more of what differs.** Texts in another colour, size or weight, titles that something
   covers, content that a script writes, and a stylesheet of another site, such as Bootstrap, are named with their
   section. A page that misses its stylesheet or its content is never called close to its file.
+- **An imported page keeps its phone menu when its links go to other files,** such as `about.html`. They stand in the menu
+  as words until they get an address, and are listed. If no menu can be made, the review names the links.
+- **The review of an import finds more that scripts write:** parts found by a class or an attribute, numbers that count up
+  and what is added beside a section. It says what was measured, never that a page is approved, and always asks to compare
+  both pages on a computer and a phone.
+- **A finished Tailwind stylesheet can be imported,** of version 3 and 4.
+- **Someone who stands out of a photo frame** stays before the photo and behind the words on it.
+- **A draft that can't be made says the real reason,** such as the limit of 100 drafts of one page.
 - **An imported page is refused less often, and the message says where.** Web fonts and stylesheets that are imported
   from another site are left out with a note. Other faults are named with file and line, and what to do. Large drawings
   that stay behind are listed with their section and size.
