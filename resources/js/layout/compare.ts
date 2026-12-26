@@ -169,7 +169,18 @@ const aside = (a: Box, z: Box) => Math.min(Math.abs(a.x - z.x), Math.abs(a.x + a
 /** Short words in a row that goes on below: one word more or less on a line, and all after it stand elsewhere. */
 const wrapped = (all: [Box, Box][], a: Box, z: Box) => {
     const row = (own: Box, other: Box) => Math.abs(own.y + own.height / 2 - other.y - other.height / 2) < 8 && other.height < 40;
-    const was = all.filter(([other]) => row(a, other)), is = all.filter(([, other]) => row(z, other));
+    // Words that follow each other. A logo at the other end of the header is not of the row of the menu.
+    const run = (boxes: [Box, Box][], own: Box, side: 0 | 1) => {
+        let [left, right] = [own.x, own.x + own.width], some = boxes.filter(pair => row(own, pair[side])), found: [Box, Box][] = [];
+        for (let next = some; next.length;) {
+            next = some.filter(pair => pair[side].x < right + 120 && pair[side].x + pair[side].width > left - 120);
+            some = some.filter(pair => !next.includes(pair));
+            found = found.concat(next);
+            for (const pair of next) [left, right] = [Math.min(left, pair[side].x), Math.max(right, pair[side].x + pair[side].width)];
+        }
+        return found;
+    };
+    const was = run(all, a, 0), is = run(all, z, 1);
     // The two rows have other words in them. A row that moved as a whole has the same.
     return a.height < 40 && z.height < 40 && Math.abs(a.y - z.y) < 120 && was.length > 1 && is.length > 1 && (was.some(([, other]) => !row(z, other)) || is.some(([other]) => !row(a, other)));
 };

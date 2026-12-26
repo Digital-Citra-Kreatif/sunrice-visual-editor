@@ -112,6 +112,43 @@ const pages = {
         check({ unread }) { assert.equal(unread, undefined, JSON.stringify(unread)); },
         widths: [1440],
     },
+    // The ways a script fills a part, and one of which it can’t be told: then it is a question, not a verdict.
+    loaded: {
+        css: 'section{padding:40px}',
+        body: '<div id="top"></div><section><h1>Hello</h1><p>All of it is here</p></section><script>$("#top").load("top.html")</script>',
+        check({ unread }) { assert.ok(unread?.some(one => one.far && /A script writes .*“top”/.test(one.why)), JSON.stringify(unread)); },
+        widths: [1440],
+    },
+    vue: {
+        css: 'section{padding:40px}',
+        body: '<div id="app"></div><section><h1>Hello</h1><p>All of it is here</p></section><script>new Vue({ el: "#app", data: {} })</script>',
+        check({ unread }) { assert.ok(unread?.some(one => one.far && /“app”/.test(one.why)), JSON.stringify(unread)); },
+        widths: [1440],
+    },
+    parts: {
+        css: 'section{padding:40px}',
+        body: '<section><h1>Hello</h1><p>All of it is here</p></section><div id="list"></div><script>const els = { list: document.getElementById("list") }; els.list.innerHTML = "<p>One</p>";</script>',
+        check({ unread }) { assert.ok(unread?.some(one => one.far && /“list”/.test(one.why)), JSON.stringify(unread)); },
+        widths: [1440],
+    },
+    unsure: {
+        css: 'section{padding:40px}',
+        body: '<section><h1>Hello</h1><p>All of it is here</p></section><div id="shop"></div><script>start(document.getElementById("shop"));</script>',
+        check({ unread }) { assert.ok(unread?.length === 1 && !unread[0].far && /A script may write one part/.test(unread[0].why), JSON.stringify(unread)); },
+        widths: [1440],
+    },
+    reused: {
+        css: 'section{padding:40px}',
+        body: '<section><h1>Hello</h1><p>All of it is here</p></section><div id="end"></div><script>function buildObserver() { const e = document.getElementById("end"); new IntersectionObserver(() => {}).observe(e); } function tell(id) { const e = document.querySelector(id); e.textContent = "x"; } document.body.insertAdjacentHTML("beforeend", "<div class=modal><header>News</header></div>");</script>',
+        check({ unread }) { assert.equal(unread, undefined, JSON.stringify(unread)); },
+        widths: [1440],
+    },
+    headed: {
+        css: 'section{padding:40px}',
+        body: '<section><h1 class="section-header">Hello</h1><p>All of it is here</p></section><script>document.body.insertAdjacentHTML("afterbegin", "<header>Company</header>");</script>',
+        check({ unread }) { assert.ok(unread?.some(one => one.far && /writes the header of this page/.test(one.why)), JSON.stringify(unread)); },
+        widths: [1440],
+    },
     // Words in tags of before, or in no tag at all, are named. An odd name stops nothing.
     odd: {
         css: 'section{padding:40px}',
@@ -383,6 +420,8 @@ try {
             // Imports that never end, and many blank lines before many styles.
             for (const css of ['@import url(' + ' '.repeat(60000), '@import url(//x.example/) '.repeat(4000) + '{', '@import '.repeat(12000)]) slow.push(await open('<style>' + css + '</style><h1>Hello</h1>'));
             await open('\n'.repeat(300000) + '<h1>Hello</h1>' + '<p style="color:red">Words</p>'.repeat(1000));
+            // A script of one endless word.
+            await open('<h1>Hello</h1><div id="a"></div><script>var a=document.getElementById("a");' + 'render'.repeat(80000) + '</script>');
             const took = performance.now() - began;
             return {
                 took, slow,

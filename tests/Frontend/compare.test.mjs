@@ -122,6 +122,11 @@ test('a menu that moved to the other side is not a row that wraps', () => {
     const menu = { ...plan, spots: [...plan.spots, ...links] };
     const drawn = same(menu).map(page => ({ ...page, boxes: page.boxes.map((own, n) => n > 5 ? { ...own, x: own.x - 640 } : own) }));
     assert.ok(compare(menu, drawn).sections.some(({ why }) => /stand in other places/.test(why)));
+    // Below the logo, which is at the other end of the header and stays: moved too.
+    const logo = { path: [0, 1], kind: 'text', name: 'Logo', band: 0, boxes: every(box(40, 10, 80, 20)) };
+    const under = { ...plan, spots: [...plan.spots, ...links, logo] };
+    const moved = same(under).map(page => ({ ...page, boxes: page.boxes.map((own, n) => n > 5 && n < 11 ? { ...own, x: own.x - 660, y: own.y + 90 } : own) }));
+    assert.ok(compare(under, moved).sections.some(({ why }) => /stand in other places/.test(why)));
 });
 
 test('names that wrap otherwise, and slides that take turns, stand where they should', () => {
