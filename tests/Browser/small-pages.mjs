@@ -175,7 +175,7 @@ const pages = {
     },
     asked: {
         css: 'section{padding:40px}',
-        body: '<section><h1>Hello</h1><p>All of it is here</p></section><div id="end"></div><script>const end = document.getElementById("end"); if (end.innerHTML === "" && !end.textContent.length) console.log(document.getElementById("end").innerHTML);</script>',
+        body: '<section><h1>Hello</h1><p>All of it is here</p></section><div id="end"></div><script>const end = document.getElementById("end"); if (end) end.classList.add("ready"); if (end.innerHTML === "" && !end.textContent.length) console.log(document.getElementById("end").innerHTML);</script>',
         check({ unread }) { assert.equal(unread, undefined, JSON.stringify(unread)); },
         widths: [1440],
     },
@@ -483,6 +483,8 @@ try {
             await open('\n'.repeat(300000) + '<h1>Hello</h1>' + '<p style="color:red">Words</p>'.repeat(1000));
             // A script of one endless word.
             await open('<h1>Hello</h1><div id="a"></div><script>var a=document.getElementById("a");' + 'render'.repeat(80000) + '</script>');
+            // Many looked up, and then nothing but blanks.
+            await open('<h1>Hello</h1>' + Array.from({ length: 100 }, (_, n) => '<div id="s' + n + '"></div>').join('') + '<script>' + Array.from({ length: 100 }, (_, n) => 'v' + n + '=$("#s' + n + '");v' + n + '.style;').join('') + ' '.repeat(16000) + '</script>');
             const took = performance.now() - began;
             return {
                 took, slow,

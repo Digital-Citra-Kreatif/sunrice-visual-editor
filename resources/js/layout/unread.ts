@@ -77,7 +77,7 @@ function writes(code: string, id: string): 'yes' | 'may' | undefined {
             const put = scope.search(new RegExp(whole + puts + '|' + makers + '(?:[^;()]|\\([^;()]{0,60}\\)){0,80}?' + whole + '(?![^()]{0,60}\\)\\s*\\{)', 'i')), mind = scope.search(new RegExp(whole + minds + '|observe\\(\\s*' + whole));
             if (put >= 0 && (mind < 0 || put < mind)) return 'yes';
             // Looked at first, and then handed to a function that may fill it.
-            const handed = new RegExp('(?<!observe|getComputedStyle|contains|removeChild|\\b(?:if|while|switch|for|to|from))\\s*\\(\\s*' + whole + '\\s*[,)]');
+            const handed = new RegExp('(?<!(?:observe|getComputedStyle|contains|removeChild|\\b(?:if|while|switch|for|to|from))\\s{0,9})\\(\\s*' + whole + '\\s*[,)]');
             if (put < 0 && mind >= 0 && !handed.test(scope)) continue;
         }
         // “#name” is a part of a rule of a stylesheet too: then it is not all of the text.
