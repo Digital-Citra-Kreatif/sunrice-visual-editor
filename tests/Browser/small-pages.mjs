@@ -89,7 +89,8 @@ const pages = {
         body: '<header><a class="logo" href="/home">The Long Company Name of Us</a><nav><a href="/a">One</a><a href="/b">Two</a><a href="/c">Three</a></nav></header><section><h1>Hello</h1></section>',
         check({ now, at, width, menu }) {
             assert.ok(now['The Long Company Name of Us'], at + 'the name is there');
-            if (width === 390) clear(menu[0], now, at);
+            // There is no free place: the button stands at the end of the name, where it can be pressed.
+            if (width === 390) assert.ok(menu[0].y >= 0 && menu[0].y + menu[0].height <= now.Hello.y, at + 'in the header');
         },
     },
     // A header that keeps a button on a phone, and one that has the first screen in it.

@@ -464,13 +464,12 @@ export function structure(frame: HTMLElement, from: Map<Element, Element>, words
         const free = (box: Box) => box.x >= 8 && !parts.some(({ look }) => area(shared({ ...box, x: box.x - 4, width: 52 }, look)) > 0);
         const edge = place(end - 60);
         const spots = [edge, ...parts.map(({ look }) => place(look.x - 52)).filter(box => box.x < edge.x).sort((a, b) => b.x - a.x)];
-        const under = lead && { ...edge, y: lead.y + lead.height + 8 };
         const found = spots.find(free);
         if (found) return found;
         // No room at all: one of the menu's own links, or a button that leads where one of them does, makes some. The name of the site never does.
         const last = links.filter(link => link !== links[0] && boxes.get(link)?.[i] && (link.closest('nav') && !link.querySelector('img,svg') || drawn(boxes.get(link)![i]!)) && area(shared(edge, boxes.get(link)![i]!)) > 0)[0];
         if (last) boxes.set(last, boxes.get(last)!.map((look, n) => n === i ? undefined : look) as Looks);
-        return !last && under && free(under) ? under : edge;
+        return edge;
     };
     // A header without its links on a small screen has them in a menu.
     for (const top of frame.querySelectorAll<HTMLElement>('header,nav')) {
