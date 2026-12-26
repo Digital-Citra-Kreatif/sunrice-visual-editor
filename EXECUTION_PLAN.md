@@ -656,9 +656,9 @@ The README's "Using it" now points to these pages in place of saying the same mo
 
 ### V7.4 Release
 **Depends on:** V7.3
-**Status:** prepared; not tagged. Tagging waits for the install on a real project, which only someone with a client project can do.
+**Status:** prepared for tagging. On 26 December 2026 the owner asked for the release before the install on a real project was done; the changelog says so.
 
-- `CHANGELOG.md` — 0.1.0: what it does, how it keeps files safe, the limits to know first. Marked "not tagged yet".
+- `CHANGELOG.md` — 0.1.0: what it does, how it keeps files safe, the limits to know first. Rewritten for the release on 26 December 2026.
 - **The installation page, tried.** `.github/install-check.sh` makes a new Laravel application, installs Sunrice as its own page says (with starter templates and three demo articles), then does what `docs/installation.md` says with this checkout in place of `dev-main`: require, publish, sync the permissions (twice: Sunrice's sync used to fail the second time). It then checks:
   - what Composer is given (`git archive`): the built script is in it, the tests and the workbench are not;
   - where it is on: routes on `local`, none on `production`, there again with `SUNRICE_VISUAL_EDITOR=true`, none on `local` with `false`;
@@ -675,7 +675,7 @@ The README's "Using it" now points to these pages in place of saying the same mo
 1. Install it on a staging copy of one real client project (`docs/installation.md`), use it there for a day, and fix what that turns up. This is the step the plan asks for and nothing here could stand in for it: the package has only seen Sunrice's starter templates, and a real project has templates nobody wrote with an editor in mind.
 2. ~~Decide the licence.~~ Done: MIT, as Sunrice (`LICENSE`, `"license"` in `composer.json`).
 3. ~~Merge sunrice-cms#39 and #40.~~ Merged on 11 October 2026. ~~What they made unnecessary goes once Sunrice is tagged.~~ Done: `src/Support/RegisteredPermissions.php` and the check for `registerMcpTool()` are gone, and `composer.json` asks for the tagged Sunrice 0.5 (`^0.5 || dev-main`).
-4. Put the date on 0.1.0 in `CHANGELOG.md`, tag `v0.1.0`, and submit the repository to Packagist. The installation page's `composer config repositories…` line and `:dev-main` then come out.
+4. ~~Put the date on 0.1.0 in `CHANGELOG.md`~~, tag `v0.1.0`. ~~Submit the repository to Packagist. The installation page's `composer config repositories…` line and `:dev-main` then come out.~~ Done, but for the tag.
 
 ### After V7.4: five findings from a scan
 **Status:** done.

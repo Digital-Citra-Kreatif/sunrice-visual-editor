@@ -5,10 +5,12 @@ What the editor does not do, and where it stops. For Sunrice
 
 ## Where it runs
 
-- **It is not for production.** It writes files that belong in git. Use it
+- **Changing templates is not for production.** It writes files that belong in git. Use it
   on a local or staging copy, commit, deploy. On a server where a deploy
   replaces the code, anything changed there with the editor is gone at the
-  next deploy.
+  next deploy. [Page layouts](safe-layout-publishing.md#publish-on-a-live-site)
+  are kept in the database and can be published on a live site, with
+  switches of their own.
 - The web server's user has to be able to write the templates and the theme
   files.
 - One person per file at a time. Two people changing the same template do
@@ -158,6 +160,10 @@ other page that uses the template.
 - It has been run on the starter site and on a demo site in this
   repository. **It has not yet been installed on a real client project.**
   Expect that to turn things up.
+- It has not been tried on a real iPhone or with a screen reader.
+- What an imported page can lose is in
+  [Safe layout publishing](safe-layout-publishing.md#what-the-import-does-not-do-well).
+  An import is a first draft for a person to finish.
 
 - Automatic custom JS is omitted from authorized editor previews. Other scripts
   explicitly loaded by a template may still run there. Test custom JS on the public page.

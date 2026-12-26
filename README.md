@@ -12,15 +12,16 @@ writes the file back with nothing else disturbed.
 On a Laravel application that already runs Sunrice 0.8 (0.8.1 or newer):
 
 ```bash
-composer config repositories.sunrice-visual-editor '{"type":"vcs","url":"https://github.com/Digital-Citra-Kreatif/sunrice-visual-editor","no-api":true}'
-composer require sunrice/visual-editor:dev-main
+composer require sunrice/visual-editor:^0.1
+php artisan migrate
 php artisan sunrice:install --plugins
 php artisan vendor:publish --tag=sunrice-visual-editor-assets --force
 php artisan sunrice:sync-permissions
 ```
 
-Public Git access needs no GitHub API token. See [Installation](docs/installation.md)
-for the supported path repository setup for monorepos and CI.
+See [Installation](docs/installation.md) for the settings, updating, and a
+path repository for monorepos and CI. This is an early version: read
+[what to know before you use it](CHANGELOG.md#know-this-before-you-use-it).
 
 ## Documentation
 
@@ -198,14 +199,14 @@ and shows what the command printed when it fails.
 
 ## Using it
 
-The package is not on Packagist yet. To try it, run the demo site from this
-repository (`composer serve`, below), or install it in a Sunrice site from
-this repository: [Installation](docs/installation.md). It is a plugin of
+To try it, run the demo site from this repository (`composer serve`, below),
+or install it in a Sunrice site: [Installation](docs/installation.md). It is a plugin of
 the panel, added in the app's panel provider after the CMS:
 `->plugin(CmsPlugin::make())->plugin(VisualEditorPlugin::make())`.
 
-It is a development tool: on when `APP_ENV` is `local`, off otherwise, and
-`SUNRICE_VISUAL_EDITOR=true` turns it on for a staging copy. Who may open
+It is a development tool: on when `APP_ENV` is `local`, off otherwise.
+`SUNRICE_VISUAL_EDITOR=true` turns it on for a staging copy, where changing
+templates also takes `SUNRICE_VISUAL_EDITOR_SOURCE_WRITES=true`. Who may open
 it, change things and write code is decided by three
 [permissions](docs/permissions.md) of its own, and who may run the site's
 build by a fourth.
