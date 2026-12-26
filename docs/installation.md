@@ -22,36 +22,30 @@ writes the files themselves.
 
 ## Install
 
-The package is not on Packagist yet. Tell Composer where it is, then require
-it:
+In the site's directory:
 
 ```bash
-composer config repositories.sunrice-visual-editor '{"type":"vcs","url":"https://github.com/Digital-Citra-Kreatif/sunrice-visual-editor","no-api":true}'
-composer require sunrice/visual-editor:dev-main
+composer require sunrice/visual-editor:^0.1
+php artisan migrate
 ```
 
-The public VCS install uses Git with `no-api: true`, avoiding GitHub API
-metadata requests and anonymous API rate limits. Git must be installed;
-a public checkout needs no GitHub token. Private repositories still need
-their own Git credentials.
+Run the two together: the migrations make the tables of the
+[page layouts](safe-layout-publishing.md), and without them the layout
+screens give an error 500. On a live site `migrate` asks first; `--force`
+keeps it from asking.
 
-If the application's `composer.json` already declares other GitHub VCS
-repositories (for example the Sunrice panel and CMS), add `"no-api": true`
-to those entries too. Composer uses the application's repository settings;
-settings inside a dependency are not inherited. Keep existing path repositories
-as path repositories. The fresh-site CI setup applies this to the Sunrice splits.
+To follow the development instead, require `sunrice/visual-editor:dev-main`.
 
-For a monorepo or CI, use a local checkout as a path repository instead.
-This also avoids enumerating remote branches. From the Laravel application:
+For a monorepo or CI, use a local checkout as a path repository. From the
+Laravel application:
 
 ```bash
-composer config repositories.sunrice-visual-editor '{"type":"path","url":"../sunrice-visual-editor","options":{"symlink":false,"versions":{"sunrice/visual-editor":"dev-main"}}}'
-composer require sunrice/visual-editor:dev-main
+composer config repositories.sunrice-visual-editor '{"type":"path","url":"../sunrice-visual-editor","options":{"symlink":false,"versions":{"sunrice/visual-editor":"0.1.0"}}}'
+composer require sunrice/visual-editor:^0.1
 ```
 
-Replace `../sunrice-visual-editor` with the checkout's path. The install CI
-uses this path-repository workflow. Until a release is published on
-Packagist, use `dev-main`; a `^0.x` package requirement is not yet advertised.
+Replace `../sunrice-visual-editor` with the checkout's path, and `0.1.0`
+with the version it stands for. The install CI does it this way.
 
 Add its plugin to the panel, after the CMS's. The install command offers
 to, and `--plugins` does it without asking:
@@ -97,8 +91,6 @@ entry is live, and the panel's command palette (Cmd/Ctrl+K) finds the
 site's pages by title: **Edit About in the visual editor** opens the
 editor on that page.
 
-Run `php artisan migrate` before enabling the opt-in layout draft workflow.
-
 ## Where it is on
 
 | `APP_ENV` | `SUNRICE_VISUAL_EDITOR` | The editor is |
@@ -112,7 +104,14 @@ When it is off the plugin registers no routes, no permissions, no
 navigation and no admin script, and the package changes nothing about how
 pages are drawn but the [custom CSS and JS](styles.md) it adds to them.
 
-See [Safe layout publishing](safe-layout-publishing.md) for the source write policy and upgrade checklist.
+Being on is not enough to change templates: outside `local` that also takes
+`APP_ENV=staging` and `SUNRICE_VISUAL_EDITOR_SOURCE_WRITES=true`. In any other
+environment, a live site among them, templates, styles and scripts can only be
+looked at. See [Safe layout publishing](safe-layout-publishing.md#source-write-migration).
+
+Page layouts are off until a developer describes a page in the settings.
+Publishing them, publishing them on a live site and importing HTML each have a
+switch of their own, all off by default.
 
 ## Who may use it
 
@@ -131,6 +130,11 @@ where the line between the last two is.
 A fourth stands apart from those: **Run the site's build command from the
 visual editor**. It does nothing until a [build command](#settings) is
 set, and none of the three above includes it.
+
+Three more are for [page layouts](safe-layout-publishing.md), and include
+nothing of the above: **Save private layout drafts**, **Review requested
+layout revisions** and **Activate and restore approved layout releases**.
+They count only for the people named in a page's settings.
 
 ## Settings
 
@@ -192,17 +196,21 @@ See the [changelog](../CHANGELOG.md) for what changed.
 
 ## Removing
 
+If a template prints a [page layout](safe-layout-publishing.md#rehearse-an-internal-release)
+(`ActiveLayout`), take those lines out first: without the package that page
+gives an error. Its visitors then get the page as the template draws it.
+
 Take `->plugin(VisualEditorPlugin::make())` and its `use` line out of
-`app/Providers/AdminPanelProvider.php` first, then:
+`app/Providers/AdminPanelProvider.php`, then:
 
 ```bash
 composer remove sunrice/visual-editor
 rm -rf public/vendor/sunrice-visual-editor
 ```
 
-Nothing of the editor is in your templates or your database, apart from its
-four permissions, which the panel leaves in place and which do nothing
-without the package. `public/cms/editor.css`, `public/cms/custom.css` and
+The editor writes nothing of its own into your templates. In the database its
+seven permissions stay, which do nothing without the package, and so do its
+tables (`sve_…`), with the drafts and the published layouts. `public/cms/editor.css`, `public/cms/custom.css` and
 `public/cms/custom.js`, if the editor made them, are yours: they hold CSS
 and script your pages use. Without the package nothing links them any
 more, so link them from the layout if you keep them.

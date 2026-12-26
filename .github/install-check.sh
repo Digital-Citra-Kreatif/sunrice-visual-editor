@@ -33,14 +33,14 @@ fi
 cd "$site"
 
 step "docs/installation.md: Install"
-repository=$(php -r 'echo json_encode(["type" => "path", "url" => $argv[1], "options" => ["symlink" => false, "versions" => ["sunrice/visual-editor" => "dev-main"]]], JSON_THROW_ON_ERROR);' "$package")
+repository=$(php -r 'echo json_encode(["type" => "path", "url" => $argv[1], "options" => ["symlink" => false, "versions" => ["sunrice/visual-editor" => "0.1.0"]]], JSON_THROW_ON_ERROR);' "$package")
 composer config repositories.sunrice-visual-editor "$repository"
-COMPOSER_AUTH='{}' composer require sunrice/visual-editor:dev-main --no-interaction --no-ansi
+COMPOSER_AUTH='{}' composer require 'sunrice/visual-editor:^0.1' --no-interaction --no-ansi
+php artisan migrate --force --no-ansi
 php artisan sunrice:install --plugins --no-user --no-interaction --no-ansi
 grep -q 'VisualEditorPlugin::make()' app/Providers/AdminPanelProvider.php
 php artisan vendor:publish --tag=sunrice-visual-editor-assets --force --no-ansi
 php artisan sunrice:sync-permissions --no-ansi
-php artisan migrate --force --no-ansi
 # A second time: a sync with the package's permissions there already changes nothing.
 php artisan sunrice:sync-permissions --no-ansi
 
