@@ -52,13 +52,23 @@ try {
         await page.evaluate(() => scrollTo(0, 0));
         await button.click();
         assert.ok(await menu(), 'It opens again' + at);
-        // Without a press beside it first, the browser still counts it as open: the button takes two presses then.
-        await page.getByRole('link', { name: 'Projects' }).click();
-        await page.waitForTimeout(50);
-        await page.evaluate(() => scrollTo(0, 0));
+        // Without a press beside it first, the browser still counts it as open. One press shows it all the same.
+        for (const press of [() => button.click(), () => button.press('Enter')]) {
+            await page.getByRole('link', { name: 'Projects' }).click();
+            await page.waitForTimeout(50);
+            await page.evaluate(() => scrollTo(0, 0));
+            await press();
+            assert.ok(await menu(), 'It opens again with one press' + at);
+        }
+        await page.mouse.click(8, 300);
+        assert.equal(await menu(), null, 'A press beside it closes it' + at);
+        // A button that is not under the menu, as in a header with its button on the left.
+        await page.addStyleTag({ content: '.sv-e-one{right:auto!important;left:0}' });
         await button.click();
-        if (!await menu()) await button.click();
-        assert.ok(await menu(), 'It opens again after a second press at most' + at);
+        assert.ok(await menu(), 'It opens from the left' + at);
+        await page.mouse.click(20, 30);
+        await page.waitForTimeout(50);
+        assert.equal(await menu(), null, 'A second press on its button closes it' + at);
         await page.close();
     }
     console.log('Header menu: opens, fits, and closes with Escape, its button and a chosen link.');

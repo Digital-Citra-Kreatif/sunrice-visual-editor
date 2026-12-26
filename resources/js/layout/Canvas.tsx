@@ -135,7 +135,7 @@ function Mark({ raw }: { raw: string }) {
         if (paths.length > 24 || !Number.isInteger(width) || !Number.isInteger(height)
             || width < 8 || height < 8 || width > 128 || height > 128) return null;
         return <svg aria-hidden="true" focusable="false" style={{ flex: 'none', verticalAlign: 'middle', marginInlineEnd: 8 }}
-            viewBox={box} width={width} height={height}>
+            viewBox={box.replace(/ none$/, '')} preserveAspectRatio={box.endsWith(' none') ? 'none' : undefined} width={width} height={height}>
             {paths.map(([d, fill, stroke, weight, matrix = '', rule = 'nonzero'], i) => {
                 const solid = /^(none|currentColor|#[a-fA-F0-9]{3}(?:[a-fA-F0-9]{3})?)$/;
                 const percent = /^(100|\d{1,2}(?:\.\d)?)%$/;

@@ -2,12 +2,12 @@ import { LayoutHints } from './layoutHints';
 import { drawing, emblem, family, linkIcon } from './brand';
 import { SectionFlow } from './sectionFlow';
 import { readLink } from './links';
-import { between, hard, lossReport, plain, popupsOf, popupWords, straight, visible, ways, type Fate } from './lossReport';
+import { barred, between, formed, hard, lossReport, plain, popupsOf, popupWords, straight, visible, ways, type Fate } from './lossReport';
 import type { PageSelection } from './pageTransfer';
 import { outline } from './compare';
 import { dress } from './dress';
-import { structure, drawn } from './structure';
-import { pieces, type measure } from './measure.ts';
+import { structure, drawn, shared } from './structure';
+import { bands as whole, holds, pieces, type measure } from './measure.ts';
 
 // Adapt a site to reading order. Never insert its nodes or styles in the panel.
 // These rules only describe the closed, server-validated fragment dialect.
@@ -255,12 +255,29 @@ export function staticPage(
     // The newest of src/Layout/Editions.php.
     frame.dataset.edition = measured ? '3' : '2';
     // Where words of a part stand that have no element of their own.
-    const words = new Map<Element, [Element, number]>();
+    const words = new Map<Element, [Element, number | number[]]>();
     const spots = new Map<number, [Element, number]>();
     if (measured) for (const el of root.querySelectorAll('*')) el.childNodes.forEach((node, n) => { const i = node.nodeType === 3 ? indices.get(node) : undefined; if (i !== undefined) spots.set(i, [el, n]); });
     /** How a part looks, also one that only shows once something is pressed. */
     const looksOf = (el: Element) => measured?.looks.get(el) ?? measured?.opened.get(el);
     let burger: Element | undefined;
+    const joined = new Map<Element, boolean>();
+    /** Words that run on after a bold one or a link, over more than one line: apart, they would lie over each other. */
+    function mixed(el: Element): boolean {
+        if (!measured || !holds.test(el.localName) || el.localName === 'p') return false;
+        const known = joined.get(el);
+        if (known !== undefined) return known;
+        const looks = looksOf(el), beside = Array.from(el.children).filter(child => inline.test(child.localName) && !child.querySelector('img,svg'));
+        const found = !!looks && beside.length > 0 && beside.every(child => looksOf(child)?.every(look => !look || look.style.display === 'inline')) && beside.some(child => looksOf(child)?.some((look, i) =>
+            look && Array.from(looks[i]?.texts?.values() ?? []).some(text => { const both = shared(text, look); return both.width > 3 && both.height > look.height / 3; })));
+        joined.set(el, found);
+        return found;
+    }
+    /** The sentence this is a piece of. */
+    function sentenceOf(el: Element | null): Element | undefined {
+        for (let at = el; at; at = at.parentElement) if (/^(p|h[1-6]|a|button|figcaption)$/.test(at.localName) || mixed(at)) return at;
+    }
+    const running = (el: Element) => el.localName === 'p' || mixed(el);
     out.append(frame);
     if (bodyFont || titleFont) {
         frame.dataset.fonts = [bodyFont ?? 'system-ui', titleFont].filter(Boolean).join(',');
@@ -283,7 +300,7 @@ export function staticPage(
     const linked = new WeakSet<Node>();
     /** Copy it, leave it out, or take only the photos out of a decoration. */
     function part(el: Element): 'copy' | 'omit' | 'photos' {
-        if (el.namespaceURI !== xhtml || el.matches(hard)) return 'omit';
+        if (el.namespaceURI !== xhtml || el.matches(hard) || formed(el)) return 'omit';
         const decoration = el.getAttribute('aria-hidden') === 'true';
         const hidden = el.hasAttribute('hidden');
         if (known?.curtains.has(el)) return 'omit';
@@ -501,7 +518,7 @@ export function staticPage(
                 if (
                     node.textContent &&
                     !node.textContent.trim() &&
-                    (node.parentElement?.closest('p,h1,h2,h3,h4,h5,h6,a,figcaption')
+                    (sentenceOf(node.parentElement)
                         || (inline.test((node.previousSibling as Element | null)?.localName ?? '') && inline.test((node.nextSibling as Element | null)?.localName ?? '')))
                 )
                     target.appendChild(document.createTextNode(' '));
@@ -562,7 +579,7 @@ export function staticPage(
             return;
         }
         // Lines the file ends by hand, like those of an address, are parts under each other.
-        const lines = measured && tag === 'p' && !el.closest('a,button') && looksOf(el)?.every(look => !look || look.runs) ? pieces(el) : [];
+        const lines = measured && holds.test(tag) && !el.closest('a,button') && looksOf(el)?.every(look => !look || look.runs) ? pieces(el) : [];
         if (lines.length > 1 && lines.filter(line => line.some(node => node.textContent?.trim())).length > 1 && lines.length <= 8 && Array.from(el.children).every(child => child.localName === 'br' || inline.test(child.localName))) {
             const box = document.createElement('div');
             from.set(box, el);
@@ -628,25 +645,25 @@ export function staticPage(
         const textOnly = !wrapper.childElementCount;
         const leaf =
             textOnly &&
-            (/^(?:h[1-6]|p|figcaption|li|dt|dd|address|label|blockquote|summary)$/.test(tag) || inline.test(tag));
+            (/^(?:h[1-6]|p|figcaption|li|dt|dd|address|label|blockquote|summary)$/.test(tag) || inline.test(tag) || !!measured && !whole.test(tag));
         const isInline = inline.test(tag);
         if (tag === 'small' && el.closest('header a,footer a') && textOnly) wrapper.prepend(' ');
-        const around = el.parentElement?.closest('p,h1,h2,h3,h4,h5,h6,a,button,figcaption');
+        const around = sentenceOf(el.parentElement);
         // What stands by itself in a card is a part of it, not a piece of a sentence.
         const stands = looksOf(el)?.some(look => look && !look.style.display.startsWith('inline'));
         // A line under a heading in much smaller or larger letters is a line of its own too.
         const size = (part: Element) => parseFloat(looksOf(part)?.find(Boolean)?.style['font-size'] ?? '') || 0;
         const other = around && /^h[1-6]$/.test(around.localName) && size(around) > 0 && size(el) > 0 && Math.max(size(el) / size(around), size(around) / size(el)) > 1.25;
         // A button that is all its line has is a button, and no words of a sentence.
-        const sole = !!around && measured && pressable && around.localName === 'p' && !address(el) && label(around) === label(el);
-        const line = sole || around && stands && (cards.has(around) || around.localName === 'p' || other) ? undefined : around;
+        const sole = !!around && measured && pressable && running(around) && !address(el) && label(around) === label(el);
+        const line = sole || around && stands && (cards.has(around) || running(around) || other) ? undefined : around;
         if (isInline && line && !textOnly && Array.from(wrapper.children).every(child => linked.has(child))) {
             target.appendChild(wrapper);
             return;
         }
         if (leaf && isInline && line) {
             const to = pressable ? address(el) : '';
-            if (to && line.localName === 'p' && label(wrapper).length <= 180) {
+            if (to && running(line) && label(wrapper).length <= 180) {
                 const link = document.createElement('a');
                 link.append(wrapper);
                 merge(link);
@@ -678,7 +695,7 @@ export function staticPage(
             if (stands) target.appendChild(document.createTextNode(' '));
             return;
         }
-        if (tag === 'p' && !textOnly && Array.from(wrapper.children).every(child => linked.has(child))) {
+        if (running(el) && !textOnly && Array.from(wrapper.children).every(child => linked.has(child))) {
             sentence(el, wrapper, target);
             return;
         }
@@ -721,7 +738,17 @@ export function staticPage(
             merge(next);
         } else {
             for (const item of Array.from(wrapper.childNodes)) {
-                if (item.nodeType === 3) {
+                if (item.nodeType === 3 && mixed(el)) {
+                    // All that runs on without a part between is one text.
+                    if (!item.parentNode) continue;
+                    const p = document.createElement('p');
+                    for (let at: ChildNode | null = item; at?.nodeType === 3;) { const after: ChildNode | null = at.nextSibling; p.append(at); at = after; }
+                    if (!label(p)) continue;
+                    const own = new Set(sources(p)), places = Array.from(el.childNodes).flatMap((node, n) => sources(node).some(i => own.has(i)) ? [n] : []);
+                    merge(p);
+                    words.set(p, [el, places]);
+                    next.append(p);
+                } else if (item.nodeType === 3) {
                     if (!item.textContent?.trim()) continue;
                     // Words beside a photo in a heading: they are the heading.
                     const p = document.createElement(measured && /^h[1-6]$/.test(tag) && !next.querySelector(tag) ? tag : 'p');
@@ -799,7 +826,7 @@ export function staticPage(
         const text = document.createTreeWalker(link, NodeFilter.SHOW_TEXT).nextNode();
         if (text) origins.set(text, [...sources(link), ...sources(gone)]);
     }
-    for (const gone of shaped?.dropped ?? []) sketched.delete(from.get(gone)!);
+    for (const gone of shaped?.dropped ?? []) for (const part of [gone, ...gone.querySelectorAll('*')]) sketched.delete(from.get(part)!);
     for (const [label] of shaped?.gathered ?? []) keep.add(label.firstChild!);
     const mast = frame.querySelector<HTMLElement>('header[data-masthead]');
     let serial = 0;
@@ -885,7 +912,7 @@ export function staticPage(
     for (const el of root.querySelectorAll('a[href],button,[role=button]')) {
         const to = address(el);
         // What folds a text open says nothing more once the text is shown, and a text that isn't is listed itself.
-        if (el.hasAttribute('aria-expanded') || fates.has(el) || frame.contains(led.get(el) ?? null) || el.closest(hard)) continue;
+        if (el.hasAttribute('aria-expanded') || fates.has(el) || frame.contains(led.get(el) ?? null) || barred(el)) continue;
         const words = sources(el);
         const photos = Array.from(el.querySelectorAll('img'));
         const name = el.getAttribute('aria-label')?.trim() || photos.map(img => img.getAttribute('alt')?.trim()).find(Boolean) || (photos.length ? 'Photo' : 'Icon');
@@ -898,13 +925,13 @@ export function staticPage(
     for (const [link, key] of lostTargets) report.push({ status: 'todo', kind: 'link', what: label(link), where: 'Page',
         todo: 'It jumped to “#' + key.slice(0, 40) + '”, which isn’t on the new page. Select it on the canvas, choose Link and say where it leads.' });
     const texts = selection.values.map((value, i) => [value, i] as const).filter(([value]) => /[\p{L}\p{N}]/u.test(value));
-    const pressed = Array.from(root.querySelectorAll('a,button')).filter(el => label(el) && !el.closest(hard) && sources(el).length > 0);
+    const pressed = Array.from(root.querySelectorAll('a,button')).filter(el => label(el) && !barred(el) && sources(el).length > 0);
     // What stands between the fields of a form stays behind with it, and counts.
     const forms = Array.from(root.querySelectorAll('form'));
-    const formed = forms.flatMap(between), offered = forms.flatMap(ways);
+    const inForms = forms.flatMap(between), offered = forms.flatMap(ways);
     const counts: Record<'texts' | 'photos' | 'links', [number, number]> = {
-        texts: [texts.filter(([, i]) => used.text.has(i)).length, texts.length + formed.length + offered.filter(link => plain(link.textContent)).length],
-        photos: [used.images.size, Array.from(root.querySelectorAll('img')).filter(img => !img.closest(hard.replace('form,', ''))).length],
+        texts: [texts.filter(([, i]) => used.text.has(i)).length, texts.length + inForms.length + offered.filter(link => plain(link.textContent)).length],
+        photos: [used.images.size, Array.from(root.querySelectorAll('img')).filter(img => !img.closest(hard)).length],
         links: [pressed.filter(el => sources(el).some(i => used.text.has(i))).length, pressed.length + offered.length],
     };
     const held = popupsOf(root).map(el => popupWords(el));

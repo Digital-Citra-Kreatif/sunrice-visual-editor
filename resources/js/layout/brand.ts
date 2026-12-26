@@ -135,6 +135,8 @@ export function drawing(svg: Element, painted: Painted[], width: number, height:
         const parts = /^rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)$/.exec(raw);
         return !parts || Number(parts[4] ?? 1) < 0.1 ? 'none' : '#' + parts.slice(1, 4).map(n => Number(n).toString(16).padStart(2, '0')).join('');
     };
+    // A drawing told to fill its place is pulled out of its own proportions there, such as the wave along the foot of a section.
+    const pulled = svg.getAttribute('preserveAspectRatio')?.trim() === 'none';
     const paths: [string, string, string, number, string, string][] = [];
     try {
         for (const [i, el] of all.entries()) {
@@ -163,7 +165,7 @@ export function drawing(svg: Element, painted: Painted[], width: number, height:
     } catch { return; }
     if (!paths.length || paths.length > 24 || paths.some(path => path[4].length > 192)) return;
     const [w, h] = [width, height].map(n => Math.min(128, Math.max(8, Math.round(n))));
-    const result = JSON.stringify([box, w, h, ...paths.map(path => path[4] || path[5] === 'evenodd' ? path : path.slice(0, 4))]);
+    const result = JSON.stringify([box + (pulled ? ' none' : ''), w, h, ...paths.map(path => path[4] || path[5] === 'evenodd' ? path : path.slice(0, 4))]);
     return result.length <= 4096 ? result : undefined;
 }
 

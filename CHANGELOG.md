@@ -11,6 +11,13 @@ minor version may change behaviour; what changes is said here.
   published stay as they are. A frame
   wider than the window is cut off there and no longer makes the page scroll sideways.
 - **Importing a page with a hidden drawing beside a visible one keeps its look.** It lost all colours and columns before.
+- **Imported pages keep more of their file.** Words that stand straight in a box keep their size and colour, a sentence
+  with a bold opening or a link stays one text, and a section made as a form keeps its heading and texts. Soft round
+  washes, photos that fade out, waves along a section and overlapping parts of a first screen are drawn, and the ends of
+  a header stay at the ends. Words that only show under the pointer and lie over others stay behind, and are listed.
+- **The phone menu of an imported page stands beside the logo** and covers no other button there. After a link to a
+  place on the same page, one press opens it again.
+- **Image height says why it can't be set** on a photo that fills its place.
 - **Approved pages from staging.** `visual-editor:export-layout` writes a published page to a signed file and
   `visual-editor:receive-layout` stores it on another site as a draft that waits for review there. It works
   for imported pages too, with importing itself off. A file that is older than the live page is announced,

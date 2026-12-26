@@ -2410,7 +2410,10 @@ body:has(> .sve-layout.sve-inline-page > .sve-sheet > .sv-element > :is(.sv-bar-
 }
 /* A link to a place on this page takes the focus out of the menu: there is nothing more to choose then.
    Seen through and not `display: none`, or the browser could not put the focus in it when it opens. */
-.sve-layout.sve-inline-page .sve-sheet .sv-menu-button > nav:popover-open:not(:focus-within) { opacity: 0; pointer-events: none; }
-.sve-layout.sve-inline-page .sve-sheet .sv-menu-button > nav:popover-open:not(:focus-within)::backdrop { display: none; }
+.sve-layout.sve-inline-page .sve-sheet .sv-menu-button > button:not(:focus) + nav:popover-open:not(:focus-within) { opacity: 0; pointer-events: none; }
+.sve-layout.sve-inline-page .sve-sheet .sv-menu-button > button:not(:focus) + nav:popover-open:not(:focus-within)::backdrop { display: none; }
+/* For the browser it is still open then. Its button only ever shows it, and takes the focus back, so one press is enough.
+   While it is seen, a press on the button is a press beside the menu, which closes it. */
+.sve-layout.sve-inline-page .sve-sheet .sv-menu-button > button:is(:focus, :has(+ nav:focus-within)):has(+ nav:popover-open) { pointer-events: none; }
 /* Only remove browser margins when the imported layout owns the entire document. */
 body:has(> .sve-layout.sve-inline-page > .sve-sheet > .sv-edition-3):not(:has(> :not(style,script,.sve-layout))) { margin: 0; }

@@ -1,5 +1,5 @@
 import type { Box, Look, Looks, Measurement } from './measure';
-import { area, bottom, drawn, right, shared, type Shaped } from './structure.ts';
+import { area, bottom, drawn, kept, right, shared, type Shaped } from './structure.ts';
 
 // Writes measured looks as rules of the closed style dialect, for the parts no section preset
 // covers. Rows and columns come out as a grid, gaps as margins. Parts that lie over each other are
@@ -238,9 +238,11 @@ export function arrange(boxes: Box[], inner: Box, style: Record<string, string> 
     const widest = Math.max(...gaps);
     let pushed: Arrangement['pushed'];
     // A logo, and all the rest at the other end: the widest gap takes what is left, the others stay as they were.
-    if (rows.length === 1 && widest - Math.min(...gaps) > 24 && (spread || widest > inner.width * 0.25)) {
+    // So does the one gap of two parts, when it is wider than a gap can be set.
+    const lead = first[0].x - inner.x, tail = inner.x + inner.width - first.at(-1)!.x - first.at(-1)!.width;
+    const far = gaps.length === 1 && !spread && widest > 320 && lead <= 320 && tail <= 320;
+    if (rows.length === 1 && (widest - Math.min(...gaps) > 24 || far) && (spread || widest > inner.width * 0.25)) {
         const least = Math.min(...gaps, 16);
-        const lead = first[0].x - inner.x, tail = inner.x + inner.width - first.at(-1)!.x - first.at(-1)!.width;
         rules.set('justify-content', 'flex-start').set('column-gap', px(least));
         pushed = { before: [lead > 4 ? px(lead, 320) : undefined, ...gaps.map((gap, i) => i === gaps.indexOf(widest) ? 'auto' : gap - least > 2 ? px(gap - least, 320) : undefined)], after: tail > 4 ? px(tail, 320) : undefined };
     }
@@ -249,7 +251,7 @@ export function arrange(boxes: Box[], inner: Box, style: Record<string, string> 
         pushed = { before: [undefined, ...gaps.map(gap => gap - Math.min(...gaps) > 2 ? px(gap - Math.min(...gaps), 320) : undefined)] };
     // One line that starts or ends away from its edge does so here too.
     if (rows.length === 1 && !pushed?.after) {
-        const [lead, tail] = [first[0].x - inner.x, inner.x + inner.width - first.at(-1)!.x - first.at(-1)!.width], way = rules.get('justify-content');
+        const way = rules.get('justify-content');
         if (way === 'flex-start' && lead > 4 || way === 'flex-end' && tail > 4) {
             pushed ??= { before: first.map(() => undefined) };
             if (way === 'flex-start') pushed.before[0] ??= px(lead, 320); else pushed.after = px(tail, 320);
@@ -346,6 +348,9 @@ function place(box: Box, items: Item[], single: (look: Look) => boolean): { rule
                 at.set('height', 'auto').set('max-width', Math.min(1920, Math.round(boxes[i].width)) + 'px').set('justify-self', Math.abs(gaps[0] - gaps[1]) < 4 ? 'center' : gaps[0] < gaps[1] ? 'start' : 'end');
             } else if (covers) at.set('height', '0px').set('min-height', '100%');
             else at.set('height', Math.min(1920, Math.round(boxes[i].height)) + 'px');
+            // Cut off by its section, it shows the same part of itself.
+            const part = !whole && at.get('object-fit') === 'cover' && kept(look, boxes[i]);
+            if (part) at.set('object-position', part);
         } else if (leaf || (child.childElementCount && !drawn(look) && look.width < box.width * 0.6)) {
             // Words of another font may be wider: they get the room that nothing else has.
             const free = (side: 'left' | 'right') => {
@@ -446,11 +451,27 @@ export function dress(frame: HTMLElement, from: Map<Element, Element>, behind: S
         const rest = look.height - Math.max(line(look), look.ink?.height ?? 0) - frameOf(look);
         return rest > 1 && rest < 80 && drawn(look) ? rest / 2 : 0;
     };
+    /** What the words of a part leave free above and below them, when a height or a grid of the file says so and no padding. */
+    const free = (look: Look): [number, number] => {
+        if (!look.ink) return [0, 0];
+        const size = line(look), high = Math.max(1, Math.round(look.ink.height / size)) * size, rest = look.height - frameOf(look) - high;
+        if (rest <= size / 3) return [0, 0];
+        const top = Math.min(rest, Math.max(0, look.ink.y + look.ink.height / 2 - high / 2 - look.y - border(look, 'top') - number(look.style['padding-top'])));
+        return [top, rest - top];
+    };
     const single = (look: Look): boolean => !!look.line || Math.min(look.ink?.height ?? Infinity, look.height - frameOf(look)) < line(look) * 1.5;
     const border = (look: Look, side: string) => number(look.style['border-' + side + '-width']);
     const within = (look: Look): Box => ({ x: look.x + border(look, 'left'), y: look.y + border(look, 'top'), width: look.width - border(look, 'left') - border(look, 'right'), height: look.height - border(look, 'top') - border(look, 'bottom') });
     const inside = (look: Look): Box => ({ ...within(look), x: look.x + number(look.style['padding-left']) + border(look, 'left'), y: look.y,
         width: look.width - ['padding-left', 'padding-right', 'border-left-width', 'border-right-width'].reduce((sum, name) => sum + number(look.style[name]), 0), height: look.height });
+
+    /** Words that a row or a grid moved to the middle or the end of their box, without saying so of the text. */
+    const leaning = (look: Look | undefined): string | undefined => {
+        if (!look?.ink || !/flex|grid/.test(look.style.display) || !/^(start|left|-webkit-auto|auto)$/.test(look.style['text-align'])) return;
+        const room = inside(look), before = look.ink.x - room.x, after = right(room) - right(look.ink), way = look.style['justify-content'];
+        if (before < 4) return;
+        return way === 'center' || Math.abs(before - after) <= 3 ? 'center' : /end/.test(way) && after < 4 ? 'right' : undefined;
+    };
 
     /** How much a drawing lets through, by the strongest of its lines. */
     const faded = (look: Look): number => {
@@ -493,7 +514,7 @@ export function dress(frame: HTMLElement, from: Map<Element, Element>, behind: S
                 if (rules.get('height') === 'auto') rules.delete('object-fit');
                 if (!rules.has('height') && cropped) rules.set('height', px(look.height, 1920)).set('object-fit', look.style['object-fit'] === 'contain' ? 'contain' : 'cover');
                 const focus = /^(\d{1,3})(?:\.\d+)?% (\d{1,3})(?:\.\d+)?%$/.exec(look.style['object-position']);
-                if (focus && Math.max(+focus[1], +focus[2]) <= 100 && rules.has('height')) rules.set('object-position', focus[1] + '% ' + focus[2] + '%');
+                if (focus && Math.max(+focus[1], +focus[2]) <= 100 && rules.has('height') && !rules.has('object-position')) rules.set('object-position', focus[1] + '% ' + focus[2] + '%');
                 return rules;
             }));
             return;
@@ -545,15 +566,18 @@ export function dress(frame: HTMLElement, from: Map<Element, Element>, behind: S
         };
         if (leaf || pieces) {
             const link = el.localName === 'a';
+            // A box of the file with nothing but words in it.
+            const loose = !link && !pieces && source?.localName === 'div';
             // A line of its own in the file stays one line, whatever letters the site has.
             all.forEach((look, i) => { if (look && leaf && single(look) && look.width < measured.page[i]!.width * 0.6) where[i] = new Map([...(where[i] ?? []), ['white-space', 'nowrap']]); });
             // Where its words stand is said once, with their letters: a screen that says nothing keeps that of the file.
-            const sides = all.map((_, i) => { const rules = where[i]; const side = rules?.get('text-align'); if (side) { where[i] = new Map(rules); where[i]!.delete('text-align'); } return side; });
+            const sides = all.map((look, i) => { const rules = where[i]; const side = rules?.get('text-align') ?? leaning(look); if (side && rules) { where[i] = new Map(rules); where[i]!.delete('text-align'); } return side; });
             letter(el, sides.some(Boolean) ? all.map((look, i) => look && sides[i] ? { ...look, style: { ...look.style, 'text-align': sides[i]! } } : look) as Looks : all, link);
             wear(el, 'p', all.map((look, i) => {
                 if (!look) return gone;
                 const rules: Rules = new Map([['display', link ? 'inline-block' : 'block'], ...skins[i]!,
-                    ...['top', 'right', 'bottom', 'left'].map(side => ['padding-' + side, px(number(look.style['padding-' + side]) + (/top|bottom/.test(side) ? spare(look) : 0), 200)] as const),
+                    ...['top', 'right', 'bottom', 'left'].map(side => ['padding-' + side, loose && /top|bottom/.test(side) ? px(number(look.style['padding-' + side]) + free(look)[side === 'top' ? 0 : 1])
+                        : px(number(look.style['padding-' + side]) + (/top|bottom/.test(side) ? spare(look) : 0), 200)] as const),
                     ...(where[i] ?? [])]);
                 // Its words can stand in the middle without padding, in a box of a size of its own.
                 const gaps = look.ink && link && drawn(look) && (single(look) || el.dataset.emblem) ? [look.ink.x - look.x, right(look) - right(look.ink)] : [];
@@ -654,17 +678,19 @@ export function dress(frame: HTMLElement, from: Map<Element, Element>, behind: S
                     const near = !last || from.get(last)?.nextElementSibling === from.get(child);
                     if (before && !(fold && n === 1)) rules.set('margin-top', px(own.y - bottom(before), near || !stays(last!, child) ? 320 : 40));
                     const start = own.x - box.x, end = right(box) - right(own);
+                    // What stood left of it stayed behind. It moves there, as far from the edge as on its other side.
+                    const lead = hole && child === items[0].child ? Math.min(start, Math.max(0, end)) : start;
                     const limit = number(own.style['max-width']);
                     if (child.localName === 'a' && own.width < box.width - 8) {
                         rules.set('align-self', Math.abs(start - end) <= 4 ? 'center' : end < 4 && start > 8 ? 'flex-end' : 'flex-start');
-                    if (rules.get('align-self') === 'flex-start' && start > 4 && !(hole && child === items[0].child)) rules.set('margin-left', px(start));
+                    if (rules.get('align-self') === 'flex-start' && lead > 4) rules.set('margin-left', px(lead));
                     } else if (!(fold && n) && (start > 4 || end > 4 || (own.style['max-width'].endsWith('px') && limit >= own.width && limit <= 1920))) {
                         if (!(words(child) && single(own))) rules.set('max-width', px(Math.max(own.style['max-width'].endsWith('px') && limit >= own.width ? limit : own.width + 1, words(child) ? Math.min(box.width, longest(child, own)) : 0), 1920));
                         if (Math.abs(start - end) <= 4 && (start > 4 || !words(child) || /center/.test(own.style['text-align']))) {
                             for (const side of ['left', 'right']) rules.set('margin-' + side, 'auto');
                             if (words(child) && single(own) && !drawn(own)) rules.set('text-align', 'center');
                         } else if (end < 4 && start > box.width * 0.3) rules.set('margin-left', 'auto');
-                        else if (start > 4 && !(hole && child === items[0].child)) rules.set('margin-left', start > 40 ? Math.min(100, Math.round(start / box.width * 100)) + '%' : px(start));
+                        else if (lead > 4) rules.set('margin-left', lead > 40 ? Math.min(100, Math.round(lead / box.width * 100)) + '%' : px(lead));
                         // Drawn as wide as its words, like a label: it doesn't fill the line.
                         if (words(child) && single(own) && drawn(own)) rules.set('width', px(own.width + 2, 1920));
                     }

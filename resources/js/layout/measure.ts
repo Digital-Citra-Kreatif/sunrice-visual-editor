@@ -13,6 +13,8 @@ export type Look = {
     z: number;
     /** Nothing in it shows outside it. */
     clip?: true;
+    /** But visitors can scroll sideways to it. */
+    slides?: true;
     /** Not to be seen until a script brings it in. */
     faint?: true;
     opacity?: number;
@@ -61,11 +63,57 @@ const middle = (sheet: string) => {
     const all = [...sheet.matchAll(/rgb\((\d+), (\d+), (\d+)\)/g)];
     return 'rgb(' + [1, 2, 3].map(n => Math.round(all.reduce((sum, one) => sum + Number(one[n]), 0) / (all.length || 1))).join(', ') + ')';
 };
+const stop = /^rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)(?: (-?[\d.]+)(px|%))?$/;
+/**
+ * A round wash that fades, as the straight one that comes closest: from the side it stands at to the other.
+ * A spot in the middle has no side, and a small one would become a band.
+ */
+export function wash(sheet: string, box: { width: number; height: number }): string | undefined {
+    const parts = sheet.slice('radial-gradient('.length, -1).split(/, (?![^(]*\))/);
+    const [size, at = ''] = (/^rgba?\(/.test(parts[0]) ? '' : parts.shift()!).split(/(?:^| )at /);
+    const place = /^(-?[\d.]+)(px|%) (-?[\d.]+)(px|%)$/.exec(at);
+    if (at && !place) return;
+    const part = (value: string, unit: string, whole: number) => parseFloat(value) / (unit === '%' ? 100 : whole || 1);
+    const [x, y] = place ? [part(place[1], place[2], box.width), part(place[3], place[4], box.height)] : [0.5, 0.5];
+    const given = /^(?:circle |ellipse )?([\d.]+)(px|%)(?: ([\d.]+)(px|%))?$/.exec(size), reach = [Math.max(x, 1 - x) * box.width, Math.max(y, 1 - y) * box.height];
+    if (!given && !/^(circle|ellipse)?$/.test(size)) return;
+    const round = given ? [part(given[1], given[2], box.width) * box.width, given[3] ? part(given[3], given[4], box.height) * box.height : part(given[1], given[2], box.width) * box.width]
+        : size === 'circle' ? [Math.hypot(...reach), Math.hypot(...reach)] : reach.map(way => way * Math.SQRT2);
+    const across = Math.abs(x - 0.5) >= Math.abs(y - 0.5);
+    const [middle, radius, side, other] = across ? [x, round[0] / box.width, y, round[1] / box.height] : [y, round[1] / box.height, x, round[0] / box.width];
+    if (Math.abs(middle - 0.5) < 0.1 || !(radius > 0)) return;
+    const stops = parts.map((text, n) => {
+        const found = stop.exec(text);
+        return found && { color: found.slice(1, 4).map(Number), alpha: found[4] === undefined ? 1 : Number(found[4]), at: found[5] ? part(found[5], found[6], radius * (across ? box.width : box.height)) : n === 0 ? 0 : n === parts.length - 1 ? 1 : NaN };
+    });
+    if (stops.length < 2 || !stops.every(one => one && !Number.isNaN(one.at))) return;
+    const all = stops as { color: number[]; alpha: number; at: number }[];
+    // What shows nothing has no colour of its own.
+    all.forEach((one, n) => { if (!one.alpha) one.color = (all[n - 1]?.alpha ? all[n - 1] : all[n + 1] ?? one).color; });
+    if (all.at(-1)!.alpha < 0.05) {
+        const end = all.find(one => one.alpha < 0.05)!.at * other;
+        if (Math.min(1, side + end) - Math.max(0, side - end) < 0.55) return;
+    }
+    const near = middle < 0.5, start = near ? middle : 1 - middle;
+    const kept: string[] = [];
+    let before: typeof all[number] | undefined;
+    for (const one of all) {
+        const now = { ...one, at: Math.max(0, start) + one.at * radius };
+        if (now.at > 1 && before && before.at < 1) {
+            const by = (1 - before.at) / (now.at - before.at);
+            Object.assign(now, { at: 1, alpha: before.alpha + (now.alpha - before.alpha) * by, color: before.color.map((c, n) => Math.round(c + (now.color[n] - c) * by)) });
+        }
+        kept.push('rgba(' + now.color.join(', ') + ', ' + Math.round(now.alpha * 100) / 100 + ') ' + Math.round(Math.min(1, now.at) * 100) + '%');
+        if (now.at >= 1) break;
+        before = now;
+    }
+    return kept.length < 2 ? undefined : 'linear-gradient(' + (across ? near ? 90 : 270 : near ? 180 : 0) + 'deg, ' + kept.join(', ') + ')';
+}
 /**
  * The ground of a part, from its topmost drawing down to the first that covers all: one straight gradient, or a colour.
  * A line under words or a mark drawn as a small gradient is no ground. A round one becomes the straight one from its corner, or its middle colour.
  */
-function straightened(style: Record<string, string>, css: CSSStyleDeclaration, box: { width: number; height: number }) {
+function straightened(style: Record<string, string>, css: CSSStyleDeclaration, box: { width: number; height: number }, veil = false) {
     if (style['background-clip'].includes('text')) return;
     const top = (list: string) => layers(list.replace(/url\("data:[^"]*"\)/g, 'url("data:")')).reverse().map(one => one.trim());
     const sizes = top(css.backgroundSize), repeats = top(css.backgroundRepeat);
@@ -84,7 +132,8 @@ function straightened(style: Record<string, string>, css: CSSStyleDeclaration, b
             if ((part[0] ?? 1) * (part[1] ?? 1) >= 0.4) band ||= middle(sheet);
             continue;
         }
-        if (!full(sheet)) { kept.push(sheet); continue; }
+        // Only one drawing of a ground is kept, and a straight one says more. Those of a veil each have a place of their own.
+        if (!full(sheet)) { kept.push(sheet.startsWith('radial-gradient(') && (veil || !style['background-image'].includes('linear-gradient(')) ? wash(sheet, box) ?? sheet : sheet); continue; }
         const at = /^radial-gradient\([^,(]*?\bat (-?[\d.]+)(px|%) (-?[\d.]+)(px|%), /.exec(sheet);
         const [x, y] = at ? [Number(at[1]) / (at[2] === '%' ? 100 : box.width || 1), Number(at[3]) / (at[4] === '%' ? 100 : box.height || 1)] : [0.5, 0.5];
         const aside = at && Math.max(Math.abs(x - 0.5), Math.abs(y - 0.5)) >= 0.3;
@@ -150,6 +199,10 @@ const dashed = (name: string) => name.replace(/([a-z])([A-Z])/g, '$1-$2');
 /** What stands in a line of words. */
 const flowing = /^(a|abbr|b|bdi|bdo|br|cite|code|data|del|dfn|em|i|ins|kbd|mark|q|s|samp|small|span|strong|sub|sup|time|u|var|svg)$/;
 const none = (value: string) => value === 'none' || value === '';
+/** Parts of a page that stay one, also with nothing but words in them. */
+export const bands = /^(main|section|header|footer|aside|article|nav|figure|form|fieldset)$/;
+/** What can hold lines of words. */
+export const holds = /^(p|div|li|dd|dt|td|th|address|blockquote|figcaption)$/;
 /** The lines of a paragraph that the file ends by hand. */
 export function pieces(el: Element): ChildNode[][] {
     const found: ChildNode[][] = [[]];
@@ -324,9 +377,9 @@ export async function measure(html: string, order: Element[], widths: { phone: n
         function take(at: number, into: Map<Element, Looks>, wanted: (el: Element) => boolean) {
             const width = screens[at];
             const css = (el: Element, side?: string) => view.getComputedStyle(el, side);
-            const drawn = (style: CSSStyleDeclaration, box: Box, loose: boolean, z: number): Look => {
+            const drawn = (style: CSSStyleDeclaration, box: Box, loose: boolean, z: number, veil = false): Look => {
                 const own = Object.fromEntries(read.map(name => [name, plain(style.getPropertyValue(name))]));
-                if (own['background-image'].includes('gradient(')) straightened(own, style, box);
+                if (own['background-image'].includes('gradient(')) straightened(own, style, box, veil);
                 return { x: box.x, y: box.y, width: box.width, height: box.height, loose, z,
                     ...(parseFloat(style.opacity) < 1 ? { opacity: parseFloat(style.opacity) } : {}), style: ringed(own) };
             };
@@ -337,21 +390,25 @@ export async function measure(html: string, order: Element[], widths: { phone: n
             const all = Array.from(inner.querySelectorAll('[data-sv-n]'));
             /** Words that stand loose beside other parts, each with its place among them. */
             const lines = (el: Element): Map<number, Box> | undefined => {
-                const found = new Map<number, Box>();
-                if (el.childElementCount) el.childNodes.forEach((node, n) => {
+                const found = new Map<number, Box>(), alone = !Array.from(el.children).some(child => flowing.test(child.localName));
+                if (el.childElementCount || bands.test(el.localName)) el.childNodes.forEach((node, n) => {
                     if (node.nodeType !== 3 || !node.textContent?.trim()) return;
                     const range = inner.createRange();
                     // Without the space at its ends, which is a gap between two parts.
                     range.setStart(node, node.textContent.length - node.textContent.trimStart().length);
                     range.setEnd(node, node.textContent.trimEnd().length);
                     const { x, y, width, height } = range.getBoundingClientRect();
-                    if (width >= 1 && height >= 1) found.set(n, { x, y, width, height });
+                    // Between parts of their own they are as high as their lines, and not as their letters.
+                    const more = alone ? Math.max(0, ((parseFloat(css(el).lineHeight) || 0) - (range.getClientRects()[0]?.height ?? 0)) / 2) : 0;
+                    if (width >= 1 && height >= 1) found.set(n, { x, y: y - more, width, height: height + 2 * more });
                 });
                 return found.size ? found : undefined;
             };
             const broken = (el: Element): Map<number, Box> | undefined => {
                 // A break that a small screen leaves out says nothing about where its lines end.
-                if (el.localName !== 'p' || Array.from(el.children).some(child => child.localName === 'br' && css(child).display === 'none')) return;
+                if (!holds.test(el.localName) || !Array.from(el.children).every(child => flowing.test(child.localName)) || Array.from(el.children).some(child => child.localName === 'br' && css(child).display === 'none')) return;
+                // In a row, words and what stands beside them are columns. Their breaks end no line of the whole.
+                if (Array.from(el.children).some(child => child.localName !== 'br' && (/flex|grid/.test(css(el).display) || !css(child).display.startsWith('inline')))) return;
                 const found = new Map<number, Box>(), parts = pieces(el);
                 if (parts.length > 1) parts.forEach((part, n) => {
                     if (!part.length) return;
@@ -359,7 +416,9 @@ export async function measure(html: string, order: Element[], widths: { phone: n
                     range.setStartBefore(part[0]);
                     range.setEndAfter(part.at(-1)!);
                     const { x, y, width, height } = range.getBoundingClientRect();
-                    if (width >= 1 && height >= 1) found.set(n, { x, y, width, height });
+                    // As high as its lines, not as its letters.
+                    const more = Math.max(0, ((parseFloat(css(el).lineHeight) || 0) - (range.getClientRects()[0]?.height ?? 0)) / 2);
+                    if (width >= 1 && height >= 1) found.set(n, { x, y: y - more, width, height: height + 2 * more });
                 });
                 return found.size ? found : undefined;
             };
@@ -388,12 +447,29 @@ export async function measure(html: string, order: Element[], widths: { phone: n
                     // A glow without its blur would be a hard spot.
                     if (/blur\((?:[89]|\d\d)/.test(veil.filter)) continue;
                     if (place.width < 24 || place.height < 24 || parseFloat(veil.opacity) < 0.05) continue;
-                    const one = { ...drawn(veil, place, true, depth(veil, style)), side };
+                    const one = { ...drawn(veil, place, true, depth(veil, style), true), side };
                     const sheets = layers(one.style['background-image']).filter(sheet => sheet.startsWith('linear-gradient('));
                     // Each drawing on its own, with the colour under the lowest.
-                    found.push(...(sheets.length > 1 ? sheets.slice(0, 3).map((sheet, n) => ({ ...one, style: { ...one.style, 'background-image': sheet, ...(n ? { 'background-color': 'rgba(0, 0, 0, 0)' } : {}) } })) : [one]));
+                    found.push(...(sheets.length > 1 ? sheets.slice(0, 4).map((sheet, n) => ({ ...one, style: { ...one.style, 'background-image': sheet, ...(n ? { 'background-color': 'rgba(0, 0, 0, 0)' } : {}) } })) : [one]));
                 }
                 return found;
+            };
+            /** A photo that fades into the colour it stands on, as that colour laid over it. */
+            const fades = (el: Element, style: CSSStyleDeclaration, box: Box): Veil[] => {
+                if (none(style.maskImage) || el.textContent?.trim() || el.localName !== 'img' && el.querySelectorAll('img').length !== 1) return [];
+                const sheets = layers(plain(style.maskImage));
+                if (sheets.length > 3 || !sheets.every(sheet => sheet.startsWith('linear-gradient(')) || sheets.length > 1 && !style.maskComposite.split(', ').every(way => way === 'intersect')) return [];
+                let under: Element | null = el.parentElement;
+                for (; under && !/^rgb\(/.test(css(under).backgroundColor); under = under.parentElement) if (!none(css(under).backgroundImage)) return [];
+                if (under && !none(css(under).backgroundImage)) return [];
+                // On another photo there is no one colour.
+                const own = el.localName === 'img' ? el : el.querySelector('img');
+                if (Array.from(inner.images).some(other => { const at = other.getBoundingClientRect(); return other !== own && Math.min(at.right, box.x + box.width) - Math.max(at.x, box.x) > box.width * 0.3 && Math.min(at.bottom, box.y + box.height) - Math.max(at.y, box.y) > box.height * 0.3; })) return [];
+                const color = (under && /\d+, \d+, \d+/.exec(css(under).backgroundColor)?.[0]) ?? '255, 255, 255';
+                const look = drawn(style, box, true, 0);
+                return sheets.map(sheet => ({ x: box.x, y: box.y, width: box.width, height: box.height, loose: true, z: depth(style, undefined), side: 'after' as const,
+                    style: { ...look.style, ...Object.fromEntries(['top', 'right', 'bottom', 'left'].map(side => ['border-' + side + '-width', '0px'])), 'box-shadow': 'none', 'background-color': 'rgba(0, 0, 0, 0)',
+                        'background-image': sheet.replace(/rgba?\([^)]*\)/g, one => 'rgba(' + color + ', ' + Math.round((1 - Number(/^rgba\(.*, ([\d.]+)\)$/.exec(one)?.[1] ?? 1)) * 100) / 100 + ')') } }));
             };
             /** The room its parts take, of something that has no box of its own on this screen. */
             const spread = (el: Element): Box => {
@@ -431,7 +507,7 @@ export async function measure(html: string, order: Element[], widths: { phone: n
                 const unseen = faint.has(el) && parseFloat(style.opacity) < 0.05;
                 const result: Look = { ...drawn(style, own, loose, depth(style, parent)),
                     ...(image?.naturalWidth ? { ratio: image.naturalHeight / image.naturalWidth } : {}),
-                    ...(style.overflow !== 'visible' ? { clip: true } : {}), ...(unseen ? { faint: true } : {}) };
+                    ...(style.overflow !== 'visible' ? { clip: true } : {}), ...(/auto|scroll/.test(style.overflowX) ? { slides: true } : {}), ...(unseen ? { faint: true } : {}) };
                 if (unseen) delete result.opacity;
                 const dark = image && /brightness\(([\d.]+)\)/.exec(style.filter);
                 if (dark && +dark[1] < 0.95) result.dim = 1 - +dark[1];
@@ -464,7 +540,7 @@ export async function measure(html: string, order: Element[], widths: { phone: n
                 if (texts) result.texts = texts;
                 const runs = broken(el);
                 if (runs) result.runs = runs;
-                const veils = image ? [] : covers(el, style);
+                const veils = [...image ? [] : covers(el, style), ...fades(el, style, own)];
                 if (veils.length) result.veils = veils;
                 return result;
             };
@@ -484,6 +560,8 @@ export async function measure(html: string, order: Element[], widths: { phone: n
                 const own = drawn(style, { x, y, width: Math.max(...parts.map(item => item.x + item.width)) - x, height: Math.max(...parts.map(item => item.y + item.height)) - y },
                     inside.every(item => item.loose), Math.max(depth(style, undefined), ...inside.map(item => item.z)));
                 if (texts) own.texts = texts;
+                // Without a height and faded away: what is in it is no more to be seen.
+                if (faint.has(el) && parseFloat(style.opacity) < 0.05) { own.faint = true; delete own.opacity; }
                 const veils = covers(el, style);
                 if (veils.length) own.veils = veils;
                 for (const name of read) if (/^(padding|border)-/.test(name)) own.style[name] = '0px';

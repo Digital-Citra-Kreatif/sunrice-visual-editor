@@ -12,6 +12,7 @@ import {
 } from './localDesign';
 import { documentBridge } from './documentBridge';
 import { measure } from './measure';
+import { formed } from './lossReport';
 // Local-only static preview. Never insert source nodes or CSS in the admin DOM.
 const htmlTags = new Set(
     'form label textarea select option input a abbr address bdi bdo cite data del dfn hgroup ins kbd menu picture q samp search var fieldset legend output article aside b blockquote br button caption code dd details div dl dt em figcaption figure footer h1 h2 h3 h4 h5 h6 header hr i img li main mark nav ol p s section small span strong sub summary sup table tbody td tfoot th thead time tr u ul'.split(
@@ -183,7 +184,7 @@ export async function localPage(files: File[]): Promise<LocalPage> {
         if (depth > 40) throw new Error('Markup is nested too deeply.');
         if (node.nodeType === 3) {
             const value = node.textContent ?? '';
-            if (!vectorOnly && value.trim() && !node.parentElement?.closest('svg,form,textarea,select')) {
+            if (!vectorOnly && value.trim() && !node.parentElement?.closest('svg,textarea,select') && !(node.parentElement && formed(node.parentElement))) {
                 const tag = node.parentElement?.localName ?? 'text';
                 indices.set(node,parts.length);
                 parts.push({

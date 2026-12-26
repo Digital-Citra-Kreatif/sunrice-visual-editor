@@ -25,7 +25,9 @@ it('gives a header a menu of its own links that needs no script', function () {
     $html = '<div data-edition="3"><header><a href="/">Studio</a><nav><a href="/work">Work</a><a href="/work">Work</a><a href="#sv-target-1">Contact</a></nav><div data-menu="true"></div></header><section data-anchor="sv-target-1"><p>Write to us</p></section></div>';
     $page = ($this->draw)($html)['html'];
     preg_match('/popovertarget="(sv-menu-[a-f0-9-]+)"/', $page, $id);
-    expect($page)->toContain('<nav popover autofocus tabindex="-1" id="'.$id[1].'" aria-label="Menu">', 'popovertargetaction="hide" aria-label="Close menu"')
+    expect($page)->toContain('<nav popover autofocus tabindex="-1" id="'.$id[1].'" aria-label="Menu">', 'popovertargetaction="hide" aria-label="Close menu"',
+        // It only ever shows the menu, so that one press is enough after a link to a place on the page.
+        'popovertargetaction="show" aria-label="Menu"')
         ->not->toContain('<script', 'onclick');
     $menu = substr($page, (int) strpos($page, '<nav popover'), 900);
     $menu = substr($menu, 0, (int) strpos($menu, '</nav>'));
@@ -141,4 +143,10 @@ it('adds the rules of an edition only to the pages made with it', function () {
         ->and($css(''))->not->toContain('sv-edition');
     // Out since the first release with editions: what it draws never changes.
     expect(sha1_file(__DIR__.'/../../resources/css/edition-2.css'))->toBe('0aea38f0d4f034b2d55d4b9a68bc5efcd02b32c1');
+});
+
+it('draws a wave as wide and as low as its place, and any other drawing in its own proportions', function () {
+    $draw = fn (string $box) => ($this->draw)('<div data-edition="3"><section><div data-shape="true" data-emblem="'.e((string) json_encode([$box, 128, 13, ['M0 60V120H1200Z', '#003366', 'none', 0]])).'"></div><p>Text</p></section></div>')['html'];
+    expect($draw('0 0 1200 120 none'))->toContain('viewBox="0 0 1200 120" preserveAspectRatio="none" width="128"')
+        ->and($draw('0 0 1200 120'))->toContain('viewBox="0 0 1200 120" width="128"')->not->toContain('preserveAspectRatio');
 });

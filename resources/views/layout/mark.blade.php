@@ -1,4 +1,4 @@
-<svg aria-hidden="true" focusable="false" style="flex:none;vertical-align:middle;margin-inline-end:8px" viewBox="{{ $mark[0] }}" width="{{ $mark[1] }}" height="{{ $mark[2] }}">
+<svg aria-hidden="true" focusable="false" style="flex:none;vertical-align:middle;margin-inline-end:8px" viewBox="{{ \Illuminate\Support\Str::before($mark[0], ' none') }}"{!! str_ends_with($mark[0], ' none') ? ' preserveAspectRatio="none"' : '' !!} width="{{ $mark[1] }}" height="{{ $mark[2] }}">
 @foreach ($mark[3] as $index => $part)
 @php($paintId = 'sv-paint-'.$node['id'].'-'.$index)
 @isset($part[6])

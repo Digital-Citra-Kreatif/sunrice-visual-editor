@@ -13,7 +13,21 @@ export type Loss = {
 /** What became of a link or button: its new text, and the address that got lost, if any. */
 export type Fate = { label: string; kind: 'link' | 'button'; lost: string; reason: 'address' | 'inside' | 'photo' | 'popup' | 'filter' };
 
-export const hard = 'script,template,meta,title,link,style,svg,iframe,object,embed,dialog,form,input,textarea,select,video,audio,canvas,noscript,[role=dialog],[role=alertdialog]';
+export const hard = 'script,template,meta,title,link,style,svg,iframe,object,embed,dialog,input,textarea,select,video,audio,canvas,noscript,[role=dialog],[role=alertdialog]';
+/**
+ * Whether this stays behind with its form. All of a form that is only fields does; of one with a heading of its own
+ * only the fields and their names, for that is a section of the page like any other.
+ */
+export function formed(el: Element): boolean {
+    const form = el.closest('form');
+    if (!form) return false;
+    if (!form.querySelector('h1,h2,h3,h4,h5,h6')) return true;
+    const label = el.closest('label,legend');
+    // One that opens the files of a visitor is drawn as a button. A heading is no name of a field.
+    return !!label && !(label.localName === 'label' ? label.querySelector('input[type=file]') : label.querySelector('h1,h2,h3,h4,h5,h6'));
+}
+/** What an import never takes along. */
+export const barred = (el: Element) => !!el.closest(hard) || formed(el);
 const quiet = '[hidden],[inert],[aria-hidden="true"]';
 const tidy = (text: string | null | undefined) => (text ?? '').replace(/\s+/g, ' ').trim();
 const short = (text: string, limit = 90) => (text.length > limit ? text.slice(0, limit - 1).trimEnd() + '…' : text);
@@ -25,12 +39,12 @@ const goal = (el: Element) => {
     const to = el.localName === 'a' ? straight(el.getAttribute('href') ?? '') : '';
     return to && to !== '#' ? 'to:' + to : '';
 };
-/** The links in a form, wherever they stand in it. */
-export const ways = (form: Element) => Array.from(form.querySelectorAll('a[href]')).filter(link => !link.closest('svg,template,dialog,[role=dialog]') && (tidy(link.textContent) || link.getAttribute('aria-label')));
-/** The words that stand between the fields of a form. */
+/** The links that stay behind with a form, wherever they stand in it. */
+export const ways = (form: Element) => Array.from(form.querySelectorAll('a[href]')).filter(link => formed(link) && !link.closest('svg,template,dialog,[role=dialog]') && (tidy(link.textContent) || link.getAttribute('aria-label')));
+/** The words that stand between the fields of a form, and stay behind with it. */
 export function between(form: Element): Text[] {
     const texts = document.createTreeWalker(form, NodeFilter.SHOW_TEXT), found: Text[] = [];
-    while (texts.nextNode()) if (/[\p{L}\p{N}]/u.test(texts.currentNode.textContent ?? '') && !texts.currentNode.parentElement!.closest('a[href],label,button,select,textarea,script,style,svg,template,dialog,[role=button],[role=dialog]')) found.push(texts.currentNode as Text);
+    while (texts.nextNode()) if (/[\p{L}\p{N}]/u.test(texts.currentNode.textContent ?? '') && formed(texts.currentNode.parentElement!) && !texts.currentNode.parentElement!.closest('a[href],label,button,select,textarea,script,style,svg,template,dialog,[role=button],[role=dialog]')) found.push(texts.currentNode as Text);
     return found;
 }
 
@@ -40,7 +54,7 @@ export function visible(root: ParentNode): (el: Element) => boolean {
     (function walk(node: Node) {
         if (node.nodeType === 3) seen.add(plain(node.textContent));
         else if (node.nodeType !== 1) node.childNodes.forEach(walk);
-        else if (!(node as Element).matches(hard + ',' + quiet)) {
+        else if (!(node as Element).matches(hard + ',' + quiet) && !formed(node as Element)) {
             if (goal(node as Element)) seen.add(goal(node as Element));
             if ((node as Element).localName === 'img') seen.add('src:' + (node as Element).getAttribute('src'));
             node.childNodes.forEach(walk);
@@ -122,6 +136,7 @@ export function lossReport(root: DocumentFragment, indices: WeakMap<Node, number
         if (lost && arrived.has(plain(text))) add('missing', 'link', short(text) + ' → ' + short(lost, 60), el, 'These words are on the page, but this link leads elsewhere. Add it on the canvas.', link);
         else if (arrived.has(plain(text))) add('repeat', 'text', text, el, 'It was in the file twice, so it is on the page once.', cause ?? el);
         else if (cause) add('missing', 'text', text, el, 'The file hides this text. If visitors should read it, add it on the canvas.', cause);
+        else if (link && tidy(link.textContent) === text && /^(?!#$|javascript:)./i.test(link.getAttribute('href')!.trim())) add('missing', 'link', short(text) + ' → ' + short(link.getAttribute('href')!, 60), el, 'Add this link on the canvas.', link);
         else add('missing', 'text', text, el, 'Add this text on the canvas.', el.closest('button,a,p,li') ?? el);
     }
     // What waits for the pointer on a computer and stands there on a phone.
@@ -135,7 +150,7 @@ export function lossReport(root: DocumentFragment, indices: WeakMap<Node, number
         if (i !== undefined && used.images.has(i)) continue;
         if (img.closest('dialog,template,[role=dialog]')) continue;
         if (sketched.has(img)) continue;
-        if (img.closest('form')) add('missing', 'photo', name, img, 'It stood in a form, and forms can’t be imported. Add it on the canvas.');
+        if (formed(img)) add('missing', 'photo', name, img, 'It stood in a form, and forms can’t be imported. Add it on the canvas.');
         else if (i !== undefined && unmatched(i)) add('missing', 'photo', name, img, 'No photo was chosen for it. Go back to Photos and pick one, or add an image on the canvas.');
         else if (i !== undefined && shown.has(img.getAttribute('src'))) add('repeat', 'photo', name, img, 'The same photo is on the page once already.');
         else if (i !== undefined) add('missing', 'photo', name, img, 'The file hides this photo. If visitors should see it, add it on the canvas.');
@@ -170,7 +185,7 @@ export function lossReport(root: DocumentFragment, indices: WeakMap<Node, number
             : 'It has no address. Select it on the canvas, choose Link and say where it leads.');
     }
     for (const el of root.querySelectorAll('button,[role=button]')) {
-        if (fates.has(el) || sketched.has(el) || el.closest('form,dialog,[role=dialog]') || plain(el.textContent)) continue;
+        if (fates.has(el) || sketched.has(el) || formed(el) || el.closest('dialog,[role=dialog]') || plain(el.textContent)) continue;
         const name = named(el);
         add('missing', 'control', name, el, 'Buttons that run a script stay behind. The page works without it.');
     }
