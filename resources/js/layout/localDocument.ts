@@ -148,7 +148,7 @@ export async function localPage(files: File[]): Promise<LocalPage> {
      * `.md\:flex` becomes `.md_x3a_flex`, here and in the page. So no “\” of a class name goes further, and what
      * is checked below reads what the browser reads. Only signs are taken: a “\” before a letter could hide a word.
      */
-    const plainNames = (text: string) => text.replace(/\.((?:[\w-]|\\[0-9a-f]{1,6}[ \t]?|\\[^\sa-z0-9])+)/gi, (raw, name: string) => {
+    const plainNames = (text: string) => text.replace(/(?<!["'])\.((?:[\w-]|\\[0-9a-f]{1,6}[ \t]?|\\(?!\*\/)[^\sa-z0-9])+)/gi, (raw, name: string) => {
         if (!name.includes('\\')) return raw;
         let fit = true;
         const own = name.replace(/\\(?:([0-9a-f]{1,6})[ \t]?|(.))/gi, (_, hex, sign) => {
@@ -157,7 +157,7 @@ export async function localPage(files: File[]): Promise<LocalPage> {
             return letter;
         });
         if (!fit) return raw;
-        const plain = (/^\d/.test(own) ? '_' : '') + own.replace(/[^\w-]/g, sign => '_x' + sign.charCodeAt(0).toString(16) + '_');
+        const plain = (/^-?\d/.test(own) ? '_' : '') + own.replace(/[^\w-]/g, sign => '_x' + sign.charCodeAt(0).toString(16) + '_');
         renamed.set(own, plain);
         return '.' + plain;
     // Tailwind says of what kind its own variables are, as “<length>”. Any kind will do.

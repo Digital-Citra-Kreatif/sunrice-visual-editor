@@ -373,11 +373,14 @@ export function structure(frame: HTMLElement, from: Map<Element, Element>, words
             const outer = (some: Element[]) => some.filter(part => !some.some(other => other !== part && other.contains(part)));
             const placed = (part: Element) => !part.closest('[data-flow],[data-fold]') && boxes.get(part)!.every(look => !look || look.loose);
             const under = outer(parts.filter(other => !later(other) && !other.textContent?.trim() && boxes.get(other)![i]!.z <= own.z && (other.localName === 'img' || drawn(boxes.get(other)![i]!)) && placed(other))), above = outer(over);
-            // All three are placed: they stay on each other, over the frame.
-            if (under.length && above.every(placed)) { inside.after(...under, el, ...above); continue; }
-            const low = (part: Element) => boxes.set(part, boxes.get(part)!.map((look, n) => look && { ...look, z: Math.min(look.z, boxes.get(inside)?.[n]?.z ?? look.z) }) as Looks);
-            for (const part of [...under, el]) low(part);
-            inside.before(...under, el);
+            const moved = [...under, el, ...above], whole = (part: Element) => { for (let up = part.parentElement!; up !== inside.parentElement; up = up.parentElement!) if (boxes.get(up)?.some(look => look?.clip)) return false; return true; };
+            // What stays behind in the frame would be covered by them, and so would words that stand in it as usual.
+            const stays = Array.from(inside.querySelectorAll('*')).some(other => !moved.some(part => part.contains(other) || other.contains(part)) && (other.localName === 'img' || !other.childElementCount && other.textContent?.trim() || boxes.get(other)?.some(look => look && drawn(look)))
+                && moved.slice(0, -above.length).some(part => boxes.get(part)!.some((look, n) => look && boxes.get(other)?.[n] && area(shared(look, boxes.get(other)![n]!)) > 4)));
+            // All three are placed, and nothing cuts them off: they stay on each other, over the frame.
+            if (under.length && !stays && above.every(placed) && moved.every(whole)) { inside.after(...moved); continue; }
+            boxes.set(el, boxes.get(el)!.map((look, n) => look && { ...look, z: Math.min(look.z, boxes.get(inside)?.[n]?.z ?? look.z) }) as Looks);
+            inside.before(el);
         }
         else if (own.z < 0 || own.z < (first(inside)?.z ?? 0) || (own.z === 0 && el.matches('img,[data-shape]'))) inside.before(el); else inside.after(el);
     }
@@ -504,10 +507,11 @@ export function structure(frame: HTMLElement, from: Map<Element, Element>, words
     }
     // A row of links at the top that is gone on a phone, and in no menu. It can be a plain box, which the page has no menu for.
     const seen = (el: Element, i: Turn) => { const look = boxes.get(el)?.[i]; return !!look && !look.faint && look.opacity !== 0 && look.x < measured.page[i]!.width && right(look) > 0 && right(look) - look.x >= 1; };
-    const menus = Array.from(frame.querySelectorAll('[data-menu]')).filter(menu => boxes.get(menu)?.[2]).map(header);
+    const menus = Array.from(frame.querySelectorAll('[data-menu]')).filter(menu => boxes.get(menu)?.[2]);
     const all = Array.from(frame.querySelectorAll('a')), top = (link: Element) => !link.closest('footer') && boxes.get(link)![0]!.y < (header(link) ? 300 : 200);
-    const lost = !measured.page[0] || !measured.page[2] || frame.querySelector('[data-masthead]') ? [] : all.filter(link => goes(link) && link.textContent?.trim() && seen(link, 0) && top(link) && !seen(link, 2)
-        && !menus.some(own => own?.contains(link)) && !all.some(other => other !== link && address(other) === address(link) && (seen(other, 2) || menus.some(own => own?.contains(other)))));
+    // A page with a menu on a phone has another row on purpose for a computer only, like the one above the header.
+    const lost = menus.length || !measured.page[0] || !measured.page[2] || frame.querySelector('[data-masthead]') ? [] : all.filter(link => goes(link) && link.textContent?.trim() && seen(link, 0) && top(link) && !seen(link, 2)
+        && !all.some(other => other !== link && address(other) === address(link) && seen(other, 2)));
     for (const link of folded) boxes.delete(link);
     return { boxes, dropped, folded, twins, gathered, away, lost: lost.length > 1 ? lost : [] };
 }

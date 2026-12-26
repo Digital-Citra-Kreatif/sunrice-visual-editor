@@ -271,7 +271,7 @@ const pages = {
     // The same ways, with nothing to miss: the year, a press, a mark that moves, a copy for a strip, a number that is in the file.
     'script-harmless': {
         css: 'section{padding:40px}',
-        body: `<section><h1>Hello</h1><p>All of it is here</p></section><div class="bar"></div><div class="goods-dots"></div><div data-places="strip"></div><div class="steps"></div><div class="answer"></div><div class="goods"></div><section class="strip"><p>One</p></section><section><p><b data-count="1200">1,200</b> customers</p></section><p>© <span class="year"></span> Company</p><script>document.querySelector(".year").textContent = new Date().getFullYear(); const year = new Date().getFullYear(); document.querySelectorAll(".year").forEach(one => { one.textContent = year; }); document.querySelectorAll("[data-places]").forEach(one => { const make = () => one.replaceChildren(...Array.from({ length: 3 }, (_, i) => { const x = document.createElement("button"); x.setAttribute("aria-label", "Place " + i); return x; })); make(); }); for (const at of [1, 2]) { const step = document.createElement("span"); step.className = "step"; document.querySelector(".steps").appendChild(step); } for (const at of [1, 2]) document.querySelector(".goods-dots").append(dot(at)); gsap.to(".bar", { width: "100%" }); document.querySelector(".bar").style.width = "0"; document.querySelector("a.send")?.addEventListener("click", () => { document.querySelector(".answer").innerHTML = "<p>Thank you</p>"; }); const goods = document.querySelector(".goods"); goods.innerHTML = ""; io.observe(goods); const strip = document.querySelector(".strip"); strip.append(strip.firstChild.cloneNode(true)); document.querySelectorAll("[data-count]").forEach(one => { one.textContent = one.dataset.count; }); document.body.insertAdjacentHTML("beforeend", "<div class=toast></div>");</script>`,
+        body: `<section><h1>Hello</h1><p>All of it is here</p></section><div class="bar"></div><div class="goods-dots"></div><div data-places="strip"></div><div class="steps"></div><div class="answer"></div><div class="goods"></div><section class="strip"><p>One</p></section><section><p><b data-count="1200">1,200</b> customers</p></section><p class="sent"></p><p class="none"></p><section><div class="fill" data-size="90"></div><i class="dot" data-place="1"></i></section><p>© <span class="year"></span> Company</p><script>document.querySelector(".year").textContent = new Date().getFullYear(); const year = new Date().getFullYear(); document.querySelectorAll(".year").forEach(one => { one.textContent = year; }); document.querySelectorAll("[data-places]").forEach(one => { const make = () => one.replaceChildren(...Array.from({ length: 3 }, (_, i) => { const x = document.createElement("button"); x.setAttribute("aria-label", "Place " + i); return x; })); make(); }); for (const at of [1, 2]) { const step = document.createElement("span"); step.className = "step"; document.querySelector(".steps").appendChild(step); } for (const at of [1, 2]) document.querySelector(".goods-dots").append(dot(at)); gsap.to(".bar", { width: "100%" }); document.querySelector(".bar").style.width = "0"; document.querySelector("a.send")?.addEventListener("click", () => { document.querySelector(".answer").innerHTML = "<p>Thank you</p>"; }); const goods = document.querySelector(".goods"); goods.innerHTML = ""; io.observe(goods); const strip = document.querySelector(".strip"); strip.append(strip.firstChild.cloneNode(true)); document.querySelectorAll("[data-count]").forEach(one => { one.textContent = one.dataset.count; }); function send(e) { e.preventDefault(); document.querySelector(".sent").textContent = "Thanks!"; } document.querySelector("form")?.addEventListener("submit", send); const sift = word => { document.querySelector(".none").textContent = "Nothing found"; }; document.querySelector(".find")?.addEventListener("input", e => { sift(e.target.value); }); document.querySelectorAll("[data-size]").forEach(one => { one.style.width = one.dataset.size + "%"; }); document.querySelector(".year").textContent = new Date().getFullYear(); document.body.insertAdjacentHTML("beforeend", "<div class=toast></div>");</script>`,
         check({ unread }) { assert.equal(unread, undefined); },
         widths: [1440],
     },
@@ -303,6 +303,30 @@ const pages = {
             assert.equal(menu.length, 0, at);
             assert.deepEqual(menuless, ['About us', 'Services']);
         },
+    },
+    // A row above the header for a computer only. The page has its menu, so nothing is said.
+    'menu-above': {
+        css: '.above{display:flex;gap:20px}.top{display:flex;gap:30px;padding:20px 40px}.top nav{display:flex;gap:30px}@media (max-width:767px){.top nav{display:none}}@media (max-width:767px){.above{display:none}}',
+        body: '<div class="above"><a href="/help">Support</a><a href="/jobs">Careers</a></div><header class="top"><a href="/">Company</a><nav><a href="/a">About us</a><a href="/s">Services</a><a href="/c">Contact</a></nav></header><section><h1>Hello</h1></section>',
+        check({ menuless, menu, width }) { assert.equal(menuless, undefined); if (width === 390) assert.equal(menu.length, 1); },
+    },
+    // Words that stand in the frame as usual are not covered by its ground, and a cut photo stays cut.
+    'between-words': {
+        css: 'h1{font-size:40px;line-height:50px}.frame{position:relative;height:300px;margin-top:200px}.back{position:absolute;inset:0;background:#223344}.who{position:absolute;right:40px;bottom:0;width:400px;height:440px;z-index:1}.txt{position:relative;color:#ffffff;width:45%;padding:20px}.bar{position:absolute;inset:auto 20px 20px 50%;height:80px;z-index:2;background:#ffffff;padding:20px}.clip{position:absolute;inset:0;overflow:hidden}.clip img{position:absolute;top:-100px;width:100%;height:600px}section{padding:40px}',
+        body: '<section><h1>Hello</h1><div class="frame"><div class="back"></div><img class="who" src="a.png" alt="Someone"><div class="txt"><h2>Left words</h2></div><div class="bar"><b>On it</b></div></div></section><section><p>After</p></section>',
+        check({ same, colors, at }) {
+            same(['Left words', 'After'], { move: 8 });
+            assert.deepEqual(colors([[0.4, 500]]).now.map(near), colors([[0.4, 500]]).was.map(near), at + 'the ground is there');
+            const lit = shot => Array.from({ length: 30 }, (_, n) => shot([[0.03 + n * 0.005, 320], [0.03 + n * 0.005, 330], [0.03 + n * 0.005, 340]])).flat().some(([r]) => r > 150);
+            assert.ok(lit(spots => colors(spots).now), at + 'the words are seen on it');
+        },
+        widths: [1440],
+    },
+    'between-cut': {
+        css: 'h1{font-size:40px;line-height:50px}.frame{position:relative;height:300px;margin-top:200px}.back{position:absolute;inset:0;background:#223344}.who{position:absolute;right:40px;bottom:0;width:400px;height:440px;z-index:1}.txt{position:relative;color:#ffffff;width:45%;padding:20px}.bar{position:absolute;inset:auto 20px 20px 50%;height:80px;z-index:2;background:#ffffff;padding:20px}.clip{position:absolute;inset:0;overflow:hidden}.clip img{position:absolute;top:-100px;width:100%;height:600px}section{padding:40px}',
+        body: '<section><h1>Hello</h1><div class="frame"><div class="clip"><img src="a.png" alt="Ground"></div><img class="who" src="a.png" alt="Someone"><div class="bar"><b>On it</b></div></div></section><section><p>After</p></section>',
+        check({ colors, at }) { assert.deepEqual(colors([[0.3, 230], [0.3, 640]]).now.map(near), colors([[0.3, 230], [0.3, 640]]).was.map(near), at + 'nothing of it stands out of the frame'); },
+        widths: [1440],
     },
     // Someone who stands out of a frame, before its photo and behind the words on it.
     between: {
@@ -574,7 +598,7 @@ try {
             // Many looked up, and then nothing but blanks.
             await open('<h1>Hello</h1>' + Array.from({ length: 100 }, (_, n) => '<div id="s' + n + '"></div>').join('') + '<script>' + Array.from({ length: 100 }, (_, n) => 'v' + n + '=$("#s' + n + '");v' + n + '.style;').join('') + ' '.repeat(16000) + '</script>');
             // Long scripts that look up, write and hand on again and again, by class and by name.
-            for (const code of ['document.querySelector(".a").append(b);', 'var x=document.querySelector(".a");x.forEach(y=>{y.style;run(x)});', 'x.append(y);{', '$("."+g).append(', 'q(".a").insertAdjacentHTML("afterend",z);({', '.a\\:'])
+            for (const code of ['document.querySelector(".a").append(b);', 'var x=document.querySelector(".a");x.forEach(y=>{y.style;run(x)});', 'x.append(y);{', 'var x=document.querySelector(".a");x.style.top=0;', 'function f(){x.append(y)}f();', '$("."+g).append(', 'q(".a").insertAdjacentHTML("afterend",z);({', '.a\\:'])
                 await open('<h1 class="a">Hello</h1><div class="a"></div><p><b data-count="5"></b></p><style>' + (code[0] === '.' ? code.repeat(60000) + 'b{}' : '') + '</style><script>' + code.repeat(400000 / code.length) + '</script>').catch(() => {});
             const took = performance.now() - began;
             return {

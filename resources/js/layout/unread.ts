@@ -110,14 +110,21 @@ const hollow = (el: Element) => !tidy(el.textContent) && !el.querySelector(media
 /** The name of a variable, and not a part of another name. */
 const whole = (name: string) => '(?<![\\w$.])' + name.replaceAll('$', '\\$') + '(?![\\w$])';
 /** Whether this place in a script waits for a press or a key: what it writes then is not on the page that someone opens. */
-function pressed(code: string, at: number): boolean {
+function pressed(code: string, at: number, deep = 0): boolean {
     const waits = /(?:addEventListener\(\s*["'`](?!DOMContentLoaded|load|readystatechange|pageshow)[\w:-]{1,40}["'`]\s*,|\.on(?!load|readystatechange)[a-z]{3,20}\s*=|\.(?:on\(\s*["'`][\w: .-]{1,60}["'`]\s*,|click\(|submit\(|change\())\s*(?:async\s*)?(?:function\b[^{};]{0,80}|\(?[^(){};]{0,60}\)?\s*=>[^{};]{0,300}|)$/;
     if (waits.test(code.slice(Math.max(0, at - 400), at))) return true;
     for (let i = at - 1, open = 0, end = Math.max(0, at - 20000); i >= end; i--) {
         if (code[i] === '}') open++;
         else if (code[i] === '{' && --open < 0) {
             open = 0;
-            if (waits.test(code.slice(Math.max(0, i - 200), i))) return true;
+            const head = code.slice(Math.max(0, i - 200), i);
+            if (waits.test(head)) return true;
+            // A function with a name, that only a press calls: `form.addEventListener('submit', send)`.
+            const own = /(?:function\s+([\w$]{1,40})\s*\([^(){}]{0,100}\)|(?<![\w$.])([\w$]{1,40})\s*=\s*(?:async\s*)?(?:function\s*)?\(?[^(){}=]{0,100}\)?\s*(?:=>)?)\s*$/.exec(head), called = own && (own[1] ?? own[2]);
+            if (!called || deep > 1) continue;
+            const uses: number[] = [];
+            for (const use of code.matchAll(new RegExp(whole(called), 'g'))) if (use.index < i - 200 || use.index > i) { uses.push(use.index); if (uses.length > 8) break; }
+            if (uses.length && uses.length < 9 && uses.every(use => pressed(code, use, deep + 1))) return true;
         }
     }
     return false;
@@ -167,18 +174,19 @@ const still = /(?:^|\.)(?:observe|unobserve|getComputedStyle|contains|removeChil
 const dots = /(?<![a-z])(?:dots?|pagination|pager|bullets?|indicators?|progress|cursor|marker)(?![a-z])/i;
 /** Parts that a script finds by their class, an attribute or their place, and fills. */
 function looked(root: ParentNode, code: string): Slot[] {
-    const found: Slot[] = [], known = new Set<string>();
+    const found: Slot[] = [];
+    let known = 0;
     // `<div data-include="header.html">`: the file says itself what belongs there.
     for (const el of root.querySelectorAll(boxes)) if (found.length < 40 && hollow(el) && Array.from(el.attributes).some(({ name, value }) => /^(?:data-)?(?:\w+-)?(?:include|partial|component|hx-get|load)(?:-\w+)?$|^hx-get$/.test(name) && /^[^\s<>]{1,200}\.html?(?:[?#]|$)/.test(value))) found.push({ el, name: name(el), sure: true });
     for (const hit of code.matchAll(/([\w$]{1,40})\(\s*(["'`])([^\n]{1,120}?)\2/g)) {
-        if (known.size > 300 || found.length > 40) break;
+        if (known > 200 || found.length > 40) break;
         const [all, call, , text] = hit, selector = (call === 'getElementsByClassName' ? '.' + text.trim().replace(/\s+/g, '.') : text).replace(/^(?:html|body)\s+(?:>\s*)?/, '');
         // A part with a name of its own is looked up above.
         if (/^#[\w-]+$/.test(selector) || !/^[.#[\w]/.test(selector) || (!/^(?:querySelector|querySelectorAll|getElementsByClassName|jQuery|\$+)$/.test(call) && !/^[.[]/.test(selector)) || still.test(call)) continue;
         let some: Element[];
         try { some = Array.from(root.querySelectorAll(selector)).slice(0, 200).filter(el => hollow(el) && !el.closest(apartFrom) && !dots.test(el.className + ' ' + el.id)); } catch { continue; }
         if (!some.length) continue;
-        known.add(selector);
+        known++;
         const at = hit.index, from = at + all.length, before = code.slice(Math.max(0, at - 160), at), after = code.slice(from, from + 200), closed = '^\\s*[)\\]]*';
         let how: 'yes' | 'may' | undefined;
         const put = new RegExp(closed + puts).exec(after), one = new RegExp(closed + each).exec(after);
@@ -198,13 +206,22 @@ function looked(root: ParentNode, code: string): Slot[] {
         if (found.length < 40 && hollow(el) && !el.closest(apartFrom) && [el.id, ...el.classList].some(word => word.length > 2 && new RegExp('(?<![\\w$.-])' + literal(word) + '(?![\\w$-])').test(code))) found.push({ el, name: name(el), sure: false });
     return found;
 }
-const name = (el: Element) => el.id || Array.from(el.attributes).find(({ name, value }) => name.startsWith('data-') && /^[\w./-]{2,60}$/.test(value))?.value || el.classList[el.classList.length - 1] || el.localName;
+const name = (el: Element) => el.id || Array.from(el.attributes).find(({ name, value }) => name.startsWith('data-') && /^[\w./-]{2,60}$/.test(value))?.value || Array.from(el.classList).filter(name => !/_x[0-9a-f]{2}_/.test(name)).pop() || el.localName;
 /** Numbers that a script counts up to: the file has nothing there, or 0, and the number in an attribute. */
 function counted(root: ParentNode, code: string): Slot[] {
     if (!/(?:textContent|innerText|innerHTML)\s*=(?!=)|\.(?:text|html)\(\s*[^)\s]|countup/i.test(code)) return [];
-    return Array.from(root.querySelectorAll('*')).filter(el => !el.childElementCount && /^\D{0,3}(?:0(?:[.,]0+)?)?\D{0,3}$/.test(tidy(el.textContent)) && !/\p{L}{2}/u.test(el.textContent ?? '') && !el.closest(apartFrom) && !el.matches(media)
+    // The number of the attribute goes into the text, soon after it was read. A bar that grows to it has no words.
+    const known = new Map<string, boolean>();
+    const told = (name: string) => {
+        if (!known.has(name)) known.set(name, known.size < 40 && Array.from(code.matchAll(new RegExp('(?<![\\w-])' + name + '(?![\\w-])|(?:dataset\\s*\\.\\s*|data\\(\\s*["\'])' + name.slice(5).replace(/-(\w)/g, '-?$1') + '(?!\\w)', 'gi'))).slice(0, 12).some(({ index }) => {
+            const start = Math.max(0, index - 200), near = code.slice(start, index + 1500);
+            return Array.from(near.matchAll(/(?:textContent|innerText|innerHTML)\s*=(?!=)\s*|\.(?:text|html)\(\s*(?!\))|countup/gi)).some(put => !slight(code, start + put.index + put[0].length) && !pressed(code, start + put.index));
+        }));
+        return known.get(name)!;
+    };
+    return Array.from(root.querySelectorAll('*')).filter(el => !el.childElementCount && !dots.test(el.className + ' ' + el.id) && /^\D{0,3}(?:0(?:[.,]0+)?)?\D{0,3}$/.test(tidy(el.textContent)) && !/\p{L}{2}/u.test(el.textContent ?? '') && !el.closest(apartFrom) && !el.matches(media)
         && Array.from(el.attributes).some(({ name, value }) => /^data-[a-z-]{2,30}$/.test(name) && /^\s*[\d.,]{1,15}\s*\D{0,3}$/.test(value) && /[1-9]/.test(value)
-            && !/index|delay|speed|duration|order|step|id$|aos/.test(name) && (code.includes(name) || new RegExp('(?:dataset\\.|data\\(\\s*["\'])' + name.slice(5).replace(/-(\w)/g, '-?$1') + '(?!\\w)', 'i').test(code))))
+            && !/index|delay|speed|duration|order|step|id$|aos|width|height|slide|depth|parallax|offset|scale|opacity|rotate|page|tab/.test(name) && told(name)))
         .map(el => ({ el, name: name(el), sure: true, kind: 'few' as const }));
 }
 /** What a script puts beside or into a part that has something in it already: more cards, or a whole section. */
