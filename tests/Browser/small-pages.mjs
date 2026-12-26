@@ -490,10 +490,14 @@ try {
                 took, slow,
                 windows: await open('<!doctype html>\r\n<h1>Hello</h1>\r\n<style>\r\n.a{}\r\n.b\\:c{}\r\n</style>'),
                 written: await open('<h1>Hello</h1>\n<p style="background:url(&quot;a.png&quot;) \\0">Words</p>'),
+                // Only for paper; and one that is for the screen as soon as it is there.
+                paper: await open('<link rel="stylesheet" media="print" href="https://cdn.example.com/print.css"><h1>Hello</h1>'),
+                late: await open('<link rel="stylesheet" media="print" onload="this.media=\'all\'" href="https://cdn.example.com/print.css"><h1>Hello</h1>'),
                 // These say so too when the page is not measured. A name with “icon” in it is no icon sheet.
                 kit: await open('<style>@import "https://cdn.silicon.example/main.css";</style><h1>Hello</h1>'),
             };
         });
+        assert.deepEqual([said.paper, /“print\.css”/.test(said.late)], ['', true]);
         assert.ok(said.took < 4000 && said.slow.every(text => /^“index\.html”, line 1: /.test(text)), JSON.stringify(said).slice(0, 600));
         assert.match(said.windows, /^“index\.html”, line 5: there is a “\\”/);
         assert.match(said.written, /^“index\.html”: there is a “\\”/);

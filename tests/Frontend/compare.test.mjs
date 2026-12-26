@@ -112,8 +112,15 @@ test('a covered title is named, and one that stands on a photo in the file is no
     drawn[2].inks[2] = drawn[2].boxes[2] = box(20, 660, 200, 30);
     const covered = compare(plan, drawn);
     assert.deepEqual([covered.level, covered.sections], ['check', [{ name: '“Rooms”', why: '“Words 1” and a photo lie over each other on a phone' }]]);
-    plan.spots[2].boxes = every(box(20, 720, 200, 30));
+    plan.spots[2].inks = plan.spots[2].boxes = every(box(20, 720, 200, 30));
     assert.equal(compare(plan, drawn).sections.some(({ why }) => /lie over/.test(why)), false);
+    // The box of the title reaches under the photo in the file, and its letters don't.
+    plan.spots[2].inks = every(box(20, 640, 90, 30));
+    plan.spots[2].boxes = every(box(20, 640, 390, 30));
+    plan.spots[3].boxes = every(box(200, 630, 190, 200));
+    drawn[2].boxes[3] = box(200, 630, 190, 200);
+    drawn[2].inks[2] = box(210, 640, 90, 30);
+    assert.ok(compare(plan, drawn).sections.some(({ why }) => /“Words 1” and a photo lie over each other on a phone/.test(why)));
 });
 
 test('a menu that moved to the other side is not a row that wraps', () => {

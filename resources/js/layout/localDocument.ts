@@ -365,6 +365,8 @@ export async function localPage(files: File[]): Promise<LocalPage> {
         // Fonts and styles of other sites are never fetched. The page falls back to its own.
         const address = sheet.getAttribute('href')?.trim() ?? '';
         if (sheet.localName === 'link' && remote.test(address)) {
+            // One for paper only gives the page no look. Some switch to the screen once they are loaded.
+            if (/^\s*(?:only\s+)?(?:print|speech)\b[^,]*$/i.test(sheet.getAttribute('media') ?? '') && !sheet.hasAttribute('onload')) continue;
             if (fontHosts.test(address)) notes.add('Fonts of ' + address.split('/')[2].slice(0, 60) + ' are not fetched. The page uses fonts of this site.');
             else outside.push(address);
             continue;

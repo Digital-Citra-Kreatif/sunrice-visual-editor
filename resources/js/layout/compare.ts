@@ -316,19 +316,21 @@ export function compare(file: Outline, drawn: Drawn[]): Verdict {
 
     // Words under a photo or under other words, that the file keeps apart.
     const covered = new Map<string, { band: number; at: Set<number> }>();
+    // By the letters: the box of a title can be much wider than its words.
+    const letters = (spot: Spot, at: number) => spot.kind === 'photo' ? spot.boxes[at] : spot.inks?.[at] ?? spot.boxes[at];
     // A photo the file itself writes on is a ground, and may reach further here.
-    const grounds = drawn.map((_, at) => new Set(file.spots.filter(near => near.kind === 'photo' && near.boxes[at] && file.spots.some(other => other.kind === 'text' && other.boxes[at] && shared(other.boxes[at]!, near.boxes[at]!) > 0.5 * area(other.boxes[at]!)))));
+    const grounds = drawn.map((_, at) => new Set(file.spots.filter(near => near.kind === 'photo' && near.boxes[at] && file.spots.some(other => other.kind === 'text' && letters(other, at) && shared(letters(other, at)!, near.boxes[at]!) > 0.5 * area(letters(other, at)!)))));
     drawn.forEach(({ boxes, inks }, at) => inks && file.spots.forEach((spot, n) => {
         const words = inks[n];
         if (spot.kind !== 'text' || spot.shy || !words || !spot.boxes[at] || !(spot.heading || words.height > 24)) return;
         for (const [k, near] of file.spots.entries()) {
             if (grounds[at].has(near)) continue;
-            const [is, was] = [near.kind === 'photo' ? boxes[k] : inks[k], near.boxes[at]];
-            if (k === n || !is || !was || near.shy || shared(words, is) < 0.3 * Math.min(area(words), area(is)) || shared(spot.boxes[at]!, was) > 0.02 * Math.min(area(spot.boxes[at]!), area(was))) continue;
+            const [is, was] = [near.kind === 'photo' ? boxes[k] : inks[k], letters(near, at)], own = letters(spot, at)!;
+            if (k === n || !is || !was || near.shy || shared(words, is) < 0.3 * Math.min(area(words), area(is)) || shared(own, was) > 0.02 * Math.min(area(own), area(was))) continue;
             const why = '“' + short(spot.name, 40) + '” ' + (near.kind === 'photo' ? 'and a photo lie over each other' : 'and other words lie over each other');
-            const own = covered.get(why) ?? { band: spot.band, at: new Set() };
-            own.at.add(at);
-            covered.set(why, own);
+            const known = covered.get(why) ?? { band: spot.band, at: new Set() };
+            known.at.add(at);
+            covered.set(why, known);
             break;
         }
     }));
