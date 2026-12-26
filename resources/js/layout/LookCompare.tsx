@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { compare, type Drawn, type Outline, type Verdict } from './compare';
+import { compare, drawnParts, type Drawn, type Outline, type Verdict } from './compare';
 import { Sample } from './Library';
 import { type Inline, type Section } from './model';
 
@@ -17,17 +17,8 @@ async function settled(root: Element) {
 
 /** The parts of the outline as this drawing of the page has them. */
 function read(root: HTMLElement, plan: Outline, ids: (string | undefined)[]): Drawn {
-    const page = root.querySelector('.sve-sheet')!.getBoundingClientRect();
     const parts = new Map(Array.from(root.querySelectorAll('[data-part]'), el => [el.getAttribute('data-part'), el]));
-    return { length: page.height, boxes: plan.spots.map((_, n) => {
-        const el = ids[n] && parts.get(ids[n]);
-        if (!el || !el.checkVisibility()) return undefined;
-        // A photo that did not load takes its room, and shows nothing.
-        const photo = plan.spots[n].kind === 'photo' ? el.querySelector('img') ?? el : undefined;
-        if (photo instanceof HTMLImageElement && !photo.naturalWidth) return undefined;
-        const own = el.getBoundingClientRect();
-        return own.width >= 1 ? { x: own.x - page.x, y: own.y - page.y, width: own.width, height: own.height } : undefined;
-    }) };
+    return drawnParts(root.querySelector('.sve-sheet')!, plan.spots.map((spot, n) => [spot.kind, ids[n] === undefined ? undefined : parts.get(ids[n])]));
 }
 
 /**

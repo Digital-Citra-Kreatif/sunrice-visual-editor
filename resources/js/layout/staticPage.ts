@@ -2,7 +2,7 @@ import { LayoutHints } from './layoutHints';
 import { drawing, emblem, family, linkIcon } from './brand';
 import { SectionFlow } from './sectionFlow';
 import { readLink } from './links';
-import { barred, between, formed, hard, lossReport, plain, popupsOf, popupWords, straight, visible, ways, type Fate } from './lossReport';
+import { barred, between, formed, hard, lossReport, plain, popupsOf, popupWords, spoken, straight, visible, ways, type Fate } from './lossReport';
 import type { PageSelection } from './pageTransfer';
 import { outline } from './compare';
 import { dress } from './dress';
@@ -264,7 +264,8 @@ export function staticPage(
     const joined = new Map<Element, boolean>();
     /** Words that run on after a bold one or a link, over more than one line: apart, they would lie over each other. */
     function mixed(el: Element): boolean {
-        if (!measured || !holds.test(el.localName) || el.localName === 'p') return false;
+        // The only span beside an icon in a row is a box like any other.
+        if (!measured || el.localName === 'p' || !holds.test(el.localName) && !(el.localName === 'span' && looksOf(el)?.every(look => !look || !/^(inline|none|contents)/.test(look.style.display)))) return false;
         const known = joined.get(el);
         if (known !== undefined) return known;
         const looks = looksOf(el), beside = Array.from(el.children).filter(child => inline.test(child.localName) && !child.querySelector('img,svg'));
@@ -563,7 +564,7 @@ export function staticPage(
         if (measured && card) cards.add(el);
         if (tag === 'button' && !card) {
             if (el.closest('header') && /^(menu|buka menu|tutup)$/i.test(label(el)) && (!measured || burger && burger !== el)) return;
-            if (el.hasAttribute('aria-pressed')) fates.set(el, { label: label(el), kind: 'button', lost: '', reason: 'filter' });
+            if (el.hasAttribute('aria-pressed')) fates.set(el, { label: spoken(el), kind: 'button', lost: '', reason: 'filter' });
         }
         if (measured && !burger && opensMenu(el)) {
             burger = el;
@@ -673,7 +674,7 @@ export function staticPage(
                 target.appendChild(link);
                 return;
             }
-            if (to && !line.matches('a,button')) fates.set(el, { label: label(wrapper), kind: 'link', lost: to, reason: 'inside' });
+            if (to && !line.matches('a,button')) fates.set(el, { label: spoken(wrapper), kind: 'link', lost: to, reason: 'inside' });
             // Separate a currency prefix and unit around a number, never decimal fragments.
             if (tag === 'strong' && el.parentElement?.localName === 'p' && el.childNodes.length === 3) {
                 const [prefix, amount, unit] = Array.from(el.childNodes);
@@ -728,7 +729,7 @@ export function staticPage(
                 if (skin) from.set(next, skin);
             }
             // A link nobody can follow yet keeps its text and look, and says so in the report.
-            if (!to) fates.set(el, { label: label(wrapper), kind: tag === 'a' ? 'link' : 'button', lost: el.getAttribute('href') ?? '', reason: 'address' });
+            if (!to) fates.set(el, { label: spoken(wrapper), kind: tag === 'a' ? 'link' : 'button', lost: el.getAttribute('href') ?? '', reason: 'address' });
         }
         if (el.id && name !== 'a' && !targets.has(el.id)) targets.set(el.id, next);
         if (leaf) {
@@ -916,13 +917,13 @@ export function staticPage(
         const words = sources(el);
         const photos = Array.from(el.querySelectorAll('img'));
         const name = el.getAttribute('aria-label')?.trim() || photos.map(img => img.getAttribute('alt')?.trim()).find(Boolean) || (photos.length ? 'Photo' : 'Icon');
-        if (words.some(i => used.text.has(i))) { if (!to || !works.has(twin(el))) fates.set(el, { label: label(el), kind: el.localName === 'a' ? 'link' : 'button', lost: to || (el.getAttribute('href') ?? ''), reason: 'inside' }); }
+        if (words.some(i => used.text.has(i))) { if (!to || !works.has(twin(el))) fates.set(el, { label: spoken(el), kind: el.localName === 'a' ? 'link' : 'button', lost: to || (el.getAttribute('href') ?? ''), reason: 'inside' }); }
         else if (to && words.length === 0 && !reached.has(to)) fates.set(el, { label: name, kind: 'link', lost: to, reason: 'photo' });
     }
     // Its menu button works there too.
     if (burger) sketched.add(burger);
-    const report = lossReport(root, indices, selection.values, styles, used, fates, id => !selection.fields[id], sketched, link => { const to = address(link); return to && !goals.has(straight(to)) ? to : ''; }, shaped?.away);
-    for (const [link, key] of lostTargets) report.push({ status: 'todo', kind: 'link', what: label(link), where: 'Page',
+    const report = lossReport(root, indices, selection.values, styles, used, fates, id => !selection.fields[id], sketched, link => { const to = address(link); return to && !goals.has(straight(to)) ? to : ''; }, shaped?.away, svg => looksOf(svg)?.find(Boolean));
+    for (const [link, key] of lostTargets) report.push({ status: 'todo', kind: 'link', what: spoken(link), where: 'Page',
         todo: 'It jumped to “#' + key.slice(0, 40) + '”, which isn’t on the new page. Select it on the canvas, choose Link and say where it leads.' });
     const texts = selection.values.map((value, i) => [value, i] as const).filter(([value]) => /[\p{L}\p{N}]/u.test(value));
     const pressed = Array.from(root.querySelectorAll('a,button')).filter(el => label(el) && !barred(el) && sources(el).length > 0);
@@ -937,5 +938,8 @@ export function staticPage(
     const held = popupsOf(root).map(el => popupWords(el));
     const popups: [number, number] = [held.length, held.reduce((sum, words) => sum + words, 0)];
     const plan = known && outline(root, frame, from, shaped?.boxes ?? new Map(), known);
+    const single = [...new Set(plan?.spots.filter(spot => spot.several && !spot.shy).map(spot => spot.name))];
+    if (single.length) report.push({ status: 'todo', kind: 'text', what: single.slice(0, 12).join(' · ') + (single.length > 12 ? ' · and ' + (single.length - 12) + ' more' : ''), where: 'Page',
+        todo: 'Some words in these texts had a colour, size or weight of their own. A text has one look here, so check that it is the one you want.' });
     return { root: out, keep, report, counts, popups, left, plan, styles: [(measured ? plainly : css) + details.join('')], warnings: [...notes].map(([k, n]) => k + ' × ' + n) };
 }

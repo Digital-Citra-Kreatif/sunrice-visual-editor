@@ -18,6 +18,12 @@ minor version may change behaviour; what changes is said here.
 - **The phone menu of an imported page stands beside the logo** and covers no other button there. After a link to a
   place on the same page, one press opens it again.
 - **Image height says why it can't be set** on a photo that fills its place.
+- **The review of an import says more of what differs.** Texts in another colour, size or weight, titles that something
+  covers, content that a script writes, and a stylesheet of another site, such as Bootstrap, are named with their
+  section. A page that misses its stylesheet or its content is never called close to its file.
+- **An imported page is refused less often, and the message says where.** Web fonts and stylesheets that are imported
+  from another site are left out with a note. Other faults are named with file and line, and what to do. Large drawings
+  that stay behind are listed with their section and size.
 - **Approved pages from staging.** `visual-editor:export-layout` writes a published page to a signed file and
   `visual-editor:receive-layout` stores it on another site as a draft that waits for review there. It works
   for imported pages too, with importing itself off. A file that is older than the live page is announced,

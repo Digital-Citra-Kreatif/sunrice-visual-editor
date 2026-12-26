@@ -76,7 +76,7 @@ try {
     assert.match(to('Small print') ?? '', /^#sv-target-/, 'A paragraph with a link in it can still be jumped to.');
     assert.match(listed, /Path to the dunes → \/dunes/, 'A photo that was a link.');
     assert.match(listed, /Everything about booking.*→ \/booking/, 'A link too long to stay one.');
-    for (const text of ['Search a date', 'dusk (2).jpg', 'One icon or drawing without a name', 'Just opened']) assert.ok(listed.includes(text), 'In the list: ' + text);
+    for (const text of ['Search a date', 'dusk (2).jpg', 'One icon or small drawing without a name', 'Just opened']) assert.ok(listed.includes(text), 'In the list: ' + text);
     const hidden = all.report.find(line => line.what === 'Logo for phones');
     assert.equal(hidden?.status, 'missing', 'A photo that only a hidden part has is not a second copy.');
     assert.ok(all.report.some(line => line.kind === 'button' && line.what === 'Talk to the owner'), 'A button in a sentence.');
@@ -115,7 +115,7 @@ try {
     const plain = await convert(undefined), dressed = await convert(undefined, true);
     // Measured, the menu button works and the drawing is drawn, so neither is in the list.
     const extra = plain.report.filter(line => !dressed.report.some(other => other.what === line.what && other.kind === line.kind));
-    assert.deepEqual(extra.map(line => line.what), ['Open menu', 'One icon or drawing without a name']);
+    assert.deepEqual(extra.map(line => line.what), ['Open menu', 'One icon or small drawing without a name']);
     plain.report = plain.report.filter(line => !extra.includes(line));
     assert.equal(dressed.edition, '3');
     for (const part of ['text', 'photos', 'counts', 'report', 'links']) assert.deepEqual(dressed[part], plain[part], 'The look changes nothing of what is on the page: ' + part);

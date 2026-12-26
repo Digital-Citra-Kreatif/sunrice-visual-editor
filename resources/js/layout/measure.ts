@@ -178,6 +178,8 @@ export type Measurement = {
     curtains: Set<Element>;
     /** What is faded away until the pointer is on it. */
     pointed: Set<Element>;
+    /** Parts that take their place in the page, and have nothing in it. */
+    bare: Set<Element>;
 };
 
 /** Classes that say that the page waits for its script. */
@@ -358,7 +360,7 @@ export async function measure(html: string, order: Element[], widths: { phone: n
         })(sheet.cssRules);
         const targets = [...new Set(shows.map(one => one.replace(/:(?:hover|focus-within|focus-visible|focus|active)/g, '').replace(/:(?:is|where)\([\s,]*\)/g, '').trim()))].filter(one => one && !/[\s>+~]$/.test(one));
         const fits = (el: Element, list: string[]) => list.some(one => { try { return el.matches(one); } catch { return false; } });
-        const pointed = new Set<Element>(), dim = new Set<Element>(faint);
+        const pointed = new Set<Element>(), bare = new Set<Element>(), dim = new Set<Element>(faint);
         // Or one of a row is chosen, by a class more, and the same part is seen in only one of the two.
         let steps = 100_000;
         function unchosen(el: Element) {
@@ -492,6 +494,7 @@ export async function measure(html: string, order: Element[], widths: { phone: n
                 const away = (item: Box) => item.x + item.width <= 1 || item.x >= width - 1 || item.y + item.height <= 1;
                 const holder = frames.get(el.parentElement!);
                 if (loose && away(box) && !(holder && away(holder))) { if (!el.closest('main,section')) folded.add(el); return; }
+                if (!loose && box.width > 200 && box.height < 1 && style.visibility === 'visible' && el.checkVisibility()) bare.add(order[Number((el as HTMLElement).dataset.svN)]);
                 if (box.width < 1 || box.height < 1 || style.visibility !== 'visible' || !el.checkVisibility() && style.display !== 'contents') return;
                 const image = el.localName === 'img' ? el as HTMLImageElement : undefined;
                 const parent = el.parentElement ? css(el.parentElement) : undefined;
@@ -612,7 +615,7 @@ export async function measure(html: string, order: Element[], widths: { phone: n
             if (left.size === closed.size) break;
             closed = left;
         }
-        return { looks, page, opened, deep, spoken, woken, asleep, curtains, pointed };
+        return { looks, page, opened, deep, spoken, woken, asleep, curtains, pointed, bare };
     } finally {
         frame.remove();
     }

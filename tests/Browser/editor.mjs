@@ -1001,6 +1001,9 @@ await step('save code that leaves an @if open as typed, say on which line, and u
     await unpaired.waitFor({ state: 'detached' });
     await until('The undo did not bring the hero back', async () => (await onDisk('blocks/hero.blade.php')) === heroCode);
     await codeIs(heroCode);
+    // The page and the file are read again after an undo: what is clicked before that is overtaken by it.
+    await idle();
+    await codeBar.getByText('Read-only').waitFor({ state: 'hidden' });
 });
 
 await step('offer what the template can read where the cursor is on Ctrl+Space, and write it as Blade of its own', async () => {

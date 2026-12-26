@@ -102,7 +102,7 @@ try {
     for (const [name, now] of Object.entries(seen)) assert.ok(Math.abs(now.lengths[1] / now.lengths[0] - 1) < 0.02, 'The picture of the file is as long as the file: ' + name + ' ' + now.lengths);
     assert.deepEqual([seen.stance.h1, seen.stance.ground, seen.stance.on], ['120px', 'rgb(16, 24, 32)', []], 'A look that hangs on a class of the page.');
     assert.match(seen.stance.css, /font-size:[^;]*120px/, 'The new page has it too.');
-    assert.deepEqual(['remote', 'fonts', 'script', 'screen'].map(name => seen[name].unread), ['some', undefined, 'most', undefined]);
+    assert.deepEqual(['remote', 'fonts', 'script', 'screen'].map(name => seen[name].unread?.map(own => own.far)), [[true], undefined, [true], undefined], JSON.stringify(['remote', 'fonts', 'script', 'screen'].map(name => seen[name].unread)));
     assert.ok(seen.screen.note === '10vh' && seen.screen.words.includes('5vh sea'), 'Only the look is changed for the picture.');
     assert.deepEqual(seen.reveal.sight, [true, true, false], 'Parts that wait for scrolling are in the picture, those for the pointer are not.');
     assert.ok(seen.twice.links.includes('/large') || seen.twice.report.some(line => line.includes('Book now → /large')), 'The same words that lead elsewhere: ' + JSON.stringify(seen.twice));
@@ -133,7 +133,7 @@ try {
     assert.ok(seen.logo.without.every(([a, b]) => a + b === 0), 'A logo that became the drawing of its link is there: ' + seen.logo.without);
     assert.match(seen.apart.css, /grid-template-rows:60px [^;]*6\d\dpx/, 'One at the top, one at the bottom: ' + seen.apart.css.match(/grid-template-rows:[^;]*/g));
     assert.equal(seen.units.left, '-9px');
-    assert.equal(seen.icons.unread, 'some', 'Icons of another site are not most of the look.');
+    assert.deepEqual(seen.icons.unread.map(own => own.far), [false], 'Icons of another site are not most of the look.');
     assert.deepEqual(seen.menu.report.filter(line => line.includes('Book')).filter(line => !line.startsWith('repeat')), [], 'The same address written in another way.');
     assert.deepEqual(seen.phone.sight, [false], 'What only a phone shows is not in the picture of the computer.');
     assert.ok(seen.digits.took < 4000, 'A long number: ' + seen.digits.took);
