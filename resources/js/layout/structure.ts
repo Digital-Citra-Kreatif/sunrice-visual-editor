@@ -374,9 +374,17 @@ export function structure(frame: HTMLElement, from: Map<Element, Element>, words
             const placed = (part: Element) => !part.closest('[data-flow],[data-fold]') && boxes.get(part)!.every(look => !look || look.loose);
             const under = outer(parts.filter(other => !later(other) && !other.textContent?.trim() && boxes.get(other)![i]!.z <= own.z && (other.localName === 'img' || drawn(boxes.get(other)![i]!)) && placed(other))), above = outer(over);
             const moved = [...under, el, ...above], whole = (part: Element) => { for (let up = part.parentElement!; up !== inside.parentElement; up = up.parentElement!) if (boxes.get(up)?.some(look => look?.clip)) return false; return true; };
-            // What stays behind in the frame would be covered by them, and so would words that stand in it as usual, or a label on the card.
+            // As they lie in the file, where a frame around one of them can lift it as well.
+            const higher = (one: Element, two: Element, n: number) => {
+                const [a, b] = [one, two].map(part => { while (!from.get(part) && part.parentElement) part = part.parentElement; return from.get(part); });
+                if (!a || !b) return true;
+                const level = (part: Element, beside: Element) => { let z = 0; for (let up: Element | null = part; up && !up.contains(beside); up = up.parentElement) z = measured.looks.get(up)?.[n]?.z || z; return z; };
+                const [z, y] = [level(a, b), level(b, a)];
+                return z > y || z === y && !!(b.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING);
+            };
+            // What lies over one of them in the file and stays behind would be covered: words on its ground, or a label on the card.
             const stays = Array.from(inside.querySelectorAll('*')).some(other => !moved.some(part => part.contains(other) || other.contains(part)) && (other.localName === 'img' || !other.childElementCount && other.textContent?.trim() || boxes.get(other)?.some(look => look && drawn(look)))
-                && moved.some(part => boxes.get(part)!.some((look, n) => { const own = boxes.get(other)?.[n]; return look && own && (!above.includes(part) || own.z > look.z || own.z === look.z && !!(part.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING)) && area(shared(look, own)) > 4; })));
+                && moved.some(part => boxes.get(part)!.some((look, n) => { const own = boxes.get(other)?.[n]; return look && own && area(shared(look, own)) > 4 && higher(other, part, n); })));
             // All three are placed, and nothing cuts them off: they stay on each other, over the frame.
             if (under.length && !stays && above.every(placed) && moved.every(whole)) { inside.after(...moved); continue; }
             boxes.set(el, boxes.get(el)!.map((look, n) => look && { ...look, z: Math.min(look.z, boxes.get(inside)?.[n]?.z ?? look.z) }) as Looks);

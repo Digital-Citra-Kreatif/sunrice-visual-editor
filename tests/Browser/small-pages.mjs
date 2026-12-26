@@ -335,9 +335,9 @@ const pages = {
         check({ colors, at }) { assert.deepEqual(colors([[0.3, 230], [0.3, 640]]).now.map(near), colors([[0.3, 230], [0.3, 640]]).was.map(near), at + 'nothing of it stands out of the frame'); },
         widths: [1440],
     },
-    // Someone who stands out of a frame, before its photo and behind the words on it.
+    // Someone who stands out of a frame, before its photo and behind the words on it. The empty edge of the photo lies over the heading, as in the file.
     between: {
-        css: 'section{position:relative;padding:40px 40px 60px}h1{font-size:40px;line-height:50px}.frame{position:relative;height:300px;margin-top:200px}.back{position:absolute;inset:0;background:#223344}.who{position:absolute;right:40px;bottom:0;width:400px;height:440px;z-index:1}.bar{position:absolute;inset:auto 20px 20px;height:80px;z-index:2;background:#ffffff;padding:20px}',
+        css: 'section{position:relative;padding:40px 40px 60px}h1{font-size:40px;line-height:50px}.frame{position:relative;height:300px;margin-top:200px}.back{position:absolute;inset:0;background:#223344}.who{position:absolute;right:40px;bottom:0;width:400px;height:520px;z-index:1}.bar{position:absolute;inset:auto 20px 20px;height:80px;z-index:2;background:#ffffff;padding:20px}',
         body: '<section><div><h1>Hello</h1><div class="frame"><div class="back"></div><img class="who" src="a.png" alt="Someone"><div class="bar"><h2>With words on it</h2></div></div></div></section><section><p>After</p></section>',
         check({ same, colors, at }) {
             same(['Hello', 'With words on it', 'After']);
