@@ -46,7 +46,9 @@ export function dressedByScript(scripts: string[]): Unread {
 
 const boxes = 'div,ul,ol,main,section,article,aside,nav,header,footer,tbody,table';
 const literal = (text: string) => text.replace(/[^\w-]/g, '\\$&');
-const puts = '\\s*\\??\\.\\s*(?:(?:innerHTML|outerHTML|textContent|innerText)\\s*\\+?=(?!=)|(?:append|prepend|insertBefore|insertAdjacent|replaceChildren|replaceWith)\\w*\\s*\\(|(?:html|text)\\(\\s*(?!\\))|load\\()';
+const puts = '\\s*\\??\\.\\s*(?:(?:innerHTML|outerHTML|textContent|innerText)\\s*\\+?=(?!=)|(?:append|prepend|insertBefore|insertAdjacent|replaceChildren|replaceWith)\\w*\\s*\\(|(?:html|text)\\((?!\\s*\\))|load\\()';
+/** A part found by its id: words from `.text(…)` are often only the answer of a form, which can't be told there. */
+const fills = puts.replace('html|text', 'html');
 /** What only reads, watches, moves or dresses a part. */
 const minds = '\\s*\\??\\.\\s*(?:style|classList|className|dataset|addEventListener|on\\w{1,20}\\s*[(=]|getBoundingClientRect|offset|client|scroll|setAttribute|removeAttribute|hidden|focus|animate|closest|getContext|child|matches|contains|(?:innerHTML|outerHTML|textContent|innerText)(?!\\s*\\+?=(?!=))|(?:html|text)\\(\\s*\\))';
 const makers = '(?:render|mount|fill|draw|build|insert|populate|hydrate|createRoot|createApp)\\w{0,40}\\(';
@@ -68,13 +70,13 @@ function writes(code: string, id: string): 'yes' | 'may' | undefined {
         const before = code.slice(Math.max(0, hit.index - 160), hit.index), from = hit.index + hit[0].length, after = code.slice(from, from + 60);
         const called = '^["\'`]?\\s*\\)*';
         if (new RegExp(called + minds).test(after) || /observe\([^;)]*$/.test(before)) continue;
-        if (new RegExp(called + puts).test(after) || within(before) || /\bel\s*:\s*["'`]?$/.test(before)) return 'yes';
+        if (new RegExp(called + fills).test(after) || within(before) || /\bel\s*:\s*["'`]?$/.test(before)) return 'yes';
         const held = /([\w$]{1,60})\s*[=:]\s*[^=:;\n]{0,80}$/.exec(before)?.[1]?.replaceAll('$', '\\$');
         if (held) {
             // Until the name is given to something else: short names are used again and again.
             const rest = code.slice(from, from + 20000), whole = '(?<![\\w$])' + held + '(?![\\w$])';
             const scope = rest.slice(0, new RegExp(whole + '\\s*=(?![=>])').exec(rest)?.index);
-            const put = scope.search(new RegExp(whole + puts + '|' + makers + '(?:[^;()]|\\([^;()]{0,60}\\)){0,80}?' + whole + '(?![^()]{0,60}\\)\\s*\\{)', 'i')), mind = scope.search(new RegExp(whole + minds + '|observe\\(\\s*' + whole));
+            const put = scope.search(new RegExp(whole + fills + '|' + makers + '(?:[^;()]|\\([^;()]{0,60}\\)){0,80}?' + whole + '(?![^()]{0,60}\\)\\s*\\{)', 'i')), mind = scope.search(new RegExp(whole + minds + '|observe\\(\\s*' + whole));
             if (put >= 0 && (mind < 0 || put < mind)) return 'yes';
             // Looked at first, and then handed to a function that may fill it.
             const handed = new RegExp('(?<!(?:observe|getComputedStyle|contains|removeChild|\\b(?:if|while|switch|for|to|from))\\s{0,9})\\(\\s*' + whole + '\\s*[,)]');

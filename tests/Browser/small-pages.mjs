@@ -256,6 +256,13 @@ const pages = {
         check({ unread }) { assert.ok(unread?.length === 1 && /writes one part that is empty in the file: in “Goods”/.test(unread[0].why), JSON.stringify(unread)); },
         widths: [1440],
     },
+    // The answer of a form is no reason to say that the page can't be judged.
+    'script-answer': {
+        css: 'section{padding:40px}',
+        body: `<section><h1>Hello</h1><p>All of it is here</p></section><section><h2>Write to us</h2><div id="msg"></div></section><script>$("form").on("submit", function () { $("#msg").text("Thanks"); }); $("h1").text( );</script>`,
+        check({ unread }) { assert.ok(!unread?.some(one => one.far), JSON.stringify(unread)); },
+        widths: [1440],
+    },
     'script-held': {
         css: 'section{padding:40px}',
         body: `<section><h1>Hello</h1><p>All of it is here</p></section><section><h2>Goods</h2><ul class="goods"></ul></section><script>const list = document.querySelector(".goods"); list.innerHTML = ""; for (const one of goods) { const li = document.createElement("li"); li.textContent = one; list.appendChild(li); }</script>`,
