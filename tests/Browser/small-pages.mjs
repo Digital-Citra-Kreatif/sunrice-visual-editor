@@ -40,13 +40,14 @@ const pages = {
     },
     // A bold opening, or a link, in a sentence that goes on to another line.
     opening: {
-        css: 'section{padding:60px;background:#ffffff}ul{width:300px}li{margin-top:16px}.note{width:300px;margin-top:30px}.note a{color:#aa3300}.price{margin-top:30px}.price b{font-size:40px}',
-        body: '<section><h1>Why us</h1><ul><li><strong>Known people</strong> who have done this for many years, all over the country</li><li><svg viewBox="0 0 20 20" width="20" height="20"><path d="M2 2h16v16H2z"/></svg><b>Short ways</b> from the first question to the last answer, without waiting</li></ul><div class="note">Read more about it in <a href="https://example.com/terms">our terms</a> before you order anything from us</div><div class="price"><b>200</b> metres</div></section>',
+        css: 'section{padding:60px;background:#ffffff}ul{width:300px}li{margin-top:16px}.note{width:300px;margin-top:30px}.note a{color:#aa3300}.price{margin-top:30px}.price b{font-size:40px}.row{display:flex;gap:12px;width:300px;margin-top:20px}',
+        body: '<section><h1>Why us</h1><div class="row"><svg viewBox="0 0 20 20" width="20" height="20"><path d="M2 2h16v16H2z"/></svg><span><strong>Clear words</strong> about what it costs and when it is ready, from the start</span></div><ul><li><strong>Known people</strong> who have done this for many years, all over the country</li><li><svg viewBox="0 0 20 20" width="20" height="20"><path d="M2 2h16v16H2z"/></svg><b>Short ways</b> from the first question to the last answer, without waiting</li></ul><div class="note">Read more about it in <a href="https://example.com/terms">our terms</a> before you order anything from us</div><div class="price"><b>200</b> metres</div></section>',
         check({ now, at }) {
             const texts = Object.entries(now);
             for (const [name, a] of texts) for (const [other, b] of texts) if (name !== other) assert.ok(Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x) < 3 || Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y) < 5, at + '“' + name + '” lies on “' + other + '”');
             assert.ok(now['Known people who have done this for many years, all over the country'], at + 'one sentence');
             assert.ok(now['Short ways from the first question to the last answer, without waiting'], at + 'one sentence beside its drawing');
+            assert.ok(now['Clear words about what it costs and when it is ready, from the start'], at + 'one sentence in a span of a row');
             assert.equal(now['200'].size, 40, at + 'a large number on one line keeps its look');
         },
     },
@@ -92,6 +93,64 @@ const pages = {
             // There is no free place: the button stands at the end of the name, where it can be pressed.
             if (width === 390) assert.ok(menu[0].y >= 0 && menu[0].y + menu[0].height <= now.Hello.y, at + 'in the header');
         },
+    },
+    // A page whose middle a script writes: the file has nothing there, and the review says so.
+    script: {
+        css: 'section{padding:40px}.note{position:fixed;right:0;bottom:0}',
+        body: '<header><h1>Jobs</h1></header><div id="app"></div><div id="note" class="note"></div><div id="year"></div><footer><p>The end</p></footer><script>const at = id => document.getElementById(id); at("app").innerHTML = "<section><h2>All jobs</h2></section>"; at("note").textContent = "Saved";</script>',
+        check({ unread, now, at }) {
+            assert.equal(unread?.length, 1, at + JSON.stringify(unread));
+            assert.ok(unread[0].far && /writes one part that is empty in the file: “app”/.test(unread[0].why), unread[0].why);
+            assert.ok(!now['All jobs'], 'The script never runs');
+        },
+        widths: [1440],
+    },
+    // One word of a title in red: a text has one look here, so the list names it.
+    accent: {
+        css: 'section{padding:40px}h1{font-size:48px}b{color:#cc0000}',
+        body: '<section><h1>Fresh bread <b>daily</b></h1><p>From six</p></section>',
+        check({ report }) { assert.deepEqual(report.filter(line => /colour, size or weight of their own/.test(line.todo)).map(line => line.what), ['Fresh bread daily']); },
+        widths: [1440],
+    },
+    // The pins of a map, and what waits behind a button: named, but the page is there.
+    pins: {
+        css: 'section{padding:40px}.map{position:relative;height:300px;background:#dddddd}canvas{width:600px;height:300px}',
+        body: '<section><h1>Where we are</h1><div class="map"><canvas id="map"></canvas><div id="pins"></div></div></section><section><h2>Shops</h2><p>All of them</p><div id="more" hidden></div></section><script>document.getElementById("pins").innerHTML = "<b>Here</b>"; document.getElementById("more").innerHTML = "<p>One more</p>";</script>',
+        check({ unread }) { assert.deepEqual(unread?.map(one => one.far), [false]); assert.match(unread[0].why, /“Where we are”/); },
+        widths: [1440],
+    },
+    // Header and footer written by a script of the folder.
+    written: {
+        css: 'section{padding:40px}',
+        head: '<script src="site.js"></script>',
+        files: { 'site.js': 'document.body.insertAdjacentHTML("afterbegin", `<header class="top">Company</header>`);document.body.insertAdjacentHTML("beforeend", "<footer>The end</footer>")' },
+        body: '<main><section><h1>About us</h1><p>Since 1959</p></section></main>',
+        check({ unread }) { assert.match(unread?.[0]?.why ?? '', /^A script \(“site\.js”\) writes the header and footer of this page\./); },
+        widths: [1440],
+    },
+    // The stylesheet of a kit on another site is missing, fonts and icons are not the look.
+    kit: {
+        css: 'section{padding:40px}',
+        head: '<link rel="stylesheet" href="https://cdn.example.com/kit@5/dist/kit.min.css"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap">',
+        body: '<section class="row"><h1 class="display">Rooms</h1><p class="lead">With a view</p></section>',
+        check({ unread, notes }) {
+            assert.deepEqual(unread.map(one => one.far), [true]);
+            assert.match(unread[0].why, /“kit\.min\.css” of cdn\.example\.com/);
+            assert.deepEqual(notes, ['Fonts of fonts.googleapis.com are not fetched. The page uses fonts of this site.']);
+        },
+        widths: [1440],
+    },
+    // Fonts asked for in the stylesheet, and a drawing written into it, are no reason to refuse a page.
+    imports: {
+        css: '@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap");section{padding:40px;background:#ffeedd url("data:image/svg+xml,<svg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 9 9\'><script>alert(1)</script><path d=\'M0 0h9v9z\'/></svg>") no-repeat}h1{color:#aa3300}',
+        base: '',
+        body: '<section><h1>Rooms</h1></section>',
+        check({ same, notes, unread }) {
+            same(['Rooms']);
+            assert.deepEqual(notes, ['Fonts of fonts.googleapis.com are not fetched. The page uses fonts of this site.']);
+            assert.equal(unread, undefined);
+        },
+        widths: [1440],
     },
     // A header that keeps a button on a phone, and one that has the first screen in it.
     menu: {
@@ -200,7 +259,7 @@ try {
     await page.route('**/*', route => route.request().url() === 'https://editor.test/' ? route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }) : route.abort());
     await page.goto('https://editor.test/');
     await page.addScriptTag({ content: outputFiles[0].text.replace('var editor', 'window.editor') });
-    for (const [name, { css, body, check, head = '', files = {}, widths = [1440, 390] }] of Object.entries(pages)) {
+    for (const [name, { css, body, check, base: own = base, head = '', files = {}, widths = [1440, 390] }] of Object.entries(pages)) {
         if (process.argv[2] && process.argv[2] !== name) continue;
         const seen = await page.evaluate(async ([css, body, head, extra, edition, widths]) => {
             const sheet = Object.assign(document.createElement('canvas'), { width: 1200, height: 800 });
@@ -220,7 +279,7 @@ try {
                 frame.style.cssText = 'width:' + width + 'px;height:900px;border:0';
                 document.body.append(frame);
                 const view = frame.contentDocument;
-                view.write(text);
+                view.write(text.replace(/<script[^]*?<\/script>|<link[^>]*>/g, ''));
                 for (const img of view.images) { img.src = sheet.toDataURL(); await img.decode(); }
                 return frame;
             };
@@ -252,7 +311,7 @@ try {
                 one.remove(); two.remove();
             }
             return result;
-        }, [base + css, body, head, files, edition, widths]);
+        }, [own + css, body, head, files, edition, widths]);
         const shots = {};
         if (/colors/.test(String(check))) for (const width of widths) shots[width] = await Promise.all(seen.on[width].html.map(async html => {
             const look = await browser.newPage({ viewport: { width, height: 1200 } });
@@ -287,6 +346,20 @@ try {
             const colors = spots => ({ was: spots.map(([x, y]) => shots[width][0](x, y)), now: spots.map(([x, y]) => shots[width][1](x, y)) });
             check({ ...seen, ...own, width, at, same, colors });
         }
+    }
+    // What can't be read is named: the file, the line, and what to do.
+    for (const [css, says] of Object.entries({
+        '\n\n.a{width:calc(1px)}\n@media (width <= 600px){.a{color:red}}': /^“css\/site\.css”, line 4: there is a “<”.*max-width: 600px/,
+        '/* one\ntwo */\n@import "more.css";': /^“css\/site\.css”, line 3: it loads another stylesheet with @import\. Put a link/,
+        '.a{}\n.md\\:flex{display:flex}': /^“css\/site\.css”, line 2: there is a “\\”/,
+        '.a{}\n/* open': /^“css\/site\.css”, line 2: a comment starts there/,
+    })) {
+        const said = await page.evaluate(async css => {
+            const file = (name, text) => Object.defineProperty(new File([text], name), 'webkitRelativePath', { value: 'site/' + name });
+            return window.editor.localPage([file('index.html', '<!doctype html><link rel="stylesheet" href="css/site.css"><h1>Hello</h1>'), file('css/site.css', css)]).then(() => '', error => error.message);
+        }, css);
+        assert.match(said, says);
+        assert.match(said, /Then choose the folder again\.$/);
     }
     // A frame that is wider than the window, sent by hand, is cut off at its edge.
     if (!process.argv[2]) {

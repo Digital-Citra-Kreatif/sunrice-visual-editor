@@ -596,9 +596,15 @@ its length, the size of each photo, and where each section and its parts stand. 
 pictures beside each other with the sections that differ most first. A page more than 1.5 times as long (or
 under 0.65), with a giant photo, or with sections missing or in another order is announced as one that does
 not look like the file.
-Photos that did not load, or were not in the folder, are missed in their section. A file that gets its look from
-another site or from a script cannot be judged this way, and the review says that instead. What a script adds to
-the page is in neither picture. With **Keep the file’s own CSS** nothing is measured, so nothing is compared.
+Photos that did not load, or were not in the folder, are missed in their section. Words are compared too: another
+colour that nobody takes for the same one, letters a quarter smaller or larger, a much lighter or bolder title, and
+words under a photo or under other words that the file keeps apart. Shades, slides that take turns and names that wrap
+elsewhere are no difference.
+
+What the file gets from elsewhere is in neither picture, so `unread.ts` looks for it in the file: a stylesheet of
+another site, a script that brings the look (classes without a rule), and empty parts that a script names or writes.
+The review then says what is missing, where it comes from and what to do, and never calls the page close. Scripts are
+only read as text for that. Nothing is fetched and no script runs. With **Keep the file’s own CSS** nothing is measured, so nothing is compared.
 
 A button becomes a link without an address, with its photo and text kept; tabs become
 links to their panels, and hidden panels are shown. `lossReport.ts` works out the list from

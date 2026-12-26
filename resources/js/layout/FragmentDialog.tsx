@@ -122,10 +122,11 @@ export function FragmentDialog({ url, inline, disabled, destination }: { destina
                 <button className="sv-paste" disabled={busy} onClick={event => event.currentTarget.focus()}>
                     {busy ? 'Checking fragment…' : 'Focus here and paste HTML with Ctrl + V or ⌘ V'}
                 </button>
-                <p>100 KB combined maximum · 500 parts · 20 levels</p>
-                <p>Use closed, lowercase tags and quoted attributes. Pair a heading with a paragraph, group cards in articles or lists, and use local paths for links. Remove scripts. Simple linked and inline styles are mapped to editable blocks. Use hex colors, pixel lengths and auto-fit grids. Classes and IDs are used only for matching.</p>
-                <p>{Object.keys(inline.images).length ? 'Use local image paths and match them after pasting, or write the name of an image of this page, such as ' : 'No published images available.'}
-                    {Object.keys(inline.images).map(key => <code key={key}>{`<img src="${key}"> `}</code>)}</p>
+                <details><summary>More options</summary>
+                    <p>Up to 100 KB of HTML and CSS together. Scripts stay behind. A heading with a paragraph under it, cards in a list, and links to pages of this site come along best.</p>
+                    <p>{Object.keys(inline.images).length ? 'Images are matched after pasting. Or write the name of an image of this page, such as ' : 'This page has no published images to match with.'}
+                        {Object.keys(inline.images).map(key => <code key={key}>{`<img src="${key}"> `}</code>)}</p>
+                </details>
             </>}
             {error && <p role="alert">{error}</p>}
             <div className="sv-row">

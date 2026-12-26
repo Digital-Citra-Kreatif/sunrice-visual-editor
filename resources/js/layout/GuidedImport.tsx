@@ -183,7 +183,9 @@ export function GuidedImport({ inline, page, opened, disabled, pending, back }: 
                     return layoutRequest<Omit<Proof, 'body' | 'report'>>(inline.importUrl!, body, undefined, '');
                 });
             if (!answer.ticket || !answer.tree?.length) throw Error('Nothing on this page could be imported.');
-            return { ...answer, body: data.body, report: [...notes, ...data.report], counts: data.counts, popups: data.popups, plan: data.plan, html: doc.picture(values, design, data.plan), warnings: [...plain, ...(fonts ?? []), ...doc.notes, ...data.warnings, ...answer.warnings] };
+            // What the converter did on its way is in the pictures and in the list. Only the file's own CSS is told line by line.
+            return { ...answer, body: data.body, report: [...notes, ...data.report], counts: data.counts, popups: data.popups, plan: data.plan, html: doc.picture(values, design, data.plan),
+                warnings: [...plain, ...(fonts ?? []), ...doc.notes, ...(strict ? answer.warnings.filter(note => !/^(Applied in link order|Supported styles only)/.test(note)) : [])] };
         });
         if (result) {
             setRead(false);
@@ -312,7 +314,7 @@ export function GuidedImport({ inline, page, opened, disabled, pending, back }: 
                 })}
                 {!strict && proof.report.length === 0 && <p>Everything in the file came along.</p>}
                 {proof.report.length > 0 && <button type="button" onClick={download}>Save this list as a file</button>}
-                {proof.warnings.length > 0 && <details><summary>Notes on styles · {new Set(proof.warnings).size}</summary>{[...new Set(proof.warnings)].map(line => <p key={line}>{line}</p>)}</details>}
+                {proof.warnings.length > 0 && <details><summary>{strict ? 'Notes on styles' : 'Good to know'} · {new Set(proof.warnings).size}</summary>{[...new Set(proof.warnings)].map(line => <p key={line}>{line}</p>)}</details>}
             </div>
         </div>}
         {at === 2 && proof && unread(proof, verdict) && <label><input type="checkbox" checked={read} disabled={locked} onChange={event => setRead(event.target.checked)}/> {!proof.plan || (verdict && verdict.level !== 'close') ? 'I have compared both pages, and read what is missing and what needs finishing' : 'I have read what is missing and what needs finishing'}</label>}

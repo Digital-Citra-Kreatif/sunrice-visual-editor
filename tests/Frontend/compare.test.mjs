@@ -74,12 +74,59 @@ test('a photo that did not load, or shrank to a dot, is named', () => {
     assert.deepEqual(verdict.sections.map(({ name, why }) => [name, why.split(' and ')[0]]), [['“Dinner”', 'a photo is too small'], ['“Rooms”', 'a photo is missing']]);
 });
 
-test('a file whose look comes from elsewhere is never called close', () => {
+test('a file whose look or content comes from elsewhere is never called close', () => {
     const plan = file();
-    const some = compare({ ...plan, unread: 'some' }, same(plan)), most = compare({ ...plan, unread: 'most' }, same(plan));
-    assert.deepEqual([some.level, most.level], ['check', 'far']);
-    assert.match(some.lines[0], /^Some of the look of your file comes from another site/);
-    assert.match(most.lines[0], /^Most of the look/);
+    const some = compare({ ...plan, unread: [{ far: false, why: 'Icons come from another site.' }] }, same(plan)), most = compare({ ...plan, unread: [{ far: true, why: 'A script writes one part.' }] }, same(plan));
+    assert.deepEqual([some.level, some.lines], ['check', ['Icons come from another site.']]);
+    assert.deepEqual([most.level, most.lines], ['far', ['A script writes one part.']]);
+});
+
+/** The same page, with the letters of its words. */
+const lettered = () => {
+    const plan = file();
+    for (const spot of plan.spots) if (spot.kind === 'text') Object.assign(spot, { looks: every({ color: 'rgb(20, 30, 40)', size: 40, weight: 700 }), inks: spot.boxes, heading: true });
+    return [plan, same(plan).map((page, at) => ({ ...page, looks: plan.spots.map(spot => spot.looks?.[at]), inks: plan.spots.map(spot => spot.inks?.[at]) }))];
+};
+
+test('a title in another colour, size or weight is named', () => {
+    const [plan, drawn] = lettered();
+    assert.equal(compare(plan, drawn).level, 'close');
+    for (const page of drawn) page.looks[2] = { color: 'rgb(250, 250, 250)', size: 24, weight: 400 };
+    assert.deepEqual(compare(plan, drawn), { level: 'check', lines: [], sections: [{ name: '“Rooms”', why: '“Words 1” has another colour, size and weight' }] });
+    // The shade a colour gets so that it can be read, a font that is a little bolder, a rounded size.
+    for (const page of drawn) page.looks[2] = { color: 'rgb(70, 60, 30)', size: 36, weight: 600 };
+    assert.equal(compare(plan, drawn).level, 'close');
+    // A title that is mostly red, and black of itself: the new page gives it one of its two looks, and the list says so.
+    for (const page of drawn) page.looks[2] = { color: 'rgb(220, 20, 30)', size: 40, weight: 700 };
+    assert.equal(compare(plan, drawn).level, 'check');
+    plan.spots[2].base = every({ color: 'rgb(220, 20, 30)', size: 40, weight: 700 });
+    assert.equal(compare(plan, drawn).level, 'close');
+    // A measurement of before knows nothing about letters.
+    for (const page of drawn) delete page.looks;
+    assert.equal(compare(plan, drawn).level, 'close');
+});
+
+test('a covered title is named, and one that stands on a photo in the file is not', () => {
+    const [plan, drawn] = lettered();
+    drawn[2].boxes[3] = box(20, 650, 200, 200);
+    drawn[2].inks[2] = drawn[2].boxes[2] = box(20, 660, 200, 30);
+    const covered = compare(plan, drawn);
+    assert.deepEqual([covered.level, covered.sections], ['check', [{ name: '“Rooms”', why: '“Words 1” and a photo lie over each other on a phone' }]]);
+    plan.spots[2].boxes = every(box(20, 720, 200, 30));
+    assert.equal(compare(plan, drawn).sections.some(({ why }) => /lie over/.test(why)), false);
+});
+
+test('names that wrap otherwise, and slides that take turns, stand where they should', () => {
+    const plan = file();
+    // Six names in the middle of a phone: two rows of three, and three rows of two on the new page.
+    const names = n => [box(20 + (n % 3) * 120, 640 + Math.floor(n / 3) * 40, 90, 20), box(60 + (n % 2) * 160, 640 + Math.floor(n / 2) * 40, 90, 20)];
+    const plenty = { ...plan, spots: [...plan.spots, ...[0, 1, 2, 3, 4, 5].map(n => ({ path: [1, n + 2], kind: 'text', name: 'Name ' + n, band: 1, boxes: every(names(n)[0]) }))] };
+    const drawn = same(plenty).map(page => ({ ...page, boxes: page.boxes.map((own, n) => n > 5 ? names(n - 6)[1] : own) }));
+    assert.deepEqual(compare(plenty, drawn).sections, []);
+    // Four slides on one place, side by side in a row that slides on the new page.
+    const slides = { ...plan, spots: [...plan.spots, ...[0, 1, 2, 3].map(n => ({ path: [1, n + 2], kind: 'photo', name: 'slide', band: 1, shy: true, boxes: every(box(20, 700, 300, 200)) }))] };
+    const row = same(slides).map(page => ({ ...page, boxes: page.boxes.map((own, n) => n > 5 ? box(20 + (n - 6) * 390, 700, 300, 200) : own) }));
+    assert.deepEqual(compare(slides, row).sections, []);
 });
 
 test('photos that did not come along are never called close', () => {

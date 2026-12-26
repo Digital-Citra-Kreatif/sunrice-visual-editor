@@ -30,6 +30,27 @@ export function formed(el: Element): boolean {
 export const barred = (el: Element) => !!el.closest(hard) || formed(el);
 const quiet = '[hidden],[inert],[aria-hidden="true"]';
 const tidy = (text: string | null | undefined) => (text ?? '').replace(/\s+/g, ' ').trim();
+/** The words in it with a space between its parts, as someone reads them: “Service” and “from 200” in one card are two words. */
+export function spoken(el: Node): string {
+    let text = '', apart = false;
+    (function walk(node: Node) {
+        for (const child of node.childNodes) {
+            if (child.nodeType === 3) {
+                const own = child.textContent ?? '';
+                if (!own) continue;
+                text += (apart && text && !/^[\s.,;:!?)%\u2019\u201d]/.test(own) ? ' ' : '') + own;
+                apart = false;
+            } else if (child.nodeType === 1 && !(child as Element).matches('script,style')) {
+                const plain = /^(a|b|strong|em|i|u|s|mark|sup|sub|small|abbr|time)$/.test((child as Element).localName);
+                apart ||= !plain;
+                walk(child);
+                apart ||= !plain;
+            }
+        }
+    })(el);
+    return tidy(text);
+}
+const heard = (el: Element | null | undefined) => el ? spoken(el) : '';
 const short = (text: string, limit = 90) => (text.length > limit ? text.slice(0, limit - 1).trimEnd() + '…' : text);
 export const plain = (text: string | null) => (text ?? '').replace(/\s+/g, '').toLowerCase();
 
@@ -72,7 +93,7 @@ export function visible(root: ParentNode): (el: Element) => boolean {
 }
 
 const inner = (el: Element): ParentNode & Node => el.localName === 'template' ? (el as HTMLTemplateElement).content : el;
-const said = (el: Element) => tidy(Array.from(inner(el).childNodes, node => node.textContent).join(' '));
+const said = (el: Element) => spoken(inner(el));
 /** Popups that hold something. An empty shell a script fills says nothing by itself. */
 export function popupsOf(root: DocumentFragment): Element[] {
     return Array.from(root.querySelectorAll('dialog,[role=dialog],[role=alertdialog],template')).filter(el => !el.parentElement?.closest('dialog,[role=dialog]')
@@ -91,7 +112,7 @@ function where(el: Element): string {
         if (at.localName === 'header' && !at.parentElement?.closest('main,section,article')) return 'Header';
         if (at.localName === 'footer') return 'Footer';
         if (!/^(section|article|aside|main|dialog)$/.test(at.localName)) continue;
-        const heading = tidy(at.querySelector('h1,h2,h3,h4,h5,h6')?.textContent);
+        const heading = heard(at.querySelector('h1,h2,h3,h4,h5,h6'));
         if (heading) return '“' + short(heading, 48) + '”';
     }
     return 'Page';
@@ -107,7 +128,7 @@ function file(path: string | null): string {
 const named = (el: Element) => short(tidy(el.getAttribute('aria-label') || el.getAttribute('title') || el.querySelector('svg title')?.textContent || el.querySelector('img')?.getAttribute('alt')) || (el.querySelector('img') ? 'Photo without a name' : 'Icon without a name'), 80);
 
 export function lossReport(root: DocumentFragment, indices: WeakMap<Node, number>, values: string[], styles: string[],
-    used: { text: Set<number>; images: Set<number> }, fates: Map<Element, Fate>, unmatched: (id: number) => boolean, sketched = new Set<Element>(), elsewhere: (link: Element) => string = () => '', away: Element[] = []): Loss[] {
+    used: { text: Set<number>; images: Set<number> }, fates: Map<Element, Fate>, unmatched: (id: number) => boolean, sketched = new Set<Element>(), elsewhere: (link: Element) => string = () => '', away: Element[] = [], size: (el: Element) => { width: number; height: number } | undefined = () => undefined): Loss[] {
     const found = new Map<string, Loss & { parts: string[] }>();
     // One line for each thing that is gone, not one for each of its words.
     function add(status: Loss['status'], kind: Loss['kind'], what: string, at: Element, todo: string, group?: Element) {
@@ -141,7 +162,7 @@ export function lossReport(root: DocumentFragment, indices: WeakMap<Node, number
     }
     // What waits for the pointer on a computer and stands there on a phone.
     for (const el of away) if (!away.some(other => other !== el && other.contains(el)) && (el.matches('img,svg') || el.querySelector('img,svg') || /[\p{L}\p{N}]/u.test(el.textContent ?? '')))
-        add('todo', el.localName === 'img' ? 'photo' : 'text', el.localName === 'img' ? tidy(el.getAttribute('alt')) || file(el.getAttribute('src')) : short(tidy(el.textContent)) || named(el), el,
+        add('todo', el.localName === 'img' ? 'photo' : 'text', el.localName === 'img' ? tidy(el.getAttribute('alt')) || file(el.getAttribute('src')) : short(spoken(el)) || named(el), el,
             'The file shows this on some screens only under the pointer, or on the card that is chosen. There it isn’t on the page. If visitors should always see it, add it on the canvas.', el.closest('section,header,footer') ?? el);
     const shown = new Set(Array.from(root.querySelectorAll('img')).filter(img => used.images.has(indices.get(img) ?? -1)).map(img => img.getAttribute('src')));
     for (const img of root.querySelectorAll('img')) {
@@ -190,20 +211,20 @@ export function lossReport(root: DocumentFragment, indices: WeakMap<Node, number
         add('missing', 'control', name, el, 'Buttons that run a script stay behind. The page works without it.');
     }
     for (const el of root.querySelectorAll('form')) {
-        const fields = Array.from(el.querySelectorAll('label,[placeholder],[aria-label]'), item => tidy(item.textContent) || item.getAttribute('placeholder') || item.getAttribute('aria-label') || '').filter(Boolean);
+        const fields = Array.from(el.querySelectorAll('label,[placeholder],[aria-label]'), item => spoken(item) || item.getAttribute('placeholder') || item.getAttribute('aria-label') || '').filter(Boolean);
         add('missing', 'form', short(fields.join(', ') || 'Form', 140), el, 'Forms can’t be imported. Link to a page with a form, to WhatsApp or to an email address instead.');
         const todo = 'It stood in a form, and forms can’t be imported. Add it on the canvas if visitors still need it.';
         for (const text of between(el)) add('missing', 'text', tidy(text.textContent), el, todo, el);
-        for (const link of ways(el)) add('missing', 'link', short(tidy(link.textContent) || link.getAttribute('aria-label')!) + ' → ' + short(link.getAttribute('href')!, 60), el, todo, el);
+        for (const link of ways(el)) add('missing', 'link', short(spoken(link) || link.getAttribute('aria-label')!) + ' → ' + short(link.getAttribute('href')!, 60), el, todo, el);
     }
     for (const el of root.querySelectorAll('input:not([type=hidden]),select,textarea')) {
         if (el.closest('form,dialog,[role=dialog],template')) continue;
-        const name = tidy(el.closest('label')?.textContent) || tidy(Array.from(root.querySelectorAll('label[for]')).find(item => el.id && item.getAttribute('for') === el.id)?.textContent)
+        const name = heard(el.closest('label')) || heard(Array.from(root.querySelectorAll('label[for]')).find(item => el.id && item.getAttribute('for') === el.id))
             || el.getAttribute('aria-label') || el.getAttribute('placeholder') || 'Field';
         add('missing', 'form', short(name), el, 'Fields can’t be imported. Link to a page with a form, to WhatsApp or to an email address instead.', el.closest('section,header,footer') ?? root.firstElementChild ?? el);
     }
     for (const el of popupsOf(root)) {
-        const name = tidy(inner(el).querySelector('h1,h2,h3,h4,h5,h6')?.textContent) || el.getAttribute('aria-label') || short(said(el), 60) || 'Popup';
+        const name = heard(inner(el).querySelector('h1,h2,h3,h4,h5,h6')) || el.getAttribute('aria-label') || short(said(el), 60) || 'Popup';
         const photos = inner(el).querySelectorAll('img').length, words = popupWords(el);
         const size = [words && words + (words === 1 ? ' word' : ' words'), photos && photos + (photos === 1 ? ' photo' : ' photos')].filter(Boolean).join(', ');
         add('missing', 'popup', name + (size ? ' (' + size + ')' : ''), el, 'Popups can’t be imported. Put this content on a page of its own and link to it.');
@@ -213,10 +234,13 @@ export function lossReport(root: DocumentFragment, indices: WeakMap<Node, number
         // An icon in a button is named by its button; words drawn in it are not.
         if (sketched.has(el) || el.parentElement?.closest('svg,dialog') || (el.closest('a,button') && !el.querySelector('text'))) continue;
         const text = tidy(el.getAttribute('aria-label') || el.querySelector('title')?.textContent || Array.from(el.querySelectorAll('text'), item => item.textContent).join(' '));
-        if (!text) nameless++;
+        const big = size(el);
+        // A map or an illustration is a part of the page, and no small sign beside words.
+        if (!text && big && Math.min(big.width, big.height) >= 100) add('missing', 'drawing', 'A drawing of ' + Math.round(big.width) + ' × ' + Math.round(big.height) + ' px', el, 'Drawings of this size can’t be imported. Save it as PNG or WebP and add it on the canvas.');
+        else if (!text) nameless++;
         else if (!arrived.has(plain(text))) add('missing', 'drawing', short(text), el, 'Drawings can’t be imported. Upload it as PNG or WebP and add it on the canvas.');
     }
-    if (nameless) add('missing', 'drawing', nameless === 1 ? 'One icon or drawing without a name' : nameless + ' icons and drawings without a name', document.body, 'Drawings can’t be imported. Compare with the original page, and add the ones that say something as PNG or WebP.');
+    if (nameless) add('missing', 'drawing', nameless === 1 ? 'One icon or small drawing without a name' : nameless + ' icons and small drawings without a name', document.body, 'Drawings can’t be imported. Compare with the original page, and add the ones that say something as PNG or WebP.');
     for (const el of root.querySelectorAll('video,audio,canvas')) add('missing', 'video', tidy(el.getAttribute('aria-label')) || file(el.getAttribute('src') ?? el.querySelector('source')?.getAttribute('src') ?? el.localName), el, 'Moving content can’t be imported. Use a photo, or link to the video.');
     for (const el of root.querySelectorAll('iframe,object,embed')) add('missing', 'embed', tidy(el.getAttribute('title')) || 'Embedded content', el, 'Maps and other embedded pages can’t be imported. Link to it instead.');
     return Array.from(found.values(), ({ parts, ...line }) => ({ ...line, what: parts.join(' · ') }));
