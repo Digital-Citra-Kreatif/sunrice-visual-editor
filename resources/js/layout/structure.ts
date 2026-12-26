@@ -383,9 +383,9 @@ export function structure(frame: HTMLElement, from: Map<Element, Element>, words
                 const [z, y] = [level(a, b), level(b, a)];
                 return z > y || z === y && !!(b.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING);
             };
-            // What lies over one of them in the file and stays behind would be covered: words on its ground, or a label on the card.
+            // What lies over one of them in the file and stays behind would be covered: words on its ground, or a label on the card. A placed part that only some screens have would lose its place without them.
             const stays = Array.from(inside.querySelectorAll('*')).some(other => !moved.some(part => part.contains(other) || other.contains(part)) && (other.localName === 'img' || !other.childElementCount && other.textContent?.trim() || boxes.get(other)?.some(look => look && drawn(look)))
-                && moved.some(part => boxes.get(part)!.some((look, n) => { const own = boxes.get(other)?.[n]; return look && own && area(shared(look, own)) > 4 && higher(other, part, n); })));
+                && (boxes.get(other)?.some(look => look?.loose) && boxes.get(other)!.some(look => !look) || moved.some(part => boxes.get(part)!.some((look, n) => { const own = boxes.get(other)?.[n]; return look && own && area(shared(look, own)) > 4 && higher(other, part, n); }))));
             // All three are placed, and nothing cuts them off: they stay on each other, over the frame.
             if (under.length && !stays && above.every(placed) && moved.every(whole)) { inside.after(...moved); continue; }
             boxes.set(el, boxes.get(el)!.map((look, n) => look && { ...look, z: Math.min(look.z, boxes.get(inside)?.[n]?.z ?? look.z) }) as Looks);

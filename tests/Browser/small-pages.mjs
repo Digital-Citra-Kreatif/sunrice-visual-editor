@@ -329,6 +329,13 @@ const pages = {
         check({ colors, at }) { assert.deepEqual(colors([[0.4, 400]]).now.map(near), colors([[0.4, 400]]).was.map(near), at + 'the ground is dark'); },
         widths: [1440],
     },
+    // A label that only a phone has keeps its place beside the photo.
+    'between-phone': {
+        css: 'h1{font-size:40px;line-height:50px}section{padding:40px}.frame{position:relative;height:300px;margin-top:200px}.back{position:absolute;left:0;top:0;width:50%;height:100%;background:#223344}.who{position:absolute;right:52%;bottom:0;width:30%;height:440px;z-index:1}.txt{position:absolute;left:10%;right:5%;bottom:20px;height:90px;z-index:2;background:#ffffff}.lab{position:absolute;display:none;top:20px;width:30%;height:50px;background:#aa0000;color:#ffffff}@media(max-width:767px){.lab{display:block;left:62%}}',
+        body: '<section><h1>Hello</h1><div class="frame"><div class="back"></div><img class="who" src="a.png" alt="Someone"><div class="txt"><h2>Words on it</h2></div><div class="lab"><b>Label</b></div></div></section><section><p>After</p></section>',
+        check({ was, now, at }) { assert.ok(Math.abs(was.Label.x - now.Label.x) <= 8, at + 'the label stands at ' + now.Label.x + ', and in the file at ' + was.Label.x); },
+        widths: [390],
+    },
     // A label on the card is seen on it, on a computer and a phone.
     'between-label': {
         css: 'h1{font-size:40px;line-height:50px}section{padding:40px}.frame{position:relative;height:300px;margin-top:200px}.back{position:absolute;left:0;bottom:0;width:46%;height:300px;background:#223344}.who{position:absolute;left:8%;bottom:0;width:34%;height:420px;object-fit:cover}.bar{position:absolute;left:10%;bottom:20px;width:80%;height:120px;background:#ffffff;padding:20px}.label{position:absolute;right:12%;bottom:40px;width:22%;height:60px;background:#aa0000;color:#ffffff}',
