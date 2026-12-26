@@ -377,7 +377,8 @@ export function structure(frame: HTMLElement, from: Map<Element, Element>, words
             // As they lie in the file, where a frame around one of them can lift it as well.
             const higher = (one: Element, two: Element, n: number) => {
                 const [a, b] = [one, two].map(part => { while (!from.get(part) && part.parentElement) part = part.parentElement; return from.get(part); });
-                if (!a || !b) return true;
+                // A shade that a frame draws itself, or words straight in it, have no place of their own there: then it can't be told.
+                if (!a || !b || a.contains(b) || b.contains(a)) return true;
                 const level = (part: Element, beside: Element) => { let z = 0; for (let up: Element | null = part; up && !up.contains(beside); up = up.parentElement) z = measured.looks.get(up)?.[n]?.z || z; return z; };
                 const [z, y] = [level(a, b), level(b, a)];
                 return z > y || z === y && !!(b.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING);
