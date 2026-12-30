@@ -137,7 +137,7 @@ class InstalledTest extends TestCase
         $this->assertStringContainsString('vendor\/sunrice-visual-editor\/visual-editor.js', $page);
         // Where the code editor's script will be fetched from, when code is first shown.
         $this->assertStringContainsString('vendor\/sunrice-visual-editor\/code-editor.js', $page);
-        $this->assertStringContainsString('Visual editor', $page);
+        $this->assertStringContainsString('Template code (for developers)', $page);
     }
 
     public function test_a_page_is_marked_for_the_editor_and_for_nobody_else(): void
