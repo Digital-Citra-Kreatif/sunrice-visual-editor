@@ -307,6 +307,7 @@ export function CanvasTools({ stage, node, siblings, device, scale, move, patch,
                 else if (result?.space !== undefined && side !== undefined) space(side, result.space);
                 focus();
             }}>
+            {visible && point && <div className="sv-selected" style={{ left: point.left, top: point.top, width: box!.rect.width, height: box!.rect.height }}/>}
             {visible && point && siblings.length > 1 && <button type="button" style={{ left: Math.max(0,point.left), top: Math.max(0,point.top-26) }}
                 aria-label="Drag to reorder" title="Drag among siblings · all widths · Alt + ↑ or ↓"
                 onPointerDown={e => begin(e,false)} onClick={e => { if (!e.detail) focus(); }}>⠿</button>}

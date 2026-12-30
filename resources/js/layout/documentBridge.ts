@@ -2,9 +2,11 @@
 // Only the parent can supply the private port, and only plain text leaves it.
 function bridge() {
     window.addEventListener('message', function connect(event) {
-        if (event.source !== window.parent || event.data !== 'sunrice-edit' || event.ports.length !== 1) return;
+        if (event.source !== window.parent || event.data?.kind !== 'sunrice-edit' || event.ports.length !== 1) return;
         window.removeEventListener('message', connect);
         const port = event.ports[0];
+        // The panel's colour for a line on the page: this frame can't read it itself.
+        const mark = String(event.data.mark);
         const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_COMMENT);
         const nodes = new Map<Node, number>();
         const blocks = new Map<number, Node>();
@@ -42,7 +44,9 @@ function bridge() {
             field.style.cssText =
                 'font:inherit!important;color:inherit!important;letter-spacing:inherit!important;display:' +
                 (single ? 'block' : 'inline') +
-                '!important;margin:0!important;padding:0!important;border:none!important;position:static!important;background:transparent!important;outline:2px solid #00886e!important;outline-offset:3px!important;white-space:pre-wrap!important;-webkit-user-modify:read-write-plaintext-only!important';
+                '!important;margin:0!important;padding:0!important;border:none!important;position:static!important;background:transparent!important;outline:2px solid ' +
+                mark +
+                '!important;outline-offset:3px!important;white-space:pre-wrap!important;-webkit-user-modify:read-write-plaintext-only!important';
             field.textContent = before;
             node.parentElement.replaceChild(field, node);
             current = field;
