@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Cards, Element, edition, presentation } from './Canvas';
 import { pictureOf } from './pictures';
 import { resolved, presets, preset, upgrade, type Inline, type Section } from './model';
+import { t } from '../lib/i18n.ts';
+import { words } from './styleEdit';
 
 export function Sample({ node, inline, at }: { node: Section | Section[]; inline: Inline; /** Drawn for a screen this wide, whatever room there is. */ at?: number }) {
     const sample = useRef<HTMLDivElement>(null);
@@ -20,7 +22,7 @@ export function Sample({ node, inline, at }: { node: Section | Section[]; inline
         if (item.type === 'image' && item.field) {
             const image = pictureOf(inline, item.field);
             return <figure key={item.id}>{image?.id === item.media
-                ? <img src={image.url} alt={item.decorative ? '' : item.alt ?? image.alt} /> : <p>Image changed. Reload before importing.</p>}</figure>;
+                ? <img src={image.url} alt={item.decorative ? '' : item.alt ?? image.alt} /> : <p>{t('Image changed. Reload before importing.')}</p>}</figure>;
         }
         const Heading = item.type === 'card' ? 'h3' : item.type === 'hero' || item.type === 'article-header' ? 'h1' : 'h2';
         const Tag = item.type === 'card' ? 'article' : 'section';
@@ -41,12 +43,12 @@ export function Library({ inline, room, insert }: { inline: Inline; room: number
     const [open, setOpen] = useState(false);
     const [version, setVersion] = useState<1 | 2>(2);
     return <>
-        <button aria-haspopup="dialog" className="sv-library-open" onClick={() => { setOpen(true); dialog.current?.showModal(); }}>＋ Sections</button>
-        <dialog ref={dialog} className="sv-library" aria-label="Section library" onClose={() => setOpen(false)}>
-            <div className="sv-row"><h2>Section library</h2><button onClick={() => dialog.current?.close()}>Close</button></div>
-            <div className="sv-row">Adds a copy of its own under the selected section.
-                <select aria-label="Preset version" value={version} onChange={e => setVersion(e.target.value === '1' ? 1 : 2)}>
-                    <option value="2">Version 2</option><option value="1">Version 1</option>
+        <button aria-haspopup="dialog" className="sv-library-open" onClick={() => { setOpen(true); dialog.current?.showModal(); }}>{t('＋ Sections')}</button>
+        <dialog ref={dialog} className="sv-library" aria-label={t('Section library')} onClose={() => setOpen(false)}>
+            <div className="sv-row"><h2>{t('Section library')}</h2><button onClick={() => dialog.current?.close()}>{t('Close')}</button></div>
+            <div className="sv-row">{t('Adds a copy of its own under the selected section.')}
+                <select aria-label={t('Look of this block')} value={version} onChange={e => setVersion(e.target.value === '1' ? 1 : 2)}>
+                    <option value="2">{t('Version 2')}</option><option value="1">{t('Version 1')}</option>
                 </select>
             </div>
             <div className="sv-catalog">{open && (Object.keys(presets) as (keyof typeof presets)[]).map(type => {
@@ -55,8 +57,8 @@ export function Library({ inline, room, insert }: { inline: Inline; room: number
                 return <div key={type}>
                     <Sample node={node} inline={inline}/>
                     <div className="sv-row"><strong>{presets[type][0]}</strong>
-                        <button className="sv-primary" aria-label={'Insert ' + presets[type][0]} disabled={full}
-                            onClick={() => { dialog.current?.close(); insert(preset(type, version)); }}>{full ? 'Limit reached' : 'Insert'}</button>
+                        <button className="sv-primary" aria-label={t('Insert :name', { name: presets[type][0] })} disabled={full}
+                            onClick={() => { dialog.current?.close(); insert(preset(type, version)); }}>{full ? t('Limit reached') : t('Insert')}</button>
                     </div>
                 </div>;
             })}</div>
@@ -72,23 +74,23 @@ export function Upgrade({ node, inline, apply }: { node: Section; inline: Inline
     const conflict = node.spacing === 'compact';
     const next = upgrade(node, choice !== 'replace');
     return <>
-        <p>Version {node.version} · Pinned to this copy</p>
+        <p>{t('Version :number · This copy keeps it until you upgrade it', { number: node.version! })}</p>
         {node.version === 1 && <>
-            <button aria-haspopup="dialog" onClick={() => { choose(''); dialog.current?.showModal(); }}>Preview upgrade</button>
-            <dialog ref={dialog} className="sv-library" aria-label="Preview upgrade">
-                <h2>{definition[0]} · Upgrade this copy</h2>
-                <p>{definition[3]}. Desktop spacing changes from normal to roomy by default. Text, bindings and responsive overrides stay in place.</p>
-                {node.hidden && <p>This section will remain hidden.</p>}
-                {conflict && <label>Spacing conflict <select value={choice} onChange={e => choose(e.target.value)}>
-                    <option value="">Choose spacing</option><option value="keep">Keep compact</option><option value="replace">Use roomy</option>
+            <button aria-haspopup="dialog" onClick={() => { choose(''); dialog.current?.showModal(); }}>{t('Preview upgrade')}</button>
+            <dialog ref={dialog} className="sv-library" aria-label={t('Preview upgrade')}>
+                <h2>{definition[0]} · {t('Upgrade this copy')}</h2>
+                <p>{definition[3]} {t('Its spacing on a desktop goes from normal to roomy. Texts, content from the CMS and settings for tablet and phone stay as they are.')}</p>
+                {node.hidden && <p>{t('This section will remain hidden.')}</p>}
+                {conflict && <label>{t('Other settings decide the spacing')}{' '}<select value={choice} onChange={e => choose(e.target.value)}>
+                    <option value="">{t('Choose spacing')}</option><option value="keep">{t('Keep compact')}</option><option value="replace">{t('Use roomy')}</option>
                 </select></label>}
                 <div className="sv-catalog">{[node,next].map(item => <div key={item.version}>
-                    <strong>{item.version === 1 ? 'Before' : 'After'} · v{item.version} · {item.spacing}</strong>
+                    <strong>{item.version === 1 ? t('Before') : t('After')} · {t('Version :number', { number: item.version! })} · {words[item.spacing]}</strong>
                     <Sample node={item} inline={inline}/>
                 </div>)}</div>
                 <div className="sv-row">
-                    <button onClick={() => dialog.current?.close()}>Cancel</button>
-                    <button className="sv-primary" disabled={conflict && !choice} onClick={() => { dialog.current?.close(); apply(next); }}>Apply version 2</button>
+                    <button onClick={() => dialog.current?.close()}>{t('Cancel')}</button>
+                    <button className="sv-primary" disabled={conflict && !choice} onClick={() => { dialog.current?.close(); apply(next); }}>{t('Apply version 2')}</button>
                 </div>
             </dialog>
         </>}

@@ -25,15 +25,15 @@ final readonly class RequestLayoutReview
         $draft = Revisions::get($scope, $revision);
         abort_unless($draft !== null && $draft->actor === Scope::actor($user), 404);
         // A draft from before such a page was refused.
-        abort_unless(Editions::single(Revisions::tree($draft, $scope)), 422, SaveLayoutDraft::MIXED);
+        abort_unless(Editions::single(Revisions::tree($draft, $scope)), 422, SaveLayoutDraft::mixed());
         $reviewers = array_values(array_diff($scope->reviewers, [$draft->actor]));
-        abort_if($reviewers === [], 422, 'Nobody else can review this page yet. Ask your developer to add another reviewer.');
+        abort_if($reviewers === [], 422, __('Nobody else can review this page yet. Ask your developer to add another reviewer.'));
         $active = Releases::selected($scope);
         // One that is published but not shown has to be approved again.
-        abort_if($active?->revision === $revision && $this->live->now($scope, $active)['state'] !== LiveLayout::ORIGINAL, 409, 'This version is live already. Change something first, then request a review.');
+        abort_if($active?->revision === $revision && $this->live->now($scope, $active)['state'] !== LiveLayout::ORIGINAL, 409, __('This version is live already. Change something first, then request a review.'));
         DB::transaction(static function () use ($scope, $draft, $revision, $reviewers, $name): void {
             // Under a lock: cleaning up old copies can't take the draft away in between.
-            abort_unless(Revisions::head($scope, $draft->actor, $draft->workspace)->where('revision', $revision)->lockForUpdate()->exists(), 409, 'Save and request review for the current draft.');
+            abort_unless(Revisions::head($scope, $draft->actor, $draft->workspace)->where('revision', $revision)->lockForUpdate()->exists(), 409, __('There is a newer draft than this one. Save it, then request a review.'));
 
             // Stored in whole seconds, and the last one sent is the one that counts.
             $last = Versions::sent($scope, $draft->actor, $draft->workspace);

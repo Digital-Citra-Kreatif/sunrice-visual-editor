@@ -29,11 +29,11 @@ final class Releases
     public static function obstacle(Scope $scope): ?string
     {
         return match (true) {
-            ! Access::enabled() => 'The visual editor is switched off for this site.',
-            config('sunrice-visual-editor.layout_activation') !== true => 'Publishing from here is switched off for this site.',
-            config('sunrice-visual-editor.layout.verified_host') !== $scope->host => 'This address is not the one set up for publishing.',
-            self::production() && config('sunrice-visual-editor.layout_production') !== true => 'Publishing from here is not switched on for this live site.',
-            SunriceBridge::layoutStylesBlocked() => 'The site’s security policy blocks the layout’s styles.',
+            ! Access::enabled() => __('The visual editor is switched off for this site.'),
+            config('sunrice-visual-editor.layout_activation') !== true => __('Publishing from here is switched off for this site.'),
+            config('sunrice-visual-editor.layout.verified_host') !== $scope->host => __('This address is not the one set up for publishing.'),
+            self::production() && config('sunrice-visual-editor.layout_production') !== true => __('Publishing from here is not switched on for this live site.'),
+            SunriceBridge::layoutStylesBlocked() => __('The site’s security policy blocks the layout’s styles.'),
             default => null,
         };
     }
@@ -42,12 +42,12 @@ final class Releases
     public static function refusal(Scope $scope): ?string
     {
         return self::obstacle($scope) ?? match (true) {
-            ! in_array(DB::connection()->getDriverName(), self::DATABASES, true) => 'Publishing from here doesn’t support this site’s database.',
-            self::rendererVersion() === null => 'The version name of this site’s design is missing from its settings.',
-            SunriceBridge::layoutCacheForeign() => 'The site keeps whole pages in a way that would go on showing the old layout.',
+            ! in_array(DB::connection()->getDriverName(), self::DATABASES, true) => __('Publishing from here doesn’t support this site’s database.'),
+            self::rendererVersion() === null => __('The version name of this site’s design is missing from its settings.'),
+            SunriceBridge::layoutCacheForeign() => __('The site keeps whole pages in a way that would go on showing the old layout.'),
             // What the preflight found right may have changed since.
             self::production() && Preflight::application() !== [] => Preflight::application()[0],
-            ! self::supportsRateLimiter() => 'The site can’t limit how often people try, because its cache doesn’t keep that count.',
+            ! self::supportsRateLimiter() => __('The site can’t limit how often people try, because its cache doesn’t keep that count.'),
             default => null,
         };
     }

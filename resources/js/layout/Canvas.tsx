@@ -5,6 +5,7 @@ import { deviceAt, paint } from './paint';
 import { CanvasTools } from './CanvasTools';
 import { publishedCards, mobileLinks, resolved, insertSibling, inherited, type Change, type Inline, type Picture, type Section, type Size } from './model';
 import { pictureOf } from './pictures';
+import { t } from '../lib/i18n.ts';
 
 type Props = {
     tree: Section[];
@@ -35,7 +36,7 @@ function Copy({ tag: Tag, value, locked, apply, editing, attrs }: {
     const ref = useRef<HTMLHeadingElement & HTMLParagraphElement & HTMLLIElement>(null);
     const [active, setActive] = useState(false);
     const caption = Tag === 'p' || Tag === 'figcaption' || Tag === 'li';
-    const label = caption ? 'Caption' : 'Heading';
+    const label = caption ? t('Caption') : t('Heading');
     const cancelled = useRef(false);
     useLayoutEffect(() => {
         const element = ref.current!;
@@ -55,8 +56,8 @@ function Copy({ tag: Tag, value, locked, apply, editing, attrs }: {
         setActive(true);
     }
     return <Tag {...attrs} ref={ref} tabIndex={0} role={active ? 'textbox' : undefined}
-        data-locked={!!locked} data-placeholder={locked ? 'Published field' : 'Add ' + label.toLowerCase()}
-        aria-label={active || !value ? label : undefined} title={locked ? 'Published field · Edit in CMS' : 'Double-click or press Enter to edit'}
+        data-locked={!!locked} data-placeholder={locked ? 'Published field' : caption ? t('Add a caption') : t('Add a heading')}
+        aria-label={active || !value ? label : undefined} title={locked ? t('Published field · Edit in CMS') : t('Double-click or press Enter to edit')}
         contentEditable={active ? 'plaintext-only' : false} onDoubleClick={begin}
         onDrop={event => event.preventDefault()}
         onKeyDown={event => {
@@ -105,7 +106,7 @@ export function edition(node: Section) {
 
 /** Where an image can't be drawn: why. */
 function Missing({ image }: { image: Picture | null | undefined }) {
-    return image === null ? 'This image is no longer in the media library. Choose another.' : 'Choose an image';
+    return image === null ? t('This image is no longer in the media library. Choose another.') : t('Choose an image');
 }
 
 type FragmentProps = { node: Section; inline: Inline; editor?: Props; sampleWidth?: number };
@@ -116,8 +117,8 @@ const containers = ['div', 'header', 'footer', 'aside', 'nav', 'main', 'section'
 function MobileMenu({ nodes, inline }: { nodes: Section[]; inline: Inline }) {
     const links = mobileLinks(nodes, inline);
     return links.length ? <details className="sv-menu" onClick={event => event.stopPropagation()}>
-        <summary aria-label="Menu"><span aria-hidden="true"/></summary>
-        <nav aria-label="Menu">{links.map(item => <a key={item.id}>{item.label}</a>)}</nav>
+        <summary aria-label={t('Menu')}><span aria-hidden="true"/></summary>
+        <nav aria-label={t('Menu')}>{links.map(item => <a key={item.id}>{item.label}</a>)}</nav>
     </details> : null;
 }
 
@@ -198,7 +199,7 @@ export function Element({ node, inline, editor, sampleWidth }: FragmentProps) {
             apply={text => editor.patch(node.id, { [field]: text })}/> : <Tag {...attrs}>{node[field]}</Tag>;
     }
     if (node.shape) return <div {...attrs} aria-hidden={editor ? undefined : true} tabIndex={editor ? -1 : undefined}>{node.emblem && <Mark raw={node.emblem}/>}</div>;
-    if (node.menu) return <div {...attrs} tabIndex={editor ? -1 : undefined}><button type="button" tabIndex={-1} aria-label="Menu"><span aria-hidden="true"/></button></div>;
+    if (node.menu) return <div {...attrs} tabIndex={editor ? -1 : undefined}><button type="button" tabIndex={-1} aria-label={t('Menu')}><span aria-hidden="true"/></button></div>;
     if (node.fold && node.children.length > 1 && !node.children[0].hidden && !leads(node.children[0])) {
         // On the canvas it opens for as long as something in it is selected, so that all of it can be edited.
         const open = node.fold === 'open' || (!!editor && holds(node, editor.selected));
@@ -288,9 +289,9 @@ export function Canvas(props: Props) {
     }}>
         {current && !props.active && <CanvasTools node={current} device={deviceAt(width, inline.widths)}
             {...{ stage, siblings, focus, inspect, scale, move, patch, tree, inline, width, size }} />}
-        <div className="sv-stage" ref={stage} aria-label="Editable canvas">
+        <div className="sv-stage" ref={stage} aria-label={t('Editable canvas')}>
             <div style={{ width, zoom: scale, margin: 'auto' }}>
-                <div className="sve-layout sve-inline-page"><div className="sve-sheet">{tree.length ? tree.map(render) : <p className="sv-empty">This page is empty. Add a section to start.</p>}</div></div>
+                <div className="sve-layout sve-inline-page"><div className="sve-sheet">{tree.length ? tree.map(render) : <p className="sv-empty">{t('This page is empty. Add a section to start.')}</p>}</div></div>
             </div>
         </div>
     </div>;

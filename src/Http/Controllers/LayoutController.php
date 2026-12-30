@@ -7,6 +7,7 @@ namespace Sunrice\VisualEditor\Http\Controllers;
 use Closure;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\QueryException;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -300,7 +301,7 @@ final readonly class LayoutController
     public function save(Request $request, SaveLayoutDraft $save): Response
     {
         [$scope, $user] = $this->identity($request);
-        abort_if(strlen($request->getContent()) > 300000, 413, SaveLayoutDraft::TOO_LARGE);
+        abort_if(strlen($request->getContent()) > 300000, 413, SaveLayoutDraft::tooLarge());
         // Read literal text before TrimStrings and ConvertEmptyStringsToNull.
         // For binary imports the envelope also lives exclusively in these bytes.
         $binary = $request->header('Content-Type') === 'application/octet-stream';
@@ -360,7 +361,7 @@ final readonly class LayoutController
         [$scope, $user] = $this->identity($request);
         abort_unless(FragmentImport::enabled($request) && Scope::writable() && $scope->designer($user), 403);
         abort_unless($request->header('Content-Type') === 'text/plain', 415);
-        abort_if((int) $request->header('Content-Length') > 100000, 413, 'This HTML is too large to import. The limit is 100 KB: import it in parts.');
+        abort_if((int) $request->header('Content-Length') > 100000, 413, __('This HTML is too large to import. The limit is 100 KB: import it in parts.'));
         $actor = Scope::actor($user);
         $started = hrtime(true);
         $outcome = 'rejected';
@@ -381,21 +382,24 @@ final readonly class LayoutController
                 return response()->json($report);
             }
             $tree = $registry->validate($report['tree'], $scope->fields);
-            abort_unless(Editions::single($tree), 422, SaveLayoutDraft::MIXED);
-            abort_if(strlen(json_encode($tree, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)) > SaveLayoutDraft::LIMIT, 413, 'This page is too large to import. Import it in parts.');
+            abort_unless(Editions::single($tree), 422, SaveLayoutDraft::mixed());
+            abort_if(strlen(json_encode($tree, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)) > SaveLayoutDraft::LIMIT, 413, __('This page is too large to import. Import it in parts.'));
             $dependencies = $renderer->dependencies($tree, $fields);
             $confirm = $request->header('X-Confirm-Import');
             $ticket = $confirm === null ? ['f5ed1700'.substr((string) Str::uuid(), 8), (string) now()->addMinutes(3)->timestamp] : explode('.', $confirm, 3);
-            abort_unless(isset($ticket[1]) && Str::isUuid($ticket[0]) && ctype_digit($ticket[1]) && (int) $ticket[1] >= now()->timestamp, 409,
-                'The review was open for more than three minutes. Review the page again, then create the draft.');
+            if (! isset($ticket[1]) || ! Str::isUuid($ticket[0]) || ! ctype_digit($ticket[1]) || (int) $ticket[1] < now()->timestamp) {
+                $this->reviewAgain(__('The review was open for more than three minutes. Review the page again, then create the draft.'));
+            }
             [$workspace,$expires] = $ticket;
             $signature = hash_hmac('sha256', serialize(['layout-import', $workspace, $expires, $actor, $scope->key(), $html, $report, $dependencies]), app('encrypter')->getKey());
             if ($confirm === null) {
                 $outcome = 'preview';
 
-                return response()->json(['tree' => $tree, 'warnings' => $report['warnings'], 'count' => $report['count'], 'ticket' => "$workspace.$expires.$signature"]);
+                return response()->json(['tree' => $tree, 'warnings' => $report['warnings'], 'general' => $report['general'], 'count' => $report['count'], 'ticket' => "$workspace.$expires.$signature"]);
             }
-            abort_unless(hash_equals($signature, $ticket[2] ?? ''), 409, 'The page or its photos changed since the review. Review the page again, then create the draft.');
+            if (! hash_equals($signature, $ticket[2] ?? '')) {
+                $this->reviewAgain(__('The page or its photos changed since the review. Review the page again, then create the draft.'));
+            }
             // Stable across a lost acknowledgement and unique to this copy.
             array_walk_recursive($tree, static function (&$value, $key) use ($workspace) {
                 if ($key === 'id' && is_string($value)) {
@@ -403,7 +407,9 @@ final readonly class LayoutController
                 }
             });
             $result = $this->write($scope, $user, 'import', fn () => $save->handle($scope, $user, $workspace, null, $workspace, $tree, import: true));
-            abort_if(isset($result['conflict']), 409, 'This draft was made already. Open it from the list of drafts, or review the page again to make another one.');
+            if (isset($result['conflict'])) {
+                $this->reviewAgain(__('This draft was made already. Open it from the list of drafts, or review the page again to make another one.'));
+            }
             $revision = $result['revision']['id'];
             $outcome = 'created';
 
@@ -411,6 +417,12 @@ final readonly class LayoutController
         } finally {
             logger()->info('Visual editor import', ['actor' => $actor, 'scope' => $scope->key(), 'revision' => $revision, 'outcome' => $outcome, 'elapsed_ms' => (int) ((hrtime(true) - $started) / 1e6)]);
         }
+    }
+
+    /** The editor offers the review again, whatever language it says this in. */
+    private function reviewAgain(string $message): never
+    {
+        throw new HttpResponseException(response()->json(['message' => $message, 'again' => true], 409));
     }
 
     public function title(Request $request, SaveLayoutTitle $save): Response
@@ -542,11 +554,11 @@ final readonly class LayoutController
         [$scope, $user] = $this->identity($request);
         $data = $request->validate(
             ['revision' => ['required', 'uuid'], 'note' => ['required', 'string', 'max:1000']],
-            ['note.required' => 'Say what should change.', 'note.max' => 'Keep the note under 1,000 characters.'],
+            ['note.required' => __('Say what should change.'), 'note.max' => __('Keep the note under 1,000 characters.')],
         );
         // Lines stay; other control characters can't be stored everywhere and show nothing.
         $note = trim((string) preg_replace(['/\r\n?/', '/[\x00-\x08\x0B-\x1F\x7F]/'], ["\n", ''], $data['note']));
-        abort_if($note === '', 422, 'Say what should change.');
+        abort_if($note === '', 422, __('Say what should change.'));
         $at = $this->write($scope, $user, 'return', fn () => $return->handle($scope, $user, $data['revision'], $note));
 
         return response()->json(['returned' => ['at' => $at->toIso8601String(), 'note' => $note]]);
@@ -702,8 +714,8 @@ final readonly class LayoutController
                 'code' => $failure->getCode(),
             ]);
             // The value doesn't fit its column, or the statement the server: another try fails the same way.
-            abort_if(in_array($failure->errorInfo[0] ?? null, ['22001', '54000'], true) || in_array($failure->errorInfo[1] ?? null, [1153, 1406], true), 413, SaveLayoutDraft::TOO_LARGE);
-            abort(503, 'Layout storage is unavailable. Retry when it is back.');
+            abort_if(in_array($failure->errorInfo[0] ?? null, ['22001', '54000'], true) || in_array($failure->errorInfo[1] ?? null, [1153, 1406], true), 413, SaveLayoutDraft::tooLarge());
+            abort(503, __('Page layouts can’t be saved for a moment. Your work is still here: try again shortly.'));
         }
     }
 }

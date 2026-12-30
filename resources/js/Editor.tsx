@@ -7,6 +7,7 @@ import { ApiError, applyOperations, copyToSite, fieldsAt, listTemplates, readTem
 import { useBridge } from './lib/frame';
 import { typedDraft, savedDraft, sameVersion, type Draft } from './lib/drafts';
 import { canRedo, canUndo, recorded, redoStep, redone, undoStep, undone, type History } from './lib/history';
+import { t } from './lib/i18n';
 import { readLayout, shareOf, siding, writeLayout } from './lib/layout';
 import { pageOf, rememberPage } from './lib/memory';
 import { actionOn, moveTo, type Action } from './lib/move';
@@ -1225,7 +1226,7 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
                 style={{ '--sve-code-share': String(arranged.share) } as CSSProperties}
                 aria-busy={applying}
             >
-                <Head title={page === null ? 'Visual editor' : `${page.title} · Visual editor`} />
+                <Head title={[page?.title, t('Template code (for developers)')].filter(Boolean).join(' · ')} />
 
                 <header className="sve-bar">
                     <Link
@@ -1237,7 +1238,7 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
                     >
                         <span aria-hidden="true">←</span> Admin
                     </Link>
-                    <strong className="sve-bar__title">Visual editor</strong>
+                    <strong className="sve-bar__title">{t('Template code (for developers)')}</strong>
 
                     {sourceReadOnly && <span className="sve-source-status" title="Deploy reviewed source changes through Git">Source is read-only</span>}
 

@@ -24,7 +24,7 @@ final readonly class PrivateLayout
                 throw $failure;
             }
             logger()->warning('Visual editor layout request limiter unavailable', ['exception_type' => $failure::class, 'code' => $failure->getCode()]);
-            $response = response()->json(['message' => 'The layout workspace is temporarily unavailable. Retry in a moment.'], 503);
+            $response = response()->json(['message' => __('Page layouts can’t be reached for a moment. Your work is still here: try again shortly.')], 503);
         }
         $response->headers->set('Cache-Control', 'private, no-store, max-age=0');
         $response->headers->set('X-Robots-Tag', 'noindex, nofollow');

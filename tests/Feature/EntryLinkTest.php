@@ -45,7 +45,7 @@ it('links the entry\'s page to the editor on it, in the entry page\'s menu', fun
 
     get(entryPage($this->about))->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
         ->component('Cms/Entries/Edit', false)
-        ->where('links', [['label' => 'Edit with Visual Editor', 'href' => '/admin/visual-editor?url=%2Fabout']]));
+        ->where('links', [['label' => 'Template code (for developers)', 'href' => '/admin/visual-editor?url=%2Fabout']]));
 
     // And the link opens the editor on that page.
     get('/admin/visual-editor?url=%2Fabout')->assertInertia(fn (AssertableInertia $page) => $page->where('startPath', '/about'));
@@ -54,7 +54,7 @@ it('links the entry\'s page to the editor on it, in the entry page\'s menu', fun
 it('links it for whoever may open the editor, and for nobody else', function () {
     actingAs(entryEditor(Access::OPEN), Access::guard());
     get(entryPage($this->about))->assertInertia(fn (AssertableInertia $page) => $page
-        ->where('links', [['label' => 'Edit with Visual Editor', 'href' => '/admin/visual-editor?url=%2Fabout']]));
+        ->where('links', [['label' => 'Template code (for developers)', 'href' => '/admin/visual-editor?url=%2Fabout']]));
 
     actingAs(entryEditor(Access::BUILD), Access::guard());
     get(entryPage($this->about))->assertOk()->assertInertia(fn (AssertableInertia $page) => $page->where('links', []));
@@ -71,7 +71,7 @@ it('links the layout canvas first, on the entry it edits and for its designers o
         'locale' => $home->locale, 'translation' => $home->id, 'designers' => [(string) $designer->id],
         'reviewer' => '999', 'fields' => ['title' => 'text'], 'initial' => [],
     ]]);
-    $code = ['label' => 'Edit with Visual Editor', 'href' => '/admin/visual-editor?url=%2F'];
+    $code = ['label' => 'Template code (for developers)', 'href' => '/admin/visual-editor?url=%2F'];
 
     actingAs($designer, Access::guard());
     get(entryPage($home))->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
@@ -94,7 +94,7 @@ it('links a home translation whose URL has no trailing slash', function () {
     $home = EntryTranslation::query()->where('title', 'Home')->with('entry.collection')->firstOrFail();
     expect(parse_url($home->url(), PHP_URL_PATH))->toBeNull();
     get(entryPage($home))->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
-        ->where('links', [['label' => 'Edit with Visual Editor', 'href' => '/admin/visual-editor?url=%2F']]));
+        ->where('links', [['label' => 'Template code (for developers)', 'href' => '/admin/visual-editor?url=%2F']]));
     get('/admin/visual-editor?url=%2F')->assertInertia(fn (AssertableInertia $page) => $page->where('startPath', '/'));
 });
 
@@ -119,7 +119,7 @@ it('does not link an entry with no page on the site to open', function () {
 
     // Live, but in the trash.
     $this->about->forceFill(['published_at' => now()->subDay()])->save();
-    get(entryPage($this->about))->assertInertia(fn (AssertableInertia $page) => $page->where('links', [['label' => 'Edit with Visual Editor', 'href' => '/admin/visual-editor?url=%2Fabout']]));
+    get(entryPage($this->about))->assertInertia(fn (AssertableInertia $page) => $page->where('links', [['label' => 'Template code (for developers)', 'href' => '/admin/visual-editor?url=%2Fabout']]));
     app(TrashEntry::class)->handle($this->about->entry);
     get(entryPage($this->about))->assertOk()->assertInertia(fn (AssertableInertia $page) => $page->where('links', []));
 });

@@ -12,7 +12,7 @@ use Sunrice\VisualEditor\Templates\TemplateRepository;
 
 /**
  * The panel's command palette (Cmd/Ctrl+K), on every page of the admin:
- * "Open template … in the visual editor" for the templates whose path has
+ * "Open template …" for the templates whose path has
  * what was typed, the site's first. Each opens the editor with that
  * template in the code.
  */
@@ -38,9 +38,9 @@ class TemplateSearchController extends Controller
 
             return [
                 'id' => 'visual-editor.template.'.$file->origin.'.'.$file->path,
-                'label' => 'Open template '.$name.' in the visual editor',
-                'description' => ($file->origin === TemplateFile::SITE ? 'Site template' : 'Sunrice view, read-only').' · '.$file->path,
-                'group' => 'Visual editor',
+                'label' => __('Open template :name', ['name' => $name]),
+                'description' => ($file->origin === TemplateFile::SITE ? __('Site template') : __('Sunrice view, read-only')).' · '.$file->path,
+                'group' => __('Template code (for developers)'),
                 'icon' => 'file-code',
                 'url' => route('sunrice.admin.visual-editor.show', ['template' => $file->path, 'origin' => $file->origin]),
             ];

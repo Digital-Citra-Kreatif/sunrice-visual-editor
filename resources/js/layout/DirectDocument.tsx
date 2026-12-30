@@ -10,6 +10,7 @@ import {
 } from './localDesign';
 import type { LocalPage } from './localDocument';
 import { useEffect, useRef, useState } from 'react';
+import { t } from '../lib/i18n.ts';
 
 export function DirectDocument({
     html,
@@ -82,7 +83,7 @@ export function DirectDocument({
             mediaIds(next.images);
             doc.validate(next);
         } catch (e) {
-            fail(e instanceof Error ? e.message : 'Invalid design.');
+            fail(e instanceof Error ? e.message : t('The saved changes can’t be read. Start again from the website folder.'));
             return;
         } finally {
             if (kind === 'images') {
@@ -129,7 +130,7 @@ export function DirectDocument({
         if (ready && !busy) return;
         const timer = setTimeout(() => {
             applying.current = false;
-            fail('Editor unavailable. Discard this session and use the text panel.');
+            fail(t('The editor can’t be opened here. Discard the changes and use the list of texts.'));
             wait(false);
         }, 10000);
         return () => clearTimeout(timer);
@@ -172,7 +173,7 @@ export function DirectDocument({
                 return;
             }
             if (data.invalid === true) {
-                fail('Empty or oversized edit reverted. Use 1–10,000 characters.');
+                fail(t('That text was taken back: write between 1 and 10,000 characters.'));
                 return;
             }
             if (Number.isInteger(data.count)) {
@@ -185,7 +186,7 @@ export function DirectDocument({
             applying.current = false;
             wait(false);
             if (data.retry === true) {
-                fail('Invalid edit reverted. Check the page and apply again.');
+                fail(t('A change could not be used and was taken back. Check the page and apply again.'));
                 return;
             }
             try {
@@ -212,40 +213,39 @@ export function DirectDocument({
                     saving.current,
                 );
             } catch {
-                fail('Unable to apply edits. Check text lengths.');
+                fail(t('The changes could not be applied. Check the length of the texts.'));
             }
         };
         // Opaque sandbox origins cannot be addressed by an origin string.
         // The handshake contains the colour of a line, and no admin data or capabilities.
         const mark = getComputedStyle(frame).getPropertyValue('--sv-mark');
-        frame.contentWindow?.postMessage({ kind: 'sunrice-edit', mark }, '*', [channel.port2]);
+        frame.contentWindow?.postMessage({ kind: 'sunrice-edit', mark, label: t('Edit website text') }, '*', [channel.port2]);
     }
     return (
         <>
             <div className="sv-row" inert={writing}>
-                <select aria-label="Edit width" value={width} onChange={(e) => resize(+e.target.value)}>
-                    <option value="1440">Desktop · 1440</option>
-                    <option value="768">Tablet · 768</option>
-                    <option value="390">Phone · 390</option>
+                <select aria-label={t('Edit width')} value={width} onChange={(e) => resize(+e.target.value)}>
+                    <option value="1440">{t('Desktop · 1440')}</option>
+                    <option value="768">{t('Tablet · 768')}</option>
+                    <option value="390">{t('Mobile · 390')}</option>
                 </select>
                 <span role="status">
                     {ready
-                        ? 'Click text to edit or select an image. Enter keeps text, Esc reverts it. · ' +
-                          count +
-                          ' text edits · ' +
-                          (Object.keys(design.images).length + Object.keys(design.text).length) +
-                          ' overrides'
-                        : 'Preparing editor…'}
+                        ? t('Click a text to change it, or an image to select it. Enter keeps the text, Esc takes it back. Texts changed: :texts. Looks changed: :looks.', {
+                              texts: count,
+                              looks: Object.keys(design.images).length + Object.keys(design.text).length,
+                          })
+                        : t('Preparing editor…')}
                 </span>
                 <button disabled={busy} onClick={cancel}>
-                    Discard session
+                    {t('Discard changes')}
                 </button>
                 <button className="sv-primary" disabled={!ready || busy} onClick={() => apply(false)}>
-                    Apply to local preview
+                    {t('Apply to local preview')}
                 </button>
                 {canSave && (
                     <button className="sv-primary" disabled={!ready || busy} onClick={() => apply(true)}>
-                        Save to CMS
+                        {t('Save to CMS')}
                     </button>
                 )}
             </div>
@@ -259,7 +259,7 @@ export function DirectDocument({
             {error && <p role="alert">{error}</p>}
             <div className="sv-doc-frame sv-direct" inert={writing} ref={holder}>
                 <iframe
-                    title="Edit website"
+                    title={t('Edit website')}
                     sandbox="allow-scripts"
                     referrerPolicy="no-referrer"
                     srcDoc={html}

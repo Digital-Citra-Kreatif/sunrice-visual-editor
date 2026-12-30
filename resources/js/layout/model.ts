@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n.ts';
 import { kind } from './names.ts';
 
 export function descendants(tree: Section[]): Section[] {
@@ -69,22 +70,25 @@ export function draftPayload(save: PendingSave, scope?: string) {
 
 export class LayoutRequestError extends Error {
     readonly status: number;
+    /** Looking at it again, with nothing changed, solves this. */
+    readonly again: boolean;
 
-    constructor(message: string, status: number) {
+    constructor(message: string, status: number, again = false) {
         super(message);
         this.status = status;
+        this.again = again;
     }
 }
 
 /** What went wrong and what to do, where the server gives no words of its own. */
 export function refusal(status: number): string {
-    if (status === 401 || status === 419) return 'You are signed out. Your work is still here: sign in in another tab, then try again.';
-    if (status === 403) return 'You may not do this. Ask an administrator for access.';
-    if (status === 404) return 'This is no longer there, or you may not open it. Reload the page to see what is.';
-    if (status === 413) return 'This is larger than the server takes. Remove something, then try again.';
-    if (status === 429) return 'Too many requests in a short time. Wait a minute, then try again.';
-    if (status >= 500) return 'The site had a problem. Your work is still here: try again in a minute, and tell an administrator if it stays.';
-    return 'The server refused the request. Your work is still here: reload the page if trying again does not help.';
+    if (status === 401 || status === 419) return t('You are signed out. Your work is still here: sign in in another tab, then try again.');
+    if (status === 403) return t('You may not do this. Ask an administrator for access.');
+    if (status === 404) return t('This is no longer there, or you may not open it. Reload the page to see what is.');
+    if (status === 413) return t('This is larger than the server takes. Remove something, then try again.');
+    if (status === 429) return t('Too many requests in a short time. Wait a minute, then try again.');
+    if (status >= 500) return t('The site had a problem. Your work is still here: try again in a minute, and tell an administrator if it stays.');
+    return t('The server refused the request. Your work is still here: reload the page if trying again does not help.');
 }
 
 export async function layoutRequest<T>(url: string, body?: unknown, signal?: AbortSignal, importTicket?: string): Promise<T> {
@@ -105,11 +109,11 @@ export async function layoutRequest<T>(url: string, body?: unknown, signal?: Abo
         // Cut off on the way: like any other lost connection.
         if (!(reason instanceof SyntaxError)) throw reason;
         // A page of a proxy, say. Whatever was asked for may not have happened.
-        if (response.ok) throw new LayoutRequestError('The answer of the site could not be read, so this may not have been done. Your work is still here: reload the page to see, then try again.', response.status);
+        if (response.ok) throw new LayoutRequestError(t('The answer of the site could not be read, so this may not have been done. Your work is still here: reload the page to see, then try again.'), response.status);
         return {};
     });
     if (!response.ok && !(response.status === 409 && data.conflict)) {
-        throw new LayoutRequestError(Object.values(data.errors ?? {}).flat().join(' ') || data.message || refusal(response.status), response.status);
+        throw new LayoutRequestError(Object.values(data.errors ?? {}).flat().join(' ') || data.message || refusal(response.status), response.status, data.again === true);
     }
     return data as T;
 }
@@ -134,32 +138,33 @@ export function changes(before: Section[], after: Section[]): string[] {
     };
     const old = flatten(before);
     const next = flatten(after);
-    const labels = { edition: 'preset edition', skip: 'skip link', shape: 'decoration', menu: 'menu button', fold: 'folding text', quiet: 'icon button', fonts: 'site fonts', emblem: 'logo or icon', flow: 'section layout', masthead: 'navigation layout', anchor: 'page target', cover: 'cover layout', sources: 'responsive images', bindings: 'CMS mappings', element: 'element', paint: 'imported styles', edits: 'style overrides', cascade: 'linked styles', type: 'section type', version: 'preset version', label: 'button label', href: 'link', title: 'heading', caption: 'caption', field: 'CMS field', media: 'media', spacing: 'spacing', styles: 'responsive styles', hidden: 'hidden', alt: 'alt text', decorative: 'decorative' } as const;
+    const labels = { edition: t('look of the block'), skip: t('skip link'), shape: t('decoration'), menu: t('menu button'), fold: t('folding text'), quiet: t('icon button'), fonts: t('site fonts'), emblem: t('logo or icon'), flow: t('layout of the section'), masthead: t('layout of the menu'), anchor: t('place to jump to'), cover: t('layout of the cover'), sources: t('images per device'), bindings: t('content from the CMS'), element: t('kind of block'), paint: t('imported look'), edits: t('look'), cascade: t('imported look'), type: t('kind of section'), version: t('look of the block'), label: t('button text'), href: t('link'), title: t('heading'), caption: t('caption'), field: t('CMS field'), media: t('image'), spacing: t('spacing'), styles: t('look per device'), hidden: t('hidden'), alt: t('alt text'), decorative: t('decorative image') } as const;
     const display = (value: unknown) => {
-        if (value === null || value === '') return 'empty';
-        const text = typeof value === 'object' ? JSON.stringify(value) : String(value ?? 'default');
+        if (value === null || value === '') return t('empty');
+        const text = value === undefined ? t('default') : value === true ? t('yes') : value === false ? t('no') : String(value);
         return '“' + (text.length > 100 ? text.slice(0, 100) + '…' : text) + '”';
     };
+    /** The fields of the CMS it shows, by their names. */
+    const sources = (bindings: Section['bindings']) => bindings && Object.values(bindings).map(source => typeof source === 'string' ? source : source.field).join(', ');
     const result: string[] = [];
     next.forEach((section, id) => {
         const previous = old.get(id);
         if (!previous) {
-            result.push('Added ' + section.label);
-            if (section.values.bindings) result.push(section.label + ' · CMS mappings ' + display(section.values.bindings));
+            result.push(t('Added: :name', { name: section.label }));
+            if (section.values.bindings) result.push(section.label + ' · ' + t('Shows content from the CMS') + ': ' + display(sources(section.values.bindings)));
         } else {
             for (const field of Object.keys(labels) as (keyof typeof labels)[]) {
-                const prior = previous.values[field];
-                const current = section.values[field];
-                if (JSON.stringify(prior) !== JSON.stringify(current)) result.push(section.label + ' · ' + labels[field] + ' changed'
-                    // Sets of values (styles, mappings) mean nothing written out as data.
-                    + ([prior, current].some(value => value !== null && typeof value === 'object') && field !== 'bindings' ? ''
-                        : ' from ' + display(prior) + ' to ' + display(current)));
+                const [prior, current] = [previous.values, section.values].map(values => field === 'bindings' ? sources(values.bindings) : values[field]);
+                if (JSON.stringify(prior) !== JSON.stringify(current)) result.push(section.label + ' · '
+                    // Sets of values (styles) mean nothing written out as data.
+                    + ([prior, current].some(value => value !== null && typeof value === 'object') ? t(':setting changed', { setting: labels[field] })
+                        : t(':setting changed from :before to :after', { setting: labels[field], before: display(prior), after: display(current) })));
             }
-            if (section.position !== previous.position) result.push('Moved ' + section.label);
+            if (section.position !== previous.position) result.push(t('Moved: :name', { name: section.label }));
         }
     });
     old.forEach((section, id) => {
-        if (!next.has(id)) result.push('Removed ' + section.label);
+        if (!next.has(id)) result.push(t('Removed: :name', { name: section.label }));
     });
     return result;
 }
@@ -226,11 +231,12 @@ export function override(styles: Tokens = {}, size: Size, key: string, value: st
     return Object.keys(next).length ? next : undefined;
 }
 
+// The name and what it looks like are shown. The heading and the text are what a new section starts with, and are saved: the same in every language.
 export const presets = {
-    hero: ['Hero', 'Grow by the sea', 'Discover seeds that thrive in salt air.', 'Deep green background and cream text'],
-    'card-group': ['Card grid', 'From the nursery', '', 'Sand cards with terracotta rules'],
-    cta: ['Call to action', 'Visit the greenhouse', 'Plan a morning on the coast.', 'Apricot background'],
-    'article-header': ['Article header', 'A season in the dunes', 'Field notes from the spring trials', 'Terracotta type and a heavier top rule'],
+    hero: [t('Hero'), 'Grow by the sea', 'Discover seeds that thrive in salt air.', t('Deep green background and cream text.')],
+    'card-group': [t('Card grid'), 'From the nursery', '', t('Sand cards with terracotta lines.')],
+    cta: [t('Call to action'), 'Visit the greenhouse', 'Plan a morning on the coast.', t('Apricot background.')],
+    'article-header': [t('Article header'), 'A season in the dunes', 'Field notes from the spring trials', t('Terracotta letters and a heavier line on top.')],
 };
 
 export function preset(type: keyof typeof presets, version: 1 | 2): Section {

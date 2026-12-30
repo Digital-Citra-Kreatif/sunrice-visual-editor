@@ -28,7 +28,7 @@ function tools(page) {
     const bar = page.getByRole('group', { name: 'Style on the canvas' });
     const button = (name, root = page) => root.getByRole('button', { name, exact: true });
     return {
-        bar, button, on: name => button(name, bar), inspector: page.getByLabel('Inspector', { exact: true }),
+        bar, button, on: name => button(name, bar), inspector: page.getByLabel('Settings of the selected layer', { exact: true }),
         saved: () => page.getByText('Draft saved', { exact: true }).waitFor(),
         shot: async name => evidence && page.screenshot({ path: evidence + '/' + name + '.png' }),
         css: (selector, key) => page.locator(selector).first().evaluate((element, key) => getComputedStyle(element)[key], key),
@@ -75,8 +75,8 @@ async function imported() {
     await on('Larger text').click();
     await on('Larger text').click();
     assert.equal(await css('.sv-stage h1', 'fontSize'), '50px');
-    assert.equal(await inspector.getByLabel('font-size · px').inputValue(), '50');
-    await inspector.getByLabel('font-size · px').fill('52');
+    assert.equal(await inspector.getByLabel('Font size · px').inputValue(), '50');
+    await inspector.getByLabel('Font size · px').fill('52');
     assert.equal(await bar.getByLabel('Text size', { exact: true }).inputValue(), '52');
     await bar.getByLabel('Weight', { exact: true }).selectOption('300');
     assert.equal(await css('.sv-stage h1', 'fontWeight'), '300');
@@ -127,11 +127,11 @@ async function imported() {
     assert.equal(await css('.sv-stage h1', 'borderRadius'), '12px');
 
     // A phone value stays on the phone.
-    await button('Phone').click();
+    await button('Mobile').click();
     assert.equal(await css('.sv-stage h1', 'textAlign'), 'start');
     assert.equal(await on('Reset alignment').count(), 0);
     await on('Align right').click();
-    await bar.locator('option:checked', { hasText: 'Phone only' }).waitFor({ state: 'attached' });
+    await bar.locator('option:checked', { hasText: 'Mobile only' }).waitFor({ state: 'attached' });
     await clear('phone');
     await shot('3-phone');
     await button('Tablet').click();
@@ -178,20 +178,20 @@ async function imported() {
     await on('Crop').click();
     await bar.getByLabel('Image fit', { exact: true }).selectOption('cover');
     await bar.getByLabel('Image height', { exact: true }).fill('200');
-    await on('Focus top left').click();
+    await on('Focus: top left').click();
     assert.equal(await css('.sv-stage img', 'objectFit'), 'cover');
     assert.equal(await css('.sv-stage img', 'height'), '200px');
     assert.equal(await css('.sv-stage img', 'objectPosition'), '0% 0%');
-    assert.equal(await inspector.getByRole('button', { name: 'Focus top left' }).getAttribute('aria-pressed'), 'true');
+    assert.equal(await inspector.getByRole('button', { name: 'Focus: top left' }).getAttribute('aria-pressed'), 'true');
     await clear('crop');
     await shot('4b-crop');
-    await button('Phone').click();
+    await button('Mobile').click();
     assert.equal(await css('.sv-stage img', 'objectPosition'), '50% 50%');
-    await on('Focus bottom right').click();
+    await on('Focus: bottom right').click();
     await button('Desktop').click();
     assert.equal(await css('.sv-stage img', 'objectPosition'), '0% 0%');
-    if (await inspector.getByLabel('Phone image').count()) {
-        await button('Phone').click();
+    if (await inspector.getByLabel('Image on a phone').count()) {
+        await button('Mobile').click();
         await on('Replace').click();
         await bar.locator('.sv-pictures button[aria-pressed=false]').first().click();
         assert.notEqual(await image.getAttribute('src'), source);
@@ -210,10 +210,10 @@ async function imported() {
         await words.fill('Two cups on a table');
         await page.keyboard.press('Enter');
         await on('Alt text').click();
-        await button('Phone').click();
+        await button('Mobile').click();
         await button('Desktop').click();
         assert.equal(await image.getAttribute('src'), source);
-        await button('Phone').click();
+        await button('Mobile').click();
         await on('Reset image').click();
         assert.equal(await image.getAttribute('src'), source);
         await button('Desktop').click();
@@ -283,9 +283,9 @@ async function adapted() {
     await on('Crop').click();
     assert.equal(await bar.getByLabel('Image fit', { exact: true }).inputValue(), 'cover');
     assert.equal(await bar.getByLabel('Image height', { exact: true }).inputValue(), '240');
-    await on('Focus top right').click();
+    await on('Focus: top right').click();
     await only(image, picture, ['objectPosition']);
-    await button('Phone').click();
+    await button('Mobile').click();
     assert.equal(await css(image, 'objectPosition'), '20% 80%', 'the desktop focus stays on the desktop');
     assert.equal((await css(grid, 'gridTemplateColumns')).split(' ').length, 1);
     await button('Desktop').click();
@@ -345,10 +345,10 @@ async function sections() {
     await clear('section');
     await bar.getByLabel('Heading size', { exact: true }).selectOption('small');
     assert.equal(await css('.sv-stage h1', 'fontSize'), '20px');
-    await button('Phone').click();
+    await button('Mobile').click();
     await bar.getByLabel('Heading size', { exact: true }).selectOption('large');
     assert.equal(await css('.sv-stage h1', 'fontSize'), '40px');
-    assert.equal(await inspector.getByLabel('phone Heading size').inputValue(), 'large');
+    assert.equal(await inspector.getByLabel('Heading size · Mobile').inputValue(), 'large');
     await on('Reset heading size').click();
     assert.equal(await css('.sv-stage h1', 'fontSize'), '20px');
     await button('Desktop').click();

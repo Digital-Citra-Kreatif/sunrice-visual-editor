@@ -41,7 +41,7 @@ try {
         if (request.url() === route + '/save') scope = request.postDataJSON().scope;
     });
     const stage = page.locator('.sv-stage');
-    const inspect = page.getByLabel('Inspector', { exact:true });
+    const inspect = page.getByLabel('Settings of the selected layer', { exact:true });
     const button = name => page.getByRole('button',{name,exact:true});
     const saved = () => page.getByText('Draft saved',{exact:true}).waitFor();
     const title = stage.locator('h1');
@@ -62,7 +62,7 @@ try {
     await shot('cards');
     await page.reload();
     await stage.getByText('Sea fennel').waitFor();
-    await button('Phone').click();
+    await button('Mobile').click();
     await shot('phone');
     await button('Compare').click();
     const proposed = page.frameLocator('iframe[title=Proposed]');
@@ -82,7 +82,7 @@ try {
     assert.notEqual(await image.getAttribute('src'), original);
     await saved();
     await shot('media');
-    await button('Restore original image · garden').click();
+    await button('Restore the original image · garden').click();
     assert.equal(await image.getAttribute('src'), original);
     await title.click();
     await inspect.getByLabel('Published heading').selectOption('');

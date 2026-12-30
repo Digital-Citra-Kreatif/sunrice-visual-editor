@@ -18,9 +18,9 @@ final readonly class LegacyLayout
         $path = str_replace('.', '/', $path).'.blade.php';
         try {
             $template = $this->templates->read($path);
-            $reason = $template['reason'] ?? 'Existing Blade is outside the registered layout slots. Review source changes through Git.';
+            $reason = $template['reason'] ?? __('The rest of the page comes from this template. A developer changes it in the site’s code.');
         } catch (TemplateNotFound) {
-            $reason = 'The configured template is unavailable.';
+            $reason = __('This template can’t be found. Ask your developer.');
         }
 
         return ['path' => $path, 'reason' => $reason];

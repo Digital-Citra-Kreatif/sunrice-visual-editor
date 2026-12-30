@@ -3,6 +3,7 @@ import { GuidedImport } from './GuidedImport';
 import { descendants, layoutRequest, type Inline, type Section } from './model';
 import type { LocalDesign } from './localDesign';
 import type { LocalPage, TextPart } from './localDocument';
+import { t } from '../lib/i18n.ts';
 
 export type Destination = { page: string; inline: Inline; tree: Section[]; saveTitle(title: string): Promise<void> };
 
@@ -15,7 +16,7 @@ function fragment(parts: TextPart[], values: string[], selected: number[]) {
             const tag = heading ? (parts[i].tag === 'h1' ? 'h1' : 'h2') : 'p';
             const limit = heading ? 180 : 1000;
             if (!text || Array.from(text).length > limit)
-                throw Error('Block ' + (i + 1) + ' needs 1–' + limit + ' characters.');
+                throw Error(t('Text :number needs 1 to :limit characters.', { number: i + 1, limit }));
             return (
                 '<' +
                 tag +
@@ -28,7 +29,7 @@ function fragment(parts: TextPart[], values: string[], selected: number[]) {
         })
         .join('');
     if (!selected.length || selected.length > 50 || new TextEncoder().encode(html).length > 100000)
-        throw Error('Choose 1–50 text blocks within 100 KB.');
+        throw Error(t('Choose 1–50 text blocks within 100 KB.'));
     return html;
 }
 
@@ -75,7 +76,7 @@ export function DocumentTransfer({
             await layoutRequest(inline.submitUrl, { revision: savedRevision });
             setSubmitted(true);
         } catch (e) {
-            fail(e instanceof Error ? e.message : 'Review request failed. The private copy is still saved.');
+            fail(e instanceof Error ? e.message : t('Review request failed. The private copy is still saved.'));
         } finally {
             pending(false);
         }
@@ -87,17 +88,17 @@ export function DocumentTransfer({
         try {
             if (titleMode) {
                 if (!entry || !title || Array.from(title).length > 180 || /[\r\n]/.test(title))
-                    throw Error('Use a single line of 1–180 characters.');
+                    throw Error(t('Use a single line of 1–180 characters.'));
                 await saveTitle(title);
                 finish(entry.review);
                 return;
             }
             const text = fragment(parts, values, chosen);
             const body = publishing ? '<section style="padding:24px">' + text + '</section>' : text;
-            if (new TextEncoder().encode(body).length > 100000) throw Error('Keep the converted page within 100 KB.');
+            if (new TextEncoder().encode(body).length > 100000) throw Error(t('Keep the converted page within 100 KB.'));
             if (!proof) {
                 const data = await layoutRequest<Proof>(inline.importUrl, body, undefined, '');
-                if (!data.ticket || !data.tree?.length) throw Error('No text was converted.');
+                if (!data.ticket || !data.tree?.length) throw Error(t('No text was converted.'));
                 review(data);
             } else {
                 const { workspace, revision } = await layoutRequest<{ workspace: string; revision: string }>(
@@ -107,24 +108,24 @@ export function DocumentTransfer({
                     proof.ticket,
                 );
                 if (!workspace || !proof.ticket.startsWith(workspace + '.'))
-                    throw Error('Check the saved copy before retrying.');
+                    throw Error(t('Check the saved copy before retrying.'));
                 const url = new URL(location.href);
                 url.searchParams.set('copy', workspace);
                 setRevision(revision);
                 finish(url.href);
             }
         } catch (e) {
-            fail(e instanceof Error ? e.message : 'Unable to save. Check your drafts before retrying.');
+            fail(e instanceof Error ? e.message : t('The draft could not be saved. Check your drafts before you try again.'));
         } finally {
             pending(false);
         }
     }
     if (whole) return <GuidedImport inline={inline} page={page} opened={{ doc, design, values }} disabled={locked} pending={pending} back={() => setWhole(false)}/>;
     return (
-        <section className="sv-transfer" aria-label="Use in Sunrice">
+        <section className="sv-transfer" aria-label={t('Use in Sunrice')}>
             <div className="sv-row">
                 <button disabled={locked} onClick={back}>
-                    Back to website
+                    {t('Back to website')}
                 </button>
                 <strong>
                     {page} · {inline.locale}
@@ -133,22 +134,21 @@ export function DocumentTransfer({
             {result ? (
                 <>
                     <p role="status">
-                        {titleMode ? 'CMS title draft saved.' : 'Private text copy saved.'}{' '}
+                        {titleMode ? t('CMS title draft saved.') : t('Private text copy saved.')}{' '}
                         <a target="_blank" rel="noopener noreferrer" href={result}>
-                            {titleMode ? 'Review in CMS' : 'Open editable canvas'}
+                            {titleMode ? t('Review in CMS') : t('Open editable canvas')}
                         </a>
                     </p>
                     {publishing && inline.submitUrl && savedRevision && (
-                        <section aria-label="Publish text layout">
+                        <section aria-label={t('Publish text layout')}>
                             <p>
-                                Only this text layout will replace the page layout after review and publication. The
-                                source website, images and scripts stay private.
+                                {t('Only this text layout will replace the page layout after review and publication. The source website, images and scripts stay private.')}
                             </p>
                             {submitted ? (
-                                <p role="status">Sent to the reviewer. The live page is unchanged.</p>
+                                <p role="status">{t('Sent to the reviewer. The live page is unchanged.')}</p>
                             ) : (
                                 <button className="sv-primary" disabled={locked} onClick={() => void requestReview()}>
-                                    Submit text layout for review
+                                    {t('Submit text layout for review')}
                                 </button>
                             )}
                             {error && <p role="alert">{error}</p>}
@@ -161,7 +161,7 @@ export function DocumentTransfer({
                         <div className="sv-row">
                             {inline.importUrl && (
                                 <button className="sv-primary" disabled={locked} onClick={() => { mode(false); prepare(false); fail(''); setWhole(true); }}>
-                                    Import the whole page
+                                    {t('Import the whole page')}
                                 </button>
                             )}
                             {(entry ? [false, true] : [false]).map((value) => (
@@ -175,7 +175,7 @@ export function DocumentTransfer({
                                         fail('');
                                     }}
                                 >
-                                    {value ? 'CMS page title' : 'Selected text only'}
+                                    {value ? t('CMS page title') : t('Selected text only')}
                                 </button>
                             ))}
                             {inline.submitUrl && (
@@ -188,30 +188,28 @@ export function DocumentTransfer({
                                         fail('');
                                     }}
                                 >
-                                    {inline.pageRelease ? 'Prepare text only' : 'Prepare for publishing'}
+                                    {inline.pageRelease ? t('Prepare text only') : t('Prepare for publishing')}
                                 </button>
                             )}
                         </div>
                     )}
                     {publishing && (
                         <p>
-                            Local release · Selected text will form a new static page layout. Only an approved revision
-                            can replace the current layout.
+                            {t('The selected text becomes a new page layout with text only. It replaces the current one only after it is approved.')}
                         </p>
                     )}
                     {titleMode && entry ? (
                         <>
-                            <p>Replace only the title in this CMS draft. Publication requires a separate review.</p>
-                            <h3>Current draft title</h3>
+                            <p>{t('Replace only the title in this CMS draft. Publication requires a separate review.')}</p>
+                            <h3>{t('Current draft title')}</h3>
                             <p>{entry.title}</p>
-                            <h3>New title</h3>
+                            <h3>{t('New title')}</h3>
                             <p>{title}</p>
                         </>
                     ) : proof ? (
                         <>
                             <p>
-                                Check the converted text before saving a separate private layout. The original
-                                design stays private.
+                                {t('Check the converted text before saving a separate private layout. The original design stays private.')}
                             </p>
                             <ol>
                                 {descendants(proof.tree).map((n) => (
@@ -234,14 +232,13 @@ export function DocumentTransfer({
                                     fail('');
                                 }}
                             >
-                                Change selection
+                                {t('Change selection')}
                             </button>
                         </>
                     ) : (
                         <>
                             <p>
-                                Send only checked text to Sunrice for conversion. Headings and paragraphs will use the
-                                canvas layout. Styles, files and images are excluded.
+                                {t('Send only checked text to Sunrice for conversion. Headings and paragraphs will use the canvas layout. Styles, files and images are excluded.')}
                             </p>
                             <div className="sv-text-list">
                                 {parts.map((part, i) => (
@@ -279,12 +276,12 @@ export function DocumentTransfer({
                         onClick={() => void submit()}
                     >
                         {locked
-                            ? 'Please wait…'
+                            ? t('Please wait…')
                             : titleMode
-                              ? 'Save CMS title draft'
+                              ? t('Save CMS title draft')
                               : proof
-                                ? 'Create private copy'
-                                : 'Review selected text (' + chosen.length + ')'}
+                                ? t('Create private copy')
+                                : t('Check the selected texts (:count)', { count: chosen.length })}
                     </button>
                 </>
             )}

@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n.ts';
 export type Typography = { color?: string; size?: number; weight?: number; line?: number };
 export type Picture = { path: string; alt: string };
 export const devices = ['Desktop', 'Tablet', 'Phone'] as const;
@@ -61,7 +62,7 @@ export function typography(style: Typography, standalone = false) {
         (weight !== undefined && !weights.includes(weight)) ||
         (line !== undefined && !leading.includes(line))
     )
-        throw Error('Unsupported text style.');
+        throw Error(t('This look of the text can’t be used. Choose another one.'));
     return [
         // Isolate a standalone paragraph from its parent's minimum line box.
         standalone && line && 'display:block',
@@ -82,21 +83,21 @@ export function validateDesign(
     budget: number,
 ) {
     function keys(map: object, length: number) {
-        if (!map || typeof map !== 'object' || Array.isArray(map)) throw Error('Invalid design.');
+        if (!map || typeof map !== 'object' || Array.isArray(map)) throw Error(t('The saved changes can’t be read. Start again from the website folder.'));
         const ids = Object.keys(map);
         if (ids.length > 500 || ids.some((key) => !/^(0|[1-9][0-9]*)$/.test(key) || +key >= length))
-            throw Error('Unknown or excessive design edits.');
+            throw Error(t('There are too many changes for this page, or they belong to another one. Start again from the website folder.'));
         return ids.map(Number);
     }
     for (const i of keys(design.text, count)) {
         const style = design.text[i];
-        if (!style || typeof style !== 'object' || Array.isArray(style)) throw Error('Invalid text style.');
+        if (!style || typeof style !== 'object' || Array.isArray(style)) throw Error(t('This look of the text can’t be used. Choose another one.'));
         const { devices: overrides, ...base } = style;
         typography(base);
         if (overrides !== undefined) {
-            if (!overrides || typeof overrides !== 'object' || Array.isArray(overrides)) throw Error('Invalid device.');
+            if (!overrides || typeof overrides !== 'object' || Array.isArray(overrides)) throw Error(t('The saved changes can’t be read. Start again from the website folder.'));
             for (const [name, entry] of Object.entries(overrides)) {
-                if (!devices.includes(name as Device)) throw Error('Invalid device.');
+                if (!devices.includes(name as Device)) throw Error(t('The saved changes can’t be read. Start again from the website folder.'));
                 typography(entry);
             }
         }
@@ -112,7 +113,7 @@ export function validateDesign(
                 Array.isArray(overrides) ||
                 Object.keys(overrides).some((k) => !devices.includes(k as Device)))
         )
-            throw Error('Unknown image device.');
+            throw Error(t('The saved changes can’t be read. Start again from the website folder.'));
         for (const picture of [base, ...Object.values(overrides ?? {})]) {
             if (
                 !picture ||
@@ -122,12 +123,12 @@ export function validateDesign(
                 picture.alt.length > 500 ||
                 Object.keys(picture).some((k) => k !== 'path' && k !== 'alt')
             )
-                throw Error('Check local image paths and alt text.');
+                throw Error(t('One of the images can’t be found, or its alt text is too long. Check the images.'));
         }
         devices.forEach((name, index) => {
             const picture = overrides?.[name] ?? base;
             totals[index] += assets.get(images[i].path)!.length - assets.get(picture.path)!.length;
         });
     }
-    if (totals.some((n) => n < 0)) throw Error('Expanded assets exceed 24 MB.');
+    if (totals.some((n) => n < 0)) throw Error(t('The images of this page are larger than 24 MB together. Use smaller ones.'));
 }

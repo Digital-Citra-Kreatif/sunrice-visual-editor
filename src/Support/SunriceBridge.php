@@ -79,7 +79,7 @@ final class SunriceBridge
             return null;
         }
         if ($version !== null) {
-            abort_unless($version === $translation->version, 409, 'Reload the entry before saving. Its version has changed.');
+            abort_unless($version === $translation->version, 409, __('The page was changed in the CMS in the meantime. Reload before you save.'));
             $translation = app(SaveDraft::class)->handle($translation, ['version' => $version, 'title' => $title]);
         }
 
@@ -133,7 +133,7 @@ final class SunriceBridge
             try {
                 $bytes = stream_get_contents($stream, 2000001);
                 abort_unless(is_string($bytes) && strlen($bytes) <= 2000000
-                    && hash('sha256', $bytes) === $pins[$photo->id], 422, 'A library image changed.');
+                    && hash('sha256', $bytes) === $pins[$photo->id], 422, __('An image in the media library was changed or replaced. Choose it again.'));
             } finally {
                 fclose($stream);
             }

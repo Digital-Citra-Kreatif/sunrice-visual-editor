@@ -82,7 +82,7 @@ mistake in it is left out, and the other pages keep working. Each page's templat
 described under [Rehearse an internal release](#rehearse-an-internal-release).
 
 **Visual editor** in the panel (*Structure*) opens the canvas for a page's designers, reviewers and
-publishers. Those of them with `visual-editor.open` find the template editor as **Template code**.
+publishers. Those of them with `visual-editor.open` find the template editor as **Template code (for developers)**.
 The canvas offers a hero, an image bound to a published local media field, and card groups containing cards. **For developers** names the
 developer-owned region. Review compares the configured Git section baseline and
 the selected immutable revision. Preview uses the script-free sandbox fallback.
@@ -874,7 +874,7 @@ running the import browser check with the Forest fixture above.
 ### Editing an imported layer
 
 Select a layer and choose **Preview width**. **Change it on** starts on that
-device only. A dot on a device button means the layer has settings of its own there. By default Phone ends at 767 px, Tablet spans 768–1023 px,
+device only. A dot on a device button means the layer has settings of its own there. By default Mobile ends at 767 px, Tablet spans 768–1023 px,
 and Desktop starts at 1024 px. The project phone and tablet settings supply
 the actual edges. Imported media queries still run at their own widths.
 A query at 850 px can change the imported design inside Tablet. A Tablet
@@ -937,13 +937,13 @@ a narrow window, gets it in a row under the canvas. It never covers the layer.
 - **Imported images**: **Replace**, **Alt text**, **Crop** (image fit, height
   and one of nine places to keep in view), spacing and corners. Replace offers
   the images published on the page. Where pages can be released, picking one
-  on Tablet or Phone changes that device only. Double-click an image, or press
+  on Tablet or Mobile changes that device only. Double-click an image, or press
   Enter on it, to open them. Replace also opens the media library (below).
   The alt text and the decoration mark are for every screen.
 - **Built-in sections** keep their fixed choices: heading size, alignment,
   spacing and, where they apply, columns, gap and image fit. **Why fewer
   options?** says so in the toolbar.
-- The first word is the reach of a change, such as **Phone only**. A value set
+- The first word is the reach of a change, such as **Mobile only**. A value set
   for that device is outlined, with ↶ to reset it to what it follows.
 - **Spacing** shows handles on the layer. Drag one, or focus it and use the
   arrow keys, Shift for ten. In a built-in section they move between Compact,
@@ -1080,7 +1080,7 @@ published entry blueprint and grant designers only the fields they may read.
 
 1. Select a heading, paragraph, leaf list item, caption, button, image or
    card group. Imported HTML uses the same inspector. Choose a source in
-   **Published CMS** or **Published image**. Text on the canvas becomes
+   **Published in the CMS** or **Published image**. Text on the canvas becomes
    read-only while mapped. Links keep their validated address.
 2. Check the locale and fallback. A mapping applies at every width.
    A card group displays the visible published rows in CMS order and
@@ -1376,7 +1376,7 @@ and choose **Use in Sunrice**. Check the destination page and language.
 Opening this screen is local. Nothing is synchronized automatically.
 
 - **Private canvas copy** starts with the selected block checked. Choose up
-  to 50 blocks in document order. **Review selected text** sends the checked
+  to 50 blocks in document order. **Check the selected texts** sends the checked
   text in generated heading and paragraph tags to the existing private import
   route. The page markup, styling, fonts and images stay local. Headings are
   limited to 180 characters and paragraphs to 1,000. The combined request
@@ -1408,7 +1408,7 @@ stale title save is rejected. Run without that variable for offline checks.
 Open a trusted local folder as in Phase 18. Apply pending panel changes,
 then choose **Edit on page**. Click visible text and type. Enter or blur
 keeps that edit in the session. Escape reverts the current block. Switch
-widths without reloading. **Discard session** returns to the prior preview.
+widths without reloading. **Discard changes** returns to the prior preview.
 **Apply to local preview** applies changes in memory. Download
 the local draft before closing, or use the separate Phase 19 transfer workflow.
 This does not save the design to the CMS or modify the source folder.
@@ -1464,7 +1464,7 @@ fixture to exercise replacement, typography, restore and network isolation.
 In **Edit on page**, select a text block and choose **Apply style to**.
 **All devices** sets defaults. Choose the current device to change only
 its color, size, weight or line height. The scope follows the width selector
-while in device mode (Desktop 1440, Tablet 768, Phone 390). Each device
+while in device mode (Desktop 1440, Tablet 768, Mobile 390). Each device
 inherits directly from the defaults. **Reset style** clears only the
 selected scope. The three presets affect local rendering only.
 
@@ -1500,7 +1500,7 @@ The new table is `sve_canvas_drafts`. No feature flags change. Keep the
 Laravel encryption key available when backing up or restoring this table.
 
 1. In **Edit on page**, select a picture. **Apply image to** defaults to
-   all devices. For a portrait crop choose the phone width, then **Phone
+   all devices. For a portrait crop choose the phone width, then **Mobile
    only**. Pick a file from the selected folder or **Media Library**.
    Each override stores a complete image and alt pair. Switching widths
    follows the selected scope. **Reset image** removes the selected
@@ -1794,7 +1794,7 @@ omitted. Do not use this path to release a page that requires those features.
 Reimport a project with **Adapt complex website to static layout** to detect
 collection layouts. Existing revisions keep their previous layout. Review the
 whole page at desktop and phone widths before submitting. Select a group and
-choose **Remove imported section layout** to keep its content in normal flow.
+choose **Remove the imported layout of this section** to keep its content in normal flow.
 Nested groups have independent layouts.
 
 * Scrollable lists with matching content become product, story, slide or

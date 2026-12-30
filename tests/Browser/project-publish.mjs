@@ -112,7 +112,7 @@ try {
         await designer.getByLabel(/I have compared both pages/).check();
     } else {
         await designer.getByRole('button', { name: /^Prepare (for publishing|text only)$/ }).click();
-        await click(designer, 'Review selected text (1)');
+        await click(designer, 'Check the selected texts (1)');
     }
     let revision;
     if (full) {

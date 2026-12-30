@@ -27,13 +27,13 @@ try {
     await page.goto(base + '/admin/visual-editor/layout?copy=' + crypto.randomUUID());
     await open();
     await shot('library');
-    await page.getByLabel('Preset version').selectOption('1');
+    await page.getByLabel('Look of this block').selectOption('1');
     await button('Insert Hero').click();
     const hero = page.locator('.sv-stage .preset-hero');
     await hero.locator('h1').press('Enter');
     await page.keyboard.insertText('Coastal gardens');
     await page.keyboard.press('Enter');
-    await page.getByLabel('base spacing').selectOption('compact');
+    await page.getByLabel('Spacing · Desktop').selectOption('compact');
     await saved();
     await button('Preview upgrade').click();
     assert.ok(await button('Apply version 2').isDisabled());
@@ -41,7 +41,7 @@ try {
     await button('Cancel').click();
     await hero.and(page.locator('.edition-1')).waitFor();
     await button('Preview upgrade').click();
-    await page.getByLabel('Spacing conflict').selectOption('keep');
+    await page.getByLabel('Other settings decide the spacing').selectOption('keep');
     await button('Apply version 2').click();
     await shot('upgraded');
     await button('Undo').click();
@@ -54,12 +54,12 @@ try {
     // The frame of what is selected lies over it, above the page.
     const [frame, section] = await Promise.all([page.locator('.sv-selected').boundingBox(), hero.boundingBox()]);
     for (const side of ['x', 'y', 'width', 'height']) assert.ok(Math.abs(frame[side] - section[side]) < 1, side);
-    assert.equal(await page.getByLabel('base spacing').inputValue(), 'compact');
+    assert.equal(await page.getByLabel('Spacing · Desktop').inputValue(), 'compact');
     for (const name of ['Card grid', 'Call to action', 'Article header']) {
         await open();
         await button('Insert ' + name).click();
     }
-    await button('Phone').click();
+    await button('Mobile').click();
     await saved();
     await shot('library-phone');
     await button('Compare').click();

@@ -3,6 +3,7 @@
 //
 //   npm run test:bridge
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { build } from 'esbuild';
 import { chromium } from 'playwright-core';
 
@@ -40,12 +41,18 @@ const { outputFiles } = await build({
 const channel = process.env.BROWSER_CHANNEL ?? 'chrome';
 const browser = await chromium.launch(channel === 'bundled' ? {} : { channel });
 try {
-    const page = await browser.newPage();
-    // Answered here, not by a server: the editor reads files on a secure page only.
-    await page.route('**/*', route => route.request().url() === 'https://editor.test/' ? route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }) : route.abort());
-    await page.goto('https://editor.test/');
-    await page.addScriptTag({ content: outputFiles[0].text.replace('var editor', 'window.editor') });
-    const convert = (skip, measured = false) => page.evaluate(async ([files, skip, measured]) => {
+    const open = async texts => {
+        const page = await browser.newPage();
+        // The panel's language, as the panel gives it.
+        if (texts) await page.addInitScript(texts => { window.Sunrice = { t: (text, values = {}) => (texts[text] ?? text).replace(/:([a-z]+)/gi, (all, name) => String(values[name] ?? all)) }; }, texts);
+        // Answered here, not by a server: the editor reads files on a secure page only.
+        await page.route('**/*', route => route.request().url() === 'https://editor.test/' ? route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }) : route.abort());
+        await page.goto('https://editor.test/');
+        await page.addScriptTag({ content: outputFiles[0].text.replace('var editor', 'window.editor') });
+        return page;
+    };
+    const page = await open();
+    const convert = (skip, measured = false, on = page) => on.evaluate(async ([files, skip, measured]) => {
         const list = Object.entries(files).map(([path, data]) => {
             const file = new File([Uint8Array.from(atob(data), c => c.charCodeAt(0))], path.split('/').pop(), { type: path.endsWith('.png') ? 'image/png' : path.endsWith('.css') ? 'text/css' : 'text/html' });
             Object.defineProperty(file, 'webkitRelativePath', { value: 'site/' + path });
@@ -65,6 +72,9 @@ try {
     }, [files, skip, measured]);
 
     const all = await convert();
+    const indonesian = await convert(undefined, false, await open(JSON.parse(readFileSync(new URL('../../lang/id.json', import.meta.url), 'utf8'))));
+    assert.equal(indonesian.body, all.body, 'What is saved is the same in both languages.');
+    assert.ok(indonesian.report.every((line, i) => line.todo !== all.report[i].todo), 'Only the list of the designer is in Indonesian.');
     const listed = all.report.map(line => line.what).join('\n');
     for (const text of ['Tideline', 'Rooms', 'WhatsApp us', 'Stay by the dunes', '0812 3456 7890', 'before noon.', 'Book a room', 'Room one', 'Sea view', 'Room two', 'Garden view', 'Breakfast', 'Dinner', 'Served from seven', 'Served until ten', 'Follow @tideline, groups < 10', 'Open all year', 'Old link', 'Write to us'])
         assert.ok(all.text.includes(text), 'On the page: ' + text);

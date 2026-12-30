@@ -157,7 +157,7 @@ try {
         await proposed(reviewer).getByText(updated).waitFor();
         assert.equal(await button(reviewer, 'Save draft').count(), 0);
         assert.equal(await button(reviewer, 'Publish now').count(), 0);
-        await button(reviewer, 'Phone').click();
+        await button(reviewer, 'Mobile').click();
         assert.ok(await reviewer.locator('iframe[title=Proposed]').evaluate(frame => frame.clientWidth <= 390));
         await shot(reviewer, 'reviewer-phone-comparison');
         const approval = reviewer.waitForResponse(res => res.url().endsWith(adminPath + '/approve'));

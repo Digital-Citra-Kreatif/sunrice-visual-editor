@@ -34,7 +34,7 @@ Operations ({"type": …, "node": "<id>", …}):
 - move {target, position}: position "before", "after" or "inside" the target node. duplicate. remove.
 - setCode {code}: rewrite the node as Blade written by hand.
 
-Ids are those of the version you read: after a change, use the tree in the answer. A node whose "can" does not list an action can't take it. Changing templates needs the "Change templates and styles in the visual editor" permission; writing Blade or PHP of your own (an expression, a condition, code inserted) needs "Edit template code" as well. Check the page afterwards with cms_render_page.
+Ids are those of the version you read: after a change, use the tree in the answer. A node whose "can" does not list an action can't take it. Changing templates needs the "Change templates and styles in the template code (for developers)" permission; writing Blade or PHP of your own (an expression, a condition, code inserted) needs "Edit template code" as well. Check the page afterwards with cms_render_page.
 TEXT)]
 class EditTemplate extends Tool
 {
@@ -53,7 +53,7 @@ class EditTemplate extends Tool
         ]);
         $user = Access::user();
         if (! Access::may($user, Access::EDIT)) {
-            return Response::error('You may not change templates in the visual editor (it needs the "Change templates and styles in the visual editor" permission, and the editor to be on for this site).');
+            return Response::error('You may not change templates in the visual editor (it needs the "Change templates and styles in the template code (for developers)" permission, and the editor to be on for this site).');
         }
         // The CMS's switch for agents writing templates, which run code on the server: off unless the site turns it on.
         if (! filter_var(config('sunrice-cms.ai.templates', false), FILTER_VALIDATE_BOOL)) {

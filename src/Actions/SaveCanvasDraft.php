@@ -57,7 +57,7 @@ final readonly class SaveCanvasDraft
         }
         if ($written !== 1) {
             $row = $query->first();
-            abort_unless($row && CanvasPayload::read($row->payload) === $json, 409, 'A newer draft exists. Download your changes before loading it.');
+            abort_unless($row && CanvasPayload::read($row->payload) === $json, 409, __('There is a newer draft in the CMS. Download your changes before you load it.'));
             $revision = $row->revision;
         }
 

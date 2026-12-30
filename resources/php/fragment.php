@@ -11,9 +11,11 @@ if (PHP_SAPI !== 'cli') {
     exit(1);
 }
 
-function reject(string $reason): never
+// What it says goes out in English with its values beside it: the panel says it in the reader's language.
+/** @param array<string, string> $values */
+function reject(string $reason, array $values = []): never
 {
-    echo json_encode(['error' => $reason]);
+    echo json_encode(['error' => [$reason, $values]]);
     exit;
 }
 
@@ -39,7 +41,7 @@ if (! $input || strlen($input) > 100000 || ! preg_match('//u', $input) || str_co
     reject('Paste up to 100 KB of UTF-8 HTML.');
 }
 if (str_contains($input, '<!') || str_contains($input, '<?')) {
-    reject('Declarations, comments and templates are unsupported.');
+    reject('Take out comments, the doctype and template code: only the HTML of the page itself can be imported.');
 }
 // HTML void elements in this dialect. XMLReader rejects literal < in attributes.
 $input = preg_replace('~<(img|link)\b([^<>]*?)(?<!/)>~', '<$1$2/>', $input);
@@ -60,13 +62,13 @@ while ($reader->read()) {
         $tag = $reader->name;
         if ($depth && ! preg_match('/^(figure|figcaption|section|main|div|header|footer|aside|nav|article|h[1-6]|p|ul|ol|li|a|img|link)$/D', $tag)) {
             $reason = match (strtolower($tag)) {
-                'script', 'template' => 'scripts or templates',
-                'style', 'link' => 'stylesheets',
-                'svg', 'iframe', 'embed', 'object' => 'graphics or embeds',
-                'form', 'input', 'textarea', 'select', 'button' => 'forms or controls',
-                default => 'unsupported element',
+                'script', 'template' => 'script',
+                'style', 'link' => 'stylesheet',
+                'svg', 'iframe', 'embed', 'object' => 'embed',
+                'form', 'input', 'textarea', 'select', 'button' => 'form',
+                default => 'element',
             };
-            $blocked[] = "Node $count · $reason";
+            $blocked[] = [$count, $reason];
             $tag = 'blocked';
         }
         $attrs = [];
@@ -78,20 +80,20 @@ while ($reader->read()) {
         $empty = $reader->isEmptyElement;
         $attributes = $reader->attributeCount;
         if ($attributes > ($tag === 'img' ? 7 : ($tag === 'a' || $reader->getAttribute('data-flow') !== null ? 4 : 3))) {
-            reject('Too many attributes. Remove styles and extra markup.');
+            reject('A part of this HTML has too many attributes. Take out those it doesn’t need.');
         }
         while ($reader->moveToNextAttribute()) {
             $key = $reader->name;
             if ($tag === 'a' && $key === 'href') {
                 // An address has its own closed grammar: an email link carries an @.
                 if ($reader->value !== '' && ! LinkTarget::valid($reader->value) && ! LinkTarget::anchor($reader->value)) {
-                    $blocked[] = "Node $count · unsupported link";
+                    $blocked[] = [$count, 'link'];
                 }
             } elseif ($tag === 'img' && in_array($key, ['src', 'data-phone', 'data-tablet'], true) && preg_match('~^@media/[1-9][0-9]{0,14}$~D', $reader->value)) {
                 // A photo of the media library, by its record. The application looks it up.
                 $attrs[$key] = $reader->value;
             } elseif ($tag === 'img' && $key === 'alt' ? template($reader->value) : preg_match('/[{}@<>]|\[\[|\$\(/', $reader->value)) {
-                $blocked[] = "Node $count · template syntax or encoded markup";
+                $blocked[] = [$count, 'code'];
             }
             if ($key === 'data-quiet' && $tag === 'a' && $reader->value === 'true') {
                 $attrs['quiet'] = true;
@@ -128,12 +130,12 @@ while ($reader->read()) {
                 $styled = true;
             } elseif ($key === 'style') {
                 $styled = true;
-                $inline = [$reader->value, "Node $count"];
+                $inline = [$reader->value, "#$count"];
             } elseif ($tag === 'link' && in_array($key, ['href', 'rel'], true)) {
                 $attrs[$key] = $reader->value;
             } elseif ($key === 'class' || $key === 'id') {
                 if (! $files) {
-                    $warnings[] = "Node $count · $tag $key removed";
+                    $warnings[] = [':part: its :attribute was left out', ['part' => "#$count · $tag", 'attribute' => $key]];
                 }
                 if ($key === 'id') {
                     $keys['#'.$reader->value] = true;
@@ -148,30 +150,25 @@ while ($reader->read()) {
                 }
                 $attrs[$key] = $reader->value;
             } else {
-                $reason = match (true) {
-                    strtolower($key) === 'style' => 'inline CSS',
-                    str_starts_with(strtolower($key), 'on') => 'event handler',
-                    default => 'unsupported attribute',
-                };
-                $blocked[] = "Node $count · $reason";
+                $blocked[] = [$count, "$tag $key"];
             }
         }
         // Paths are opaque identifiers. Never open a file or resolve a URL.
         if ($tag === 'img' && isset($attrs['src']) && str_contains($attrs['src'], '.')) {
             $path = $attrs['src'];
             if (strlen($path) > 200 || ! preg_match('~^(?:\./|/)?(?:[a-z0-9_-][a-z0-9_.-]*/)*[a-z0-9_-][a-z0-9_.-]*\.(?:jpe?g|png|webp|avif|gif)$~iD', $path)) {
-                reject('Use local raster image paths without queries or traversal.');
+                reject('Name every image by its file, like images/photo.jpg. Addresses of other sites can’t be used.');
             }
             $paths[$path] = true;
             if (count($paths) > 24) {
-                reject('Map up to 24 local image paths.');
+                reject('This page uses more than 24 different images. Import it in parts.');
             }
             $attrs['src'] = $aliases[$path] ?? '';
         }
         if ($tag === 'link') {
             $href = $attrs['href'] ?? '';
             if ($depth !== 1 || ! $empty || $attributes !== 2 || strtolower($attrs['rel'] ?? '') !== 'stylesheet' || ! preg_match('~^(?:\./|/)?(?:[a-z0-9_-][a-z0-9_.-]*/)*[a-z0-9_-][a-z0-9_.-]*\.css$~iD', $href) || count($links) >= 8) {
-                reject('Use up to eight top-level stylesheet links with local CSS paths.');
+                reject('Put links to stylesheets above the page, at most 8, and only to CSS files you chose.');
             }
             $links[] = $href;
             $styled = true;
@@ -187,7 +184,7 @@ while ($reader->read()) {
 
         continue;
     } elseif ($reader->nodeType !== XMLReader::END_ELEMENT) {
-        reject('Only static text and elements are accepted.');
+        reject('Only text and HTML can be imported. Take out everything else.');
     }
     $node = array_pop($stack);
     $node['text'] = trim(preg_replace('/\s+/u', ' ', $node['text']));
@@ -196,7 +193,7 @@ while ($reader->read()) {
         ? preg_replace('/(?<!\S)[a-z0-9_.+-]{1,64}@[a-z0-9.-]{1,190}\.[a-z]{2,24}(?!\S)/i', '', $node['text'])
         : $node['text'];
     if ($literal === null || template($literal)) {
-        $blocked[] = 'Template syntax or encoded markup';
+        $blocked[] = [null, 'code'];
     }
     if (! $depth) {
         $root = $node;
@@ -205,19 +202,19 @@ while ($reader->read()) {
     }
 }
 if (! $root || libxml_get_errors()) {
-    reject('Check closing tags, quoted attributes and escaped ampersands.');
+    reject('This HTML can’t be read. Check that every tag is closed, every attribute has quotes, and & is written as &amp;.');
 }
 if ($blocked) {
-    reject('Remove blocked content. '.implode(' • ', $blocked));
+    reject('These parts can’t be imported. Take them out first: :parts', ['parts' => $blocked]);
 }
 // Parts are placed over each other only in pages whose sections hold what lies in them.
 define('PLACED', ($root['children'][0]['attrs']['edition'] ?? null) === '3');
 applySheets($root, $files, $links, $warnings);
 if (array_diff_key($aliases, $paths)) {
-    reject('Remove image mappings not used by this fragment.');
+    reject('An image was chosen that this HTML doesn’t use. Paste it again.');
 }
 if (array_diff_key($paths, $aliases)) {
     echo json_encode(['paths' => array_keys($paths)], JSON_THROW_ON_ERROR);
     exit;
 }
-echo json_encode(compact('styled', 'root', 'warnings', 'count'), JSON_THROW_ON_ERROR);
+echo json_encode(compact('styled', 'root', 'warnings', 'count') + ['linked' => (bool) $links], JSON_THROW_ON_ERROR);

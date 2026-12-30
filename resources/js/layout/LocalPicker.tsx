@@ -1,5 +1,6 @@
 import { useRef, useState, useEffect } from 'react';
 import { listMedia, loadMedia, thumbnail, type Item } from './localMedia';
+import { t } from '../lib/i18n.ts';
 
 function Photo({ item }: { item: Item }) {
     const ref = useRef<HTMLSpanElement>(null);
@@ -76,7 +77,7 @@ export function LocalPicker({
             }
         } catch {
             if (!controller.signal.aborted)
-                fail('Image unavailable. Check access and choose a local PNG, JPEG or WebP up to 2 MB.');
+                fail(t('Image unavailable. Check access and choose a local PNG, JPEG or WebP up to 2 MB.'));
         } finally {
             if (!controller.signal.aborted) wait(false);
         }
@@ -91,11 +92,11 @@ export function LocalPicker({
                     void request(where);
                 }}
             >
-                Media Library
+                {t('Media Library')}
             </button>
             <dialog
                 className="sv-library sv-local-picker"
-                aria-label="CMS images"
+                aria-label={t('CMS images')}
                 ref={modal}
                 onCancel={(e) => e.stopPropagation()}
                 onClose={(e) => {
@@ -105,17 +106,17 @@ export function LocalPicker({
                 }}
             >
                 <div className="sv-row">
-                    <strong>Media Library</strong>
+                    <strong>{t('Media Library')}</strong>
                     <button type="button" onClick={() => modal.current?.close()}>
-                        Close library
+                        {t('Close library')}
                     </button>
                 </div>
-                <p>Choose a photo for the selected scope. The original stays in the library.</p>
+                <p>{t('Choose a photo for the selected scope. The original stays in the library.')}</p>
                 <div className="sv-row">
                     <input
-                        aria-label="Search images"
+                        aria-label={t('Search images')}
                         type="search"
-                        placeholder="Search all folders"
+                        placeholder={t('Search all folders')}
                         maxLength={200}
                         value={query}
                         onChange={(e) => type(e.target.value)}
@@ -131,7 +132,7 @@ export function LocalPicker({
                         disabled={busy}
                         onClick={() => request({ search: query, folder: 0, page: 1 })}
                     >
-                        Search
+                        {t('Search')}
                     </button>
                     {(where.folder > 0 || where.search) && (
                         <button
@@ -142,19 +143,19 @@ export function LocalPicker({
                                 void request({ search: '', folder: 0, page: 1 });
                             }}
                         >
-                            All folders
+                            {t('All folders')}
                         </button>
                     )}
                 </div>
                 {error && <p role="alert">{error}</p>}
-                {busy && <p role="status">Loading…</p>}
+                {busy && <p role="status">{t('Loading…')}</p>}
                 <fieldset disabled={busy} className="sv-doc-edit">
                     {data?.folders?.map((f) => (
                         <button type="button" key={f.id} onClick={() => request({ search: '', page: 1, folder: f.id })}>
-                            Folder · {f.name}
+                            {t('Folder')} · {f.name}
                         </button>
                     ))}
-                    {!busy && data && !data.items.length && <p>No compatible images on this page.</p>}
+                    {!busy && data && !data.items.length && <p>{t('No image of this page fits here.')}</p>}
                     <div className="sv-local-images">
                         {data?.items.map((i) => (
                             <button type="button" key={i.id} onClick={() => request(where, i.id)}>
@@ -169,12 +170,12 @@ export function LocalPicker({
                     </div>
                     {where.page > 1 && (
                         <button type="button" onClick={() => request({ ...where, page: where.page - 1 })}>
-                            Previous page
+                            {t('Previous page')}
                         </button>
                     )}
                     {data?.nextPage && (
                         <button type="button" onClick={() => request({ ...where, page: where.page + 1 })}>
-                            Next page
+                            {t('Next page')}
                         </button>
                     )}
                 </fieldset>

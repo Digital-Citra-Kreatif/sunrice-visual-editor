@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom';
 import { useId, useState, type SyntheticEvent } from 'react';
 import type { Inline, Picture } from './model';
 import { asPicture, libraryField, lookUp } from './pictures';
+import { t } from '../lib/i18n.ts';
 
 const images = ['image'];
 const stop = (event: SyntheticEvent) => event.stopPropagation();
@@ -32,7 +33,7 @@ export function FromLibrary({ inline, label, pick }: { inline: Inline; label: st
                 then!?.();
             }
         } catch (failure) {
-            setError(failure instanceof Error ? failure.message : 'The media library did not answer. Try again.');
+            setError(failure instanceof Error ? failure.message : t('The media library did not answer. Try again.'));
         }
     }
     // The dialog is drawn elsewhere on the page, but React still sends its events

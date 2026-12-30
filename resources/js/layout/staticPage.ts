@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n.ts';
 import { LayoutHints } from './layoutHints';
 import { drawing, emblem, family, linkIcon } from './brand';
 import { SectionFlow } from './sectionFlow';
@@ -48,7 +49,7 @@ const xhtml = 'http://www.w3.org/1999/xhtml';
 // Read only literal heading typography and hero
 // alignment. Never adopt the sheet, follow imports or copy a raw rule.
 function appearance(styles: string[], hero?: Element, header?: Element | null) {
-    if (styles.reduce((n, s) => n + s.length, 0) > 200000) throw Error('Use up to 200 KB of CSS for a static copy.');
+    if (styles.reduce((n, s) => n + s.length, 0) > 200000) throw Error(t('The stylesheets are larger than 200 KB together. Take out what this page doesn’t use.'));
     let bodyFont: string | undefined, titleFont: string | undefined;
     const flow = new SectionFlow();
     const hints = new LayoutHints();
@@ -68,14 +69,14 @@ function appearance(styles: string[], hero?: Element, header?: Element | null) {
         properties = 8192;
     function read(rules: CSSRuleList, media = '') {
         for (const rule of rules) {
-            if (--remaining < 0) throw Error('Simplify the stylesheets before conversion.');
+            if (--remaining < 0) throw Error(t('The stylesheets of this page have too many rules. Take out what this page doesn’t use.'));
             if (rule instanceof CSSMediaRule && !media && /^\((min|max)-width: \d{2,4}px\)$/.test(rule.conditionText)) {
                 read(rule.cssRules, rule.conditionText);
             }
             if (!(rule instanceof CSSStyleRule)) continue;
             const style = rule.style;
             for (const raw of rule.selectorText.split(',')) {
-                if (--selectors < 0) throw Error('Simplify the selectors before conversion.');
+                if (--selectors < 0) throw Error(t('The stylesheets of this page have too many rules. Take out what this page doesn’t use.'));
                 const name = raw.trim();
                 if (!media && style.fontFamily) {
                     if (name === 'body') bodyFont = family(style.fontFamily);
@@ -101,7 +102,7 @@ function appearance(styles: string[], hero?: Element, header?: Element | null) {
                 }
                 // Only flat classes and literal palette entries. Never copy a selector.
                 if (!media && name === ':root') {
-                    if ((properties -= style.length) < 0) throw Error('Simplify the palette before conversion.');
+                    if ((properties -= style.length) < 0) throw Error(t('The stylesheets of this page have too many colours. Take out what this page doesn’t use.'));
                     for (const key of style) {
                         const color = style.getPropertyValue(key).trim();
                         if (key.startsWith('--') && /^#[a-f0-9]{6}$/i.test(color)) colors.set(key, color);
@@ -157,13 +158,13 @@ function appearance(styles: string[], hero?: Element, header?: Element | null) {
                 if (body.length) {
                     const text = name + '{' + body.join(';') + '}';
                     result.push(media ? '@media ' + media + '{' + text + '}' : text);
-                    if (result.length > 64) throw Error('Too many heading rules.');
+                    if (result.length > 64) throw Error(t('The stylesheets change the headings too many times. Take out what this page doesn’t use.'));
                 }
             }
         }
     }
     read(sheet.cssRules);
-    if (result.length > 64) throw Error('Too many responsive rules.');
+    if (result.length > 64) throw Error(t('The stylesheets have too many rules for small screens. Take out what this page doesn’t use.'));
     return { bodyFont, titleFont, hints, flow, center, bar, bands, columns, inks, heights, covers, css: base + result.join('\n') };
 }
 
@@ -282,7 +283,7 @@ export function staticPage(
     out.append(frame);
     if (bodyFont || titleFont) {
         frame.dataset.fonts = [bodyFont ?? 'system-ui', titleFont].filter(Boolean).join(',');
-        note('Uses site-approved fonts if available · ' + frame.dataset.fonts);
+        note(t('Uses the fonts of this site, if it has them:') + ' ' + frame.dataset.fonts);
     }
     let marks = 0;
     const icons = new Map<Element, Element>();
@@ -489,7 +490,7 @@ export function staticPage(
         const to = address(el);
         const title = label(next.querySelector('h1,h2,h3,h4,h5,h6') ?? next).slice(0, 80);
         // A photo alone goes by its description, or else by where it led.
-        const heading = title || el.getAttribute('aria-label') || el.querySelector('img[alt]:not([alt=""])')?.getAttribute('alt') || (el.querySelector('img') ? 'Photo' : '');
+        const heading = title || el.getAttribute('aria-label') || el.querySelector('img[alt]:not([alt=""])')?.getAttribute('alt') || (el.querySelector('img') ? t('Photo') : '');
         if (!to) {
             if (heading) fates.set(el, { label: heading, kind: el.localName === 'a' ? 'link' : 'button', lost: '', reason: el.localName === 'a' ? 'address' : 'popup' });
             return;
@@ -527,9 +528,9 @@ export function staticPage(
             }
             const value = selection.values[i];
             if (!value.trim()) return;
-            const t = document.createTextNode(value);
-            indices.set(t, i);
-            target.appendChild(t);
+            const written = document.createTextNode(value);
+            indices.set(written, i);
+            target.appendChild(written);
             return;
         }
         if (node.nodeType !== 1) return;
@@ -716,7 +717,7 @@ export function staticPage(
         if (link && mark) {
             next.dataset.emblem = mark;
             marks++;
-            note('Reconstructed logo from static paths');
+            note(t('Logo drawn again'));
         }
         if (!measured && link && !mark && first?.localName === 'svg' && icons.size < 16)
             icons.set(next, first);
@@ -851,7 +852,7 @@ export function staticPage(
         link.setAttribute('href', '#' + target.dataset.anchor);
     }
     if (frame.childNodes.length === 0 || frame.firstChild?.nodeType === 3)
-        throw Error('Use a website with structured visible content.');
+        throw Error(t('No text or image was found on this page. Choose a page visitors can read.'));
     if (mast) {
         const first = mast.previousElementSibling;
         const main = mast.nextElementSibling;
@@ -889,11 +890,11 @@ export function staticPage(
         if (!icon) continue;
         link.setAttribute('data-emblem', icon);
         marks++;
-        note('Reconstructed decorative link icon');
+        note(t('Icon of a link drawn again'));
     }
     const patterns = frame.querySelectorAll('[data-flow]');
-    if (patterns.length) notes.set('Reconstructed section layouts · check scrolling and image crops', patterns.length);
-    if (mast?.dataset.masthead) note('Rebuilt navigation with a native mobile menu');
+    if (patterns.length) notes.set(t('Section laid out again: check how it scrolls and how its images are cropped'), patterns.length);
+    if (mast?.dataset.masthead) note(t('Menu for phones made'));
     let details = [...accents, ...hints.rules];
     let left = false;
     if (measured && shaped) {
@@ -916,15 +917,15 @@ export function staticPage(
         if (el.hasAttribute('aria-expanded') || fates.has(el) || frame.contains(led.get(el) ?? null) || barred(el)) continue;
         const words = sources(el);
         const photos = Array.from(el.querySelectorAll('img'));
-        const name = el.getAttribute('aria-label')?.trim() || photos.map(img => img.getAttribute('alt')?.trim()).find(Boolean) || (photos.length ? 'Photo' : 'Icon');
+        const name = el.getAttribute('aria-label')?.trim() || photos.map(img => img.getAttribute('alt')?.trim()).find(Boolean) || (photos.length ? t('Photo') : t('Icon'));
         if (words.some(i => used.text.has(i))) { if (!to || !works.has(twin(el))) fates.set(el, { label: spoken(el), kind: el.localName === 'a' ? 'link' : 'button', lost: to || (el.getAttribute('href') ?? ''), reason: 'inside' }); }
         else if (to && words.length === 0 && !reached.has(to)) fates.set(el, { label: name, kind: 'link', lost: to, reason: 'photo' });
     }
     // Its menu button works there too.
     if (burger) sketched.add(burger);
     const report = lossReport(root, indices, selection.values, styles, used, fates, id => !selection.fields[id], sketched, link => { const to = address(link); return to && !goals.has(straight(to)) ? to : ''; }, shaped?.away, svg => looksOf(svg)?.find(Boolean));
-    for (const [link, key] of lostTargets) report.push({ status: 'todo', kind: 'link', what: spoken(link), where: 'Page',
-        todo: 'It jumped to “#' + key.slice(0, 40) + '”, which isn’t on the new page. Select it on the canvas, choose Link and say where it leads.' });
+    for (const [link, key] of lostTargets) report.push({ status: 'todo', kind: 'link', what: spoken(link), where: t('Page'),
+        todo: t('It jumped to “#:place”, which isn’t on the new page. Select it on the canvas, choose Link and say where it leads.', { place: key.slice(0, 40) }) });
     const texts = selection.values.map((value, i) => [value, i] as const).filter(([value]) => /[\p{L}\p{N}]/u.test(value));
     const pressed = Array.from(root.querySelectorAll('a,button')).filter(el => label(el) && !barred(el) && sources(el).length > 0);
     // What stands between the fields of a form stays behind with it, and counts.
@@ -940,7 +941,7 @@ export function staticPage(
     const plan = known && outline(root, frame, from, shaped?.boxes ?? new Map(), known);
     if (plan && shaped?.lost.length) plan.menuless = shaped.lost.map(link => (link.textContent ?? '').replace(/\s+/g, ' ').trim());
     const single = [...new Set(plan?.spots.filter(spot => spot.several && !spot.shy).map(spot => spot.name))];
-    if (single.length) report.push({ status: 'todo', kind: 'text', what: single.slice(0, 12).join(' · ') + (single.length > 12 ? ' · and ' + (single.length - 12) + ' more' : ''), where: 'Page',
-        todo: 'Some words in these texts had a colour, size or weight of their own. A text has one look here, so check that it is the one you want.' });
+    if (single.length) report.push({ status: 'todo', kind: 'text', what: single.slice(0, 12).join(' · ') + (single.length > 12 ? ' · ' + t('and :count more', { count: single.length - 12 }) : ''), where: t('Page'),
+        todo: t('Some words in these texts had a colour, size or weight of their own. A text has one look here, so check that it is the one you want.') });
     return { root: out, keep, report, counts, popups, left, plan, styles: [(measured ? plainly : css) + details.join('')], warnings: [...notes].map(([k, n]) => k + ' × ' + n) };
 }

@@ -13,7 +13,10 @@ namespace Sunrice\VisualEditor\Layout;
 final class LinkTarget
 {
     /** What a person is told when a link is none of these. */
-    public const HELP = 'Use a page of this site (/visit), a web address (https://…), an email address or a phone number.';
+    public static function help(): string
+    {
+        return __('Use a page of this site (/visit), a web address (https://…), an email address or a phone number.');
+    }
 
     private const MAX = 500;
 

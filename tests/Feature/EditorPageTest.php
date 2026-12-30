@@ -64,9 +64,9 @@ it('offers the site\'s pages in the panel\'s command palette, each opening the e
     $items = getJson(route('sunrice.admin.visual-editor.api.pages', ['q' => 'about']))->assertOk()->json('items');
     expect($items)->toBe([[
         'id' => $items[0]['id'],
-        'label' => 'Edit About in the visual editor',
+        'label' => 'Edit About in the template code',
         'description' => 'Pages · /about',
-        'group' => 'Visual editor',
+        'group' => 'Template code (for developers)',
         'icon' => 'layout-template',
         'url' => route('sunrice.admin.visual-editor.show', ['url' => '/about']),
     ]])->and(getJson(route('sunrice.admin.visual-editor.api.pages', ['q' => '']))->json('items'))->toBe([]);
@@ -89,9 +89,9 @@ it('offers the templates in the panel\'s command palette, each opening the edito
     $search = fn (string $q) => getJson(route('sunrice.admin.visual-editor.api.template-search', ['q' => $q]))->assertOk()->json('items');
     expect($search('HERO-banner'))->toBe([[
         'id' => 'visual-editor.template.site.partials/hero-banner.blade.php',
-        'label' => 'Open template partials/hero-banner in the visual editor',
+        'label' => 'Open template partials/hero-banner',
         'description' => 'Site template · partials/hero-banner.blade.php',
-        'group' => 'Visual editor',
+        'group' => 'Template code (for developers)',
         'icon' => 'file-code',
         'url' => route('sunrice.admin.visual-editor.show', ['template' => 'partials/hero-banner.blade.php', 'origin' => 'site']),
     ]])
@@ -126,7 +126,7 @@ it('answers the palette\'s searches with nothing for someone who may not open th
     // Someone who may open it finds what there is.
     actingAsSuperAdmin();
     expect(collect(getJson(route('sunrice.admin.visual-editor.api.template-search', ['q' => 'hero']))->json('items'))->pluck('label'))
-        ->toContain('Open template blocks/hero in the visual editor', 'Open template partials/hero-banner in the visual editor');
+        ->toContain('Open template blocks/hero', 'Open template partials/hero-banner');
 });
 
 it('sends a guest asking the palette\'s searches to the sign-in page', function () {

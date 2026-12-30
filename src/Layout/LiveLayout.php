@@ -54,14 +54,14 @@ final readonly class LiveLayout
     public function of(Scope $scope, stdClass $release, ?array $fields): array
     {
         if ($fields === null) {
-            return self::original('The page is not published in the CMS, or it uses another template now.');
+            return self::original(__('The page is not published in the CMS, or it uses another template now.'));
         }
         if (str_starts_with((string) $release->workspace, 'f5ed1700-') && ! self::imported($scope, $release)) {
-            return self::original('This version is an imported page, and imported pages are switched off for this site.');
+            return self::original(__('This version is an imported page, and imported pages are switched off for this site.'));
         }
         // Styles are printed as they are stored: nothing in them may end the <style> they are in.
         if ($release->css_digest !== hash('sha256', $release->css) || str_contains($release->css, '</')) {
-            return self::original('The stored styles of this version are damaged. Publish again, or go back to another version.');
+            return self::original(__('The stored styles of this version are damaged. Publish again, or go back to another version.'));
         }
         $sealed = $release->html !== null && $release->content !== null && in_array($release->html_digest, self::seals($release->id, $release->html, $release->content), true);
         $stored = $sealed ? $release->html : null;
@@ -89,8 +89,8 @@ final readonly class LiveLayout
             self::log($scope, $release, 'draw', $failure::class.': '.$failure->getMessage());
 
             return $stored !== null
-                ? ['state' => self::OUTDATED, 'notes' => ['The page’s content has changed, but this version can’t be drawn again with it. Visitors see it as it was published. Publish a new version to show the new content.', ...self::broken(is_array($content) ? $content : [], $fields)], 'html' => $stored, 'css' => $release->css]
-                : self::original('The installed version of the editor can’t draw this version. Publish again, or go back to another version.');
+                ? ['state' => self::OUTDATED, 'notes' => [__('The page’s content has changed, but this version can’t be drawn again with it. Visitors see it as it was published. Publish a new version to show the new content.'), ...self::broken(is_array($content) ? $content : [], $fields)], 'html' => $stored, 'css' => $release->css]
+                : self::original(__('The installed version of the editor can’t draw this version. Publish again, or go back to another version.'));
         }
     }
 
@@ -109,7 +109,7 @@ final readonly class LiveLayout
             $there = $ids === [] ? [] : SunriceBridge::libraryMedia(array_values($ids));
             $gone = array_filter($names, static fn (string $field): bool => SunriceBridge::layoutImage($there['@media/'.$ids[$field]] ?? null, $fields['@locale']) === null, ARRAY_FILTER_USE_KEY);
 
-            return array_values(array_map(static fn (string $name): string => 'The picture '.$name.' is missing, so visitors see an empty place or a broken picture there.', $gone));
+            return array_values(array_map(static fn (string $name): string => __('The picture :name is missing, so visitors see an empty place or a broken picture there.', ['name' => $name]), $gone));
         } catch (Throwable) {
             // The page is shown all the same.
             return [];

@@ -10,10 +10,11 @@ import { PagePicker } from './PagePicker';
 import { FromLibrary } from './FromLibrary';
 import { RequestReview } from './ReviewNotes';
 import { Sections } from './Sections';
-import { kind, layerName, names, ownDevices } from './names';
+import { addNames, deviceNames, kind, layerName, names, ownDevices, stageNames } from './names';
 import { descendants, publishedCards, changes, insertSection, removeSection, type Change, type Inline, type Section, type Size } from './model';
 import type { useDraft } from './draft';
 import type { Props } from './Layouts';
+import { t } from '../lib/i18n.ts';
 
 const paths = {
     fragment: 'M3 3h18v18H3z M3 9h18',
@@ -41,7 +42,7 @@ const Layer = memo(function Layer({ node, name, level, selected, select }: {
     return <button style={level ? { paddingInlineStart: 10 + Math.min(level, 7) * 12 } : undefined} aria-pressed={selected} data-kind={node.type} onClick={() => {
         select(node.id);
     }}>
-        <Icon name={node.type}/><span>{node.hidden && 'Hidden · '}{name}</span>
+        <Icon name={node.type}/><span>{node.hidden && t('Hidden') + ' · '}{name}</span>
     </button>;
 });
 
@@ -59,7 +60,7 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
     saveTitle(title: string): Promise<void>;
     children: ReactNode;
     notice: string;
-    stage: string;
+    stage: keyof typeof stageNames;
 }) {
     const [layers, setLayers] = useState(() => window.innerWidth > 760);
     const [zoom, setZoom] = useState(0);
@@ -90,14 +91,14 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
     // Stored before the rules for links grew stricter: say which one, instead of a refused save.
     const badLink = all.find(node => node.type === 'cta' && !!node.href && !storedLink(node.href));
     const parent = all.find(group => group.children.includes(current));
-    const status = draft.conflict ? 'Save conflict'
-        : invalid ? 'Fix text length'
-        : badLink ? 'Fix a link'
-        : draft.busy ? 'Saving…'
-        : draft.error ? 'Retry save'
-        : editing ? 'Editing'
-        : draft.dirty ? 'Unsaved changes'
-        : draft.head.id ? 'Draft saved' : 'No changes yet';
+    const status = draft.conflict ? t('Newer draft found')
+        : invalid ? t('Text too long')
+        : badLink ? t('Link to correct')
+        : draft.busy ? t('Saving…')
+        : draft.error ? t('Try saving again')
+        : editing ? t('Editing')
+        : draft.dirty ? t('Unsaved changes')
+        : draft.head.id ? t('Draft saved') : t('No changes yet');
     const imported = props.workspace.startsWith('f5ed1700-');
     const localReview = imported && inline.importRelease && all.length > 0 && all.every(node =>
         node.element && node.id.startsWith('f5ed1700-') && !node.bindings && ((node.type === 'fragment' && !node.version) || (inline.pageRelease && (node.type === 'image' || (node.type === 'cta' && node.version === 2)))));
@@ -214,105 +215,105 @@ export function Workspace({ props, draft, inline, width, setWidth, compare, togg
         }
     }}>
         <header>
-            <a className="sv-back" href={Sunrice.adminUrl()} title="Back to the admin"><span aria-hidden>←</span> Admin</a>
-            <button ref={layerToggle} title="Layers" aria-label="Layers" aria-pressed={layers} onClick={() => { setLayers(!layers); setSettings(false); }}><Icon name="Layers"/></button>
-            <h1>{props.pages.length ? <PagePicker pages={props.pages}/> : props.page === '/' ? 'Home' : props.page} <small>{props.pages.length ? '' : props.locale.toUpperCase() + ' · '}{props.workspace === 'main' ? 'Page layout' : imported && !localReview ? 'Private draft only' : 'Private copy'}{draft.head.id && (!imported || localReview) && stage !== 'Draft' && ' · ' + (stage === 'Active' ? 'Live' : stage)}</small></h1>
+            <a className="sv-back" href={Sunrice.adminUrl()} title={t('Back to the admin')}><span aria-hidden>←</span>{' '}{t('Admin')}</a>
+            <button ref={layerToggle} title={t('Layers')} aria-label={t('Layers')} aria-pressed={layers} onClick={() => { setLayers(!layers); setSettings(false); }}><Icon name="Layers"/></button>
+            <h1>{props.pages.length ? <PagePicker pages={props.pages}/> : props.page === '/' ? t('Home') : props.page} <small>{props.pages.length ? '' : props.locale.toUpperCase() + ' · '}{props.workspace === 'main' ? t('Page layout') : imported && !localReview ? t('Private draft only') : t('Private copy')}{draft.head.id && (!imported || localReview) && stage !== 'Draft' && ' · ' + stageNames[stage]}</small></h1>
             {inline.library && !compare && <Library inline={inline} room={500-all.length} insert={add}/>}
             {inline.importUrl && !compare && <FragmentDialog destination={{page:props.page, inline, tree, saveTitle}} url={inline.importUrl} inline={inline} disabled={editing || draft.busy || draft.dirty || !!draft.conflict}/>}
-            <button aria-label="Undo" title="Undo" disabled={!draft.canUndo && !editing} onClick={draft.undoEdit}><Icon name="Undo"/></button>
-            <button aria-label="Redo" title="Redo" disabled={!draft.canRedo} onClick={draft.redoEdit}><Icon name="Redo"/></button>
+            <button aria-label={t('Undo')} title={t('Undo')} disabled={!draft.canUndo && !editing} onClick={draft.undoEdit}><Icon name="Undo"/></button>
+            <button aria-label={t('Redo')} title={t('Redo')} disabled={!draft.canRedo} onClick={draft.redoEdit}><Icon name="Redo"/></button>
             <div className="sv-devices">
                 {(Object.keys(devices) as (keyof typeof devices)[]).map((device,index) =>
-                    <button key={device} title={own.includes(scopes[index]) ? device + ' · the selected layer has its own settings here' : device} data-own={own.includes(scopes[index])} aria-label={device} aria-pressed={size === ['base','tablet','phone'][index]} onClick={() => setWidth(devices[device])}><Icon name={device}/></button>)}
-                <select aria-label="Preview width" value={width} onChange={e => setWidth(+e.target.value)}>
+                    <button key={device} title={own.includes(scopes[index]) ? t(':device · the selected layer has its own settings here', { device: deviceNames[scopes[index]] }) : deviceNames[scopes[index]]} data-own={own.includes(scopes[index])} aria-label={deviceNames[scopes[index]]} aria-pressed={size === ['base','tablet','phone'][index]} onClick={() => setWidth(devices[device])}><Icon name={device}/></button>)}
+                <select aria-label={t('Preview width')} value={width} onChange={e => setWidth(+e.target.value)}>
                     {widths.map(n => <option key={n} value={n}>{n} px</option>)}
                 </select>
-                {!compare && <select aria-label="Zoom" value={zoom} onChange={e => setZoom(+e.target.value)}>
-                    {[0,.5,.75,1,1.25,1.5].map(n => <option key={n} value={n}>{n ? n*100+'%' : 'Fit'}</option>)}
+                {!compare && <select aria-label={t('Zoom')} value={zoom} onChange={e => setZoom(+e.target.value)}>
+                    {[0,.5,.75,1,1.25,1.5].map(n => <option key={n} value={n}>{n ? n*100+'%' : t('Fit')}</option>)}
                 </select>}
             </div>
             <button className="sv-save" aria-label={status} data-warning={!!(draft.conflict || draft.error || invalid || badLink)}
-                title={draft.dirty && !draft.error && !draft.conflict && !invalid && !badLink ? 'Saved by itself in a moment. Click to save now.' : undefined}
+                title={draft.dirty && !draft.error && !draft.conflict && !invalid && !badLink ? t('Saved by itself in a moment. Click to save now.') : undefined}
                 disabled={!!invalid || !!badLink || !draft.dirty || draft.busy || !!draft.conflict} onClick={() => void draft.save()}>
                 <span role="status">{status}</span>
             </button>
             {!compare && <button className="sv-settings" aria-pressed={settings} onClick={() => {
                 if (window.innerWidth <= 760) setLayers(false);
                 setSettings(!settings);
-            }}>Settings</button>}
-            <button aria-pressed={compare} onClick={toggle}><Icon name="Compare"/>Compare</button>
+            }}>{t('Settings')}</button>}
+            <button aria-pressed={compare} onClick={toggle}><Icon name="Compare"/>{t('Compare')}</button>
             {props.release.publisher && props.release.available && !props.release.readOnly &&
-                <button disabled={editing || draft.busy || draft.dirty || !!draft.conflict} onClick={showReleases}>Publish</button>}
+                <button disabled={editing || draft.busy || draft.dirty || !!draft.conflict} onClick={showReleases}>{t('Publish')}</button>}
             {(!imported || localReview) &&
-                <RequestReview primary disabled={!draft.head.id || draft.dirty || editing || stage === 'In review'} title={!draft.head.id ? 'Change something first' : undefined} label={stage === 'In review' && !draft.dirty ? 'In review' : 'Request review'} send={review} />}
+                <RequestReview primary disabled={!draft.head.id || draft.dirty || editing || stage === 'In review'} title={!draft.head.id ? t('Change something first') : undefined} label={stage === 'In review' && !draft.dirty ? t('In review') : t('Request review')} send={review} />}
         </header>
-        {imported && inline.importRelease && !localReview && <div className="sv-message" role="status">{inline.pageRelease ? 'Only static page elements, safe links and published image fields can enter review.' : 'Only static imported text and containers can enter local review. Links, images, bindings and presets stay private.'}</div>}
+        {imported && inline.importRelease && !localReview && <div className="sv-message" role="status">{inline.pageRelease ? t('This draft can only be sent for review with the imported blocks and published images. Take out the ready-made sections first.') : t('This draft can only be sent for review with imported text. Take out links, images, content from the CMS and ready-made sections first.')}</div>}
         <LiveNotice live={props.release.live} />
         {newer}
         {(invalid || badLink || notice || draft.error || draft.recoveryUnavailable || draft.conflict) && <div className="sv-message" role="alert">
-            {invalid && <button onClick={() => reveal(invalid.id)}>Shorten this section to 180 heading characters and 1,000 caption characters.</button>}
-            {badLink && <button onClick={() => reveal(badLink.id)}>The link “{badLink.label}” has an address that can’t be used. Nothing is saved until it has another one. Show it</button>}
-            {draft.error && <div><strong>Layout draft not saved. </strong>{draft.error}</div>}
-            {draft.recoveryUnavailable && <div>Browser recovery unavailable.</div>}
+            {invalid && <button onClick={() => reveal(invalid.id)}>{t('Shorten this section to 180 heading characters and 1,000 caption characters.')}</button>}
+            {badLink && <button onClick={() => reveal(badLink.id)}>{t('The link “:name” has an address that can’t be used. Nothing is saved until it has another one. Show it', { name: badLink.label ?? '' })}</button>}
+            {draft.error && <div><strong>{t('Layout draft not saved.')}{' '}</strong>{draft.error}</div>}
+            {draft.recoveryUnavailable && <div>{t('This browser can’t keep a copy of unsaved changes.')}</div>}
             {notice && <div>{notice}</div>}
-            {draft.conflict && <>Another tab saved a newer draft. Your edits are still here.
-                <details><summary>Compare changes</summary>{changes(draft.conflict.tree, tree).map((line,i) => <p key={i}>{line}</p>)}</details>
-                <button disabled={draft.busy} onClick={() => void draft.save(crypto.randomUUID())}>Save as private copy</button>
-                <button disabled={draft.busy} onClick={draft.useLatest}>Load latest draft</button></>}
+            {draft.conflict && <>{t('Another tab saved a newer draft. Your edits are still here.')}
+                <details><summary>{t('Compare changes')}</summary>{changes(draft.conflict.tree, tree).map((line,i) => <p key={i}>{line}</p>)}</details>
+                <button disabled={draft.busy} onClick={() => void draft.save(crypto.randomUUID())}>{t('Save as private copy')}</button>
+                <button disabled={draft.busy} onClick={draft.useLatest}>{t('Load latest draft')}</button></>}
         </div>}
         <div className="sv-body">
-            {layers && <aside className="sv-layers" aria-label="Page layers">
-                <h2>Layers</h2>
+            {layers && <aside className="sv-layers" aria-label={t('Page layers')}>
+                <h2>{t('Layers')}</h2>
                 {all.filter(node => !fallbackCards.has(node)).map(layer)}
-                {(props.release.publisher || props.inbox.length > 0) && <button disabled={editing || draft.busy || draft.dirty || !!draft.conflict} onClick={showReleases}>Review and releases</button>}
-                <details><summary>For developers</summary>
-                    {props.endpoints.source && <><a href={props.endpoints.source} target="_blank" rel="noreferrer">HTML / Blade source ↗</a>
-                        <p>Open Template · HTML there. Changing it takes code access.</p></>}
+                {(props.release.publisher || props.inbox.length > 0) && <button disabled={editing || draft.busy || draft.dirty || !!draft.conflict} onClick={showReleases}>{t('Review and releases')}</button>}
+                <details><summary>{t('For developers')}</summary>
+                    {props.endpoints.source && <><a href={props.endpoints.source} target="_blank" rel="noreferrer">{t('Template code (for developers) ↗')}</a>
+                        <p>{t('Opens the template behind this page. Changing it takes access to code.')}</p></>}
                     {props.locked.path}<p>{props.locked.reason}</p>
                 </details>
             </aside>}
             {compare ? children : <Canvas current={current} siblings={parent?.children ?? tree} active={editing} update={draft.update}
                 focus={focusSection} inspect={inspect} {...{ tree, inline, selected: id, select, patch, size, width, zoom, editing: setEditing }} />}
-            {!compare && <aside ref={inspector} tabIndex={-1} aria-label="Inspector" data-open={settings}>
-                <h2>{current && <Icon name={current.type}/>}{current ? kind(current) : 'Page'}</h2>
+            {!compare && <aside ref={inspector} tabIndex={-1} aria-label={t('Settings of the selected layer')} data-open={settings}>
+                <h2>{current && <Icon name={current.type}/>}{current ? kind(current) : t('Page')}</h2>
                 {current && <>
-                    <p>{current.hidden ? 'Hidden on the canvas.' : editing ? 'Enter to apply · Escape to cancel'
-                        : current.bindings ? 'Shows content from the CMS'
-                        : current.type === 'image' ? (current.element ? 'Choose an image below.' : 'Choose an image below or edit its caption on the canvas.')
-                        : current.type === 'cta' ? 'Edit the link below.'
-                        : current.element && current.children.length ? 'Select something inside it to edit its content.'
-                        : current.field ? 'This heading comes from the CMS.'
-                        : 'Double-click text or press Enter to edit.'}</p>
+                    <p>{current.hidden ? t('Hidden on the canvas.') : editing ? t('Enter to apply · Escape to cancel')
+                        : current.bindings ? t('Shows content from the CMS')
+                        : current.type === 'image' ? (current.element ? t('Choose an image below.') : t('Choose an image below or edit its caption on the canvas.'))
+                        : current.type === 'cta' ? t('Edit the link below.')
+                        : current.element && current.children.length ? t('Select something inside it to edit its content.')
+                        : current.field ? t('This heading comes from the CMS.')
+                        : t('Double-click text or press Enter to edit.')}</p>
                     <div className="sve-layout-actions">
-                        {parent && <button onClick={() => reveal(parent.id)}>Select group</button>}
+                        {parent && <button onClick={() => reveal(parent.id)}>{t('Select group')}</button>}
                         {!current.hidden && !parent?.hidden &&
-                            <button onClick={focusSection} title="Alt + Enter on the canvas returns to the inspector">Focus on canvas</button>}
+                            <button onClick={focusSection} title={t('Alt + Enter on the canvas brings you back here')}>{t('Focus on canvas')}</button>}
                     </div>
                 </>}
                 {current?.element && <div>
                     <div className="sve-layout-actions">
-                        <button disabled={editing || !Object.keys(availableStyle).length} onClick={() => copy(availableStyle)}>Copy style</button>
+                        <button disabled={editing || !Object.keys(availableStyle).length} onClick={() => copy(availableStyle)}>{t('Copy style')}</button>
                         <button disabled={editing || !nextStyle || draft.busy || !!draft.conflict}
-                            onClick={() => nextStyle && patch(id, { edits: nextStyle })}>Paste style</button>
+                            onClick={() => nextStyle && patch(id, { edits: nextStyle })}>{t('Paste style')}</button>
                     </div>
                     {copied && <small role="status">{nextStyle
-                        ? Object.keys(copied).length + ' appearance properties · paste to ' + targetDevice + ' only'
-                        : 'Too many overrides. Reset some styles first.'}</small>}
+                        ? t('Style copied: :count settings. Pasting changes :device only.', { count: Object.keys(copied).length, device: deviceNames[targetDevice].toLowerCase() })
+                        : t('This layer has too many changes. Reset some first.')}</small>}
                 </div>}
                 {inline.library && current?.version && !current.element && <Upgrade key={current.id} inline={inline} node={current} apply={next => patch(current.id, next)}/>}
                 <Sections inline={inline} inspect={{ id, width, size, select: reveal, remove, patch }} saveTitle={saveTitle} tree={tree} fields={props.fields} media={props.media} onChange={draft.update}/>
-                {inline.entry && (current?.field === 'title' || Object.values(current?.bindings ?? {}).includes('title')) && <a href={inline.entry.review} target="_blank" rel="noreferrer">Review in CMS ↗</a>}
-                <h2>Add section</h2>
-                {current && selection && <p>Goes under the selected section.</p>}
+                {inline.entry && (current?.field === 'title' || Object.values(current?.bindings ?? {}).includes('title')) && <a href={inline.entry.review} target="_blank" rel="noreferrer">{t('Review in CMS ↗')}</a>}
+                <h2>{t('Add section')}</h2>
+                {current && selection && <p>{t('Goes under the selected section.')}</p>}
                 <div className="sve-layout-actions">{(['hero','image','card-group'] as const).map(type =>
-                    <button key={type} aria-label={'Add ' + names[type].toLowerCase()} disabled={all.length >= 500 || (type === 'image' && !Object.keys(props.media).length)} onClick={() => {
+                    <button key={type} aria-label={addNames[type]} disabled={all.length >= 500 || (type === 'image' && !Object.keys(props.media).length)} onClick={() => {
                         const field = type === 'image' ? Object.keys(props.media)[0] : null;
                         add({ id: crypto.randomUUID(), type, title: '', caption: '', field, media: field ? props.media[field] : null, spacing: 'normal', children: [] });
                     }}><Icon name={type}/>{names[type]}</button>)}</div>
-                {all.length < 500 && <FromLibrary inline={inline} label="Image from the media library" pick={(field, image) => add({ id: crypto.randomUUID(), type: 'image', title: '', caption: '', field, media: image.id, spacing: 'normal', children: [] })}/>}
+                {all.length < 500 && <FromLibrary inline={inline} label={t('Image from the media library')} pick={(field, image) => add({ id: crypto.randomUUID(), type: 'image', title: '', caption: '', field, media: image.id, spacing: 'normal', children: [] })}/>}
             </aside>}
         </div>
         {/* Always there, so that a screen reader says what comes into it. */}
-        <div className="sv-undo" role="status">{offer && <><span>Removed “{offer.name}”</span><button onClick={() => { draft.undoEdit(); selectLayer(offer.id); }}>Undo</button></>}</div>
+        <div className="sv-undo" role="status">{offer && <><span>{t('Removed “:name”', { name: offer.name })}</span><button onClick={() => { draft.undoEdit(); selectLayer(offer.id); }}>{t('Undo')}</button></>}</div>
     </main>;
 }

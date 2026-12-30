@@ -12,7 +12,7 @@ use Sunrice\VisualEditor\Support\SunriceBridge;
 
 /**
  * The panel's command palette (Cmd/Ctrl+K), on every page of the admin:
- * "Edit … in the visual editor" for the pages whose title has what was
+ * "Edit … in the template code" for the pages whose title has what was
  * typed. Each opens the editor on that page of the site.
  */
 class PageSearchController extends Controller
@@ -25,9 +25,9 @@ class PageSearchController extends Controller
 
         return response()->json(['items' => $search === '' ? [] : array_map(fn (array $page) => [
             'id' => 'visual-editor.'.$page['id'],
-            'label' => 'Edit '.$page['title'].' in the visual editor',
+            'label' => __('Edit :title in the template code', ['title' => $page['title']]),
             'description' => $page['collection'].' · '.$page['path'],
-            'group' => 'Visual editor',
+            'group' => __('Template code (for developers)'),
             'icon' => 'layout-template',
             'url' => route('sunrice.admin.visual-editor.show', ['url' => $page['path']]),
         ], SunriceBridge::pages($search, Access::user()))]);

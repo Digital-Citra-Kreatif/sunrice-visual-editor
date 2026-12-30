@@ -187,8 +187,8 @@ test('projects published copy without overwriting the original import, width edi
     assert.equal(mapped.title, original.title);
     assert.strictEqual(view.edits, original.edits);
     assert.equal(resolved(mapped, { published: {} }).title, 'Original');
-    assert.match(changes([original], [mapped]).join(), /CMS mappings.*intro/);
-    assert.match(changes([], [mapped]).join(), /CMS mappings.*intro/);
+    assert.match(changes([original], [mapped]).join(), /content from the CMS changed.*intro/);
+    assert.match(changes([], [mapped]).join(), /content from the CMS: .*intro/);
     const photo = { field: 'garden', media: 2, alt: 'Local', bindings: { image: { field: 'cover', id: 3, alt: 'New' } } };
     assert.equal(resolved(photo, inline).alt, 'New');
     assert.equal(resolved(photo, inline).media, 3);

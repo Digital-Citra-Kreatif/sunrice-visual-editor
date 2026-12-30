@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n.ts';
 import { useMemo, useEffect, useRef, useState } from 'react';
 import { copyIdentity, draftPayload, LayoutRequestError, layoutRequest, type PendingSave, type Revision, type Section } from './model';
 import { proof, type LivePage } from './proof';
@@ -112,8 +113,8 @@ export function useDraft(key: string, editable: boolean, url: string, workspace:
             }
             if (failure instanceof LayoutRequestError && [413, 422].includes(failure.status)) setPending(null);
             unreachable.current = failure instanceof TypeError;
-            setError(failure instanceof TypeError ? 'The server can\'t be reached. Your changes are still here: they are saved once the connection is back, or choose Retry save.'
-                : failure instanceof Error ? failure.message : 'The draft could not be saved.');
+            setError(failure instanceof TypeError ? t('The server can’t be reached. Your changes are still here: they are saved once the connection is back, or choose Try saving again.')
+                : failure instanceof Error ? failure.message : t('The draft could not be saved.'));
         } finally {
             saving.current = false;
             setBusy(false);

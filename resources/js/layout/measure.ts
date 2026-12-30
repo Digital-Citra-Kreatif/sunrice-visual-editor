@@ -1,6 +1,7 @@
 // What the browser makes of the file: where things stand and how they look, on three screens.
 // The copy that is measured is the inert one of the local preview: no scripts, no requests.
 
+import { t } from '../lib/i18n.ts';
 import { strokes, type Painted } from './brand.ts';
 
 export type Look = {
@@ -290,7 +291,7 @@ export async function measure(html: string, order: Element[], widths: { phone: n
     const drawings = new Set<Element>();
     try {
         await new Promise<void>((done, fail) => {
-            const late = setTimeout(() => fail(Error('The page took too long to draw.')), 15000);
+            const late = setTimeout(() => fail(Error(t('The page took too long to draw.'))), 15000);
             frame.onload = () => { clearTimeout(late); done(); };
             frame.srcdoc = html;
             document.body.append(frame);

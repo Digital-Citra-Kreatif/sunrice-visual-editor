@@ -24,7 +24,7 @@ final class CanvasDraft
     public static function load(string $slot, Scope $scope, Authenticatable $user): array
     {
         $row = DB::table('sve_canvas_drafts')->where('slot', $slot)->first();
-        abort_if($row === null, 404, 'No private draft for this site.');
+        abort_if($row === null, 404, __('This website has no draft in the CMS yet.'));
         $draft = json_decode(CanvasPayload::read($row->payload), false, 12);
         self::validate($draft, $scope, $user);
 

@@ -77,7 +77,7 @@ async function sample(email, size) {
             summary.click();
             await frames();
             timings.select.push(performance.now() - select);
-            const move = [...(canvas ? document.querySelector('aside[aria-label=Inspector]') : summary.parentElement).querySelectorAll('button')].find(button => button.textContent === 'Move down');
+            const move = [...(canvas ? document.querySelector('aside[aria-label="Settings of the selected layer"]') : summary.parentElement).querySelectorAll('button')].find(button => button.textContent === 'Move down');
             if (!move || move.disabled) throw new Error('The selected section could not be reordered.');
             const start = performance.now();
             move.click();

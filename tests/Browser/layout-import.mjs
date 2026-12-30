@@ -71,11 +71,11 @@ try {
     await shot('mapped-draft');
     if (process.env.PROJECT_STYLES) {
         const sample = page.locator('.sv-stage aside p');
-        await button('Phone').click();
+        await button('Mobile').click();
         await sample.click();
         const originalColor = await sample.evaluate(el => getComputedStyle(el).color);
         await page.locator('label', { hasText: 'Project style' }).locator('select').selectOption({ label:'Forest · v1' });
-        await button('Apply to Phone').click();
+        await button('Apply · Mobile').click();
         const color = () => sample.evaluate(el => getComputedStyle(el).color);
         assert.equal(await color(), 'rgb(20, 103, 68)');
         await shot('project-style');
@@ -86,7 +86,7 @@ try {
         await page.reload();
         await button('Desktop').click();
         assert.equal(await color(), originalColor);
-        await button('Phone').click();
+        await button('Mobile').click();
         assert.equal(await color(), 'rgb(20, 103, 68)');
     }
     await page.goto(original);
@@ -125,10 +125,10 @@ try {
     await stage.getByText('Salt-tolerant kale').waitFor();
     await stage.locator('img').evaluate(el => el.decode());
     assert.notEqual(await stage.locator('img').getAttribute('src'), previousImage);
-    await button('Phone').click();
+    await button('Mobile').click();
     await shot('edited');
     if (process.env.CMS_BINDINGS) {
-        const inspector = page.getByLabel('Inspector', { exact: true });
+        const inspector = page.getByLabel('Settings of the selected layer', { exact: true });
         const slots = [
             ['h1', 'Published heading', 'The Tideline nursery'],
             ['p', 'Published caption', 'Seeds for coastal gardens.'],
@@ -166,7 +166,7 @@ try {
         + Array.from({ length:18 }, (_, i) => '<p style="padding:28px;color:#442211">Row '+i+'</p>').join('') + '</section>');
     await button('Create private draft').click();
     await page.waitForURL(url => url.searchParams.get('copy')?.startsWith('f5ed1700-'));
-    await button('Phone').click();
+    await button('Mobile').click();
     await page.getByLabel('Zoom',{exact:true}).selectOption('1');
     await stage.locator('h1').click();
     await button('Copy style').click();
@@ -184,7 +184,7 @@ try {
     await page.getByText('Draft saved', { exact:true }).waitFor();
     await button('Desktop').click();
     assert.equal(await color(), 'rgb(68, 34, 17)');
-    await button('Phone').click();
+    await button('Mobile').click();
     assert.equal(await color(), 'rgb(20, 103, 68)');
     await first.click();
     const bounds = await stage.boundingBox();

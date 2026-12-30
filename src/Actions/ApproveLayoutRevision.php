@@ -27,9 +27,9 @@ final readonly class ApproveLayoutRevision
         $draft = Revisions::get($scope, $revision);
         abort_unless($draft !== null && Revisions::reviews($scope)->where('revision', $revision)->exists(), 404);
         abort_if($draft->actor === $actor, 403);
-        abort_unless($draft->schema_version === SectionRegistry::VERSION, 409, 'This draft requires a schema migration.');
+        abort_unless($draft->schema_version === SectionRegistry::VERSION, 409, __('This version was made with an older editor and can’t be used any more. Ask your developer.'));
         $fields = SunriceBridge::layoutFields($scope, $user);
-        abort_if($fields === null, 409, 'The published entry is unavailable.');
+        abort_if($fields === null, 409, __('This page is no longer published in the CMS. Publish it there, then reload.'));
         $tree = Revisions::tree($draft, $scope);
         $rendered = $this->renderer->render($scope, $tree, ['@content' => LayoutRenderer::FOLLOW] + $fields);
         abort_unless(SunriceBridge::mayUseLayoutMedia($user, $tree), 403);
@@ -38,13 +38,13 @@ final readonly class ApproveLayoutRevision
         PreviewReceipt::verify($receipt, $scope, $actor, $revision, $expected, $fingerprint);
 
         Releases::alone($scope, function () use ($scope, $actor, $draft, $tree, $expected, $fingerprint, $returned, $started): void {
-            abort_unless(Releases::state($scope)->value('epoch') === $expected, 409, 'The active release changed. Review the comparison again.');
-            abort_unless(Revisions::head($scope, $draft->actor, $draft->workspace)->where('revision', $draft->id)->exists(), 409, 'The designer has saved a newer revision.');
+            abort_unless(Releases::state($scope)->value('epoch') === $expected, 409, __('The live page changed in the meantime. Reload and compare again.'));
+            abort_unless(Revisions::head($scope, $draft->actor, $draft->workspace)->where('revision', $draft->id)->exists(), 409, __('The designer has saved a newer version. Reload to see it.'));
 
             // Only someone who saw that it was sent back may approve it after all.
             $sentBack = Revisions::reviews($scope)->where('revision', $draft->id)->value('returned_at');
             abort_if($sentBack !== null && ($returned === null || ! CarbonImmutable::parse($sentBack)->startOfSecond()->equalTo(CarbonImmutable::parse($returned)->startOfSecond())), 409,
-                'Another reviewer has asked for changes to this version. Reload the page to read their note first.');
+                __('Another reviewer has asked for changes to this version. Reload the page to read their note first.'));
 
             $approval = Releases::approvals($scope)->where('revision', $draft->id)->first();
             // The first to approve decides, for as long as that approval can be published.

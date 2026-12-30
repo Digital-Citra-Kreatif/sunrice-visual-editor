@@ -149,7 +149,7 @@ it('keeps warning when a request only says that old work starts from the live pa
     $this->actingAs($this->second);
     expect(($this->approve)($saved['id'])['overtakes']['release'])->toBe($live);
     // A copy that only looks like an import can't be published at all.
-    ($this->activate)($saved['id'])->assertConflict()->assertSee(str_contains($saved['copy'] ?? '', 'f5ed1700') ? 'draft-only' : 'newer than the start of this version');
+    ($this->activate)($saved['id'])->assertConflict()->assertSee(str_contains($saved['copy'] ?? '', 'f5ed1700') ? 'can\u2019t be published from here' : 'newer than the start of this version');
     str_contains($saved['copy'] ?? '', 'f5ed1700') || ($this->activate)($saved['id'], ['replace' => $live])->assertOk();
 })->with([
     'the same page again' => [fn (Closure $save, string $old, array $page): array => $save($old, $page)],

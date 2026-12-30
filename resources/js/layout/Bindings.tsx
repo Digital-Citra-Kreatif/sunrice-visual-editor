@@ -1,7 +1,8 @@
 import { publishedCards, type Inline, type Section } from './model';
+import { t } from '../lib/i18n.ts';
 
 type Slot = 'title' | 'caption' | 'label' | 'cards';
-const labels = { title: 'heading', caption: 'caption', label: 'button label', cards: 'cards' };
+const labels = { title: t('Heading from the CMS'), caption: t('Caption from the CMS'), label: t('Button label from the CMS'), cards: t('Cards from the CMS') };
 const limits = { title: 180, caption: 1000, label: 60 };
 
 export function Bindings({ node, inline, patch }: {
@@ -17,10 +18,10 @@ export function Bindings({ node, inline, patch }: {
     if (node.type === 'card-group') slots.push('cards');
     if (!slots.length || !inline.bindings) return null;
     const { cards, path } = inline.bindings;
-    const count = (n: number) => n === 1 ? '1 card' : n + ' cards';
+    const count = (n: number) => n === 1 ? t('1 card') : t(':count cards', { count: n });
     return <fieldset className="sv-bind">
-        <legend>Published CMS · {inline.locale}</legend>
-        <small>Page · {path}</small>
+        <legend>{t('Published in the CMS')} · {inline.locale}</legend>
+        <small>{t('Page')} · {path}</small>
         {slots.map(slot => {
             const heading = !tag && slot === 'title';
             const selected = (heading ? node.field : node.bindings?.[slot]) ?? '';
@@ -29,7 +30,7 @@ export function Bindings({ node, inline, patch }: {
             const rows = slot === 'cards' ? publishedCards(node, inline) : undefined;
             const fallback = slot === 'cards' ? count(node.children.length) : node[slot];
             return <div key={slot}>
-                <label>Published {labels[slot]}
+                <label>{labels[slot]}
                     <select value={selected} onChange={event => {
                         if (heading) {
                             patch({ field: event.target.value || null });
@@ -40,20 +41,20 @@ export function Bindings({ node, inline, patch }: {
                         else delete bindings[slot];
                         patch({ bindings: Object.keys(bindings).length ? bindings : undefined });
                     }}>
-                        <option value="">{slot === 'cards' ? 'Cards on this page' : 'Typed on the page'}</option>
-                        {selected && !options.includes(selected) && <option disabled value={selected}>{selected} · unavailable</option>}
+                        <option value="">{slot === 'cards' ? t('Cards on this page') : t('Typed on the page')}</option>
+                        {selected && !options.includes(selected) && <option disabled value={selected}>{selected} · {t('not available')}</option>}
                         {options.map(key => <option key={key}>{key}</option>)}
                     </select>
                 </label>
                 {selected && <div aria-live="polite">
                     {options.includes(selected)
                         ? <strong>{rows ? count(rows.length) + ' · ' + rows[0].title : inline.published[selected]}</strong>
-                        : <strong role="alert">Unavailable. Choose another source to save.</strong>}
-                    <p>On this page · {fallback || 'Empty'}</p>
+                        : <strong role="alert">{t('This is no longer available. Choose something else, then save.')}</strong>}
+                    <p>{t('On this page')} · {fallback || t('Empty')}</p>
                 </div>}
-                {!options.length && <small>No compatible published field available.</small>}
+                {!options.length && <small>{t('No published text of this page fits here.')}</small>}
             </div>;
         })}
-        <p>The same on every screen. Publishing in the CMS updates it here. Choose the first option to go back to what is on the page.</p>
+        <p>{t('The same on every screen. Publishing in the CMS updates it here. Choose the first option to go back to what is on the page.')}</p>
     </fieldset>;
 }

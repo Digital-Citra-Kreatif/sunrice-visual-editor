@@ -26,7 +26,7 @@ final class Responsive
         $tablet = config('sunrice-visual-editor.layout.tablet', 1023);
         $phone = config('sunrice-visual-editor.layout.phone', 767);
         if (! is_int($tablet) || ! is_int($phone) || $phone < 320 || $phone >= $tablet || $tablet > 1440) {
-            throw ValidationException::withMessages(['layout' => 'Invalid project breakpoints.']);
+            throw ValidationException::withMessages(['layout' => __('The screen sizes of this site are not set up well. Ask your developer.')]);
         }
 
         return ['base' => null, 'tablet' => $tablet, 'phone' => $phone];
@@ -41,7 +41,7 @@ final class Responsive
         if ($extra === []) {
             return [];
         }
-        $invalid = fn () => ValidationException::withMessages(['tree' => 'Unsupported section presentation.']);
+        $invalid = fn () => ValidationException::withMessages(['tree' => __('This page has a part that can’t be saved. Undo your last change, or reload the page.')]);
         if (config('sunrice-visual-editor.layout.inline') !== true
             || ! is_bool($extra['hidden'] ?? false)
             || ($type !== 'image' && (isset($extra['decorative']) || isset($extra['alt'])))
@@ -142,7 +142,7 @@ final class Responsive
         }
         foreach ($node['styles'] ?? [] as $size => $tokens) {
             if (! is_string($size)) {
-                throw ValidationException::withMessages(['tree' => 'Invalid breakpoint.']);
+                throw ValidationException::withMessages(['tree' => __('This page has a part that can’t be saved. Undo your last change, or reload the page.')]);
             }
             foreach ($tokens as $key => $value) {
                 [$suffix, $property, $values] = self::RULES[$key];

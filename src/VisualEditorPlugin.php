@@ -65,10 +65,10 @@ final class VisualEditorPlugin extends BasePlugin
             ->navigation(NavigationItem::make('visual-editor-layout')->label('Visual editor')->url('visual-editor/layout')
                 ->icon('layout-template')->group('Structure')->sort(95)
                 ->visible(self::onLayout(...)))
-            ->navigation(NavigationItem::make('visual-editor')->label('Visual editor')->url('visual-editor')
+            ->navigation(NavigationItem::make('visual-editor')->label('Template code (for developers)')->url('visual-editor')
                 ->icon('layout-template')->group('Structure')->sort(95)
                 ->visible(fn (Authorizable $user): bool => $user instanceof Authenticatable && Access::allowed($user) && ! self::onLayout($user)))
-            ->navigation(NavigationItem::make('visual-editor-templates')->label('Template code')->url('visual-editor')
+            ->navigation(NavigationItem::make('visual-editor-templates')->label('Template code (for developers)')->url('visual-editor')
                 ->icon('code')->group('Structure')->sort(96)
                 ->visible(fn (Authorizable $user): bool => $user instanceof Authenticatable && Access::allowed($user) && self::onLayout($user)))
             // Under the panel's path, named sunrice.admin.…, for signed-in users who may open the panel.
@@ -79,7 +79,7 @@ final class VisualEditorPlugin extends BasePlugin
                 ->style(asset(VisualEditorServiceProvider::asset('visual-editor.css')))
                 ->pages('VisualEditor/')
                 ->publishedFrom($dist, public_path(VisualEditorServiceProvider::ASSETS)))
-            // Cmd/Ctrl+K on every page of the admin: "Edit … in the visual editor", for the site's pages.
+            // Cmd/Ctrl+K on every page of the admin: "Edit … in the template code", for the site's pages.
             ->commandSearch('visual-editor.pages', fn (): string => route('sunrice.admin.visual-editor.api.pages'))
             // And "Open template … in the visual editor", for the templates.
             ->commandSearch('visual-editor.templates', fn (): string => route('sunrice.admin.visual-editor.api.template-search'))
@@ -103,7 +103,7 @@ final class VisualEditorPlugin extends BasePlugin
             return;
         }
 
-        // The ⋮ menu of an entry's page in the admin: "Edit with Visual Editor", on its page in that language.
+        // The ⋮ menu of an entry's page in the admin: "Template code (for developers)", on its page in that language.
         Content::entryLinksUsing(fn (EntryTranslation $entry, Authorizable $user): array => self::entryLinks($entry, $user));
     }
 
@@ -128,11 +128,11 @@ final class VisualEditorPlugin extends BasePlugin
             return [];
         }
         $scope = array_find(Scope::all(request()), static fn (Scope $scope): bool => $scope->translation === $entry->getKey() && $scope->designer($user));
-        $canvas = $scope === null ? [] : [['label' => 'Edit page layout',
+        $canvas = $scope === null ? [] : [['label' => __('Edit page layout'),
             'href' => route('sunrice.admin.visual-editor.layout.show', $scope->query(request()), false)]];
 
         return Access::allowed($user) ? [...$canvas, [
-            'label' => 'Edit with Visual Editor',
+            'label' => __('Template code (for developers)'),
             'href' => route('sunrice.admin.visual-editor.show', ['url' => $path], false),
         ]] : $canvas;
     }

@@ -47,7 +47,7 @@ try {
         const { page, session } = await login(account);
         const response = await page.goto(site + adminPath);
         if (account === 'translator') assert.ok([403, 404].includes(response.status()));
-        assert.equal(await button(page, 'Add hero').count(), 0);
+        assert.equal(await button(page, 'Add a hero').count(), 0);
         await session.close();
     }
     const { page } = await login('designer');
@@ -75,7 +75,7 @@ try {
     await page.goto(url);
     const stage = page.locator('.sv-stage');
     const title = stage.locator('h1');
-    const inspect = page.getByLabel('Inspector', { exact: true });
+    const inspect = page.getByLabel('Settings of the selected layer', { exact: true });
     const shot = async name => page.screenshot({ path: workbench + '/' + name + '.png' });
     const saved = () => page.getByText('Draft saved', { exact: true }).waitFor();
     const type = async (target, value, keyboard = false) => {
@@ -121,7 +121,7 @@ try {
     await stage.locator('img').evaluate(el => el.decode());
     await shot('editor');
     await page.getByText('For developers', { exact: true }).click();
-    const source = page.getByRole('link', { name: /HTML \/ Blade source/ });
+    const source = page.getByRole('link', { name: /Template code \(for developers\)/ });
     assert.equal(await source.getAttribute('href'), '/admin/visual-editor');
     await stage.locator('h3').first().click();
     assert.equal(await stage.locator('[data-selected=true]').getAttribute('data-kind'), 'card');
@@ -134,7 +134,7 @@ try {
     await source.press('Escape');
     assert.ok(await button(page, 'Layers').evaluate(el => el === document.activeElement));
     await title.click();
-    await button(page, 'Phone').click();
+    await button(page, 'Mobile').click();
     await shot('narrow');
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
         [...document.querySelectorAll('.sv-work header, .sv-work aside')].every(el => el.scrollWidth <= el.clientWidth)));
@@ -146,8 +146,8 @@ try {
     await page.getByLabel('Zoom').selectOption('0');
     // A new section goes under the selected one.
     await stage.locator('h3').last().click();
-    await button(page, 'Add card group').click();
-    await button(page, 'Add card').click();
+    await button(page, 'Add a card group').click();
+    await button(page, 'Add a card').click();
     await type(stage.locator('h3').last(), 'New seed');
     await page.keyboard.press('Enter');
     await page.keyboard.press('Control+z');
@@ -191,11 +191,11 @@ try {
     await button(page, 'Redo').click();
     const revised = 'Seeds for salt-air gardens.';
     assert.equal(await title.innerText(), revised);
-    await button(page, 'Phone').click();
-    await inspect.getByLabel('phone spacing').selectOption('compact');
+    await button(page, 'Mobile').click();
+    await inspect.getByLabel('Spacing · Mobile').selectOption('compact');
     await button(page, 'Reset spacing').click();
-    assert.equal(await inspect.getByLabel('phone spacing').inputValue(), '');
-    await inspect.getByLabel('phone spacing').selectOption('compact');
+    assert.equal(await inspect.getByLabel('Spacing · Mobile').inputValue(), '');
+    await inspect.getByLabel('Spacing · Mobile').selectOption('compact');
     await shot('mobile');
     await button(page, 'Desktop').click();
     await stage.locator('img').click();
@@ -281,16 +281,16 @@ try {
     await type(stage.locator('section > p').first(), 'First tab');
     await page.keyboard.press('Enter');
     await page.getByText('Unsaved changes', { exact: true }).waitFor();
-    await button(page, 'Retry save').waitFor();
+    await button(page, 'Try saving again').waitFor();
     await shot('retry');
-    await button(page, 'Retry save').click();
+    await button(page, 'Try saving again').click();
     await saved();
     await other.locator('.sv-stage figcaption').dblclick();
     await other.keyboard.press('Control+a');
     await other.keyboard.insertText('Keep this edit');
     await other.keyboard.press('Enter');
     await other.getByText(/Another tab saved/).waitFor();
-    await other.getByText('Save conflict', { exact: true }).waitFor();
+    await other.getByText('Newer draft found', { exact: true }).waitFor();
     await other.screenshot({ path: workbench + '/conflict.png' });
     assert.equal(await other.locator('.sv-stage figcaption').innerText(), 'Keep this edit');
     await button(other, 'Load latest draft').click();

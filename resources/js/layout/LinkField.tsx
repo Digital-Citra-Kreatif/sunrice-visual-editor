@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import { describeLink, linkHelp, readLink, storedLink } from './links';
+import { t } from '../lib/i18n.ts';
 
 type Props = {
     href: string;
@@ -25,21 +26,21 @@ export function LinkField({ href, places = [], optional, apply }: Props) {
         if (draft.text.trim() === shown) return setError('');
         const link = readLink(draft.text);
         if ('error' in link) return setError(link.error);
-        if (!link.href && !optional) return setError('A button needs a link. ' + linkHelp);
+        if (!link.href && !optional) return setError(t('A button needs a link.') + ' ' + linkHelp);
         setError('');
         setDraft({ from: href, text: link.href === href ? shown : draft.text });
         if (link.href !== href) apply(link.href);
     }
     const place = href.startsWith('#');
-    const problem = error ? error + ' The page keeps the link it had.' : href && !storedLink(href) ? 'This address can’t be used any more. ' + linkHelp : '';
+    const problem = error ? error + ' ' + t('The page keeps the link it had.') : href && !storedLink(href) ? t('This address can’t be used any more.') + ' ' + linkHelp : '';
     return <>
-        {places.length > 0 && <label>Leads to<select value={place ? href : ''} onChange={event => { setError(''); apply(event.target.value); }}>
-            <option value="">An address</option>
-            {place && !places.some(([value]) => value === href) && <option value={href}>A place that is no longer on this page</option>}
+        {places.length > 0 && <label>{t('Leads to')}<select value={place ? href : ''} onChange={event => { setError(''); apply(event.target.value); }}>
+            <option value="">{t('An address')}</option>
+            {place && !places.some(([value]) => value === href) && <option value={href}>{t('A place that is no longer on this page')}</option>}
             {places.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
         </select></label>}
-        {!(place && places.length) && <label className="sv-alt">Link<input type="text" inputMode="url" autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={600}
-            placeholder="/visit, https://…, email or phone" aria-invalid={!!error} aria-describedby={id} value={draft.text}
+        {!(place && places.length) && <label className="sv-alt">{t('Link')}<input type="text" inputMode="url" autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={600}
+            placeholder={t('/visit, https://…, email or phone')} aria-invalid={!!error} aria-describedby={id} value={draft.text}
             onChange={event => setDraft({ ...draft, text: event.target.value })} onBlur={commit}
             onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); commit(); } }}/></label>}
         <p id={id} role={problem ? 'alert' : undefined}>{problem || describeLink(href)}</p>

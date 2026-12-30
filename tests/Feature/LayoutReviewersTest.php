@@ -81,7 +81,7 @@ it('ends the approval of someone who left the list', function () {
     $id = ($this->request)($this->designer, 'Kebun');
     $this->actingAs($this->both)->postJson($this->url.'/approve', ['revision' => $id, 'expected' => null, 'receipt' => ($this->receipt)($this->both, $id)])->assertOk();
     config(['sunrice-visual-editor.layout.reviewers' => [(string) $this->reviewer->id]]);
-    ($this->activate)($id)->assertConflict()->assertSee('The reviewer no longer has access');
+    ($this->activate)($id)->assertConflict()->assertSee('Who approved this version may no longer do so');
 });
 
 it('needs at least one reviewer, and takes one and a list together', function () {

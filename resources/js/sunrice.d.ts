@@ -13,6 +13,8 @@ interface SunriceRuntime {
     version: number;
     modules: Record<string, Record<string, unknown>>;
     registerPage(name: string, component: PageComponent): void;
+    /** A text in the panel's language, with its names filled in. */
+    t(text: string, replace?: Record<string, string | number | null | undefined>): string;
     /** 'visual-editor' → '/admin/visual-editor', with the panel's path. */
     adminUrl(path?: string): string;
 }

@@ -4,9 +4,10 @@ import { fluidWidth } from './paint';
 import type { Change, Inline, PaintScope, Section, Size } from './model';
 import { sides } from './paint';
 import { CanvasStyle, type Row } from './CanvasStyle';
-import { nearestSpacing, setPaint, setToken, settable, tokenAt, tokens } from './styleEdit';
-import { kind } from './names';
+import { words, nearestSpacing, setPaint, setToken, settable, tokenAt, tokens } from './styleEdit';
+import { deviceNames, sideNames, kind } from './names';
 import { useEverywhere } from './reach';
+import { t } from '../lib/i18n.ts';
 
 type Props = {
     stage: RefObject<HTMLDivElement | null>;
@@ -73,7 +74,7 @@ function destination(element: HTMLElement, siblings: Section[], source: number, 
         if (distance >= best) continue;
         best = distance;
         guide = slot === source || slot === source + 1 ? undefined : {
-            slot, text: (end !== reverse ? 'After ' : 'Before ') + kind(siblings[index]).toLowerCase(),
+            slot, text: end !== reverse ? t('After: :layer', { layer: kind(siblings[index]) }) : t('Before: :layer', { layer: kind(siblings[index]) }),
             box: horizontal ? { left: edge - 2, top: r.top, width: 4, height: r.height }
                 : { left: r.left, top: edge - 2, width: r.width, height: 4 },
         };
@@ -241,13 +242,13 @@ export function CanvasTools({ stage, node, siblings, device, scale, move, patch,
         if (!basis || Math.abs(dx) < 2) return;
         const percent = fluidWidth(100 * (rect.width + dx) / basis);
         if (Math.abs(rect.width - basis * percent / 100) < 0.5) return;
-        return { percent, text: percent+'% · '+(everywhere ? 'all screens' : device), box: { left: rect.left, top: rect.top, height: rect.height, width: basis * percent / 100 } };
+        return { percent, text: percent+'% · '+deviceNames[everywhere ? 'all' : device], box: { left: rect.left, top: rect.top, height: rect.height, width: basis * percent / 100 } };
     }
     function spaceGuide(rect: DOMRect, side: number, wanted: number): Guide {
         const value = Math.max(0, Math.min(320, Math.round(wanted)));
         const choice = nearestSpacing(value);
         const size = (node.element ? value : { compact: 12, normal: 24, roomy: 48 }[choice]) * scale;
-        return { space: value, text: node.element ? sides[side] + ' ' + value + ' px · ' + (everywhere ? 'all screens' : device) : choice, box: side % 2
+        return { space: value, text: node.element ? sideNames[sides[side] as keyof typeof sideNames] + ' ' + value + ' px · ' + deviceNames[everywhere ? 'all' : device] : words[choice], box: side % 2
             ? { left: side === 1 ? rect.right - size : rect.left, top: rect.top, width: size, height: rect.height }
             : { left: rect.left, top: side ? rect.bottom - size : rect.top, width: rect.width, height: size } };
     }
@@ -270,21 +271,21 @@ export function CanvasTools({ stage, node, siblings, device, scale, move, patch,
         return fits[side.current] ? { top: side.current === 'above' ? above : below, left: Math.max(4, Math.min(rect.left - origin.left, origin.width - box.bar.width - 4)) } : undefined;
     })();
     return <>
-        <div className="sv-context" role="group" aria-label="Layer actions">
+        <div className="sv-context" role="group" aria-label={t('Layer actions')}>
             <strong>{kind(node)}</strong>
-            <span title="The order is the same on every screen">Move</span>
-            <button type="button" aria-label="Move earlier" title="Alt + ↑" disabled={index === 0} onClick={() => move(index-1)}>↑</button>
-            <button type="button" aria-label="Move later" title="Alt + ↓" disabled={index === siblings.length-1} onClick={() => move(index+2)}>↓</button>
+            <span title={t('The order is the same on every screen')}>{t('Move')}</span>
+            <button type="button" aria-label={t('Move earlier')} title={t('Alt + ↑')} disabled={index === 0} onClick={() => move(index-1)}>↑</button>
+            <button type="button" aria-label={t('Move later')} title={t('Alt + ↓')} disabled={index === siblings.length-1} onClick={() => move(index+2)}>↓</button>
             {!!resizable && <>
-                <span className="sv-device-width">{scope} · {value}%</span>
-                <button type="button" aria-label="Narrow layer" disabled={value <= 10} onClick={() => apply(fluidWidth(value-5))}>−</button>
-                <button type="button" aria-label="Widen layer" disabled={value >= 100} onClick={() => apply(fluidWidth(value+5))}>+</button>
+                <span className="sv-device-width">{deviceNames[scope]} · {value}%</span>
+                <button type="button" aria-label={t('Narrow layer')} disabled={value <= 10} onClick={() => apply(fluidWidth(value-5))}>−</button>
+                <button type="button" aria-label={t('Widen layer')} disabled={value >= 100} onClick={() => apply(fluidWidth(value+5))}>+</button>
             </>}
-            {node.element && local?.width && <button type="button" aria-label={'Reset '+scope+' width'}
-                title={'Reset '+scope+' width'} onClick={() => { apply(); focus(); }}>↶<span>Reset width</span></button>}
-            <button type="button" onClick={inspect} title="Go to this layer's settings · Alt + Enter">Settings</button>
+            {node.element && local?.width && <button type="button" aria-label={t('Reset width') + ' · ' + deviceNames[scope]}
+                title={t('Reset width') + ' · ' + deviceNames[scope]} onClick={() => { apply(); focus(); }}>↶<span>{t('Reset width')}</span></button>}
+            <button type="button" onClick={inspect} title={t('Settings of this layer · Alt + Enter')}>{t('Settings')}</button>
         </div>
-        <div className="sv-style" ref={bar} role="group" aria-label="Style on the canvas" aria-keyshortcuts="Alt+F10"
+        <div className="sv-style" ref={bar} role="group" aria-label={t('Style on the canvas')} aria-keyshortcuts="Alt+F10"
             data-docked={!place} data-dragging={!!guide} style={place && { top: place.top + 44, left: place.left }}
             onKeyDown={e => {
                 if (e.key !== 'Escape' || !open) return;
@@ -309,11 +310,11 @@ export function CanvasTools({ stage, node, siblings, device, scale, move, patch,
             }}>
             {visible && point && <div className="sv-selected" style={{ left: point.left, top: point.top, width: box!.rect.width, height: box!.rect.height }}/>}
             {visible && point && siblings.length > 1 && <button type="button" style={{ left: Math.max(0,point.left), top: Math.max(0,point.top-26) }}
-                aria-label="Drag to reorder" title="Drag among siblings · all widths · Alt + ↑ or ↓"
+                aria-label={t('Drag to reorder')} title={t('Drag to move, on all screens · Alt + ↑ or ↓')}
                 onPointerDown={e => begin(e,false)} onClick={e => { if (!e.detail) focus(); }}>⠿</button>}
             {visible && point && (point.left+box!.rect.width <= origin!.width+1 || drag.current?.resize) && !!resizable && open !== 'spacing' && <button type="button" className="sv-resize"
                 style={{ left: Math.min(point.left+box!.rect.width,origin!.width-22), top: point.top+box!.rect.height/2-14 }}
-                aria-label={'Resize '+scope+' width'} title="Drag or use ← and → · Shift for 10%"
+                aria-label={t('Change the width') + ' · ' + deviceNames[scope]} title={t('Drag or use ← and → · Shift for 10%')}
                 onPointerDown={e => begin(e,true)} onKeyDown={e => {
                     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
                         e.preventDefault();
@@ -324,7 +325,7 @@ export function CanvasTools({ stage, node, siblings, device, scale, move, patch,
                 <button key={name} type="button" className="sv-space" data-side={name} style={side % 2
                     ? { top: point.top + box!.rect.height / 2 - 12, left: point.left + (side === 1 ? box!.rect.width - box!.space[1] * scale : box!.space[3] * scale) - 12 }
                     : { left: point.left + box!.rect.width / 2 - 12, top: point.top + (side ? box!.rect.height - box!.space[2] * scale : box!.space[0] * scale) - 12 }}
-                    aria-label={'Space inside, ' + name + ' handle'} title="Drag or use the arrow keys · Shift for 10"
+                    aria-label={t('Handle for the space inside, :side', { side: sideNames[name as keyof typeof sideNames].toLowerCase() })} title={t('Drag or use the arrow keys · Shift for 10')}
                     onPointerDown={e => begin(e, false, side)} onKeyDown={e => {
                         const by = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key];
                         if (!by || e.altKey) return;

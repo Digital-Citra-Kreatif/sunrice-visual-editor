@@ -43,7 +43,7 @@ final class SectionRegistry
         $this->emblems = 0;
         $ids = [];
         if (! is_array($input) || ! array_is_list($input) || count($input) > self::MAX_NODES) {
-            throw ValidationException::withMessages(['tree' => 'A layout must contain an ordered list of up to 500 sections.']);
+            throw ValidationException::withMessages(['tree' => __('A page can have at most 500 sections.')]);
         }
 
         return $this->nodes($input, $fields, $ids);
@@ -81,7 +81,7 @@ final class SectionRegistry
         $importEnabled = null;
         foreach ($nodes as $data) {
             if (! is_array($data) || array_diff_key($data, self::PROPERTIES) !== []) {
-                throw ValidationException::withMessages(['tree' => 'A section has an unsupported property.']);
+                throw ValidationException::withMessages(['tree' => __('This page has a part that can’t be saved. Undo your last change, or reload the page.')]);
             }
             $id = $data['id'] ?? null;
             $type = $data['type'] ?? null;
@@ -98,7 +98,7 @@ final class SectionRegistry
                 || ($field !== null && (! is_string($field) || mb_strlen($field) > 64))
                 || ($media !== null && ((! is_int($media) && ! is_string($media))
                     || filter_var($media, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) === false))) {
-                throw ValidationException::withMessages(['tree' => 'A section has an invalid type, text, spacing, media ID or child list.']);
+                throw ValidationException::withMessages(['tree' => __('This page has a part that can’t be saved. Undo your last change, or reload the page.')]);
             }
             $definition = self::TYPES[$type];
             $extra = [];
@@ -117,7 +117,7 @@ final class SectionRegistry
                         } || ($title !== '' && ! in_array($element, ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'], true))
                         || ($caption !== '' && (! in_array($element, ['p', 'figcaption', 'li'], true) || $children))
                         || (! $container && $children) || isset($data['styles']) || ($type !== 'image' && $field !== null)) {
-                    throw ValidationException::withMessages(['tree' => 'Invalid imported element or presentation.']);
+                    throw ValidationException::withMessages(['tree' => __('This page has a part that can’t be saved. Undo your last change, or reload the page.')]);
                 }
                 $lastCascade = $data['cascade'] ?? null;
                 $extra = ['element' => $element, 'paint' => $data['paint']] + array_intersect_key($data, ['cascade' => true, 'edits' => true]);
@@ -127,51 +127,51 @@ final class SectionRegistry
                 $this->placed = ($data['edition'] ?? null) === 3;
             }
             if (! $this->placed && isset($extra['element']) && self::places($data)) {
-                throw ValidationException::withMessages(['tree' => 'Only pages of edition 3 have parts that lie over each other, fold or open a menu.']);
+                throw ValidationException::withMessages(['tree' => __('This page has a part that can’t be saved. Undo your last change, or reload the page.')]);
             }
             // The frame is what holds the page together: it is no part itself.
             if ($depth === 1 && array_intersect_key($data, ['shape' => true, 'menu' => true, 'fold' => true]) !== []) {
-                throw ValidationException::withMessages(['tree' => 'The outer frame of a page can’t be a shape, a menu button or a folding text.']);
+                throw ValidationException::withMessages(['tree' => __('This page has a part that can’t be saved. Undo your last change, or reload the page.')]);
             }
             if (array_key_exists('anchor', $data)) {
                 if (! isset($extra['element']) || $type !== 'fragment' || ! is_string($data['anchor'])
                     || ! preg_match('/^sv-target-[1-9][0-9]{0,2}$/D', $data['anchor'])) {
-                    throw ValidationException::withMessages(['tree' => 'Invalid imported anchor.']);
+                    throw ValidationException::withMessages(['tree' => __('This page has a part that can’t be saved. Undo your last change, or reload the page.')]);
                 }
                 $extra['anchor'] = $data['anchor'];
             }
             if (array_key_exists('fonts', $data)) {
                 if ($depth !== 1 || ($extra['element'] ?? null) !== 'div' || ! BrandAssets::validFonts($data['fonts'])) {
-                    throw ValidationException::withMessages(['tree' => 'Invalid font selection.']);
+                    throw ValidationException::withMessages(['tree' => __('This page has a part that can’t be saved. Undo your last change, or reload the page.')]);
                 }
                 $extra['fonts'] = $data['fonts'];
             }
             if (array_key_exists('edition', $data)) {
                 if ($depth !== 1 || ($extra['element'] ?? null) !== 'div' || $type !== 'fragment') {
-                    throw ValidationException::withMessages(['tree' => 'Only the outer frame of an imported page has an edition.']);
+                    throw ValidationException::withMessages(['tree' => __('This page has a part that can’t be saved. Undo your last change, or reload the page.')]);
                 }
                 // Never drawn as an older one: the page would look different from what was approved.
                 if (! in_array($data['edition'], Editions::KNOWN, true)) {
-                    throw ValidationException::withMessages(['tree' => 'This page was made with a newer version of the visual editor. Update the package, then open it again.']);
+                    throw ValidationException::withMessages(['tree' => __('This page was made with a newer version of the visual editor. Update the package, then open it again.')]);
                 }
                 $extra['edition'] = $data['edition'];
             }
             if (array_key_exists('skip', $data)) {
                 if (($extra['element'] ?? null) !== 'a' || $data['skip'] !== true) {
-                    throw ValidationException::withMessages(['tree' => 'Only a link can skip to the content.']);
+                    throw ValidationException::withMessages(['tree' => __('This page has a part that can’t be saved. Undo your last change, or reload the page.')]);
                 }
                 $extra['skip'] = true;
             }
             if (array_key_exists('emblem', $data)) {
                 if (! (($extra['element'] ?? null) === 'a' || (($extra['element'] ?? null) === 'div' && ($data['shape'] ?? null) === true)) || ++$this->emblems > 64 || BrandAssets::emblem($data['emblem']) === null) {
-                    throw ValidationException::withMessages(['tree' => 'Invalid drawing, or more than 64 of them.']);
+                    throw ValidationException::withMessages(['tree' => __('This page has a part that can’t be saved. Undo your last change, or reload the page.')]);
                 }
                 $extra['emblem'] = $data['emblem'];
             }
             // The words of a link that shows only its icon are read out, not drawn.
             if (array_key_exists('quiet', $data)) {
                 if (! isset($extra['emblem']) || $extra['element'] !== 'a' || $data['quiet'] !== true) {
-                    throw ValidationException::withMessages(['tree' => 'Only a link with an icon can show without its words.']);
+                    throw ValidationException::withMessages(['tree' => __('This page has a part that can’t be saved. Undo your last change, or reload the page.')]);
                 }
                 $extra['quiet'] = true;
             }
@@ -179,14 +179,14 @@ final class SectionRegistry
                 $flow = $data['flow'];
                 if (! is_string($flow) || ! isset($extra['element']) || isset($data['cover'])
                     || (FragmentStyle::FLOWS[$flow] ?? null) !== $extra['element']) {
-                    throw ValidationException::withMessages(['tree' => 'Invalid imported section layout.']);
+                    throw ValidationException::withMessages(['tree' => __('This page has a part that can’t be saved. Undo your last change, or reload the page.')]);
                 }
                 $extra['flow'] = $flow;
             }
             if (array_key_exists('masthead', $data)) {
                 if (($extra['element'] ?? null) !== 'header' || $depth !== 2
                     || ! in_array($data['masthead'], ['glass', 'inset'], true)) {
-                    throw ValidationException::withMessages(['tree' => 'Invalid page header.']);
+                    throw ValidationException::withMessages(['tree' => __('This page has a part that can’t be saved. Undo your last change, or reload the page.')]);
                 }
                 $extra['masthead'] = $data['masthead'];
             }
@@ -197,21 +197,21 @@ final class SectionRegistry
                 }
                 if (($extra['element'] ?? null) !== 'div' || $type !== 'fragment' || $data[$kind] !== true
                     || $children !== [] || $title !== '' || $caption !== '' || isset($data['flow']) || isset($data['fold'])) {
-                    throw ValidationException::withMessages(['tree' => 'A shape or menu button has nothing in it.']);
+                    throw ValidationException::withMessages(['tree' => __('This page has a part that can’t be saved. Undo your last change, or reload the page.')]);
                 }
                 $extra[$kind] = true;
             }
             // Drawn folded as long as it has a line to press and something to open.
             if (array_key_exists('fold', $data)) {
                 if (($extra['element'] ?? null) !== 'div' || $type !== 'fragment' || ! in_array($data['fold'], ['shut', 'open'], true) || isset($data['flow'])) {
-                    throw ValidationException::withMessages(['tree' => 'Only a block of an imported page folds open.']);
+                    throw ValidationException::withMessages(['tree' => __('This page has a part that can’t be saved. Undo your last change, or reload the page.')]);
                 }
                 $extra['fold'] = $data['fold'];
             }
             if (array_key_exists('cover', $data)) {
                 if (($extra['element'] ?? null) !== 'section' || ! in_array($data['cover'], ['center', 'bottom'], true)
                     || ($children[0]['element'] ?? null) !== 'img' || count($children) < 2) {
-                    throw ValidationException::withMessages(['tree' => 'A cover section starts with an image followed by content.']);
+                    throw ValidationException::withMessages(['tree' => __('This page has a part that can’t be saved. Undo your last change, or reload the page.')]);
                 }
                 $extra['cover'] = $data['cover'];
             }
@@ -219,12 +219,12 @@ final class SectionRegistry
                 $sources = $data['sources'];
                 if ($type !== 'image' || ($extra['element'] ?? null) !== 'img' || ! is_array($sources) || ! $sources
                     || array_diff_key($sources, ['phone' => true, 'tablet' => true])) {
-                    throw ValidationException::withMessages(['tree' => 'Use phone or tablet sources on imported images only.']);
+                    throw ValidationException::withMessages(['tree' => __('This page has a part that can’t be saved. Undo your last change, or reload the page.')]);
                 }
                 foreach ($sources as $source) {
                     if (! is_array($source) || count($source) !== 2 || ! is_string($source['field'] ?? null)
                         || ! is_int($source['id'] ?? null) || $source['id'] < 1 || ! LibraryImage::accepts($source['field'], $source['id'], $fields)) {
-                        throw ValidationException::withMessages(['tree' => 'Choose an available image for each device.']);
+                        throw ValidationException::withMessages(['tree' => __('Choose an available image for each device.')]);
                     }
                 }
                 $extra['sources'] = $sources;
@@ -235,7 +235,7 @@ final class SectionRegistry
                 || ($field !== null && ! ($definition['media'] ? LibraryImage::accepts($field, $media, $fields) : ($fields[$field] ?? null) === 'text'))
                 || ($definition['media'] && ($field === null || $media === null))
                 || (! $definition['media'] && $media !== null)) {
-                throw ValidationException::withMessages(['tree' => 'A section has an unsupported slot, binding or identity.']);
+                throw ValidationException::withMessages(['tree' => __('This page has a part that can’t be saved. Undo your last change, or reload the page.')]);
             }
             $ids[$id] = true;
             $result[] = [

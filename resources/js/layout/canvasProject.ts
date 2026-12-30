@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n.ts';
 import { layoutRequest, LayoutRequestError } from './model';
 import { localPage, type LocalPage } from './localDocument';
 import { fingerprint } from './canvasDraft';
@@ -9,13 +10,13 @@ function request<T>(endpoint: string, data: unknown) {
 }
 export function projectError(e: unknown) {
     if (e instanceof LayoutRequestError) {
-        if (e.status === 404) return 'No stored project in this workspace. Choose the original folder to get started.';
+        if (e.status === 404) return t('No website is kept here yet. Choose the website folder to start.');
         if (e.status === 409)
-            return 'Another project or draft is stored. Reopen the CMS project or use a separate layout copy.';
-        if (e.status === 413) return 'Project too large for this server. You can still save edits separately.';
-        if (e.status === 403) return 'Check your canvas and media permissions.';
+            return t('Another website or draft is kept here. Open that one, or use a separate copy of the layout.');
+        if (e.status === 413) return t('This website is too large to keep on the server. You can still save your changes.');
+        if (e.status === 403) return t('You may not do this. Ask an administrator for access to page layouts and the media library.');
     }
-    return 'Project files unavailable. Check the source files and your connection.';
+    return t('The files of the website could not be loaded. Check your connection and try again.');
 }
 export async function storeProject(endpoint: string, doc: LocalPage, base: string, name: string) {
     const files: [string, string][] = [];

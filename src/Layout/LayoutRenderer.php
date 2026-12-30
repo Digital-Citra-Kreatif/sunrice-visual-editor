@@ -141,10 +141,10 @@ final readonly class LayoutRenderer
         $library = LibraryImage::ids($nodes);
         if ($library !== []) {
             if (count($library) > LibraryImage::LIMIT) {
-                throw ValidationException::withMessages(['tree' => 'Use at most '.LibraryImage::LIMIT.' different images from the media library.']);
+                throw ValidationException::withMessages(['tree' => __('Use at most :count different images from the media library.', ['count' => LibraryImage::LIMIT])]);
             }
             if (($fields['@library'] ?? false) === false) {
-                throw ValidationException::withMessages(['tree' => 'This layout uses the media library. Ask for access to it.']);
+                throw ValidationException::withMessages(['tree' => __('This layout uses the media library. Ask for access to it.')]);
             }
             $fields = SunriceBridge::libraryMedia($library) + $fields;
         }
@@ -233,7 +233,7 @@ final readonly class LayoutRenderer
     {
         $mode = $fields['@content'] ?? null;
         if (--$remaining < 0) {
-            throw ValidationException::withMessages(['tree' => 'Use at most 500 layers including dynamic cards.']);
+            throw ValidationException::withMessages(['tree' => __('This page has too many parts. Use at most 500, cards from the CMS included.')]);
         }
         if (isset($node['fonts'])) {
             foreach (explode(',', $node['fonts']) as $family) {
@@ -272,9 +272,9 @@ final readonly class LayoutRenderer
                 }
             } elseif (! is_string($value) || (($mode === self::LIVE || Bindings::enabled()) && trim($value) === '') || (Bindings::enabled() && mb_strlen($value) > 180)) {
                 if ($mode !== self::LIVE) {
-                    throw ValidationException::withMessages(['tree' => 'The text field “'.$field.'” is empty on the published page. Fill it in the CMS, or type the text here.']);
+                    throw ValidationException::withMessages(['tree' => __('The text field “:field” is empty on the published page. Fill it in the CMS, or type the text here.', ['field' => $field])]);
                 }
-                $notes[$field] = ['gone' => true, 'message' => 'The text field “'.$field.'” is empty in the CMS, so the page is shown without it.'];
+                $notes[$field] = ['gone' => true, 'message' => (string) __('The text field “:field” is empty in the CMS, so the page is shown without it.', ['field' => $field])];
                 $node['title'] = '';
                 $node['untitled'] = true;
             } else {
@@ -299,11 +299,11 @@ final readonly class LayoutRenderer
                 $node[$slot] = $value;
             } elseif ($mode === self::LIVE) {
                 // What was typed in its place is still in the layout.
-                $notes[$key] = ['gone' => true, 'message' => 'The field “'.$key.'” is empty in the CMS, so the page is shown without it.'];
+                $notes[$key] = ['gone' => true, 'message' => (string) __('The field “:field” is empty in the CMS, so the page is shown without it.', ['field' => $key])];
 
                 continue;
             } else {
-                throw ValidationException::withMessages(['tree' => 'Published content changed. Reload and choose an available field or restore local content.']);
+                throw ValidationException::withMessages(['tree' => __('The page’s content changed in the CMS. Reload, then choose another text or image for the parts that lost theirs.')]);
             }
             $dependencies[$key] = $value;
         }
@@ -329,27 +329,27 @@ final readonly class LayoutRenderer
         $there = $picture !== null && ! ($forDevice && str_contains($picture['url'], ','));
         if ($there && ($picture['id'] === $chosen || $mode !== null)) {
             if ($picture['id'] !== $chosen) {
-                $notes[$field] ??= ['gone' => false, 'message' => 'The picture in “'.$field.'” was replaced in the CMS. The page shows the new one.'];
+                $notes[$field] ??= ['gone' => false, 'message' => (string) __('The picture in “:field” was replaced in the CMS. The page shows the new one.', ['field' => $field])];
             }
 
             return $picture;
         }
         if ($mode === self::LIVE) {
             // A field may hold another picture by now than the one that was published, so that one goes by its field.
-            $name = $library ? (isset($fields['@pictures'][$field]) ? 'The picture '.$fields['@pictures'][$field] : 'A picture') : 'The picture in “'.$field.'”';
-            $notes[$field] = ['gone' => true, 'message' => match (true) {
+            $name = $library ? (isset($fields['@pictures'][$field]) ? __('The picture :name', ['name' => $fields['@pictures'][$field]]) : __('A picture')) : __('The picture in “:field”', ['field' => $field]);
+            $notes[$field] = ['gone' => true, 'message' => (string) match (true) {
                 // The record is there, so the trash of the library is no help.
-                isset($fields[$field]) => $name.' is in the media library, but its file is missing or can’t be shown to visitors, so the page is shown without it. Ask your developer to put the file back.',
-                $library => $name.' is no longer in the media library, so the page is shown without it. If it is still in the library’s trash, restore it there to bring it back.',
-                default => $name.' was removed in the CMS, so the page is shown without it.',
+                isset($fields[$field]) => __(':picture is in the media library, but its file is missing or can’t be shown to visitors, so the page is shown without it. Ask your developer to put the file back.', ['picture' => $name]),
+                $library => __(':picture is no longer in the media library, so the page is shown without it. If it is still in the library’s trash, restore it there to bring it back.', ['picture' => $name]),
+                default => __(':picture was removed in the CMS, so the page is shown without it.', ['picture' => $name]),
             }];
 
             return null;
         }
         throw ValidationException::withMessages(['tree' => match (true) {
-            $library => 'An image from the media library is no longer available. Choose another, or restore it from the library’s trash.',
-            $there => 'The picture in “'.$field.'” was replaced in the CMS. Reload this page to get the new one, or choose another picture.',
-            default => 'The picture in “'.$field.'” is no longer on the published page. Choose another picture.',
+            $library => __('An image from the media library is no longer available. Choose another, or restore it from the library’s trash.'),
+            $there => __('The picture in “:field” was replaced in the CMS. Reload this page to get the new one, or choose another picture.', ['field' => $field]),
+            default => __('The picture in “:field” is no longer on the published page. Choose another picture.', ['field' => $field]),
         }]);
     }
 

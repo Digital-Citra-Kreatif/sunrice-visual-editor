@@ -124,15 +124,15 @@ content in the admin.
   entry the page shows, in a tab of its own (the panel is never shown in a
   frame): its fields, validation, drafts, revisions and **Publish** are
   the CMS's. Back in the editor, the page is drawn again.
-- **Edit with Visual Editor** in the ⋮ menu of an entry's page in the
+- **Template code (for developers)** in the ⋮ menu of an entry's page in the
   admin opens the editor on that entry's page of the site, in the language
   being edited, for those who may open the editor and while the entry is
   live. When that page has a layout canvas, its designers find **Edit page
   layout** above it.
 - The panel's command palette (Cmd/Ctrl+K), on every page of the admin,
-  finds the site's pages by title: **Edit About in the visual editor**
+  finds the site's pages by title: **Edit About in the template code**
   opens the editor on that page; and its templates by path: **Open
-  template blocks/hero in the visual editor** opens it in the code. For
+  template blocks/hero** opens it in the code. For
   someone who may not open the editor, both find nothing.
 
 **A stylesheet and a script of the site's own.**
@@ -211,9 +211,9 @@ it, change things and write code is decided by three
 [permissions](docs/permissions.md) of its own, and who may run the site's
 build by a fourth.
 
-**Opening it.** *Visual editor* in the panel's sidebar, under Structure,
-**Edit with Visual Editor** in the ⋮ menu of an entry's page, **Edit … in
-the visual editor** in the command palette (Cmd/Ctrl+K), or directly:
+**Opening it.** *Template code (for developers)* in the panel's sidebar, under Structure,
+**Template code (for developers)** in the ⋮ menu of an entry's page, **Edit … in
+the template code** in the command palette (Cmd/Ctrl+K), or directly:
 
 | Address | Opens |
 | --- | --- |
