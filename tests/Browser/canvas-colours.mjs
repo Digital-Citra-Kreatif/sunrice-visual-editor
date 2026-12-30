@@ -33,7 +33,7 @@ const canvas = `<main class="sve-layout-admin sv-work"><header><h1>Home <small>E
             <div class="sv-overlay"><div class="sv-selected"></div><button id="handle">⠿</button><div class="sv-guide"><span>After hero</span></div></div>
             <div class="sv-stage">${page}</div></div>
         <aside><h2>Hero</h2><p>Help</p><div class="sv-property"><div>Color<small>Not set</small></div></div><div class="sve-layout-picker"><button><span>Garden</span></button></div></aside></div>
-    <iframe srcdoc="<p>The site"></iframe>
+    <div class="sve-layout-preview"><iframe srcdoc="<p>The site"></iframe></div><div class="sv-doc-frame"><iframe srcdoc="<p>Local"></iframe></div>
     <dialog class="sv-library sv-import" open><h2>Library</h2><div class="sv-look-verdict" data-level="far"><p>Far</p></div><div class="sv-sample">${page}</div></dialog>
     <dialog class="sve-review-dialog" open><h2>Send</h2><p>Name</p></dialog></main>`;
 
@@ -67,6 +67,7 @@ try {
             // The sheet's own edge and the lines of the canvas are around the page, not in it.
             page: [...document.querySelectorAll('.sve-layout *')].flatMap(el => [every(el), getComputedStyle(el, '::before').content]),
             schemes: [...document.querySelectorAll('.sve-layout, iframe')].map(el => getComputedStyle(el).colorScheme),
+            papers: [...document.querySelectorAll('.sve-layout, iframe')].map(el => light(...grounds(el))),
             scheme: css('.sve-layout-admin', 'colorScheme'),
             main: [css('#main', 'backgroundColor'), css('#handle', 'backgroundColor'), css('.sv-guide', 'backgroundColor'), css('.sv-selected', 'boxShadow')],
             primary: css('html', '--primary'),
@@ -87,6 +88,7 @@ try {
     for (const text of night.said.filter(text => !/sv-primary|^ ⠿|After hero/.test(text.what))) assert.ok(text.under < 0.1, `Dark: “${text.what}” stands on a light ground`);
     assert.equal(night.scheme, 'dark', 'Lists and scrollbars are dark too.');
     assert.deepEqual(new Set([...day.schemes, ...night.schemes]), new Set(['light']));
+    for (const paper of [...day.papers, ...night.papers]) assert.ok(paper > 0.99, 'A page without a background of its own stands on white, as in a browser.');
     assert.deepEqual(night.page, day.page, 'The page is the same, whatever the panel looks like.');
     assert.deepEqual(day.typed, ['rgba(0, 0, 0, 0)', true], 'Typing keeps the page’s own colours.');
 

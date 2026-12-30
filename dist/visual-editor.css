@@ -1982,7 +1982,7 @@
 .sv-doc-grid :is(input,select,textarea) { width:100%; display:block; margin:6px 0 12px; }
 .sv-doc-grid select { height:175px; }
 .sv-doc-frame { overflow:hidden; background:var(--muted); height:63vh; }
-.sv-doc-frame iframe { border:0; transform-origin:top left; max-width:none; }
+.sv-doc-frame iframe { border:0; background:white; transform-origin:top left; max-width:none; }
 @media(max-width:760px) { .sv-doc-grid { grid-template-columns:minmax(0,1fr); } }
 .sv-guided { display: grid; gap: 14px; }
 .sv-guided > :is(p, h3) { margin: 0; }
