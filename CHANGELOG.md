@@ -3,7 +3,9 @@
 Versions follow [semantic versioning](https://semver.org). Before 1.0, a
 minor version may change behaviour; what changes is said here.
 
-## Unreleased
+## 0.1.1 (2026-12-30)
+
+After updating, publish the assets again: `php artisan sunrice:assets`. There is nothing to migrate.
 
 - **The layout canvas and the review screen follow the panel's colours.** In dark mode the bars, panels and dialogs are dark. The page keeps the look visitors see, and what is saved and published does not depend on it. Buttons and what is selected use the brand colour from **Settings → Branding**.
 - The frame, the handles and the drop line on the canvas show on light and on dark websites, and text being typed keeps the page's own colours.
