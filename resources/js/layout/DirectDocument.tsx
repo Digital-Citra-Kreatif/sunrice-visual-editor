@@ -216,8 +216,9 @@ export function DirectDocument({
             }
         };
         // Opaque sandbox origins cannot be addressed by an origin string.
-        // The handshake contains no admin data or capabilities.
-        frame.contentWindow?.postMessage('sunrice-edit', '*', [channel.port2]);
+        // The handshake contains the colour of a line, and no admin data or capabilities.
+        const mark = getComputedStyle(frame).getPropertyValue('--sv-mark');
+        frame.contentWindow?.postMessage({ kind: 'sunrice-edit', mark }, '*', [channel.port2]);
     }
     return (
         <>

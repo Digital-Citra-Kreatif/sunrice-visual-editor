@@ -915,6 +915,14 @@ Run `BASE_URL=http://127.0.0.1:PORT node tests/Browser/layout-import.mjs` on
 a disposable Tideline lab with the designer account, garden and cover images.
 Set `EVIDENCE_DIR` and optionally `RECORD_IMPORT=1` for screenshots and video.
 
+### Colours of the canvas
+
+The bars, panels and dialogs use the panel's colours: they follow dark mode and the brand colour
+of **Settings → Branding**. The page on the canvas, in the library's samples and in the previews is
+always drawn as on a light screen, so nothing measured on it or saved depends on the panel's appearance.
+In `visual-editor.css`, use the panel's variables around the page. For a line on the page use `--sv-mark`,
+which shows on light and dark. `node tests/Browser/canvas-colours.mjs` checks this without a site.
+
 ### Styling and images on the canvas
 
 The toolbar beside the selected layer has what people change most. It makes

@@ -51,6 +51,9 @@ try {
     await page.reload();
     await hero.and(page.locator('.edition-2')).getByText('Coastal gardens').waitFor();
     await hero.locator('h1').click();
+    // The frame of what is selected lies over it, above the page.
+    const [frame, section] = await Promise.all([page.locator('.sv-selected').boundingBox(), hero.boundingBox()]);
+    for (const side of ['x', 'y', 'width', 'height']) assert.ok(Math.abs(frame[side] - section[side]) < 1, side);
     assert.equal(await page.getByLabel('base spacing').inputValue(), 'compact');
     for (const name of ['Card grid', 'Call to action', 'Article header']) {
         await open();

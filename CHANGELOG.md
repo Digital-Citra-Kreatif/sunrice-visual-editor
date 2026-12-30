@@ -3,6 +3,12 @@
 Versions follow [semantic versioning](https://semver.org). Before 1.0, a
 minor version may change behaviour; what changes is said here.
 
+## Unreleased
+
+- **The layout canvas and the review screen follow the panel's colours.** In dark mode the bars, panels and dialogs are dark. The page keeps the look visitors see, and what is saved and published does not depend on it. Buttons and what is selected use the brand colour from **Settings → Branding**.
+- The frame, the handles and the drop line on the canvas show on light and on dark websites, and text being typed keeps the page's own colours.
+- The smallest text in both editors is 12 px, and floating parts have the panel's shadow.
+
 ## 0.1.0 (2026-12-26)
 
 The first release: a visual editor for the pages of a site built with Sunrice CMS, as a plugin of the Sunrice panel. It needs PHP 8.4 and Sunrice 0.8 (0.8.1 or newer). How to install it: [Installation](docs/installation.md).
