@@ -1046,7 +1046,7 @@ const publishTitle = async (from, to, contentLink = null) => {
     const link = contentLink ?? bar.locator('a.sve-bar__link', { hasText: 'Edit content' });
     if (contentLink === null) await until('The link is not to the entry', async () => (await link.getAttribute('title'))?.startsWith(`Edit ${from} in the admin`) || (await link.getAttribute('title')));
     const [admin] = await Promise.all([page.context().waitForEvent('page'), link.click()]);
-    const title = admin.getByLabel('Title', { exact: true }).first();
+    const title = admin.getByRole('textbox', { name: 'Title', exact: true }).first();
     await title.waitFor();
     if ((await title.inputValue()) !== from) {
         throw new Error(`The content is of ${await title.inputValue()}`);
