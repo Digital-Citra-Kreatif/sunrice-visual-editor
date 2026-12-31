@@ -1,3 +1,4 @@
+import { selectChoice } from './panel.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
@@ -24,7 +25,6 @@ async function login(email) {
     const session = await context();
     const page = await session.newPage();
     page.setDefaultTimeout(45000);
-    page.on('dialog', dialog => dialog.accept());
     await page.goto(site + '/admin/login');
     await page.locator('#email').fill(email + '@example.com');
     await page.locator('#password').fill('Sunrice-Demo-2026!');
@@ -88,9 +88,9 @@ try {
     // The canvas must match the responsive hero rule at the sheet's actual
     // container width, including the 1152px cap and fractional zoom.
     for (const zoom of ['0.5', '1', '1.25']) {
-        await page.getByLabel('Zoom').selectOption(zoom);
+        await selectChoice(page.getByLabel('Zoom'), zoom);
         for (const width of [390, 768, 1024, 1440]) {
-            await page.getByLabel('Preview width').selectOption(String(width));
+            await selectChoice(page.getByLabel('Preview width'), String(width));
             const [actual, expected] = await title.evaluate(el => {
                 const probe = document.createElement('h1');
                 probe.style.fontSize = 'clamp(40px, 6cqw, 76px)';
@@ -104,8 +104,8 @@ try {
             assert.deepEqual(actual, expected);
         }
     }
-    await page.getByLabel('Preview width').selectOption('1024');
-    await page.getByLabel('Zoom').selectOption('0');
+    await selectChoice(page.getByLabel('Preview width'), '1024');
+    await selectChoice(page.getByLabel('Zoom'), '0');
     // Editing an unchanged section after reordering must use the latest tree.
     await title.click();
     await button(inspect, 'Move down').click();
@@ -141,9 +141,9 @@ try {
     await page.setViewportSize({ width: 1536, height: 1000 });
     await button(page, 'Desktop').click();
     await button(page, 'Layers').click();
-    await page.getByLabel('Zoom').selectOption('0.5');
+    await selectChoice(page.getByLabel('Zoom'), '0.5');
     assert.equal(await stage.locator('.sve-inline-page').evaluate(el => el.getBoundingClientRect().width), 512);
-    await page.getByLabel('Zoom').selectOption('0');
+    await selectChoice(page.getByLabel('Zoom'), '0');
     // A new section goes under the selected one.
     await stage.locator('h3').last().click();
     await button(page, 'Add a card group').click();
@@ -192,10 +192,10 @@ try {
     const revised = 'Seeds for salt-air gardens.';
     assert.equal(await title.innerText(), revised);
     await button(page, 'Mobile').click();
-    await inspect.getByLabel('Spacing · Mobile').selectOption('compact');
+    await selectChoice(inspect.getByLabel('Spacing · Mobile'), 'compact');
     await button(page, 'Reset spacing').click();
-    assert.equal(await inspect.getByLabel('Spacing · Mobile').inputValue(), '');
-    await inspect.getByLabel('Spacing · Mobile').selectOption('compact');
+    assert.equal(await inspect.getByLabel('Spacing · Mobile').getAttribute('data-value'), '');
+    await selectChoice(inspect.getByLabel('Spacing · Mobile'), 'compact');
     await shot('mobile');
     await button(page, 'Desktop').click();
     await stage.locator('img').click();
@@ -232,9 +232,9 @@ try {
     const sizes = [320, 390, 768, 1024, 1440];
     const geometry = element => [element.offsetWidth, element.offsetHeight, getComputedStyle(element).fontSize];
     const layout = {};
-    await page.getByLabel('Zoom').selectOption('1');
+    await selectChoice(page.getByLabel('Zoom'), '1');
     for (const width of sizes) {
-        await page.getByLabel('Preview width').selectOption(String(width));
+        await selectChoice(page.getByLabel('Preview width'), String(width));
         layout[width] = await title.evaluate(geometry);
     }
     await button(page, 'Compare').click();
@@ -246,7 +246,7 @@ try {
     await proposed.locator('img[alt="Kebun pesisir"]').waitFor();
     for (const width of sizes) {
         const frame = page.locator('iframe[title=Proposed]');
-        await page.getByLabel('Preview width').selectOption(String(width));
+        await selectChoice(page.getByLabel('Preview width'), String(width));
         const info = await proposed.locator('h1').evaluate(el => ({
             width: innerWidth, scroll: document.documentElement.scrollWidth, padding: getComputedStyle(el.parentElement).paddingTop,
             loaded: document.querySelector('img').naturalWidth, title: el.textContent,
@@ -263,7 +263,7 @@ try {
     }
     await button(page, 'Compare').click();
     await title.click();
-    await inspect.getByLabel('Heading comes from').selectOption('title');
+    await selectChoice(inspect.getByLabel('Heading comes from'), 'title');
     await button(inspect, 'Edit CMS draft title · en').press('Enter');
     await inspect.getByRole('textbox').fill('Draft ' + crypto.randomUUID());
     await button(inspect, 'Save CMS draft').click();

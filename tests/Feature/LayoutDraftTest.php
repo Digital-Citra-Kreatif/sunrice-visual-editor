@@ -1965,19 +1965,19 @@ it('has one way in: the canvas for the page\'s designers, the template code for 
         app()->instance('request', Request::create(config('sunrice-visual-editor.layout.path', '/'), 'GET'));
 
         return collect(app(Panel::class)->navigationFor($user))->flatMap(fn (array $group) => $group['items'])->whereIn('key', ['visual-editor', 'visual-editor-layout', 'visual-editor-templates'])
-            ->map(fn (array $item) => $item['label'].' '.$item['key'])->values()->all();
+            ->map(fn (array $item) => $item['label'].' '.$item['key'].' '.$item['icon'])->values()->all();
     };
     $code = layoutUser('code@example.com', Access::OPEN, Access::EDIT, Access::CODE);
-    expect($links($this->designer))->toBe(['Visual editor visual-editor-layout'])
-        ->and($links($code))->toBe(['Template code (for developers) visual-editor']);
+    expect($links($this->designer))->toBe(['Visual editor visual-editor-layout layout-template'])
+        ->and($links($code))->toBe(['Template code visual-editor file-text']);
     $this->designer->givePermissionTo(Access::CODE);
-    expect($links($this->designer->fresh()))->toBe(['Visual editor visual-editor-layout', 'Template code (for developers) visual-editor-templates']);
+    expect($links($this->designer->fresh()))->toBe(['Visual editor visual-editor-layout layout-template', 'Template code visual-editor-templates file-text']);
     // Also for someone whose page isn't the first.
     $second = layoutUser('second@example.com', Access::OPEN, Access::DRAFT);
-    expect($links($second))->toBe(['Template code (for developers) visual-editor']);
+    expect($links($second))->toBe(['Template code visual-editor file-text']);
     config(['sunrice-visual-editor.layout.pages' => [['path' => '/second', 'designers' => [(string) $second->id]]]]);
     // Who may open the template editor always finds it, also when the canvas has nothing to show.
-    expect($links($second))->toBe(['Visual editor visual-editor-layout', 'Template code (for developers) visual-editor-templates']);
+    expect($links($second))->toBe(['Visual editor visual-editor-layout layout-template', 'Template code visual-editor-templates file-text']);
 });
 
 it('shows a page, not JSON, to someone who opens the canvas without access', function () {

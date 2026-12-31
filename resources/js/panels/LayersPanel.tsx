@@ -1,3 +1,4 @@
+import { Button } from '@imajiner/admin-sdk/ui';
 import { Fragment, useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
 import type { TreeNode } from '../lib/api';
 import { dropAt, type Action, type Drop } from '../lib/move';
@@ -186,18 +187,18 @@ export function LayersPanel({ tree, note, selected, lit, collapsed, fixed, onSel
                                     onDragEnd={letGo}
                                 >
                                     {parent ? (
-                                        <button type="button" className="sve-layer__toggle" onClick={() => onToggle(node.id)} aria-label={collapsed.has(node.id) ? t('Show what is inside') : t('Hide what is inside')} tabIndex={-1}>
+                                        <Button variant="ghost" size="sm" type="button" className="sve-layer__toggle" onClick={() => onToggle(node.id)} aria-label={collapsed.has(node.id) ? t('Show what is inside') : t('Hide what is inside')} tabIndex={-1}>
                                             <span aria-hidden="true">{collapsed.has(node.id) ? '▸' : '▾'}</span>
-                                        </button>
+                                        </Button>
                                     ) : (
                                         <span className="sve-layer__toggle" aria-hidden="true" />
                                     )}
-                                    <button type="button" className="sve-layer__pick" onClick={() => onSelect(node.id)} onFocus={() => onPoint(node.id)} onKeyDown={(event) => key(event, node.id)} title={typeof node.stray === 'string' ? node.stray : undefined}>
+                                    <Button variant="ghost" size="sm" type="button" className="sve-layer__pick" onClick={() => onSelect(node.id)} onFocus={() => onPoint(node.id)} onKeyDown={(event) => key(event, node.id)} title={typeof node.stray === 'string' ? node.stray : undefined}>
                                         <span className="sve-layer__badge" aria-hidden="true">
                                             {BADGES[kind]}
                                         </span>
                                         <span className="sve-layer__label">{nodeTitle(node)}</span>
-                                    </button>
+                                    </Button>
                                 </li>
                             );
                         })}

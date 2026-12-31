@@ -18,6 +18,8 @@ const panel = `
     --destructive: oklch(0.66 0.19 25.723); --border: oklch(0.32 0 0); --input: oklch(0.38 0 0); --ring: oklch(0.73 0 0); }
 *, ::before, ::after { box-sizing: border-box; margin: 0; padding: 0; border: 0 solid var(--border); }
 button, input, select { font: inherit; color: inherit; background: transparent; }
+[data-variant=default] { background: var(--primary); color: var(--primary-foreground); }
+[data-slot=dialog-content] { background: var(--popover); color: var(--popover-foreground); }
 body { background: var(--background); color: var(--foreground); }`;
 const page = `<div class="sve-layout sve-inline-page"><div class="sve-sheet">
     <section class="preset-hero edition-2" data-node="1" data-selected="true"><h1 contenteditable="false">Grow by the sea</h1><p>Seeds</p></section>
@@ -25,7 +27,7 @@ const page = `<div class="sve-layout sve-inline-page"><div class="sve-sheet">
     <div class="sv-element" data-node="3"><a class="sv-element" data-link="true">A link</a><input class="sv-element" value="A field"></div></div></div>`;
 const canvas = `<main class="sve-layout-admin sv-work"><header><h1>Home <small>EN</small></h1><button id="plain">Import</button><button class="sv-library-open">Sections</button>
         <div class="sv-devices"><button aria-pressed="true">Desktop</button><select><option>1024 px</option></select></div>
-        <button class="sv-save"><span role="status">Draft saved</span></button><button id="main" class="sv-primary">Request review</button></header>
+        <button class="sv-save"><span role="status">Draft saved</span></button><button id="main" data-variant="default">Request review</button></header>
     <div class="sve-live-notice"><strong>Older</strong></div><div class="sve-live-notice" data-state="original"><strong>Not shown</strong></div><div class="sv-message">Not saved</div>
     <div class="sv-body"><aside class="sv-layers"><h2>Layers</h2><button aria-pressed="true"><span>Hero</span></button></aside>
         <div class="sv-board"><div class="sv-context"><strong>Hero</strong><span>Move</span></div>
@@ -34,8 +36,8 @@ const canvas = `<main class="sve-layout-admin sv-work"><header><h1>Home <small>E
             <div class="sv-stage">${page}</div></div>
         <aside><h2>Hero</h2><p>Help</p><div class="sv-property"><div>Color<small>Not set</small></div></div><div class="sve-layout-picker"><button><span>Garden</span></button></div></aside></div>
     <div class="sve-layout-preview"><iframe srcdoc="<p>The site"></iframe></div><div class="sv-doc-frame"><iframe srcdoc="<p>Local"></iframe></div>
-    <dialog class="sv-library sv-import" open><h2>Library</h2><div class="sv-look-verdict" data-level="far"><p>Far</p></div><div class="sv-sample">${page}</div></dialog>
-    <dialog class="sve-review-dialog" open><h2>Send</h2><p>Name</p></dialog></main>`;
+    <div role="dialog" data-slot="dialog-content" class="sv-library sv-import"><h2>Library</h2><div class="sv-look-verdict" data-level="far"><p>Far</p></div><div class="sv-sample">${page}</div></div>
+    <div role="dialog" data-slot="dialog-content" class="sve-review-dialog"><h2>Send</h2><p>Name</p></div></main>`;
 
 const browser = await chromium.launch(process.env.BROWSER_PATH ? { executablePath: process.env.BROWSER_PATH } : { channel: process.env.BROWSER_CHANNEL ?? 'chrome' });
 try {
@@ -85,7 +87,7 @@ try {
         }
     }
     // The primary button is the light one there.
-    for (const text of night.said.filter(text => !/sv-primary|^ ⠿|After hero/.test(text.what))) assert.ok(text.under < 0.1, `Dark: “${text.what}” stands on a light ground`);
+    for (const text of night.said.filter(text => !/Request review|^ ⠿|After hero/.test(text.what))) assert.ok(text.under < 0.1, `Dark: “${text.what}” stands on a light ground`);
     assert.equal(night.scheme, 'dark', 'Lists and scrollbars are dark too.');
     assert.deepEqual(new Set([...day.schemes, ...night.schemes]), new Set(['light']));
     for (const paper of [...day.papers, ...night.papers]) assert.ok(paper > 0.99, 'A page without a background of its own stands on white, as in a browser.');

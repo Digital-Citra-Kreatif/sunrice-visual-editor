@@ -1,3 +1,5 @@
+import { Button } from '@imajiner/admin-sdk/ui';
+import { Choice, Option } from './Choice';
 import { useState, type ReactNode } from 'react';
 import { cssValue, deviceAt, expandSpacing, sides } from './paint';
 import { full as sixDigits, limit, paintAt, projectStyle, setFontSize, setPaint, settable, words } from './styleEdit';
@@ -36,7 +38,7 @@ const measures = { width: t('Width'), height: t('Height'), 'min-width': t('Small
 export function Focus({ value, disabled, set }: { value?: Paint[string]; disabled: boolean; set(value: Paint[string]): void }) {
     const [x, y] = value?.[0] === 'focus' ? value.slice(1) : [50, 50];
     return <span className="sv-focus" role="group" aria-label={t('Focus')}>{focused.flatMap((row, j) => row.map((place, i) =>
-        <button key={place} type="button" disabled={disabled} aria-pressed={x === i * 50 && y === j * 50}
+        <Button variant="outline" size="sm" key={place} type="button" disabled={disabled} aria-pressed={x === i * 50 && y === j * 50}
             aria-label={t('Focus: :place', { place: place.toLowerCase() })} title={place} onClick={() => set(['focus', i * 50, j * 50])}/>))}</span>;
 }
 
@@ -61,7 +63,7 @@ export function ImportedStyles({ node, patch, width = 1024, widths, styles = [] 
         return <div className="sv-property" key={key} data-edited={!!local[key]}>
             <div>{name}<small>{masked ? t('The value for :device counts here', { device: deviceNames[device].toLowerCase() }) : source}</small>{detail && <small>{detail}</small>}</div>
             {control}
-            {local[key] && <button type="button" aria-label={t('Reset :name', { name: name.toLowerCase() })} title={t('Reset :name', { name: name.toLowerCase() })} onClick={() => set(key)}>↶</button>}
+            {local[key] && <Button variant="outline" size="sm" type="button" aria-label={t('Reset :name', { name: name.toLowerCase() })} title={t('Reset :name', { name: name.toLowerCase() })} onClick={() => set(key)}>↶</Button>}
         </div>;
     };
     const disabled = (key: string) => !settable(node, scope, key);
@@ -85,43 +87,43 @@ export function ImportedStyles({ node, patch, width = 1024, widths, styles = [] 
             set={n => set(key, ['%',n])} key={scope+key}/>, value && value[0] !== '%' ? cssValue(value) : undefined);
     }
     function choice(key: string, name: string, options: string[]) {
-        return row(key, name, <select aria-label={name} value={paint[key]?.[1] ?? ''} disabled={disabled(key)}
-            onChange={e => set(key, ['choice', e.target.value])}>
-            <option value="" disabled>{t('Default')}</option>
-            {options.map(value => <option key={value} value={value}>{choices[value]}</option>)}
-        </select>);
+        return row(key, name, <Choice aria-label={name} value={paint[key]?.[1] ?? ''} disabled={disabled(key)}
+            onChange={nextValue => set(key, ['choice', nextValue])}>
+            <Option value="" disabled>{t('Default')}</Option>
+            {options.map(value => <Option key={value} value={value}>{choices[value]}</Option>)}
+        </Choice>);
     }
     const styled = chosen && projectStyle(node, scope, chosen.paint, device);
     const text = !['img','figure'].includes(node.element ?? '');
     return <fieldset className="sv-import-styles">
         <legend>{t('Styles')} · {deviceNames[scope]}</legend>
-        <label>{t('Change it on')}<select value={scope} onChange={e => setEverywhere(e.target.value === 'all')}>
-            <option value={device}>{onlyNames[device]} · {ranges[device]} px</option>
-            <option value="all">{t('All screens')}</option>
-        </select></label>
+        <label>{t('Change it on')}<Choice value={scope} onChange={nextValue => setEverywhere(nextValue === 'all')}>
+            <Option value={device}>{onlyNames[device]} · {ranges[device]} px</Option>
+            <Option value="all">{t('All screens')}</Option>
+        </Choice></label>
         <p>{all ? t('A value another device has of its own still wins there.') : t('Pick another device in the top bar to change it there.')}</p>
         {styles.length > 0 && <>
-            <label>{t('Project style')}<select value={choiceIndex} onChange={e => choose(e.target.value)}>
-                <option value="">{t('Choose a style…')}</option>
-                {styles.map(({label, version}, i) => <option key={label} value={i}>{label} · v{version}</option>)}
-            </select></label>
+            <label>{t('Project style')}<Choice value={choiceIndex} onChange={choose}>
+                <Option value="">{t('Choose a style…')}</Option>
+                {styles.map(({label, version}, i) => <Option key={label} value={i}>{label} · v{version}</Option>)}
+            </Choice></label>
             {chosen && <>
                 <details><summary>{t('For developers')}</summary><p>{Object.entries(chosen.paint).map(([name, token]) => name + ' ' + cssValue(token)?.replaceAll('cqw','vw')).join(' · ')}</p></details>
-                <button type="button" disabled={!styled}
-                    onClick={() => styled && patch(styled)}>{t('Apply')} · {deviceNames[scope]}</button>
+                <Button variant="outline" size="sm" type="button" disabled={!styled}
+                    onClick={() => styled && patch(styled)}>{t('Apply')} · {deviceNames[scope]}</Button>
                 {!styled && <p role="alert">{t('This layer has too many changes. Reset some first.')}</p>}
             </>}
         </>}
         {node.edits && <p>{t('Changed for: :screens.', { screens: (['phone', 'tablet', 'desktop', 'all'] as const).filter(key => node.edits?.[key]).map(key => deviceNames[key]).join(', ') })}</p>}
-        {Object.keys(local).length > 0 && <button type="button" onClick={() => set()}>{t('Reset these changes')} · {deviceNames[scope]}</button>}
-        {node.edits && <button type="button" onClick={() => patch({ edits: undefined })} title={t('Takes back every change to this layer, on all screens')}>{t('Restore imported styles')}</button>}
+        {Object.keys(local).length > 0 && <Button variant="outline" size="sm" type="button" onClick={() => set()}>{t('Reset these changes')} · {deviceNames[scope]}</Button>}
+        {node.edits && <Button variant="outline" size="sm" type="button" onClick={() => patch({ edits: undefined })} title={t('Takes back every change to this layer, on all screens')}>{t('Restore imported styles')}</Button>}
         {full && <p role="alert">{t('32 changes reached. Reset one to make another.')}</p>}
         {text && color('color',t('Text color'))}
         {color('background-color',t('Background'))}
         {paint['background-image']?.[0] === 'gradient' && <p>{t('The gradient covers the background color.')}</p>}
         {paint['background-image']?.[0] === 'gradient' &&
-            row('background-image',t('Gradient'), <button type="button" disabled={disabled('background-image')}
-                onClick={() => set('background-image', ['choice','none'])}>{t('Hide')}</button>)}
+            row('background-image',t('Gradient'), <Button variant="outline" size="sm" type="button" disabled={disabled('background-image')}
+                onClick={() => set('background-image', ['choice','none'])}>{t('Hide')}</Button>)}
         {local['background-image']?.[1] === 'none' && row('background-image',t('Gradient'), <span>{t('Hidden')}</span>)}
         {node.type === 'image' && choice('object-fit',t('Image fit'),['fill','contain','cover'])}
         {node.type === 'image' && row('object-position',t('Focus'), <Focus value={paint['object-position']} disabled={disabled('object-position')} set={value => set('object-position', value)}/>)}

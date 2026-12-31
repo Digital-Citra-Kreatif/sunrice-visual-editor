@@ -1,3 +1,4 @@
+import { selectChoice } from './panel.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
@@ -55,7 +56,7 @@ async function paste(page, html, css) {
     }, html);
     await button('Create private draft').or(button('Review matches')).first().waitFor().catch(async () => { throw new Error('Import refused: ' + await page.locator('.sv-import').innerText()); });
     if (await button('Review matches').count()) {
-        for (const select of await page.locator('.sv-import select').all()) await select.selectOption('cover');
+        for (const select of await page.locator('.sv-import [role=combobox]').all()) await selectChoice(select, 'cover');
         await button('Review matches').click();
     }
     await Promise.all([page.waitForURL(/copy=f5ed/), button('Create private draft').click()]);
@@ -78,11 +79,11 @@ async function imported() {
     assert.equal(await inspector.getByLabel('Font size · px', { exact: true }).inputValue(), '50');
     await inspector.getByLabel('Font size · px', { exact: true }).fill('52');
     assert.equal(await bar.getByLabel('Text size', { exact: true }).inputValue(), '52');
-    await bar.getByLabel('Font weight', { exact: true }).selectOption('300');
+    await selectChoice(bar.getByLabel('Font weight', { exact: true }), '300');
     assert.equal(await css('.sv-stage h1', 'fontWeight'), '300');
     await on('Align center').click();
     assert.equal(await css('.sv-stage h1', 'textAlign'), 'center');
-    assert.equal(await inspector.getByLabel('Align', { exact: true }).inputValue(), 'center');
+    assert.equal(await inspector.getByLabel('Align', { exact: true }).getAttribute('data-value'), 'center');
     await on('Text color').click();
     await clear('colors open');
     await bar.getByLabel('Other', { exact: true }).fill('#aa3300');
@@ -176,7 +177,7 @@ async function imported() {
     await page.keyboard.press('Enter');
     assert.equal(await image.getAttribute('alt'), 'Two cups on a table');
     await on('Crop').click();
-    await bar.getByLabel('Image fit', { exact: true }).selectOption('cover');
+    await selectChoice(bar.getByLabel('Image fit', { exact: true }), 'cover');
     await bar.getByLabel('Image height', { exact: true }).fill('200');
     await on('Focus: top left').click();
     assert.equal(await css('.sv-stage img', 'objectFit'), 'cover');
@@ -281,7 +282,7 @@ async function adapted() {
     const picture = await read(image);
     assert.equal(picture.objectPosition, '20% 80%');
     await on('Crop').click();
-    assert.equal(await bar.getByLabel('Image fit', { exact: true }).inputValue(), 'cover');
+    assert.equal(await bar.getByLabel('Image fit', { exact: true }).getAttribute('data-value'), 'cover');
     assert.equal(await bar.getByLabel('Image height', { exact: true }).inputValue(), '240');
     await on('Focus: top right').click();
     await only(image, picture, ['objectPosition']);
@@ -343,12 +344,12 @@ async function sections() {
     await heading.click();
     const section = '.sv-stage [data-selected=true]';
     await clear('section');
-    await bar.getByLabel('Heading size', { exact: true }).selectOption('small');
+    await selectChoice(bar.getByLabel('Heading size', { exact: true }), 'small');
     assert.equal(await css('.sv-stage h1', 'fontSize'), '20px');
     await button('Mobile').click();
-    await bar.getByLabel('Heading size', { exact: true }).selectOption('large');
+    await selectChoice(bar.getByLabel('Heading size', { exact: true }), 'large');
     assert.equal(await css('.sv-stage h1', 'fontSize'), '40px');
-    assert.equal(await inspector.getByLabel('Heading size · Mobile').inputValue(), 'large');
+    assert.equal(await inspector.getByLabel('Heading size · Mobile').getAttribute('data-value'), 'large');
     await on('Reset heading size').click();
     assert.equal(await css('.sv-stage h1', 'fontSize'), '20px');
     await button('Desktop').click();

@@ -21,7 +21,7 @@ const shared = {
     'react/jsx-runtime': ['Fragment', 'jsx', 'jsxs'],
     'react-dom': ['createPortal', 'flushSync', 'unstable_batchedUpdates', 'version'],
     '@inertiajs/react': ['Head', 'Link', 'router', 'usePage'],
-    '@imajiner/admin-sdk/ui': ['MediaPickerInput'],
+    '@imajiner/admin-sdk/ui': ['MediaPickerInput', 'Button', 'Dialog', 'DialogClose', 'DialogContent', 'DialogTitle', 'Select', 'SelectContent', 'SelectTrigger', 'SelectItem', 'SelectValue', 'useConfirm'],
 };
 
 const shim = (name) => `const s = globalThis.Sunrice;

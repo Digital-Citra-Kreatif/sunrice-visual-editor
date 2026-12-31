@@ -1,3 +1,4 @@
+import { Button } from '@imajiner/admin-sdk/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { compare, drawnParts, type Drawn, type Outline, type Verdict } from './compare';
 import { Sample } from './Library';
@@ -84,7 +85,7 @@ export function LookCompare({ html, plan, own, tree, inline, judged }: {
                     {verdict.sections.length > 6 && <p>{verdict.sections.length === 7 ? t('And 1 more section.') : t('And :count more sections.', { count: verdict.sections.length - 6 })}</p>}</>}
                 <p>{checked}</p>
             </div>}
-        <div className="sv-look-screens" role="group" aria-label={t('Screen')}>{screens.map(([name], i) => <button type="button" key={name} aria-pressed={screen === i} onClick={() => show(i)}>{name}</button>)}</div>
+        <div className="sv-look-screens" role="group" aria-label={t('Screen')}>{screens.map(([name], i) => <Button variant="outline" size="sm" type="button" key={name} aria-pressed={screen === i} onClick={() => show(i)}>{name}</Button>)}</div>
         <div className="sv-look-pair" ref={view} role="region" tabIndex={0} aria-label={t('Your file and the new page beside each other')}>
             <figure><figcaption>{t('Your file')}</figcaption><div style={{ height: length * scale }}>
                 <iframe title={t('Your file')} sandbox="" referrerPolicy="no-referrer" tabIndex={-1} srcDoc={html} style={{ width, height: length, transform: 'scale(' + scale + ')' }}/>

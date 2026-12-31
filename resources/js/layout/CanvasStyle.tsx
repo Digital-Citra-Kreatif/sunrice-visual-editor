@@ -1,3 +1,5 @@
+import { Button } from '@imajiner/admin-sdk/ui';
+import { Choice, Option } from './Choice';
 import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Focus, Numeric } from './ImportedStyles';
 import { useMeasured } from './measured';
@@ -54,11 +56,11 @@ export const CanvasStyle = memo(function CanvasStyle({ node, tree, inline, width
     function control(name: string, own: boolean, reset: () => void, children: ReactNode) {
         return <span className="sv-control" data-own={own} title={own ? t(':name is set here · :screens', { name, screens: reach }) : undefined}>
             {children}
-            {own && <button type="button" className="sv-reset" aria-label={t('Reset :name', { name: name.toLowerCase() })} title={t('Reset :name', { name: name.toLowerCase() }) + ' · ' + reach} onClick={reset}>↶</button>}
+            {own && <Button variant="outline" size="sm" type="button" className="sv-reset" aria-label={t('Reset :name', { name: name.toLowerCase() })} title={t('Reset :name', { name: name.toLowerCase() }) + ' · ' + reach} onClick={reset}>↶</Button>}
         </span>;
     }
     const opener = (row: Row, label: ReactNode, name?: string) =>
-        <button type="button" data-row={row} aria-expanded={open === row} aria-label={name} title={name} onClick={toggle(row)}>{label}</button>;
+        <Button variant="outline" size="sm" type="button" data-row={row} aria-expanded={open === row} aria-label={name} title={name} onClick={toggle(row)}>{label}</Button>;
 
     function stepper(key: 'font-size', name: string, min: number, max: number) {
         const set = paint[key]?.[0] === 'px' ? Number(paint[key][1]) : undefined;
@@ -66,9 +68,9 @@ export const CanvasStyle = memo(function CanvasStyle({ node, tree, inline, width
         const disabled = !settable(node, scope, key);
         const step = (by: number) => from !== undefined && apply(key, ['px', Math.max(min, Math.min(max, from + by))]);
         return control(name, !!local[key], () => apply(key), <>
-            <button type="button" aria-label={t('Smaller text')} disabled={disabled || from === undefined || from <= min} onClick={() => step(-1)}>−</button>
+            <Button variant="outline" size="sm" type="button" aria-label={t('Smaller text')} disabled={disabled || from === undefined || from <= min} onClick={() => step(-1)}>−</Button>
             <Numeric aria-label={name} min={min} max={max} step={1} disabled={disabled} value={set} shown={measured[key]} set={n => apply(key, ['px', n])}/>
-            <button type="button" aria-label={t('Larger text')} disabled={disabled || from === undefined || from >= max} onClick={() => step(1)}>+</button>
+            <Button variant="outline" size="sm" type="button" aria-label={t('Larger text')} disabled={disabled || from === undefined || from >= max} onClick={() => step(1)}>+</Button>
         </>);
     }
     function swatch(key: 'color' | 'background-color', name: string) {
@@ -81,21 +83,21 @@ export const CanvasStyle = memo(function CanvasStyle({ node, tree, inline, width
         const disabled = !settable(node, scope, key);
         const gradient = key === 'background-color' && paint['background-image']?.[0] === 'gradient';
         return <>
-            {palette(inline.projectStyles, tree).map(choice => <button key={choice.hex} type="button" className="sv-dot" disabled={disabled} aria-pressed={choice.hex === hex}
+            {palette(inline.projectStyles, tree).map(choice => <Button variant="outline" size="sm" key={choice.hex} type="button" className="sv-dot" disabled={disabled} aria-pressed={choice.hex === hex}
                 aria-label={t('Use :name', { name: choice.name })} title={choice.name} style={{ background: '#' + choice.hex }} onClick={() => apply(key, ['hex', choice.hex])}/>)}
             <label>{t('Other')}<input type="color" disabled={disabled} value={'#' + (hex || '000000')} onChange={event => apply(key, ['hex', event.target.value.slice(1)])}/></label>
             {gradient && <><span>{t('A gradient covers the fill.')}</span>
-                <button type="button" disabled={!settable(node, scope, 'background-image')} onClick={() => apply('background-image', ['choice', 'none'])}>{t('Hide gradient')}</button></>}
+                <Button variant="outline" size="sm" type="button" disabled={!settable(node, scope, 'background-image')} onClick={() => apply('background-image', ['choice', 'none'])}>{t('Hide gradient')}</Button></>}
         </>;
     }
     function token(key: Token) {
         const { own, shown } = tokenAt(node, size, key);
         const fixed = key === 'spacing' && size === 'base';
         return control(tokenNames[key], fixed ? own !== 'normal' : !!own, () => patch(node.id, setToken(node, size, key, '')),
-            <label>{tokenNames[key]}<select aria-label={tokenNames[key]} value={own} onChange={event => patch(node.id, setToken(node, size, key, event.target.value))}>
-                {!fixed && <option value="">{size === 'base' ? t('Default') : t('Same · :value', { value: words[own ? tokenAt({ ...node, ...setToken(node, size, key, '') }, size, key).shown : shown] ?? shown })}</option>}
-                {tokens[key].map(value => <option key={value} value={value}>{words[value]}</option>)}
-            </select></label>);
+            <label>{tokenNames[key]}<Choice aria-label={tokenNames[key]} value={own} onChange={nextValue => patch(node.id, setToken(node, size, key, nextValue))}>
+                {!fixed && <Option value="">{size === 'base' ? t('Default') : t('Same · :value', { value: words[own ? tokenAt({ ...node, ...setToken(node, size, key, '') }, size, key).shown : shown] ?? shown })}</Option>}
+                {tokens[key].map(value => <Option key={value} value={value}>{words[value]}</Option>)}
+            </Choice></label>);
     }
 
     const picture = node.type === 'image' && resolved(node, inline);
@@ -110,10 +112,10 @@ export const CanvasStyle = memo(function CanvasStyle({ node, tree, inline, width
     const spaced = paddings.filter(key => local[key]);
     return <>
         <div className="sv-style-main">
-            {element ? <select className="sv-reach" aria-label={t('Changes count for')} title={t('Changes count for')} value={scope === 'all' ? 'all' : 'device'} onChange={event => setEverywhere(event.target.value === 'all')}>
-                <option value="device">{only[on]}</option>
-                <option value="all">{t('All screens')}</option>
-            </select> : <span className="sv-reach" title={t('Changes here count for: :screens', { screens: reach })}>{reach}</span>}
+            {element ? <Choice className="sv-reach" aria-label={t('Changes count for')} title={t('Changes count for')} value={scope === 'all' ? 'all' : 'device'} onChange={nextValue => setEverywhere(nextValue === 'all')}>
+                <Option value="device">{only[on]}</Option>
+                <Option value="all">{t('All screens')}</Option>
+            </Choice> : <span className="sv-reach" title={t('Changes here count for: :screens', { screens: reach })}>{reach}</span>}
             {picture && <>
                 {control(t('Image'), !!own, () => patch(node.id, setSource(node, inline, scope as 'tablet' | 'phone')), opener('image', t('Replace')))}
                 {shown && opener('alt', t('Alt text'))}
@@ -126,31 +128,31 @@ export const CanvasStyle = memo(function CanvasStyle({ node, tree, inline, width
                 {!picture && !node.children.length && <>
                     {stepper('font-size', t('Text size'), 8, 160)}
                     {control(t('Font weight'), !!local['font-weight'], () => apply('font-weight'),
-                        <select aria-label={t('Font weight')} value={weight ?? ''} disabled={!settable(node, scope, 'font-weight')}
-                            onChange={event => apply('font-weight', event.target.value ? ['number', Number(event.target.value)] : undefined)}>
-                            {weight === undefined && <option value="">{weights.find(([value]) => value === measured['font-weight'])?.[1] ?? measured['font-weight'] ?? t('Font weight')}</option>}
-                            {weight !== undefined && !weights.some(([value]) => value === weight) && <option value={weight}>{weight}</option>}
-                            {weights.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                        </select>)}
+                        <Choice aria-label={t('Font weight')} value={weight ?? ''} disabled={!settable(node, scope, 'font-weight')}
+                            onChange={nextValue => apply('font-weight', nextValue ? ['number', Number(nextValue)] : undefined)}>
+                            {weight === undefined && <Option value="">{weights.find(([value]) => value === measured['font-weight'])?.[1] ?? measured['font-weight'] ?? t('Font weight')}</Option>}
+                            {weight !== undefined && !weights.some(([value]) => value === weight) && <Option value={weight}>{weight}</Option>}
+                            {weights.map(([value, label]) => <Option key={value} value={value}>{label}</Option>)}
+                        </Choice>)}
                 </>}
                 {!picture && <>
                     {swatch('color', t('Text color'))}
                     {swatch('background-color', t('Fill color'))}
                     {control(t('Alignment'), !!local['text-align'], () => apply('text-align'), <span role="group" aria-label={t('Alignment')}>{['left', 'center', 'right'].map((side, index) =>
-                        <button key={side} type="button" aria-label={aligned[index]} title={aligned[index]} aria-pressed={align === side} disabled={!settable(node, scope, 'text-align')}
+                        <Button variant="outline" size="sm" key={side} type="button" aria-label={aligned[index]} title={aligned[index]} aria-pressed={align === side} disabled={!settable(node, scope, 'text-align')}
                             onClick={() => apply('text-align', ['choice', side])}>
                             <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" stroke="currentColor" strokeWidth="1.6"><path d={'M2 3h12 M' + [2, 5, 8][index] + ' 8h6 M2 13h12'}/></svg>
-                        </button>)}</span>)}
+                        </Button>)}</span>)}
                 </>}
                 {control(t('Spacing'), spaced.length > 0, () => patch(node.id, clearPaint(node, scope, spaced)), opener('spacing', t('Spacing')))}
                 {control(t('Corners'), !!local['border-radius'], () => apply('border-radius'), opener('corners', t('Corners')))}
-                {!!inline.projectStyles?.length && <select aria-label={t('Apply a project style')} value="" onChange={event => {
-                    const change = projectStyle(node, scope, inline.projectStyles![Number(event.target.value)].paint, on);
+                {!!inline.projectStyles?.length && <Choice aria-label={t('Apply a project style')} value="" onChange={nextValue => {
+                    const change = projectStyle(node, scope, inline.projectStyles![Number(nextValue)].paint, on);
                     if (change) patch(node.id, change);
                 }}>
-                    <option value="" disabled>{t('Style…')}</option>
-                    {inline.projectStyles.map((style, index) => <option key={style.label} value={index} disabled={!projectStyle(node, scope, style.paint)}>{style.label}</option>)}
-                </select>}
+                    <Option value="" disabled>{t('Style…')}</Option>
+                    {inline.projectStyles.map((style, index) => <Option key={style.label} value={index} disabled={!projectStyle(node, scope, style.paint)}>{style.label}</Option>)}
+                </Choice>}
             </>}
         </div>
         {element && overruled(local, measured) && <p className="sv-overruled" role="status">{t('This part’s page layout sets some of these values itself, so not all of your changes show.')}</p>}
@@ -167,11 +169,11 @@ export const CanvasStyle = memo(function CanvasStyle({ node, tree, inline, width
                 <span>{t('px inside. Or drag the handles on the layer.')}</span>
             </> : <>{token('spacing')}<span>{t('Or drag the handles on the section.')}</span></>)}
             {open === 'crop' && <>
-                <label>{t('Image fit')}<select aria-label={t('Image fit')} value={String(paint['object-fit']?.[1] ?? '')} disabled={!settable(node, scope, 'object-fit')}
-                    onChange={event => apply('object-fit', event.target.value ? ['choice', event.target.value] : undefined)}>
-                    <option value="">{t('Default')}</option>
-                    {['cover', 'contain', 'fill'].map(value => <option key={value} value={value}>{words[value]}</option>)}
-                </select></label>
+                <label>{t('Image fit')}<Choice aria-label={t('Image fit')} value={String(paint['object-fit']?.[1] ?? '')} disabled={!settable(node, scope, 'object-fit')}
+                    onChange={nextValue => apply('object-fit', nextValue ? ['choice', nextValue] : undefined)}>
+                    <Option value="">{t('Default')}</Option>
+                    {['cover', 'contain', 'fill'].map(value => <Option key={value} value={value}>{words[value]}</Option>)}
+                </Choice></label>
                 <label>{t('Height')}<Numeric aria-label={t('Image height')} min={0} max={1920} step={1} disabled={!settable(node, scope, 'height') || fills}
                     value={height?.[0] === 'px' ? Number(height[1]) : undefined} shown={measured.height} set={n => apply('height', ['px', n])}/>px</label>
                 <span>{t('Focus')}</span><Focus value={paint['object-position']} disabled={!settable(node, scope, 'object-position')} set={value => apply('object-position', value)}/>
@@ -184,7 +186,7 @@ export const CanvasStyle = memo(function CanvasStyle({ node, tree, inline, width
                 <span className="sv-reach">{t('On all screens')}</span>
                 <LinkField key={node.id} href={node.href ?? ''} optional={element} places={element ? places(tree) : []}
                     apply={href => patch(node.id, latest => latest.type === 'cta' ? { href } : href ? asLink(latest, href) : undefined)}/>
-                {asText(node) && <button type="button" onClick={() => patch(node.id, asText)}>{t('Turn into plain text')}</button>}
+                {asText(node) && <Button variant="outline" size="sm" type="button" onClick={() => patch(node.id, asText)}>{t('Turn into plain text')}</Button>}
             </>}
             {open === 'why' && <p>{t('This is a built-in section. It comes with ready-made choices, so it always fits the site’s design. Color, weight, free spacing and corners can be set on elements of an imported page.')}</p>}
             {open === 'image' && picture && <Pictures key={node.id} {...{ node, inline, scope, patch, setOpen }}/>}
@@ -205,8 +207,8 @@ function Pictures({ node, inline, scope, patch, setOpen }: Pick<Props, 'node' | 
     useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
     return <>
         <div className="sv-pictures">
-            {choices(inline).map(([field, image]) => <button key={field} type="button" aria-pressed={field === current} title={image.alt || image.name || field}
-                onClick={() => use(field)}><img loading="lazy" src={image.url} alt=""/><span>{image.name || field}</span></button>)}
+            {choices(inline).map(([field, image]) => <Button variant="outline" size="sm" key={field} type="button" aria-pressed={field === current} title={image.alt || image.name || field}
+                onClick={() => use(field)}><img loading="lazy" src={image.url} alt=""/><span>{image.name || field}</span></Button>)}
         </div>
         <p>{device ? t('For :device only. Pick the desktop’s image to use the same one.', { device: deviceNames[device].toLowerCase() }) : perDevice(node, inline) ? t('For every screen without an image of its own.') : t('For every screen.')}{' '}
             {inline.mediaLibrary ? t('Above are the images already on this page.') : inline.entry

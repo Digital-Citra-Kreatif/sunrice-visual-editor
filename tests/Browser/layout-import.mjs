@@ -1,3 +1,4 @@
+import { selectChoice } from './panel.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
@@ -57,7 +58,7 @@ try {
     const matches = button('Review matches');
     await matches.waitFor();
     assert.ok(await matches.isDisabled());
-    await page.locator('dialog[open] select').selectOption('garden');
+    await selectChoice(page.locator('[role=dialog][data-state=open] [role=combobox]'), 'garden');
     await shot('match-images');
     await matches.click();
     await page.locator('.sv-proof img').evaluate(el => el.decode());
@@ -74,7 +75,7 @@ try {
         await button('Mobile').click();
         await sample.click();
         const originalColor = await sample.evaluate(el => getComputedStyle(el).color);
-        await page.locator('label', { hasText: 'Project style' }).locator('select').selectOption({ label:'Forest · v1' });
+        await selectChoice(page.locator('label', { hasText: 'Project style' }).getByRole('combobox'), { label:'Forest · v1' });
         await button('Apply · Mobile').click();
         const color = () => sample.evaluate(el => getComputedStyle(el).color);
         assert.equal(await color(), 'rgb(20, 103, 68)');
@@ -98,7 +99,7 @@ try {
     await page.locator('.sv-proof img').evaluate(el => el.decode());
     await page.setViewportSize({ width: 360, height: 780 });
     await shot('narrow');
-    assert.ok(await page.locator('dialog[open]').evaluate(el => el.scrollWidth <= el.clientWidth));
+    assert.ok(await page.locator('[role=dialog][data-state=open]').evaluate(el => el.scrollWidth <= el.clientWidth));
     await button('Cancel').click();
     await page.setViewportSize(viewport);
     assert.equal(page.url(), original);
@@ -137,7 +138,7 @@ try {
         const live = 'A field guide to coastal gardens';
         for (const [tag, field] of slots) {
             await stage.locator(tag).first().click();
-            await inspector.getByLabel(field).selectOption('intro');
+            await selectChoice(inspector.getByLabel(field), 'intro');
             assert.equal(await stage.locator(tag).first().textContent(), live);
         }
         await page.getByText('Draft saved', { exact: true }).waitFor();
@@ -151,7 +152,7 @@ try {
         await button('Compare').click();
         for (const [tag, field, originalText] of slots) {
             await stage.locator(tag).first().click();
-            await inspector.getByLabel(field).selectOption('');
+            await selectChoice(inspector.getByLabel(field), '');
             assert.equal(await stage.locator(tag).first().textContent(), originalText);
         }
         await page.getByText('Draft saved', { exact: true }).waitFor();
@@ -167,7 +168,7 @@ try {
     await button('Create private draft').click();
     await page.waitForURL(url => url.searchParams.get('copy')?.startsWith('f5ed1700-'));
     await button('Mobile').click();
-    await page.getByLabel('Zoom',{exact:true}).selectOption('1');
+    await selectChoice(page.getByLabel('Zoom',{exact:true}), '1');
     await stage.locator('h1').click();
     await button('Copy style').click();
     const rows = stage.locator('section > p');

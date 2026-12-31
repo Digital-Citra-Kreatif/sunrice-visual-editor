@@ -37,6 +37,8 @@ repository=$(php -r 'echo json_encode(["type" => "path", "url" => $argv[1], "opt
 composer config repositories.sunrice-visual-editor "$repository"
 COMPOSER_AUTH='{}' composer require 'sunrice/visual-editor:^0.1' --no-interaction --no-ansi
 php artisan migrate --force --no-ansi
+# DialogClose and the guard for unsaved dialog fields require Admin 0.8.32.
+php -r 'require "vendor/autoload.php"; $v = Composer\InstalledVersions::getVersion("sunrice/admin"); exit($v === "dev-main" || version_compare($v, "0.8.32", ">=") ? 0 : 1);'
 php artisan sunrice:install --plugins --no-user --no-interaction --no-ansi
 grep -q 'VisualEditorPlugin::make()' app/Providers/AdminPanelProvider.php
 php artisan vendor:publish --tag=sunrice-visual-editor-assets --force --no-ansi

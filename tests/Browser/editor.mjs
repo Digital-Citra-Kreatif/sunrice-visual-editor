@@ -1,3 +1,4 @@
+import { answer } from './panel.mjs';
 // Opens the editor in a real browser against the running workbench
 // (`composer serve`, or .github/workbench-smoke.sh in CI) and saves a
 // screenshot to docs/screenshots/.
@@ -73,7 +74,7 @@ await step('sign in as the workbench admin', async () => {
 });
 
 await step('reach the editor from the admin sidebar', async () => {
-    await page.getByRole('link', { name: 'Template code (for developers)' }).first().click();
+    await page.getByRole('link', { name: 'Template code' }).first().click();
     await page.waitForSelector('.sve-shell');
 });
 
@@ -82,6 +83,9 @@ await step('show the homepage in the frame', async () => {
 });
 
 await step('keep the toolbar and preview usable on narrow screens without changing desktop panels', async () => {
+    const small = await page.locator('.sve-shell button:visible').evaluateAll(buttons =>
+        buttons.filter(button => Math.min(button.offsetHeight, button.offsetWidth) < 32).map(button => button.className));
+    if (small.length) throw new Error('Small editor controls: ' + small.join(', '));
     const tree = bar.getByRole('button', { name: 'Tree on the left' });
     const code = bar.getByRole('button', { name: 'Code on the right' });
     const pressed = (button) => button.getAttribute('aria-pressed');
@@ -828,21 +832,21 @@ await step('close a tab, and be asked first when it has text that is not saved',
     await page.keyboard.type(' <!-- going -->');
     await codeBar.getByText('Not saved').waitFor();
     // Leaving for the admin asks too, and staying keeps everything.
-    page.once('dialog', (dialog) => dialog.dismiss());
     await page.locator('.sve-bar__back').click();
+    await answer(page, 'Cancel');
     await page.waitForTimeout(300);
     if (!page.url().includes('/visual-editor') || !(await codeText()).includes('<!-- going -->')) {
         throw new Error('The editor was left without asking');
     }
 
-    page.once('dialog', (dialog) => dialog.dismiss());
     await codeTab('blocks/hero').locator('.sve-tab__close').click();
+    await answer(page, 'Cancel');
     await page.waitForTimeout(200);
     if (!(await tabNames()).includes('blocks/hero') || !(await codeText()).includes('<!-- going -->')) {
         throw new Error('The tab closed without asking');
     }
-    page.once('dialog', (dialog) => dialog.accept());
     await codeTab('blocks/hero').locator('.sve-tab__close').click();
+    await answer(page, 'Close without saving');
     await until('The hero is still a tab', async () => !(await tabNames()).includes('blocks/hero') || (await tabNames()));
     if ((await onDisk('blocks/hero.blade.php')) !== heroCode) {
         throw new Error('Closing the tab wrote the file');
@@ -1186,8 +1190,8 @@ await step('mark broken custom CSS before saving, refuse it with its line, and g
     // Coloured as CSS, with the languages fetched for this tab.
     await custom.locator('.sve-code--attribute', { hasText: 'color' }).first().waitFor();
     // Asked first; said yes to, the server refuses it and names the line.
-    page.once('dialog', (dialog) => dialog.accept());
     await page.locator('.sve-custom-css .sve-code__bar').getByRole('button', { name: 'Save', exact: true }).click();
+    await answer(page, 'Save anyway');
     const trouble = page.locator('.sve-custom-css .sve-code__trouble');
     await trouble.getByText(`The CSS check failed on line ${line}.`).waitFor();
     if ((await customNow()).source !== before) throw new Error('Broken CSS was saved');
@@ -1229,8 +1233,8 @@ await step('read custom JS as JavaScript: coloured, and a line the parser cannot
     await script.locator('.cm-lint-marker-warning').first().waitFor();
     await script.locator('.sve-code--directive', { hasText: 'const' }).first().waitFor();
     let asked = '';
-    page.once('dialog', (dialog) => { asked = dialog.message(); dialog.dismiss(); });
     await page.locator('.sve-custom-js .sve-code__bar').getByRole('button', { name: 'Save', exact: true }).click();
+    asked = await answer(page, 'Cancel');
     await until('Save did not ask first', async () => asked.includes('Save anyway?') || 'not yet');
     if ((await (await page.request.get(`${base}/admin/visual-editor/api/scripts/custom`)).json()).custom.source !== before) throw new Error('The script was saved without asking');
     await page.locator('.sve-custom-js .sve-code__bar').getByRole('button', { name: 'Revert', exact: true }).click();
@@ -1452,7 +1456,7 @@ await step('take a screenshot', async () => {
 
 await step('sign in as the designer, who may change templates and not write code', async () => {
     await signIn('designer@example.com');
-    await page.getByRole('link', { name: 'Template code (for developers)' }).first().click();
+    await page.getByRole('link', { name: 'Template code' }).first().click();
     await page.waitForSelector('.sve-template', { state: 'attached' });
     await frame.getByText('Templates you can see').waitFor();
     // The site's build command is not theirs to run.

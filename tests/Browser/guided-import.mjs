@@ -1,3 +1,4 @@
+import { selectChoice } from './panel.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -68,12 +69,12 @@ try {
     await page.getByText('Photos found on this site: 1 of 2. Still open: 1.').waitFor();
     const rows = page.locator('.sv-photos li');
     // Matched by what it shows, though the other photo comes first.
-    assert.equal(await page.getByLabel('Photo for On the site already').inputValue(), published[0]);
-    assert.equal(await page.getByLabel('Photo for Never on the site').inputValue(), '');
+    assert.equal(await page.getByLabel('Photo for On the site already').getAttribute('data-value'), published[0]);
+    assert.equal(await page.getByLabel('Photo for Never on the site').getAttribute('data-value'), '');
     assert.ok(await button('Check what comes along').isDisabled(), 'An open photo has to be decided on first.');
     await shot('guided-photos');
     // Left out by hand stays left out, also when photos chosen for the others show the same.
-    await page.getByLabel('Photo for On the site already').selectOption('-');
+    await selectChoice(page.getByLabel('Photo for On the site already'), '-');
     await page.getByRole('button', { name: /Upload or choose several photos/ }).click();
     const dialog = page.getByRole('dialog', { name: /^Choose/ });
     // The library stores a file under a random word and its own name.
@@ -84,9 +85,9 @@ try {
     await dialog.getByRole('button', { name: /^(Choose|Add)/ }).last().click();
     await page.getByText('None of the chosen photos shows the same').waitFor();
     assert.ok(await page.locator('.sv-import').first().evaluate(window => window.matches(':modal')), 'The import window is modal again after the media library closes.');
-    assert.equal(await page.getByLabel('Photo for On the site already').inputValue(), '-');
-    await page.getByLabel('Photo for On the site already').selectOption(published[0]);
-    await page.getByLabel('Photo for Never on the site').selectOption('-');
+    assert.equal(await page.getByLabel('Photo for On the site already').getAttribute('data-value'), '-');
+    await selectChoice(page.getByLabel('Photo for On the site already'), published[0]);
+    await selectChoice(page.getByLabel('Photo for Never on the site'), '-');
     assert.equal(await rows.locator('nth=0').getAttribute('data-state'), 'skipped');
     await button('Check what comes along').click();
     await button('Create private draft').waitFor();

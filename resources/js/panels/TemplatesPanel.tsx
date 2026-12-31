@@ -1,3 +1,4 @@
+import { Button } from '@imajiner/admin-sdk/ui';
 import { useRef, useState } from 'react';
 import type { ManifestFile } from '../bridge/protocol';
 import type { TemplateInfo } from '../lib/api';
@@ -56,9 +57,9 @@ export function TemplatesPanel({ files, waiting, all, open, onOpen, onPoint }: P
                 // The live region says what happened and holds no control of its own.
                 <div className="sve-empty sve-templates__none">
                     <span role="status">{t('No templates match your search.')}</span>
-                    <button type="button" className="sve-button sve-button--quiet" onClick={clear}>
+                    <Button variant="outline" size="sm" type="button" className="sve-button" onClick={clear}>
                         {t('Clear')}
-                    </button>
+                    </Button>
                 </div>
             )}
             {!nothing && (!searching || (shownFiles ?? []).length > 0) && (
@@ -109,7 +110,7 @@ function Row({ template, current, onOpen, onPoint }: RowProps) {
     const note = limit(template);
 
     return (
-        <button
+        <Button variant="ghost" size="sm"
             type="button"
             className="sve-template"
             aria-current={current ? 'true' : undefined}
@@ -121,6 +122,6 @@ function Row({ template, current, onOpen, onPoint }: RowProps) {
             <span className="sve-template__name">{shortName(template.path)}</span>
             <span className="sve-template__role">{roleLabel(template.role)}</span>
             {note !== null && <span className="sve-tag">{note}</span>}
-        </button>
+        </Button>
     );
 }

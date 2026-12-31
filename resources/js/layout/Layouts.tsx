@@ -1,3 +1,5 @@
+import { useConfirm, Button } from '@imajiner/admin-sdk/ui';
+import { Choice, Option } from './Choice';
 import { Head } from '@inertiajs/react';
 import { useMemo, useEffect, useRef, useState } from 'react';
 import { useDraft } from './draft';
@@ -217,18 +219,21 @@ export function Layouts(props: Props) {
         }
     }
 
-    async function transition(action: 'approve' | 'activate' | 'rollback') {
+    const [ask, question] = useConfirm();
+    async function transition(action: 'approve' | 'activate' | 'rollback', confirmed = false) {
         if (transitioning) return;
         if (action === 'activate') {
             if (!release.publisher || !release.available || release.readOnly || restore || !selected ||
                 !proposed?.data?.publishable || proposed.data.revision !== selected || draft.dirty || draft.busy || draft.conflict) return;
-            if (!window.confirm(t('Publish the version “:version” on :page?', { version: named(selected), page: where }) + '\n' + t('Visitors see it at once, in place of the page that is live now.')
-                + (undone ? '\n\n' + undone.title + ' ' + undone.text : '') + (large ? '\n\n' + large : ''))) return;
+            if (!confirmed) return ask(t('Publish the version “:version” on :page?', { version: named(selected), page: where }) + '\n' + t('Visitors see it at once, in place of the page that is live now.')
+                + (undone ? '\n\n' + undone.title + ' ' + undone.text : '') + (large ? '\n\n' + large : ''),
+                () => void transition(action, true), { label: t('Publish now'), destructive: !!undone });
         }
         if (action === 'rollback' && restoring) return;
-        if (action === 'rollback' && !window.confirm((restoreRevision ? t('Put the version “:version” back on :page?', { version: named(restoreRevision), page: where })
+        if (action === 'rollback' && !confirmed) return ask((restoreRevision ? t('Put the version “:version” back on :page?', { version: named(restoreRevision), page: where })
             : t('Put the original page back on :page?', { page: where })) + '\n' + t('Visitors see it at once, in place of the page that is live now.')
-            + (restore === ORIGINAL ? '' : missingPictures(proposed)))) return;
+            + (restore === ORIGINAL ? '' : missingPictures(proposed)),
+            () => void transition(action, true), { label: t('Restore this version'), destructive: true });
         setTransitioning(true);
         setNotice('');
         try {
@@ -289,7 +294,7 @@ export function Layouts(props: Props) {
             stage={draft.head.id && draft.head.id === requestedRevision ? 'In review' : draft.head.id === head.id ? props.stage ?? 'Draft' : 'Draft'}
             review={requestReview}>
             <div className="sv-proof">
-                <button onClick={() => setGeneration(value => value + 1)}>{t('Refresh previews')}</button>
+                <Button variant="outline" size="sm" onClick={() => setGeneration(value => value + 1)}>{t('Refresh previews')}</Button>
                 <details><summary>{t('Change summary')}</summary>{diff.map((line,index) => <p key={index}>{line}</p>)}</details>
                 {draft.dirty && <p>{t('Comparison shows the last saved draft.')}</p>}
                 {previews}
@@ -299,35 +304,36 @@ export function Layouts(props: Props) {
 
     return (
         <main className="sve-layout-admin">
+            {question}
             <Head title={t('Layout drafts')} />
             <header className="sve-layout-header">
                 <div><a href={Sunrice.adminUrl()}><span aria-hidden>←</span>{' '}{t('Admin')}</a><h1>{t('Layout drafts')}</h1><p>{props.pages.length ? <PagePicker pages={props.pages} /> : pageLabel + ' · ' + locale.toUpperCase()}{workspace === 'main' ? '' : ' · ' + t('Private copy')}</p></div>
                 <div className="sve-layout-actions">
-                    <button type="button" aria-pressed={width >= 1024} onClick={() => setWidth(1024)}>{t('Desktop')}</button>
-                    <button type="button" aria-pressed={width === 768} onClick={() => setWidth(768)}>{t('Tablet')}</button>
-                    <button type="button" aria-pressed={width <= 390} onClick={() => setWidth(390)}>{t('Mobile')}</button>
-                    <select aria-label={t('Preview width')} value={width} onChange={event => setWidth(Number(event.target.value))}>
-                        {[320, 390, 768, 1024, 1440].map(size => <option key={size} value={size}>{size} px</option>)}
-                    </select>
-                    <button type="button" onClick={() => setGeneration(value => value + 1)}>{t('Refresh previews')}</button>
+                    <Button variant="outline" size="sm" type="button" aria-pressed={width >= 1024} onClick={() => setWidth(1024)}>{t('Desktop')}</Button>
+                    <Button variant="outline" size="sm" type="button" aria-pressed={width === 768} onClick={() => setWidth(768)}>{t('Tablet')}</Button>
+                    <Button variant="outline" size="sm" type="button" aria-pressed={width <= 390} onClick={() => setWidth(390)}>{t('Mobile')}</Button>
+                    <Choice aria-label={t('Preview width')} value={width} onChange={nextValue => setWidth(Number(nextValue))}>
+                        {[320, 390, 768, 1024, 1440].map(size => <Option key={size} value={size}>{size} px</Option>)}
+                    </Choice>
+                    <Button variant="outline" size="sm" type="button" onClick={() => setGeneration(value => value + 1)}>{t('Refresh previews')}</Button>
                 </div>
             </header>
             <div className="sve-layout-body">
                 <aside aria-label={t('Layout controls')}>
-                    {props.inline && <button onClick={() => {
+                    {props.inline && <Button variant="outline" size="sm" onClick={() => {
                         setSelected(null);
                         setRestore('');
                         setReleases(false);
-                    }}>{t('Back to canvas')}</button>}
-                    {inbox.length > 0 && <label>{t('Version to review')}<select value={selected ?? ''} onChange={event => setSelected(event.target.value || null)}>
-                        <option value="">{editable ? t('My own draft') : t('Choose a version…')}</option>
-                        {inbox.map(id => <option key={id} value={id}>{named(id)}{id === base.id ? ' · ' + t('live now') : returned(id) ? ' · ' + t('sent back') : ''}</option>)}
-                    </select></label>}
+                    }}>{t('Back to canvas')}</Button>}
+                    {inbox.length > 0 && <label>{t('Version to review')}<Choice value={selected ?? ''} onChange={nextValue => setSelected(nextValue || null)}>
+                        <Option value="">{editable ? t('My own draft') : t('Choose a version…')}</Option>
+                        {inbox.map(id => <Option key={id} value={id}>{named(id)}{id === base.id ? ' · ' + t('live now') : returned(id) ? ' · ' + t('sent back') : ''}</Option>)}
+                    </Choice></label>}
                     {editable && !releases && selected === null && <>
                         <div className="sve-layout-actions">
-                            <button type="button" disabled={!draft.canUndo} onClick={draft.undoEdit}>{t('Undo')}</button>
-                            <button type="button" disabled={!draft.canRedo} onClick={draft.redoEdit}>{t('Redo')}</button>
-                            <button type="button" disabled={!draft.dirty || draft.busy || !!draft.conflict} onClick={() => void draft.save()}>{draft.error ? t('Try saving again') : t('Save draft')}</button>
+                            <Button variant="outline" size="sm" type="button" disabled={!draft.canUndo} onClick={draft.undoEdit}>{t('Undo')}</Button>
+                            <Button variant="outline" size="sm" type="button" disabled={!draft.canRedo} onClick={draft.redoEdit}>{t('Redo')}</Button>
+                            <Button variant="outline" size="sm" type="button" disabled={!draft.dirty || draft.busy || !!draft.conflict} onClick={() => void draft.save()}>{draft.error ? t('Try saving again') : t('Save draft')}</Button>
                             <RequestReview label={t('Request review')} disabled={!draft.head.id || draft.dirty || requesting} send={requestReview} />
                         </div>
                         <p role="status">{draft.busy ? t('Saving…') : draft.dirty ? t('Unsaved changes') : draft.head.id ? t('Draft saved') : t('No changes yet')}</p>
@@ -338,15 +344,15 @@ export function Layouts(props: Props) {
                             <p>{t('Another tab saved a newer draft. Your edits are still here.')}</p>
                             <ul>{changes(draft.conflict.tree, draft.tree).map((entry, index) => <li key={index}>{entry}</li>)}</ul>
                             <div className="sve-layout-actions">
-                                <button type="button" disabled={draft.busy} onClick={() => void draft.save(crypto.randomUUID())}>{t('Save as private copy')}</button>
-                                <button type="button" disabled={draft.busy} onClick={draft.useLatest}>{t('Load latest draft')}</button>
+                                <Button variant="outline" size="sm" type="button" disabled={draft.busy} onClick={() => void draft.save(crypto.randomUUID())}>{t('Save as private copy')}</Button>
+                                <Button variant="outline" size="sm" type="button" disabled={draft.busy} onClick={draft.useLatest}>{t('Load latest draft')}</Button>
                             </div>
                         </section>}
                         <Sections inline={null} saveTitle={saveTitle} tree={draft.tree} fields={fields} media={media} onChange={draft.update} />
                     </>}
                     {selected && proposed?.data?.releaseEligible === false && <p role="status">{t('This version is a draft only and can’t be published.')}</p>}
                     {release.reviewer && selected !== null && <div className="sve-layout-actions">
-                        <button type="button" disabled={!proposed?.data?.approvalReceipt || seen !== proposed.data || transitioning || standing} onClick={() => void transition('approve')}>{standing ? t('Approved') : t('Approve this version')}</button>
+                        <Button variant="outline" size="sm" type="button" disabled={!proposed?.data?.approvalReceipt || seen !== proposed.data || transitioning || standing} onClick={() => void transition('approve')}>{standing ? t('Approved') : t('Approve this version')}</Button>
                         {!props.versions[selected]?.published && !returned(selected) && inbox.includes(selected) &&
                             <AskForChanges key={selected} disabled={!seen || seen !== proposed?.data || transitioning} approved={standing} send={sendBack} />}
                     </div>}
@@ -362,14 +368,14 @@ export function Layouts(props: Props) {
                                     proposed.data.publishable ? t('Approved for :page', { page: pageLabel + ' · ' + locale.toUpperCase() }) :
                                     t('Can’t be published yet. It needs an approval from the last 24 hours, given after the latest change to the live page, its content or the sizes of its photos.')}</p>
                                 {proposed?.data?.publishable && proposed.data.imported && <p>{t('The imported page replaces the whole layout.')}</p>}
-                                <button type="button" className="sve-publish" disabled={!selected || !proposed?.data?.publishable || proposed.data.revision !== selected || seen !== proposed.data || transitioning || draft.dirty || draft.busy || !!draft.conflict} onClick={() => void transition('activate')}>{t('Publish now')}</button>
+                                <Button type="button" className="sve-publish" disabled={!selected || !proposed?.data?.publishable || proposed.data.revision !== selected || seen !== proposed.data || transitioning || draft.dirty || draft.busy || !!draft.conflict} onClick={() => void transition('activate')}>{t('Publish now')}</Button>
                             </div>}
-                            <label>{t('Go back to')}<select value={restore} onChange={event => setRestore(event.target.value)}>
-                                <option value="">{t('Choose a version…')}</option>
-                                {release.history.filter(item => item.id !== release.active).map(item => <option key={item.id} value={item.id}>{named(item.revision)} · {item.by ? t('published :date by :person', { date: moment(item.created_at), person: item.by }) : t('published :date', { date: moment(item.created_at) })}</option>)}
-                                {release.active && <option value={ORIGINAL}>{t('Original page')}</option>}
-                            </select></label>
-                            <button type="button" disabled={transitioning || !restore || restoring} onClick={() => void transition('rollback')}>{t('Restore this version')}</button>
+                            <label>{t('Go back to')}<Choice value={restore} onChange={setRestore}>
+                                <Option value="">{t('Choose a version…')}</Option>
+                                {release.history.filter(item => item.id !== release.active).map(item => <Option key={item.id} value={item.id}>{named(item.revision)} · {item.by ? t('published :date by :person', { date: moment(item.created_at), person: item.by }) : t('published :date', { date: moment(item.created_at) })}</Option>)}
+                                {release.active && <Option value={ORIGINAL}>{t('Original page')}</Option>}
+                            </Choice></label>
+                            <Button variant="outline" size="sm" type="button" disabled={transitioning || !restore || restoring} onClick={() => void transition('rollback')}>{t('Restore this version')}</Button>
                         </div>}
                         <details><summary>{t('Publishing history')}</summary>
                             <ul>{release.audit.map((event, index) => <li key={index}>{moment(event.occurred_at)} · {actions[event.action] ?? event.action} · {event.by}{event.revision ? ' · ' + named(event.revision) : event.action === 'rollback' ? ' · ' + t('Original page') : ''}</li>)}</ul>

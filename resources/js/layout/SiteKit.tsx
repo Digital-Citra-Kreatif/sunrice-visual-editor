@@ -1,3 +1,5 @@
+import { Button } from '@imajiner/admin-sdk/ui';
+import { Choice, Option } from './Choice';
 import { useState } from 'react';
 import { Sample } from './Library';
 import { descendants, LayoutRequestError, layoutRequest, type Inline, type Section } from './model';
@@ -102,19 +104,19 @@ export function SiteKit({ url, inline, disabled, busy, pending }: {
         {current && !ready && <>
             <h3>{t('Match shared images')}</h3>
             {Array.from(paths, ([id, {path, target}]) => <label key={id}>{target && target.path + ' · '}{path}
-                <select disabled={locked} value={matches[id] ?? ''} onChange={event => setMatches({...matches, [id]:event.target.value})}>
-                    <option value="">{t('Choose image…')}</option>
-                    {Object.entries(target?.images ?? inline.images).map(([key, image]) => <option key={key} value={key}>{key} · #{image.id} {image.alt}</option>)}
-                </select>
+                <Choice disabled={locked} value={matches[id] ?? ''} onChange={nextValue => setMatches({...matches, [id]:nextValue})}>
+                    <Option value="">{t('Choose image…')}</Option>
+                    {Object.entries(target?.images ?? inline.images).map(([key, image]) => <Option key={key} value={key}>{key} · #{image.id} {image.alt}</Option>)}
+                </Choice>
             </label>)}
-            <button disabled={locked || [...paths.keys()].some(id => !matches[id])} onClick={() => void run(() => inspect(entries, true))}>{t('Review pages')}</button>
+            <Button variant="outline" size="sm" disabled={locked || [...paths.keys()].some(id => !matches[id])} onClick={() => void run(() => inspect(entries, true))}>{t('Review pages')}</Button>
         </>}
         {ready && current.proof && <>
             <div className="sv-review">
                 <div>
                     <h3>{t('Drafts made: :count of :total', { count: complete, total: entries.length })}</h3>
                     {entries.map(({ page, href, target }, i) => <div className="sv-row" key={page.name}>
-                        <button aria-pressed={index === i} disabled={busy} onClick={() => select(i)}>{page.name}</button>
+                        <Button variant="outline" size="sm" aria-pressed={index === i} disabled={busy} onClick={() => select(i)}>{page.name}</Button>
                         {target && <span>→ {target.path} · {target.locale}</span>}
                         {href && <a href={href} target="_blank" rel="noopener noreferrer">{t('Open draft ↗')}</a>}
                     </div>)}
@@ -123,9 +125,9 @@ export function SiteKit({ url, inline, disabled, busy, pending }: {
                 </div>
                 <div className="sv-proof"><h3>{t('Preview')} · {current.page.name}</h3><Sample key={index} node={current.proof.tree} inline={current.target ? {...inline, images:current.target.images} : inline}/></div>
             </div>
-            {complete < entries.length && <button className="sv-primary" disabled={locked} onClick={() => void run(create)}>
+            {complete < entries.length && <Button size="sm" disabled={locked} onClick={() => void run(create)}>
                 {complete ? t('Retry remaining drafts') : t('Create private drafts')}
-            </button>}
+            </Button>}
         </>}
         <p role="status">{status}</p>
         {error && <p role="alert">{error}</p>}

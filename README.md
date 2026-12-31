@@ -9,7 +9,7 @@ writes the file back with nothing else disturbed.
 
 ## Install
 
-On a Laravel application that already runs Sunrice 0.8 (0.8.1 or newer):
+On a Laravel application that already runs Sunrice Admin 0.8.32 or newer and CMS 0.8.1 or newer:
 
 ```bash
 composer require sunrice/visual-editor:^0.1
@@ -211,7 +211,7 @@ it, change things and write code is decided by three
 [permissions](docs/permissions.md) of its own, and who may run the site's
 build by a fourth.
 
-**Opening it.** *Template code (for developers)* in the panel's sidebar, under Structure,
+**Opening it.** *Template code* in the panel's sidebar, under Structure,
 **Template code (for developers)** in the ⋮ menu of an entry's page, **Edit … in
 the template code** in the command palette (Cmd/Ctrl+K), or directly:
 

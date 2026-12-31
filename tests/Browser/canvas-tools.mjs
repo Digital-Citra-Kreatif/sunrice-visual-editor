@@ -1,3 +1,4 @@
+import { selectChoice } from './panel.mjs';
 import assert from 'node:assert/strict';
 
 export async function canvasTools(page, shot) {
@@ -5,8 +6,8 @@ export async function canvasTools(page, shot) {
     const heading = stage.locator('h1');
     const button = name => page.getByRole('button', { name, exact: true });
     const click = name => button(name).click();
-    const width = n => page.getByLabel('Preview width').selectOption(String(n));
-    const zoom = n => page.getByLabel('Zoom',{exact:true}).selectOption(String(n));
+    const width = n => selectChoice(page.getByLabel('Preview width'), String(n));
+    const zoom = n => selectChoice(page.getByLabel('Zoom',{exact:true}), String(n));
     const order = () => stage.locator('article > *').evaluateAll(nodes => nodes.map(el => el.localName).join());
     const saved = () => page.getByText('Draft saved', { exact:true }).waitFor();
     const start = async name => {

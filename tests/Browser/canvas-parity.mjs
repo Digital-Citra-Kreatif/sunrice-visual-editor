@@ -1,3 +1,4 @@
+import { selectChoice } from './panel.mjs';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 
@@ -59,7 +60,7 @@ try {
     };
     // The canvas is drawn smaller to fit, and rounds each line: 2 px a layer, and 2 in a thousand.
     for (const width of [1440, 768, 390]) {
-        await page.locator('select').filter({ has: page.locator('option[value="1440"]') }).first().selectOption(String(width));
+        await selectChoice(page.getByLabel('Preview width'), String(width));
         await visitor.setViewportSize({ width, height: 900 });
         await page.waitForTimeout(500);
         if (width === 390) for (const menu of [page.locator('.sv-stage .sv-menu > summary'), visitor.locator('.sv-menu > summary')]) await menu.click();
@@ -75,7 +76,7 @@ try {
     await page.locator('.sv-stage').getByText('Gerbang tol').click();
     const size = page.getByRole('group', { name: 'Style on the canvas' }).getByLabel('Text size', { exact: true });
     for (const [width, seen] of [[1440, '21'], [390, '17'], [1440, '21']]) {
-        await page.locator('select').filter({ has: page.locator('option[value="1440"]') }).first().selectOption(String(width));
+        await selectChoice(page.getByLabel('Preview width'), String(width));
         await page.waitForTimeout(300);
         assert.equal(await size.getAttribute('placeholder'), seen, 'The text size in the toolbar at ' + width + ' px.');
     }

@@ -1,3 +1,5 @@
+import { Button } from '@imajiner/admin-sdk/ui';
+import { PanelDialog } from './PanelDialog';
 import { useRef, useState, useEffect } from 'react';
 import { listMedia, loadMedia, thumbnail, type Item } from './localMedia';
 import { t } from '../lib/i18n.ts';
@@ -38,7 +40,12 @@ export function LocalPicker({
     url: string;
     choose: (photo: Awaited<ReturnType<typeof loadMedia>>) => void;
 }) {
-    const modal = useRef<HTMLDialogElement>(null);
+    const [visible, show] = useState(false);
+    function close() {
+        active.current?.abort();
+        results(undefined);
+        show(false);
+    }
     const [data, results] = useState<Awaited<ReturnType<typeof listMedia>>>();
     const [query, type] = useState('');
     const [where, set] = useState({ search: '', folder: 0, page: 1 });
@@ -56,9 +63,9 @@ export function LocalPicker({
         try {
             if (id) {
                 const photo = await loadMedia(url, id, signal);
-                if (!signal.aborted && modal.current?.open) {
+                if (!signal.aborted) {
                     choose(photo);
-                    modal.current?.close();
+                    close();
                 }
             } else {
                 const items = await listMedia(
@@ -70,7 +77,7 @@ export function LocalPicker({
                     },
                     signal,
                 );
-                if (!signal.aborted && modal.current?.open) {
+                if (!signal.aborted) {
                     results(items);
                     set(next);
                 }
@@ -84,32 +91,22 @@ export function LocalPicker({
     }
     return (
         <>
-            <button
+            <Button variant="outline" size="sm"
                 type="button"
                 onClick={() => {
-                    modal.current?.showModal();
+                    show(true);
                     results(undefined);
                     void request(where);
                 }}
             >
                 {t('Media Library')}
-            </button>
-            <dialog
-                className="sv-library sv-local-picker"
-                aria-label={t('CMS images')}
-                ref={modal}
-                onCancel={(e) => e.stopPropagation()}
-                onClose={(e) => {
-                    e.stopPropagation();
-                    active.current?.abort();
-                    results(undefined);
-                }}
-            >
+            </Button>
+            <PanelDialog open={visible} close={close} className="sv-library sv-local-picker" title={t('CMS images')}>
                 <div className="sv-row">
                     <strong>{t('Media Library')}</strong>
-                    <button type="button" onClick={() => modal.current?.close()}>
+                    <Button variant="outline" size="sm" type="button" onClick={() => close()}>
                         {t('Close library')}
-                    </button>
+                    </Button>
                 </div>
                 <p>{t('Choose a photo for the selected scope. The original stays in the library.')}</p>
                 <div className="sv-row">
@@ -127,15 +124,15 @@ export function LocalPicker({
                             }
                         }}
                     />
-                    <button
+                    <Button variant="outline" size="sm"
                         type="button"
                         disabled={busy}
                         onClick={() => request({ search: query, folder: 0, page: 1 })}
                     >
                         {t('Search')}
-                    </button>
+                    </Button>
                     {(where.folder > 0 || where.search) && (
-                        <button
+                        <Button variant="outline" size="sm"
                             type="button"
                             disabled={busy}
                             onClick={() => {
@@ -144,42 +141,42 @@ export function LocalPicker({
                             }}
                         >
                             {t('All folders')}
-                        </button>
+                        </Button>
                     )}
                 </div>
                 {error && <p role="alert">{error}</p>}
                 {busy && <p role="status">{t('Loading…')}</p>}
                 <fieldset disabled={busy} className="sv-doc-edit">
                     {data?.folders?.map((f) => (
-                        <button type="button" key={f.id} onClick={() => request({ search: '', page: 1, folder: f.id })}>
+                        <Button variant="outline" size="sm" type="button" key={f.id} onClick={() => request({ search: '', page: 1, folder: f.id })}>
                             {t('Folder')} · {f.name}
-                        </button>
+                        </Button>
                     ))}
                     {!busy && data && !data.items.length && <p>{t('No image of this page fits here.')}</p>}
                     <div className="sv-local-images">
                         {data?.items.map((i) => (
-                            <button type="button" key={i.id} onClick={() => request(where, i.id)}>
+                            <Button variant="outline" size="sm" type="button" key={i.id} onClick={() => request(where, i.id)}>
                                 <Photo key={i.thumbnail} item={i} />
                                 <strong>{i.title || i.filename}</strong>
                                 <small>
                                     {i.title ? i.filename + ' · ' : ''}
                                     {Math.ceil(i.size / 1024)} KB
                                 </small>
-                            </button>
+                            </Button>
                         ))}
                     </div>
                     {where.page > 1 && (
-                        <button type="button" onClick={() => request({ ...where, page: where.page - 1 })}>
+                        <Button variant="outline" size="sm" type="button" onClick={() => request({ ...where, page: where.page - 1 })}>
                             {t('Previous page')}
-                        </button>
+                        </Button>
                     )}
                     {data?.nextPage && (
-                        <button type="button" onClick={() => request({ ...where, page: where.page + 1 })}>
+                        <Button variant="outline" size="sm" type="button" onClick={() => request({ ...where, page: where.page + 1 })}>
                             {t('Next page')}
-                        </button>
+                        </Button>
                     )}
                 </fieldset>
-            </dialog>
+            </PanelDialog>
         </>
     );
 }

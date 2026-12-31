@@ -3,6 +3,12 @@
 Versions follow [semantic versioning](https://semver.org). Before 1.0, a
 minor version may change behaviour; what changes is said here.
 
+## Unreleased
+
+- The sidebar now shows **Template code** with a file icon. The full developer label stays on the editor page.
+- Publishing, restoring, closing unsaved code and saving with errors now ask inside the panel. The layout editor uses panel dialogs and dropdowns, with larger buttons in both editors.
+- Requires Sunrice Admin 0.8.32 or newer for dialog close actions and unsaved changes.
+
 ## 0.1.2 (2026-12-31)
 
 - **The layout canvas speaks Indonesian**, for people who use the panel in Indonesian: the canvas and its dialogs, the review and publishing screen, the menu, the command palette, the names of the permissions and what the server answers. What is saved, published and written into templates is the same in both languages.

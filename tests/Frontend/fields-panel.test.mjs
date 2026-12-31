@@ -10,7 +10,7 @@ import { t } from './support/english.mjs';
 const directory = await mkdtemp(join(tmpdir(), 'sve-fields-'));
 after(() => rm(directory, { recursive: true, force: true }));
 const root = fileURLToPath(new URL('../../', import.meta.url));
-await build({ stdin: { contents: `export { harness } from './tests/Frontend/support/hooks.mjs'; export { FieldsPanel } from './resources/js/panels/FieldsPanel.tsx';`, resolveDir: root }, outfile: join(directory, 'panel.mjs'), bundle: true, format: 'esm', platform: 'node', jsx: 'automatic', alias: { react: join(root, 'tests/Frontend/support/hooks.mjs'), 'react/jsx-runtime': join(root, 'tests/Frontend/support/hooks.mjs') } });
+await build({ stdin: { contents: `export { harness } from './tests/Frontend/support/hooks.mjs'; export { FieldsPanel } from './resources/js/panels/FieldsPanel.tsx';`, resolveDir: root }, outfile: join(directory, 'panel.mjs'), bundle: true, format: 'esm', platform: 'node', jsx: 'automatic', alias: { '@imajiner/admin-sdk/ui': join(root, 'tests/Frontend/support/ui.mjs'), react: join(root, 'tests/Frontend/support/hooks.mjs'), 'react/jsx-runtime': join(root, 'tests/Frontend/support/hooks.mjs') } });
 const { harness, FieldsPanel } = await import(pathToFileURL(join(directory, 'panel.mjs')).href);
 const template = (version = 'v1', path = 'blocks/hero.blade.php') => ({ version, path, origin: 'site', role: 'block' });
 const variable = (code) => ({ code, title: code, what: 'text', from: 'page', groups: [], of: [], inserts: [], print: `{{ ${code} }}` });

@@ -1,3 +1,4 @@
+import { selectChoice } from './panel.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
@@ -46,7 +47,7 @@ try {
     const saved = () => page.getByText('Draft saved',{exact:true}).waitFor();
     const title = stage.locator('h1');
     await title.click();
-    await inspect.getByLabel('Published heading').selectOption('intro');
+    await selectChoice(inspect.getByLabel('Published heading'), 'intro');
     assert.equal(await title.textContent(),'A field guide to coastal gardens');
     assert.equal(await title.getAttribute('contenteditable'),'false');
     await shot('heading');
@@ -55,7 +56,7 @@ try {
     await button('Redo').click();
     await stage.locator('h2').click();
     const cards = inspect.getByLabel('Published cards');
-    await cards.selectOption('harvest');
+    await selectChoice(cards, 'harvest');
     const crops = ['Dune carrots','Coastal kale','Sea fennel'];
     assert.deepEqual(await stage.locator('h3').allTextContents(),crops);
     await saved();
@@ -72,7 +73,7 @@ try {
     await shot('preview');
     await button('Compare').click();
     await stage.locator('h2').click();
-    await cards.selectOption('');
+    await selectChoice(cards, '');
     await stage.getByText('Original card').waitFor();
     await button('Desktop').click();
     const image = stage.locator('img');
@@ -85,7 +86,7 @@ try {
     await button('Restore the original image · garden').click();
     assert.equal(await image.getAttribute('src'), original);
     await title.click();
-    await inspect.getByLabel('Published heading').selectOption('');
+    await selectChoice(inspect.getByLabel('Published heading'), '');
     assert.equal(await title.textContent(),tree[0].title);
     await saved();
     await shot('local');

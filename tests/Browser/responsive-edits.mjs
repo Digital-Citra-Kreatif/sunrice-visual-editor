@@ -1,3 +1,4 @@
+import { selectChoice } from './panel.mjs';
 import assert from 'node:assert/strict';
 
 export async function waitForViewport(page, frame, width) {
@@ -12,7 +13,7 @@ export async function waitForViewport(page, frame, width) {
 
 // Exercise the actual saved iframe with the outer browser held at desktop width.
 export async function responsiveEdits(page, shot) {
-    const width = n => page.getByLabel('Preview width').selectOption(String(n));
+    const width = n => selectChoice(page.getByLabel('Preview width'), String(n));
     const click = name => page.getByRole('button', { name, exact:true }).click();
     const saved = () => page.getByText('Draft saved', { exact:true }).waitFor();
     const title = page.locator('.sv-stage h1');
@@ -29,7 +30,7 @@ export async function responsiveEdits(page, shot) {
     await width(390);
     await title.click();
     const scope = page.getByLabel('Change it on');
-    assert.equal(await scope.inputValue(), 'phone');
+    assert.equal(await scope.getAttribute('data-value'), 'phone');
     await shot('phone-original');
     await page.getByLabel('Font size · px', { exact: true }).fill('32');
     assert.equal((await read(title))[1], '32px');
@@ -70,7 +71,7 @@ export async function responsiveEdits(page, shot) {
     await width(768);
     await title.click();
     await page.getByLabel('Font size · px', { exact: true }).fill('44');
-    await scope.selectOption('all');
+    await selectChoice(scope, 'all');
     await page.getByLabel('Font size · px', { exact: true }).fill('54');
     await saved();
     await page.reload();

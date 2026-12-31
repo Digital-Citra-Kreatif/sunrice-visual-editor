@@ -1,4 +1,5 @@
-import { Head, Link } from '@inertiajs/react';
+import { useConfirm, Button } from '@imajiner/admin-sdk/ui';
+import { Head, Link, router } from '@inertiajs/react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { editorAddress, isEditorAddress, markValue, shortcutOf, unwrap, type FromPage, type ManifestFile, type Mark, type Measured, type Mode, type Shortcut, type ShownEntry } from './bridge/protocol';
 import { NoticeBar, type Notice } from './canvas/Notice';
@@ -75,12 +76,12 @@ function DeviceIcon({ width }: { width: number }) {
 /** What a side folded away leaves at the edge: a narrow strip that opens it again. */
 function Rail({ side, label, onOpen }: { side: 'left' | 'right'; label: string; onOpen(): void }) {
     return (
-        <button type="button" className={`sve-rail sve-rail--${side}`} onClick={onOpen} aria-label={side === 'left' ? t('Show the tree') : t('Show the code')} title={side === 'left' ? t('Show the tree') : t('Show the code')}>
+        <Button variant="ghost" size="sm" type="button" className={`sve-rail sve-rail--${side}`} onClick={onOpen} aria-label={side === 'left' ? t('Show the tree') : t('Show the code')} title={side === 'left' ? t('Show the tree') : t('Show the code')}>
             <span className="sve-rail__mark" aria-hidden="true">
                 {side === 'left' ? '»' : '«'}
             </span>
             <span className="sve-rail__label">{label}</span>
-        </button>
+        </Button>
     );
 }
 
@@ -681,11 +682,14 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
     };
 
     /** Closes a tab: its template is no longer among those the code keeps, and what was typed in it goes. */
-    const closeTab = (name: TemplateName) => {
+    const [ask, question] = useConfirm();
+    const closeTab = (name: TemplateName, discard = false) => {
         if (tabs.length < 2) {
             return;
         }
-        if (drafts[historyKey(name)] !== undefined && !window.confirm(t('Close :file without saving what you changed in its code?', { file: name.path }))) {
+        if (!discard && drafts[historyKey(name)] !== undefined) {
+            ask(t('Close :file without saving what you changed in its code?', { file: name.path }),
+                () => closeTab(name, true), { label: t('Close without saving'), destructive: true });
             return;
         }
         const at = tabs.findIndex((tab) => sameTemplate(tab, name));
@@ -899,6 +903,7 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
     // its own (the code has its own undo). Delete is not listened for here: only on a row, or on the page (the bridge).
     useEffect(() => {
         const pressed = (event: KeyboardEvent) => {
+            if (document.querySelector('[role="alertdialog"]')) return;
             const shortcut = event.defaultPrevented ? null : shortcutOf(event);
             if (shortcut === 'undo' || shortcut === 'redo') {
                 event.preventDefault();
@@ -1226,6 +1231,7 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
                 style={{ '--sve-code-share': String(arranged.share) } as CSSProperties}
                 aria-busy={applying}
             >
+                {question}
                 <Head title={[page?.title, t('Template code (for developers)')].filter(Boolean).join(' · ')} />
 
                 <header className="sve-bar">
@@ -1234,7 +1240,12 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
                         className="sve-bar__back"
                         title={t('Back to the admin')}
                         // The admin is left without the page being left, so the browser does not ask: this does.
-                        onBefore={() => !anyUnsaved || window.confirm(t('Leave the editor without saving what you changed in the code?'))}
+                        onBefore={() => {
+                            if (!anyUnsaved) return;
+                            ask(t('Leave the editor without saving what you changed in the code?'),
+                                () => router.visit(Sunrice.adminUrl()), { label: t('Leave without saving'), destructive: true });
+                            return false;
+                        }}
                     >
                         <span aria-hidden="true">←</span>{' '}{t('Admin')}
                     </Link>
@@ -1262,9 +1273,9 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
                             aria-invalid={problem !== null}
                             aria-describedby={problem !== null ? 'sve-address-problem' : undefined}
                         />
-                        <button className="sve-button" type="submit">
+                        <Button size="sm" className="sve-button" type="submit">
                             {t('Open')}
-                        </button>
+                        </Button>
                         {problem !== null && (
                             <p className="sve-address__problem" id="sve-address-problem" role="alert">
                                 {problem}
@@ -1273,27 +1284,27 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
                     </form>
 
                     <div className="sve-modes" role="group" aria-label={t('What a click on the page does')}>
-                        <button type="button" className="sve-modes__mode" aria-pressed={mode === 'select'} onClick={() => setMode('select')} title={t('A click on the page picks what was clicked, in the tree and in the code')}>
+                        <Button variant="ghost" size="sm" type="button" className="sve-modes__mode" aria-pressed={mode === 'select'} onClick={() => setMode('select')} title={t('A click on the page picks what was clicked, in the tree and in the code')}>
                             {t('Choose')}
-                        </button>
-                        <button type="button" className="sve-modes__mode" aria-pressed={mode === 'browse'} onClick={() => setMode('browse')} title={t('Links and forms on the page work as usual')}>
+                        </Button>
+                        <Button variant="ghost" size="sm" type="button" className="sve-modes__mode" aria-pressed={mode === 'browse'} onClick={() => setMode('browse')} title={t('Links and forms on the page work as usual')}>
                             {t('Browse')}
-                        </button>
+                        </Button>
                     </div>
 
                     <div className="sve-history" role="group" aria-label={t('Undo and redo')}>
-                        <button type="button" className="sve-button sve-button--quiet" disabled={!undoable} onClick={() => travel('undo')} title={t('Undo the last change to this template (Ctrl+Z)')}>
+                        <Button variant="outline" size="sm" type="button" className="sve-button" disabled={!undoable} onClick={() => travel('undo')} title={t('Undo the last change to this template (Ctrl+Z)')}>
                             {t('Undo')}
-                        </button>
-                        <button type="button" className="sve-button sve-button--quiet" disabled={!redoable} onClick={() => travel('redo')} title={t('Redo what was undone (Ctrl+Shift+Z)')}>
+                        </Button>
+                        <Button variant="outline" size="sm" type="button" className="sve-button" disabled={!redoable} onClick={() => travel('redo')} title={t('Redo what was undone (Ctrl+Shift+Z)')}>
                             {t('Redo')}
-                        </button>
+                        </Button>
                     </div>
 
                     {mayBuild && (
-                        <button
+                        <Button variant={behind && devServer !== true && !building ? 'default' : 'outline'}
                             type="button"
-                            className={`sve-button${behind && devServer !== true && !building ? '' : ' sve-button--quiet'} sve-bar__build`}
+                            className="sve-button sve-bar__build"
                             disabled={building}
                             onClick={build}
                             title={
@@ -1305,7 +1316,7 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
                             }
                         >
                             {building ? t('Building…') : behind && devServer !== true ? t('Build needed') : t('Build')}
-                        </button>
+                        </Button>
                     )}
 
                     {page?.preview === true && (
@@ -1316,11 +1327,11 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
 
                     {widths.length > 0 && (
                         <div className="sve-modes sve-devices" role="group" aria-label={t('Device to preview the page at')}>
-                            <button type="button" className="sve-modes__mode" aria-pressed={view.kind === 'full'} onClick={() => setView({ kind: 'full' })} title={t('As wide as there is room')}>
+                            <Button variant="ghost" size="sm" type="button" className="sve-modes__mode" aria-pressed={view.kind === 'full'} onClick={() => setView({ kind: 'full' })} title={t('As wide as there is room')}>
                                 {t('Fit')}
-                            </button>
+                            </Button>
                             {widths.map((each, at) => (
-                                <button
+                                <Button variant="ghost" size="sm"
                                     key={at}
                                     type="button"
                                     className="sve-modes__mode"
@@ -1330,18 +1341,18 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
                                 >
                                     <DeviceIcon width={each.width} />
                                     <span className="sve-devices__name">{each.name}</span>
-                                </button>
+                                </Button>
                             ))}
                             {widths.length > 1 && (
-                                <button type="button" className="sve-modes__mode" aria-pressed={view.kind === 'all'} onClick={() => setView({ kind: 'all', at: view.kind === 'full' ? 0 : view.at })} title={t('Every device side by side')}>
+                                <Button variant="ghost" size="sm" type="button" className="sve-modes__mode" aria-pressed={view.kind === 'all'} onClick={() => setView({ kind: 'all', at: view.kind === 'full' ? 0 : view.at })} title={t('Every device side by side')}>
                                     {t('All')}
-                                </button>
+                                </Button>
                             )}
                         </div>
                     )}
 
                     <div className="sve-shown" role="group" aria-label={t('What is shown beside the page')}>
-                        <button
+                        <Button variant="ghost" size="sm"
                             type="button"
                             className="sve-shown__part"
                             aria-pressed={arranged.left}
@@ -1350,8 +1361,8 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
                             title={arranged.left ? t('Hide the tree') : t('Show the tree')}
                         >
                             <ShownIcon part="left" />
-                        </button>
-                        <button
+                        </Button>
+                        <Button variant="ghost" size="sm"
                             type="button"
                             className="sve-shown__part"
                             aria-pressed={arranged.right}
@@ -1360,7 +1371,7 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
                             title={arranged.right ? t('Hide the code') : t('Show template HTML / Blade and code')}
                         >
                             <ShownIcon part="right" />
-                        </button>
+                        </Button>
                     </div>
 
                     <ContentLink
@@ -1379,10 +1390,10 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
                 {!arranged.left && <Rail side="left" label={t('Tree')} onOpen={() => showSide('left', true)} />}
                 <Side side="left" shown={arranged.left}>
                     <div className="sve-code-tabs" role="group" aria-label={t('What the tree shows')}>
-                        <button type="button" className="sve-code-tabs__tab" aria-pressed={treeTab === 'templates'} onClick={() => setTreeTab('templates')} title={t('The templates that drew this page, and the others')}>
+                        <Button variant="ghost" size="sm" type="button" className="sve-code-tabs__tab" aria-pressed={treeTab === 'templates'} onClick={() => setTreeTab('templates')} title={t('The templates that drew this page, and the others')}>
                             {t('Templates')}
-                        </button>
-                        <button
+                        </Button>
+                        <Button variant="ghost" size="sm"
                             type="button"
 
                             className="sve-code-tabs__tab"
@@ -1391,11 +1402,11 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
                             title={open === null ? t('The layers of the open template') : t('The layers of :template', { template: shortName(open.path) })}
                         >
                             {t('Layers')}
-                        </button>
+                        </Button>
                         <span className="sve-code-tabs__space" />
-                        <button type="button" className="sve-side__fold" onClick={() => showSide('left', false)} aria-label={t('Fold the tree to the side')} title={t('Fold the tree to the side')}>
+                        <Button variant="ghost" size="sm" type="button" className="sve-side__fold" onClick={() => showSide('left', false)} aria-label={t('Fold the tree to the side')} title={t('Fold the tree to the side')}>
                             <span aria-hidden="true">«</span>
-                        </button>
+                        </Button>
                     </div>
                     <Pane label={t('Templates')} shown={treeTab === 'templates'}>
                         <TemplatesPanel files={page?.files ?? null} waiting={waiting} all={all} open={open} onOpen={openTemplate} onPoint={setPointedFile} />
@@ -1442,9 +1453,9 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
                                             <span className="sve-slot__name">{slot.name}</span>
                                             <span className="sve-slot__width">{slot.width}</span>
                                             {!slot.active && (
-                                                <button type="button" className="sve-slot__edit" onClick={() => setView({ kind: 'all', at: slot.at ?? 0 })} title={t('Select on the page at :width pixels', { width: slot.width })}>
+                                                <Button variant="ghost" size="sm" type="button" className="sve-slot__edit" onClick={() => setView({ kind: 'all', at: slot.at ?? 0 })} title={t('Select on the page at :width pixels', { width: slot.width })}>
                                                     {t('Select here')}
-                                                </button>
+                                                </Button>
                                             )}
                                         </header>
                                     )}
@@ -1488,9 +1499,9 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
                                 <header className="sve-build__head">
                                     <strong>{buildFailed.message}</strong>
                                     <span className="sve-build__took">{t(':seconds s', { seconds: buildFailed.seconds })}</span>
-                                    <button type="button" className="sve-notice__dismiss" onClick={() => setBuildFailed(null)} aria-label={t('Put this away')} title={t('Put this away')}>
+                                    <Button variant="ghost" size="sm" type="button" className="sve-notice__dismiss" onClick={() => setBuildFailed(null)} aria-label={t('Put this away')} title={t('Put this away')}>
                                         ×
-                                    </button>
+                                    </Button>
                                 </header>
                                 {buildFailed.output !== '' && <pre className="sve-build__output">{buildFailed.output}</pre>}
                             </section>
@@ -1520,25 +1531,25 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
                         }}
                     />
                     <div className="sve-code-tabs" role="group" aria-label={t('What the side shows')}>
-                        <button type="button" className="sve-code-tabs__tab" aria-pressed={codeTab === 'template'} onClick={() => setCodeTab('template')} title={t('HTML / Blade source of the open template. Ctrl+Space lists the fields and variables it can use at the cursor.')}>
+                        <Button variant="ghost" size="sm" type="button" className="sve-code-tabs__tab" aria-pressed={codeTab === 'template'} onClick={() => setCodeTab('template')} title={t('HTML / Blade source of the open template. Ctrl+Space lists the fields and variables it can use at the cursor.')}>
                             {t('Template · HTML')}
                             {Object.keys(drafts).length > 0 && <span className="sve-tab__dot" aria-label={t('not saved')} />}
-                        </button>
-                        <button type="button" className="sve-code-tabs__tab" aria-pressed={codeTab === 'fields'} onClick={() => setCodeTab('fields')} title={t('Available CMS variables, Blade examples, and CMS field editors')}>
+                        </Button>
+                        <Button variant="ghost" size="sm" type="button" className="sve-code-tabs__tab" aria-pressed={codeTab === 'fields'} onClick={() => setCodeTab('fields')} title={t('Available CMS variables, Blade examples, and CMS field editors')}>
                             {t('Fields')}
-                        </button>
-                        <button type="button" className="sve-code-tabs__tab" aria-pressed={codeTab === 'css'} onClick={() => setCodeTab('css')} title={t('CSS of your own, added to every page of the site')}>
+                        </Button>
+                        <Button variant="ghost" size="sm" type="button" className="sve-code-tabs__tab" aria-pressed={codeTab === 'css'} onClick={() => setCodeTab('css')} title={t('CSS of your own, added to every page of the site')}>
                             {t('Custom CSS')}
                             {cssUnsaved && <span className="sve-tab__dot" aria-label={t('not saved')} />}
-                        </button>
-                        <button type="button" className="sve-code-tabs__tab" aria-pressed={codeTab === 'js'} onClick={() => setCodeTab('js')} title={t('JavaScript of your own, loaded on every page of the site')}>
+                        </Button>
+                        <Button variant="ghost" size="sm" type="button" className="sve-code-tabs__tab" aria-pressed={codeTab === 'js'} onClick={() => setCodeTab('js')} title={t('JavaScript of your own, loaded on every page of the site')}>
                             {t('Custom JS')}
                             {jsUnsaved && <span className="sve-tab__dot" aria-label={t('not saved')} />}
-                        </button>
+                        </Button>
                         <span className="sve-code-tabs__space" />
-                        <button type="button" className="sve-side__fold sve-side__fold--right" onClick={() => showSide('right', false)} aria-label={t('Fold the code to the side')} title={t('Fold the code to the side')}>
+                        <Button variant="ghost" size="sm" type="button" className="sve-side__fold sve-side__fold--right" onClick={() => showSide('right', false)} aria-label={t('Fold the code to the side')} title={t('Fold the code to the side')}>
                             <span aria-hidden="true">»</span>
-                        </button>
+                        </Button>
                     </div>
 
                     {/* Both stay where they are while the other is shown: what is typed in either is kept. */}
@@ -1575,9 +1586,9 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
                                                 {woven(t('This is one of the CMS’s own views, used while the site has no :file. Copy it to the site to change it: the site uses the copy from then on.'), { file: <code key="file">{codeOf.copyTo}</code> })}
                                             </p>
                                             {mayEdit && (
-                                                <button type="button" className="sve-button" disabled={copying} onClick={() => copy(codeOf.path)}>
+                                                <Button size="sm" type="button" className="sve-button" disabled={copying} onClick={() => copy(codeOf.path)}>
                                                     {copying ? t('Copying…') : t('Copy to site')}
-                                                </button>
+                                                </Button>
                                             )}
                                         </div>
                                     ) : (

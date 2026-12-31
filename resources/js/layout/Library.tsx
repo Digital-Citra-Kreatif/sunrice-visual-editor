@@ -1,3 +1,6 @@
+import { Button } from '@imajiner/admin-sdk/ui';
+import { Choice, Option } from './Choice';
+import { PanelDialog } from './PanelDialog';
 import { useEffect, useRef, useState } from 'react';
 import { Cards, Element, edition, presentation } from './Canvas';
 import { pictureOf } from './pictures';
@@ -39,35 +42,34 @@ export function Sample({ node, inline, at }: { node: Section | Section[]; inline
 }
 
 export function Library({ inline, room, insert }: { inline: Inline; room: number; insert(node: Section): void }) {
-    const dialog = useRef<HTMLDialogElement>(null);
-    const [open, setOpen] = useState(false);
+    const [visible, show] = useState(false);
     const [version, setVersion] = useState<1 | 2>(2);
     return <>
-        <button aria-haspopup="dialog" className="sv-library-open" onClick={() => { setOpen(true); dialog.current?.showModal(); }}>{t('＋ Sections')}</button>
-        <dialog ref={dialog} className="sv-library" aria-label={t('Section library')} onClose={() => setOpen(false)}>
-            <div className="sv-row"><h2>{t('Section library')}</h2><button onClick={() => dialog.current?.close()}>{t('Close')}</button></div>
+        <Button variant="secondary" aria-haspopup="dialog" className="sv-library-open" onClick={() => show(true)}>{t('＋ Sections')}</Button>
+        <PanelDialog open={visible} close={() => show(false)} className="sv-library" title={t('Section library')}>
+            <div className="sv-row"><h2>{t('Section library')}</h2><Button variant="outline" size="sm" onClick={() => show(false)}>{t('Close')}</Button></div>
             <div className="sv-row">{t('Adds a copy of its own under the selected section.')}
-                <select aria-label={t('Look of this block')} value={version} onChange={e => setVersion(e.target.value === '1' ? 1 : 2)}>
-                    <option value="2">{t('Version 2')}</option><option value="1">{t('Version 1')}</option>
-                </select>
+                <Choice aria-label={t('Look of this block')} value={version} onChange={nextValue => setVersion(nextValue === '1' ? 1 : 2)}>
+                    <Option value="2">{t('Version 2')}</Option><Option value="1">{t('Version 1')}</Option>
+                </Choice>
             </div>
-            <div className="sv-catalog">{open && (Object.keys(presets) as (keyof typeof presets)[]).map(type => {
+            <div className="sv-catalog">{(Object.keys(presets) as (keyof typeof presets)[]).map(type => {
                 const node = preset(type, version);
                 const full = room < 1 + node.children.length;
                 return <div key={type}>
                     <Sample node={node} inline={inline}/>
                     <div className="sv-row"><strong>{presets[type][0]}</strong>
-                        <button className="sv-primary" aria-label={t('Insert :name', { name: presets[type][0] })} disabled={full}
-                            onClick={() => { dialog.current?.close(); insert(preset(type, version)); }}>{full ? t('Limit reached') : t('Insert')}</button>
+                        <Button size="sm" aria-label={t('Insert :name', { name: presets[type][0] })} disabled={full}
+                            onClick={() => { show(false); insert(preset(type, version)); }}>{full ? t('Limit reached') : t('Insert')}</Button>
                     </div>
                 </div>;
             })}</div>
-        </dialog>
+        </PanelDialog>
     </>;
 }
 
 export function Upgrade({ node, inline, apply }: { node: Section; inline: Inline; apply(next: Section): void }) {
-    const dialog = useRef<HTMLDialogElement>(null);
+    const [visible, show] = useState(false);
     const [choice, choose] = useState('');
     const definition = presets[node.type as keyof typeof presets];
     if (!definition) return null;
@@ -76,23 +78,23 @@ export function Upgrade({ node, inline, apply }: { node: Section; inline: Inline
     return <>
         <p>{t('Version :number · This copy keeps it until you upgrade it', { number: node.version! })}</p>
         {node.version === 1 && <>
-            <button aria-haspopup="dialog" onClick={() => { choose(''); dialog.current?.showModal(); }}>{t('Preview upgrade')}</button>
-            <dialog ref={dialog} className="sv-library" aria-label={t('Preview upgrade')}>
+            <Button variant="outline" size="sm" aria-haspopup="dialog" onClick={() => { choose(''); show(true); }}>{t('Preview upgrade')}</Button>
+            <PanelDialog open={visible} close={() => show(false)} className="sv-library" title={t('Preview upgrade')}>
                 <h2>{definition[0]} · {t('Upgrade this copy')}</h2>
                 <p>{definition[3]} {t('Its spacing on a desktop goes from normal to roomy. Texts, content from the CMS and settings for tablet and phone stay as they are.')}</p>
                 {node.hidden && <p>{t('This section will remain hidden.')}</p>}
-                {conflict && <label>{t('Other settings decide the spacing')}{' '}<select value={choice} onChange={e => choose(e.target.value)}>
-                    <option value="">{t('Choose spacing')}</option><option value="keep">{t('Keep compact')}</option><option value="replace">{t('Use roomy')}</option>
-                </select></label>}
+                {conflict && <label>{t('Other settings decide the spacing')}{' '}<Choice value={choice} onChange={choose}>
+                    <Option value="">{t('Choose spacing')}</Option><Option value="keep">{t('Keep compact')}</Option><Option value="replace">{t('Use roomy')}</Option>
+                </Choice></label>}
                 <div className="sv-catalog">{[node,next].map(item => <div key={item.version}>
                     <strong>{item.version === 1 ? t('Before') : t('After')} · {t('Version :number', { number: item.version! })} · {words[item.spacing]}</strong>
                     <Sample node={item} inline={inline}/>
                 </div>)}</div>
                 <div className="sv-row">
-                    <button onClick={() => dialog.current?.close()}>{t('Cancel')}</button>
-                    <button className="sv-primary" disabled={conflict && !choice} onClick={() => { dialog.current?.close(); apply(next); }}>{t('Apply version 2')}</button>
+                    <Button variant="outline" size="sm" onClick={() => show(false)}>{t('Cancel')}</Button>
+                    <Button size="sm" disabled={conflict && !choice} onClick={() => { show(false); apply(next); }}>{t('Apply version 2')}</Button>
                 </div>
-            </dialog>
+            </PanelDialog>
         </>}
     </>;
 }

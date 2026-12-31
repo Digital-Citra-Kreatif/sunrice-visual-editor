@@ -1,3 +1,5 @@
+import { Button } from '@imajiner/admin-sdk/ui';
+import { Choice, Option } from './Choice';
 import { useEffect, useRef, useState } from 'react';
 import { inherited, type Section, type Size } from './model';
 import { hasToken, setToken, tokenAt, tokenNames, tokens, type Token, words } from './styleEdit';
@@ -38,10 +40,10 @@ export function Text({ label, value, limit, apply, cms }: TextProps) {
     return <div className="sve-inline">
         {buffer === null ? <>
             <span>{label}</span>
-            <button ref={trigger} type="button" aria-label={t('Edit :name', { name: label })} onDoubleClick={() => setBuffer(value)}
+            <Button variant="outline" size="sm" ref={trigger} type="button" aria-label={t('Edit :name', { name: label })} onDoubleClick={() => setBuffer(value)}
                 onClick={event => { if (!event.detail || event.nativeEvent instanceof PointerEvent && event.nativeEvent.pointerType === 'touch') setBuffer(value); }}>
                 {value || t('Double-click or press Enter')}
-            </button>
+            </Button>
         </> : <>
             <label>{label}<textarea autoFocus rows={limit > 300 ? 4 : 2} maxLength={limit} value={buffer} disabled={busy}
                 onChange={event => setBuffer(event.target.value)}
@@ -54,8 +56,8 @@ export function Text({ label, value, limit, apply, cms }: TextProps) {
                     }
                 }} /></label>
             <div className="sve-layout-actions">
-                <button type="button" disabled={busy || (cms && !buffer.trim())} onClick={() => void commit()}>{cms ? t('Save CMS draft') : t('Apply')}</button>
-                <button type="button" disabled={busy} onClick={close}>{t('Cancel')}</button>
+                <Button variant="outline" size="sm" type="button" disabled={busy || (cms && !buffer.trim())} onClick={() => void commit()}>{cms ? t('Save CMS draft') : t('Apply')}</Button>
+                <Button variant="outline" size="sm" type="button" disabled={busy} onClick={close}>{t('Cancel')}</Button>
             </div>
             {error && <p role="alert">{error}</p>}
         </>}
@@ -75,11 +77,11 @@ export function Styles({ node, widths, patch, current }: { current?: Size; node:
             const value = tokenAt(node, size, key).own;
             const change = (next: string) => patch(setToken(node, size, key, next));
             return <div key={key} className="sve-layout-actions">
-                <label>{tokenNames[key]}<select aria-label={tokenNames[key] + ' · ' + device} value={value} onChange={event => change(event.target.value)}>
-                    {!baseSpacing && <option value="">{size === 'base' ? words[inherited(node, size, key)] : t('Same · :value', { value: words[inherited(node, size, key)] })}</option>}
-                    {choices.map(choice => <option key={choice} value={choice}>{words[choice]}</option>)}
-                </select></label>
-                <button type="button" disabled={!value || (baseSpacing && value === 'normal')} aria-label={t('Reset :name', { name: tokenNames[key].toLowerCase() })} onClick={() => change('')}>{t('Reset')}</button>
+                <label>{tokenNames[key]}<Choice aria-label={tokenNames[key] + ' · ' + device} value={value} onChange={change}>
+                    {!baseSpacing && <Option value="">{size === 'base' ? words[inherited(node, size, key)] : t('Same · :value', { value: words[inherited(node, size, key)] })}</Option>}
+                    {choices.map(choice => <Option key={choice} value={choice}>{words[choice]}</Option>)}
+                </Choice></label>
+                <Button variant="outline" size="sm" type="button" disabled={!value || (baseSpacing && value === 'normal')} aria-label={t('Reset :name', { name: tokenNames[key].toLowerCase() })} onClick={() => change('')}>{t('Reset')}</Button>
             </div>;
         })}
     </fieldset>;

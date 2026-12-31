@@ -1,3 +1,4 @@
+import { Button } from '@imajiner/admin-sdk/ui';
 import { edgeSpeed } from './appearance';
 import { useCallback, useLayoutEffect, useRef, useState, type PointerEvent, type RefObject } from 'react';
 import { fluidWidth } from './paint';
@@ -274,16 +275,16 @@ export function CanvasTools({ stage, node, siblings, device, scale, move, patch,
         <div className="sv-context" role="group" aria-label={t('Layer actions')}>
             <strong>{kind(node)}</strong>
             <span title={t('The order is the same on every screen')}>{t('Move')}</span>
-            <button type="button" aria-label={t('Move earlier')} title={t('Alt + ↑')} disabled={index === 0} onClick={() => move(index-1)}>↑</button>
-            <button type="button" aria-label={t('Move later')} title={t('Alt + ↓')} disabled={index === siblings.length-1} onClick={() => move(index+2)}>↓</button>
+            <Button variant="outline" size="sm" type="button" aria-label={t('Move earlier')} title={t('Alt + ↑')} disabled={index === 0} onClick={() => move(index-1)}>↑</Button>
+            <Button variant="outline" size="sm" type="button" aria-label={t('Move later')} title={t('Alt + ↓')} disabled={index === siblings.length-1} onClick={() => move(index+2)}>↓</Button>
             {!!resizable && <>
                 <span className="sv-device-width">{deviceNames[scope]} · {value}%</span>
-                <button type="button" aria-label={t('Narrow layer')} disabled={value <= 10} onClick={() => apply(fluidWidth(value-5))}>−</button>
-                <button type="button" aria-label={t('Widen layer')} disabled={value >= 100} onClick={() => apply(fluidWidth(value+5))}>+</button>
+                <Button variant="outline" size="sm" type="button" aria-label={t('Narrow layer')} disabled={value <= 10} onClick={() => apply(fluidWidth(value-5))}>−</Button>
+                <Button variant="outline" size="sm" type="button" aria-label={t('Widen layer')} disabled={value >= 100} onClick={() => apply(fluidWidth(value+5))}>+</Button>
             </>}
-            {node.element && local?.width && <button type="button" aria-label={t('Reset width') + ' · ' + deviceNames[scope]}
-                title={t('Reset width') + ' · ' + deviceNames[scope]} onClick={() => { apply(); focus(); }}>↶<span>{t('Reset width')}</span></button>}
-            <button type="button" onClick={inspect} title={t('Settings of this layer · Alt + Enter')}>{t('Settings')}</button>
+            {node.element && local?.width && <Button variant="outline" size="sm" type="button" aria-label={t('Reset width') + ' · ' + deviceNames[scope]}
+                title={t('Reset width') + ' · ' + deviceNames[scope]} onClick={() => { apply(); focus(); }}>↶<span>{t('Reset width')}</span></Button>}
+            <Button variant="outline" size="sm" type="button" onClick={inspect} title={t('Settings of this layer · Alt + Enter')}>{t('Settings')}</Button>
         </div>
         <div className="sv-style" ref={bar} role="group" aria-label={t('Style on the canvas')} aria-keyshortcuts="Alt+F10"
             data-docked={!place} data-dragging={!!guide} style={place && { top: place.top + 44, left: place.left }}

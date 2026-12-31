@@ -1,3 +1,4 @@
+import { Button } from '@imajiner/admin-sdk/ui';
 import { useState } from 'react';
 import { GuidedImport } from './GuidedImport';
 import { descendants, layoutRequest, type Inline, type Section } from './model';
@@ -124,9 +125,9 @@ export function DocumentTransfer({
     return (
         <section className="sv-transfer" aria-label={t('Use in Sunrice')}>
             <div className="sv-row">
-                <button disabled={locked} onClick={back}>
+                <Button variant="outline" size="sm" disabled={locked} onClick={back}>
                     {t('Back to website')}
-                </button>
+                </Button>
                 <strong>
                     {page} · {inline.locale}
                 </strong>
@@ -147,9 +148,9 @@ export function DocumentTransfer({
                             {submitted ? (
                                 <p role="status">{t('Sent to the reviewer. The live page is unchanged.')}</p>
                             ) : (
-                                <button className="sv-primary" disabled={locked} onClick={() => void requestReview()}>
+                                <Button size="sm" disabled={locked} onClick={() => void requestReview()}>
                                     {t('Submit text layout for review')}
-                                </button>
+                                </Button>
                             )}
                             {error && <p role="alert">{error}</p>}
                         </section>
@@ -160,12 +161,12 @@ export function DocumentTransfer({
                     {!proof && (
                         <div className="sv-row">
                             {inline.importUrl && (
-                                <button className="sv-primary" disabled={locked} onClick={() => { mode(false); prepare(false); fail(''); setWhole(true); }}>
+                                <Button size="sm" disabled={locked} onClick={() => { mode(false); prepare(false); fail(''); setWhole(true); }}>
                                     {t('Import the whole page')}
-                                </button>
+                                </Button>
                             )}
                             {(entry ? [false, true] : [false]).map((value) => (
-                                <button
+                                <Button variant="outline" size="sm"
                                     key={String(value)}
                                     disabled={locked}
                                     aria-pressed={!publishing && titleMode === value}
@@ -176,10 +177,10 @@ export function DocumentTransfer({
                                     }}
                                 >
                                     {value ? t('CMS page title') : t('Selected text only')}
-                                </button>
+                                </Button>
                             ))}
                             {inline.submitUrl && (
-                                <button
+                                <Button variant="outline" size="sm"
                                     disabled={locked}
                                     aria-pressed={publishing}
                                     onClick={() => {
@@ -189,7 +190,7 @@ export function DocumentTransfer({
                                     }}
                                 >
                                     {inline.pageRelease ? t('Prepare text only') : t('Prepare for publishing')}
-                                </button>
+                                </Button>
                             )}
                         </div>
                     )}
@@ -225,7 +226,7 @@ export function DocumentTransfer({
                             {[...new Set(proof.warnings)].map((w) => (
                                 <p key={w}>{w}</p>
                             ))}
-                            <button
+                            <Button variant="outline" size="sm"
                                 disabled={locked}
                                 onClick={() => {
                                     review(undefined);
@@ -233,7 +234,7 @@ export function DocumentTransfer({
                                 }}
                             >
                                 {t('Change selection')}
-                            </button>
+                            </Button>
                         </>
                     ) : (
                         <>
@@ -265,8 +266,7 @@ export function DocumentTransfer({
                         </>
                     )}
                     {error && <p role="alert">{error}</p>}
-                    <button
-                        className="sv-primary"
+                    <Button size="sm"
                         disabled={
                             locked ||
                             (titleMode
@@ -282,7 +282,7 @@ export function DocumentTransfer({
                               : proof
                                 ? t('Create private copy')
                                 : t('Check the selected texts (:count)', { count: chosen.length })}
-                    </button>
+                    </Button>
                 </>
             )}
         </section>

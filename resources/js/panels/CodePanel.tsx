@@ -1,3 +1,4 @@
+import { Button } from '@imajiner/admin-sdk/ui';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { CodeEditor } from '../code/index';
 import { byteOfIndex, indentOf, indexOfByte } from '../code/text';
@@ -133,14 +134,14 @@ export function CodePanel({ template, current: opened, draft, onDraft, onSaved, 
 
                         return (
                             <span key={`${tab.origin}:${tab.path}`} className={`sve-tab${current ? ' sve-tab--open' : ''}`} ref={current ? openTab : undefined}>
-                                <button type="button" className="sve-tab__name" aria-pressed={current} onClick={() => onOpenTab(tab)} title={tab.unsaved ? t(':file: not saved', { file: tab.path }) : tab.path}>
+                                <Button variant="ghost" size="sm" type="button" className="sve-tab__name" aria-pressed={current} onClick={() => onOpenTab(tab)} title={tab.unsaved ? t(':file: not saved', { file: tab.path }) : tab.path}>
                                     {tabName(tab.path)}
                                     {tab.unsaved && <span className="sve-tab__dot" aria-label={t('not saved')} />}
-                                </button>
+                                </Button>
                                 {tabs.length > 1 && (
-                                    <button type="button" className="sve-tab__close" onClick={() => onCloseTab(tab)} aria-label={t('Close :file', { file: tab.path })} title={t('Close')}>
+                                    <Button variant="ghost" size="sm" type="button" className="sve-tab__close" onClick={() => onCloseTab(tab)} aria-label={t('Close :file', { file: tab.path })} title={t('Close')}>
                                         ×
-                                    </button>
+                                    </Button>
                                 )}
                             </span>
                         );
@@ -150,12 +151,12 @@ export function CodePanel({ template, current: opened, draft, onDraft, onSaved, 
                 <span className="sve-code__space" />
                 {!readOnly && (
                     <>
-                        <button type="button" className="sve-button sve-button--quiet" disabled={!changed || saving} onClick={() => { setTrouble(null); onDraft(null); }}>
+                        <Button variant="outline" size="sm" type="button" className="sve-button" disabled={!changed || saving} onClick={() => { setTrouble(null); onDraft(null); }}>
                             {t('Revert')}
-                        </button>
-                        <button type="button" className="sve-button" disabled={!changed || saving} onClick={save} title={t('Ctrl+S or ⌘S')}>
+                        </Button>
+                        <Button size="sm" type="button" className="sve-button" disabled={!changed || saving} onClick={save} title={t('Ctrl+S or ⌘S')}>
                             {saving ? t('Saving…') : t('Save')}
-                        </button>
+                        </Button>
                     </>
                 )}
             </header>
@@ -170,9 +171,9 @@ export function CodePanel({ template, current: opened, draft, onDraft, onSaved, 
                         {trouble?.message ?? t('The file changed on disk while this draft was open. Your draft is kept; reload only when you are ready to discard it.')}
                     </p>
                     {(trouble?.kind === 'conflict' || conflict) && (
-                        <button type="button" className="sve-button sve-button--quiet" onClick={() => { setTrouble(null); onReload(); }}>
+                        <Button variant="outline" size="sm" type="button" className="sve-button" onClick={() => { setTrouble(null); onReload(); }}>
                             {t('Load the file as it is now')}
-                        </button>
+                        </Button>
                     )}
                 </div>
             )}

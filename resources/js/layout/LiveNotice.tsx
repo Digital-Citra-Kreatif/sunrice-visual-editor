@@ -1,3 +1,4 @@
+import { Button } from '@imajiner/admin-sdk/ui';
 import { useState } from 'react';
 import type { useDraft } from './draft';
 import type { Revision } from './model';
@@ -30,8 +31,8 @@ export function NewerNotice({ newer, draft, base, release }: { newer: Newer | nu
         <p>{t('It was published on :date, after this draft was started. Publishing this draft would undo what was changed there.', { date: moment(newer.at) })}{!newer.here && ' ' + t('The live page was made on another copy of the site, so it can’t be opened as a draft here: change it there and ask your developer to send the new version.')}</p>
         <div className="sve-layout-actions">
             {newer.here && (newer.url ? <a href={newer.url}>{t('Open the live page as a new draft')}</a>
-                : <button type="button" disabled={draft.busy || !!draft.conflict} onClick={() => draft.startFrom(base.tree, release)}>{t('Start again from the live page')}</button>)}
-            <button type="button" onClick={() => keep(true)}>{t('Keep my draft')}</button>
+                : <Button variant="outline" size="sm" type="button" disabled={draft.busy || !!draft.conflict} onClick={() => draft.startFrom(base.tree, release)}>{t('Start again from the live page')}</Button>)}
+            <Button variant="outline" size="sm" type="button" onClick={() => keep(true)}>{t('Keep my draft')}</Button>
         </div>
     </div>;
 }
