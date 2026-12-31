@@ -146,7 +146,7 @@ test('says where a save of the code left something that does not pair up, and on
     const after = node('root', 'root', {}, [node('0', 'element', { label: 'section' }, [node(String(at), 'atom', { label: '@if', start: at, stray: 'This @if has no @endif.' })])]);
 
     assert.deepEqual(strays(after).map((each) => each.label), ['@if']);
-    assert.equal(strayLeft('blocks/hero.blade.php', before, after, source), "Saved blocks/hero.blade.php, but line 3 doesn't pair up: This @if has no @endif. The page may show Blade as text.");
+    assert.equal(strayLeft('blocks/hero.blade.php', before, after, source), "Saved blocks/hero.blade.php, but line 3 doesn’t pair up: This @if has no @endif. The page may show Blade as text.");
     // One that was there already is no news.
     assert.equal(strayLeft('blocks/hero.blade.php', after, after, source), null);
     assert.equal(strayLeft('blocks/hero.blade.php', before, before, source), null);

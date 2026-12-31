@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { t } from '../lib/i18n.ts';
 
 /** Something to tell the person: a change that was refused, or one that was made elsewhere than they are looking. */
 /** `ready`, asked each time the notice is drawn: false while the action can't be done yet, and its button waits. */
@@ -39,7 +40,7 @@ export function NoticeBar({ notice, onDismiss }: Props) {
                     {notice.action.label}
                 </button>
             )}
-            <button type="button" className="sve-notice__dismiss" onClick={onDismiss} aria-label="Dismiss" title="Dismiss">
+            <button type="button" className="sve-notice__dismiss" onClick={onDismiss} aria-label={t('Dismiss')} title={t('Dismiss')}>
                 <span aria-hidden="true">×</span>
             </button>
         </div>

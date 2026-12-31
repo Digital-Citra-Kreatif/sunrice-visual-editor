@@ -202,7 +202,7 @@ it('keeps half a block as it is written, and takes none in a snippet', function 
     // In a file: the directive stays, marked, and the rest is read as usual.
     $template = Template::open($blade);
     expect($template->print())->toBe($blade)
-        ->and(array_map(fn (Node $node) => $node->stray, $template->strays()))->toBe([$reason]);
+        ->and(array_map(fn (Node $node) => (string) $node->stray, $template->strays()))->toBe([$reason]);
 
     // In something about to be put into a file: refused.
     expect(fn () => Fragment::parse($blade))->toThrow(EditRejected::class, $reason);

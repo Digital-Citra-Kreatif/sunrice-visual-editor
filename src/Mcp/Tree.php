@@ -19,7 +19,8 @@ final class Tree
         $compact = ['id' => $node['id'], 'type' => $node['type']];
         foreach (['kind', 'name', 'atom', 'text', 'expression', 'arguments', 'source', 'stray'] as $key) {
             if (isset($node[$key]) && $node[$key] !== '') {
-                $compact[$key] = $node[$key];
+                // Not Words: an agent reads English.
+                $compact[$key] = $key === 'stray' ? (string) $node[$key] : $node[$key];
             }
         }
         if (isset($node['attributes']) && is_array($node['attributes'])) {

@@ -2,6 +2,7 @@
  * The editor's API (TemplateController): templates listed, read, changed
  * and copied. A refusal comes back as an ApiError with the server's reason.
  */
+import { t } from './i18n.ts';
 import type { ManifestFile } from '../bridge/protocol';
 
 /** A template as the list has it. */
@@ -167,8 +168,8 @@ export async function refusal(response: { status: number; json(): Promise<unknow
         typeof body?.message === 'string' && body.message !== ''
             ? body.message
             : response.status === 401 || response.status === 419
-              ? 'Your session has ended. Reload the page and sign in again.'
-              : `The server answered ${response.status}.`;
+              ? t('Your session has ended. Reload the page and sign in again.')
+              : t('The server answered :status.', { status: response.status });
 
     const line = typeof body?.line === 'number' && Number.isInteger(body.line) && body.line > 0 ? body.line : null;
 
@@ -189,7 +190,7 @@ async function request<T>(method: string, address: string, body?: unknown): Prom
             body: body === undefined ? undefined : JSON.stringify(body),
         });
     } catch {
-        throw new ApiError('The server could not be reached.', 'failed', 0);
+        throw new ApiError(t('The server could not be reached.'), 'failed', 0);
     }
     if (!response.ok) {
         throw await refusal(response);

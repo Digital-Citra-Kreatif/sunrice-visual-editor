@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Sunrice\VisualEditor\Blade;
 
 use ParseError;
+use Sunrice\VisualEditor\Support\Words;
 
 /**
  * Changes to what a node says: the words of a text, the expression of an
@@ -18,7 +19,7 @@ final class Content
     public static function setText(Node $text, string $words): void
     {
         if ($text->type !== 'text' || $text->parent === null) {
-            throw new EditRejected('Only text can be retyped.');
+            throw new EditRejected(Words::of('Only text can be retyped.'));
         }
         if ($text->parent->type === 'element' && in_array($text->parent->name, HtmlLexer::RAW_TEXT, true)) {
             throw new EditRejected("The content of <{$text->parent->name}> is code, not text.");

@@ -61,7 +61,7 @@ Today a developer writes the templates in a code editor while fields and content
 - The left side's **Templates** tab lists them in render order, each marked site file, package file (read-only) or refused (code only).
 - Hovering the page outlines the region each template drew, with its name. Clicking a region, or its name in the list, opens that template. Opening the header from the homepage, changing it and going back is one click each way.
 - Regions come from marks the editor adds while rendering for itself. They exist only in that render and are never written to a file or served to visitors.
-- The frame has two modes: **Select**, where a click picks an element, and **Browse**, where links work and the list follows to the new page.
+- The frame has two modes: **Choose**, where a click picks an element, and **Browse**, where links work and the list follows to the new page.
 
 ### The screen
 

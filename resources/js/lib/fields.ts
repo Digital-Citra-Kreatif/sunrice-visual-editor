@@ -1,3 +1,4 @@
+import { t } from './i18n.ts';
 import type { ReferenceGroup, FieldInsert, ReferenceField, ReferenceVariable, TemplateData } from './api';
 
 export type FieldReference = ReferenceField | ReferenceVariable;
@@ -26,7 +27,7 @@ export function filterFields(variables: ReferenceVariable[], search: string): Re
 }
 
 export function fieldExamples(value: FieldReference): FieldInsert[] {
-    const examples = value.inserts.length ? value.inserts : value.print ? [{ title: 'Print value', kind: 'print' as const, blade: value.print }] : [];
+    const examples = value.inserts.length ? value.inserts : value.print ? [{ title: t('Print value'), kind: 'print' as const, blade: value.print }] : [];
     return examples.filter((example, index) => examples.findIndex((other) => other.blade === example.blade) === index);
 }
 

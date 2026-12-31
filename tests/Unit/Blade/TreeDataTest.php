@@ -18,7 +18,9 @@ function flatten(array $node): array
 it('gives a template as data that survives JSON', function (string $path) {
     $data = Template::open((string) file_get_contents($path))->toArray();
 
-    expect(json_decode(json_encode($data, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR))->toBe($data);
+    $json = json_encode($data, JSON_THROW_ON_ERROR);
+
+    expect(json_encode(json_decode($json, true, 512, JSON_THROW_ON_ERROR), JSON_THROW_ON_ERROR))->toBe($json);
 })->with('templates that open');
 
 it('gives every node an id of its own that finds the same node again', function (string $path) {

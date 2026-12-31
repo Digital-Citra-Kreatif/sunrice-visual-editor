@@ -270,7 +270,7 @@ await step('follow a link when browsing, with the address and the list following
     await frame.getByRole('link', { name: 'Fifth post', exact: true }).waitFor();
     // An editor render all the way: the page in the frame still carries marks.
     await frame.locator('[data-sve]').first().waitFor({ state: 'attached' });
-    await page.locator('.sve-modes__mode', { hasText: 'Select' }).click();
+    await page.locator('.sve-modes__mode', { hasText: 'Choose' }).click();
 });
 
 await step('open a template that is on another page, and bring that page', async () => {
@@ -992,7 +992,7 @@ await step('save code that leaves an @if open as typed, say on which line, and u
     await page.keyboard.type('@if ($broken');
     await page.keyboard.press('Escape');
     await page.keyboard.press('Control+s');
-    const unpaired = page.locator('.sve-notice--problem', { hasText: "line 7 doesn't pair up" });
+    const unpaired = page.locator('.sve-notice--problem', { hasText: "line 7 doesn’t pair up" });
     await unpaired.waitFor({ timeout: 15000 });
     if ((await onDisk('blocks/hero.blade.php')) === heroCode) {
         throw new Error('The code was not saved as typed');
@@ -1189,7 +1189,7 @@ await step('mark broken custom CSS before saving, refuse it with its line, and g
     page.once('dialog', (dialog) => dialog.accept());
     await page.locator('.sve-custom-css .sve-code__bar').getByRole('button', { name: 'Save', exact: true }).click();
     const trouble = page.locator('.sve-custom-css .sve-code__trouble');
-    await trouble.getByText(`CSS check failed on line ${line}.`).waitFor();
+    await trouble.getByText(`The CSS check failed on line ${line}.`).waitFor();
     if ((await customNow()).source !== before) throw new Error('Broken CSS was saved');
     // "Not saved." can be read on its tint, in light and in dark.
     for (const dark of [false, true]) {

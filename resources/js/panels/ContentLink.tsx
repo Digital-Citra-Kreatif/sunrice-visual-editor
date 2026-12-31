@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { ShownEntry } from '../bridge/protocol';
+import { t } from '../lib/i18n.ts';
 
 type Props = {
     /** The entry the page in the frame is of; null when it is of none (a listing, a search), or not known yet. */
@@ -42,12 +43,12 @@ export function ContentLink({ entry: said, onBack }: Props) {
 
     if (entry === null) {
         return (
-            <span className="sve-bar__link sve-bar__link--off" aria-disabled="true" title="This page shows no single entry (a listing, a search or an error page): its content is edited in the admin, entry by entry.">
-                Edit content
+            <span className="sve-bar__link sve-bar__link--off" aria-disabled="true" title={t('This page shows no single entry (a listing, a search or an error page): its content is edited in the admin, entry by entry.')}>
+                {t('Edit content')}
             </span>
         );
     }
-    const title = entry.title === '' ? 'this entry' : entry.title;
+    const title = entry.title === '' ? t('this entry') : entry.title;
 
     return (
         <a
@@ -55,12 +56,12 @@ export function ContentLink({ entry: said, onBack }: Props) {
             href={entry.edit}
             target="_blank"
             rel="noreferrer"
-            title={`Edit ${title} in the admin, in a tab of its own. Back here, the page is drawn again; a published entry keeps what is saved as a draft until it is published.`}
+            title={t('Edit :title in the admin, in a tab of its own. Back here, the page is drawn again; a published entry keeps what is saved as a draft until it is published.', { title })}
             onClick={() => {
                 away.current = true;
             }}
         >
-            Edit content ↗
+            {t('Edit content ↗')}
         </a>
     );
 }

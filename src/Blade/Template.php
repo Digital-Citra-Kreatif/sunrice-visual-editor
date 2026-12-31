@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Sunrice\VisualEditor\Blade;
 
+use Sunrice\VisualEditor\Support\Words;
+
 /**
  * A Blade template opened for visual editing.
  *
@@ -21,7 +23,7 @@ final class Template
     {
         $root = (new TreeBuilder)->build($source);
         if ($root->print() !== $source) {
-            throw new Unsupported('The tree does not print back to the same file');
+            throw new Unsupported(Words::of('the tree does not print back to the same file'));
         }
 
         return new self($source, $root);

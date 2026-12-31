@@ -42,7 +42,7 @@ class ScriptController extends Controller
                 throw new InvalidRequest('"source" has to be the script\'s text, as UTF-8.');
             }
             if (strlen($source) > CustomJs::MAX_BYTES) {
-                throw new InvalidRequest('That is too large for the custom script.');
+                throw new InvalidRequest((string) __('That is too large for the custom script.'));
             }
             $save->handle($this->version($body, 'script'), $source);
 
@@ -52,7 +52,7 @@ class ScriptController extends Controller
 
     private function file(): ThemeFile
     {
-        return CustomJs::file() ?? throw new InvalidRequest('The configuration names no file for custom JS (custom_js.file).');
+        return CustomJs::file() ?? throw new InvalidRequest((string) __('The configuration names no file for custom JS (custom_js.file).'));
     }
 
     /**

@@ -18,6 +18,7 @@ use Sunrice\VisualEditor\Fields\Reference;
 use Sunrice\VisualEditor\Guard\CodeGuard;
 use Sunrice\VisualEditor\Guard\CodeRefused;
 use Sunrice\VisualEditor\Support\Access;
+use Sunrice\VisualEditor\Support\Words;
 use Sunrice\VisualEditor\Templates\Backups;
 use Sunrice\VisualEditor\Templates\Conflict;
 use Sunrice\VisualEditor\Templates\TemplateFile;
@@ -114,7 +115,7 @@ class TemplateController extends Controller
                 throw new InvalidRequest('"source" has to be the template\'s text.');
             }
             if (strlen($source) > self::MAX_SOURCE) {
-                throw new InvalidRequest('That is too large to be a template.');
+                throw new InvalidRequest((string) __('That is too large to be a template.'));
             }
 
             if (! $this->mayCode($request)) {
@@ -168,7 +169,7 @@ class TemplateController extends Controller
             try {
                 $template = Template::open($source);
             } catch (Unsupported $e) {
-                throw new EditRejected('This template can only be edited as code: '.lcfirst($e->getMessage()).'.');
+                throw new EditRejected(Words::of('This template can only be edited as code: :why.', ['why' => $e->words]));
             }
             $id = $request->query('node');
             $node = is_string($id) && $id !== '' ? $template->find($id) : null;
@@ -224,7 +225,7 @@ class TemplateController extends Controller
             try {
                 $template = Template::open($source);
             } catch (Unsupported $e) {
-                return ['variables' => $picker->anywhere($file, $source), 'exact' => false, 'why' => $e->getMessage()];
+                return ['variables' => $picker->anywhere($file, $source), 'exact' => false, 'why' => $e->words];
             }
             [$node, $inside] = $template->at(min($offset, strlen($source)));
 

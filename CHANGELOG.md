@@ -8,7 +8,9 @@ minor version may change behaviour; what changes is said here.
 - **The layout canvas speaks Indonesian**, for people who use the panel in Indonesian: the canvas and its dialogs, the review and publishing screen, the menu, the command palette, the names of the permissions and what the server answers. What is saved, published and written into templates is the same in both languages.
 - **The template editor is called "Template code (for developers)"** in the menu, in the ⋮ menu of an entry, in the command palette and in the names of its permissions. The layout canvas is the one called "Visual editor". The permissions themselves have not changed.
 - **No code words on the layout canvas.** Layers, styles and messages are named by what they do. What only a developer can use is under **For developers**.
+- **The template code editor speaks Indonesian too**: its panels, the list of fields, what is wrong in the code and why a change was refused. What AI agents read stays English, and so do the names of code. A template comes out the same in both languages.
 - On the canvas the smallest screen is called **Mobile**.
+- In the template code editor the button to pick something on the page is called **Choose** (it was **Select**).
 
 ## 0.1.1 (2026-12-30)
 

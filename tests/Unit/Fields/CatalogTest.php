@@ -49,7 +49,7 @@ it('knows what every type of field gives a template', function () {
         'summary' => 'text',
         'notes' => 'text',
         'body' => 'rich text',
-        'price' => 'number',
+        'price' => 'numeric',
         'featured' => 'yes or no',
         'colour' => 'text',
         'sizes' => 'list of texts',

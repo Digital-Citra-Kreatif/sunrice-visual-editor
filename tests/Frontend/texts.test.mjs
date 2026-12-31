@@ -4,10 +4,11 @@ import { test } from 'node:test';
 import ts from 'typescript';
 
 // The pages that speak the panel's language. Their Indonesian is checked in tests/Feature/TextsTest.php.
-const folder = new URL('../../resources/js/layout/', import.meta.url);
-const files = readdirSync(folder).filter(name => /\.tsx?$/.test(name));
+const folder = new URL('../../resources/js/', import.meta.url);
+const files = readdirSync(folder, { recursive: true }).filter(name => /\.tsx?$/.test(name) && !name.endsWith('.d.ts'));
 const shown = new Set(['aria-label', 'aria-description', 'title', 'placeholder', 'alt', 'label', 'caption', 'hint']);
-const units = new Set(['px', 'KB']);
+/** The same in both: units, and what is printed on a keyboard. */
+const same = new Set(['px', 'KB', 'Alt', 'Ctrl', 'Delete']);
 const words = /\p{L}{2}/u;
 
 /** Every place in the file that `look` has something to say about. */
@@ -29,9 +30,9 @@ test('every text is looked up as it is written, so its Indonesian can be checked
         && !ts.isStringLiteral(node.arguments[0] ?? node) && node.getText())), []);
 });
 
-test('no words on the canvas stay English', () => {
+test('no words on the screen stay English', () => {
     assert.deepEqual(files.flatMap(name => places(name, node => {
-        if (ts.isJsxText(node)) return words.test(node.text) && !units.has(node.text.trim()) && node.text.trim();
+        if (ts.isJsxText(node)) return words.test(node.text) && !same.has(node.text.trim()) && node.text.trim();
         if (!ts.isJsxAttribute(node) || !shown.has(node.name.getText())) return null;
         const value = node.initializer && ts.isJsxExpression(node.initializer) ? node.initializer.expression : node.initializer;
         const bare = part => part && (ts.isStringLiteralLike(part) ? words.test(part.text)

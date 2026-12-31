@@ -6,6 +6,7 @@ import { codeEditorScript, type CodeEditorScript } from '../lib/codeEditor';
 import { highlight } from '../lib/highlight';
 import { sameTemplate, type TemplateName } from '../lib/templates';
 import type { Draft } from '../lib/drafts';
+import { t } from '../lib/i18n.ts';
 
 type Props = {
     /** The template whose code is shown. While another is being read, it is still the one before. */
@@ -118,26 +119,26 @@ export function CodePanel({ template, current: opened, draft, onDraft, onSaved, 
             .then((data) => onSaved(data, { text, base: { source: original, version: template.version } }))
             .catch((error: unknown) => {
                 const kind = error instanceof ApiError && (error.reason === 'syntax' || error.reason === 'conflict') ? error.reason : 'other';
-                setTrouble({ kind, message: error instanceof Error ? error.message : 'The template could not be saved.' });
+                setTrouble({ kind, message: error instanceof Error ? error.message : t('The template could not be saved.') });
             })
             .finally(() => setSaving(false));
     };
 
     return (
-        <section className="sve-code sve-code--beside" aria-label={`Code of ${template.path}`}>
+        <section className="sve-code sve-code--beside" aria-label={t('Code of :file', { file: template.path })}>
             <header className="sve-code__bar">
-                <div className="sve-tabs" role="group" aria-label="Open templates">
+                <div className="sve-tabs" role="group" aria-label={t('Open templates')}>
                     {tabs.map((tab) => {
                         const current = sameTemplate(tab, opened ?? template);
 
                         return (
                             <span key={`${tab.origin}:${tab.path}`} className={`sve-tab${current ? ' sve-tab--open' : ''}`} ref={current ? openTab : undefined}>
-                                <button type="button" className="sve-tab__name" aria-pressed={current} onClick={() => onOpenTab(tab)} title={tab.unsaved ? `${tab.path}: not saved` : tab.path}>
+                                <button type="button" className="sve-tab__name" aria-pressed={current} onClick={() => onOpenTab(tab)} title={tab.unsaved ? t(':file: not saved', { file: tab.path }) : tab.path}>
                                     {tabName(tab.path)}
-                                    {tab.unsaved && <span className="sve-tab__dot" aria-label="not saved" />}
+                                    {tab.unsaved && <span className="sve-tab__dot" aria-label={t('not saved')} />}
                                 </button>
                                 {tabs.length > 1 && (
-                                    <button type="button" className="sve-tab__close" onClick={() => onCloseTab(tab)} aria-label={`Close ${tab.path}`} title="Close">
+                                    <button type="button" className="sve-tab__close" onClick={() => onCloseTab(tab)} aria-label={t('Close :file', { file: tab.path })} title={t('Close')}>
                                         ×
                                     </button>
                                 )}
@@ -145,15 +146,15 @@ export function CodePanel({ template, current: opened, draft, onDraft, onSaved, 
                         );
                     })}
                 </div>
-                {readOnly ? <span className="sve-tag">Read-only</span> : changed && <span className="sve-tag sve-tag--changed">Not saved</span>}
+                {readOnly ? <span className="sve-tag">{t('Read-only')}</span> : changed && <span className="sve-tag sve-tag--changed">{t('Not saved')}</span>}
                 <span className="sve-code__space" />
                 {!readOnly && (
                     <>
                         <button type="button" className="sve-button sve-button--quiet" disabled={!changed || saving} onClick={() => { setTrouble(null); onDraft(null); }}>
-                            Revert
+                            {t('Revert')}
                         </button>
-                        <button type="button" className="sve-button" disabled={!changed || saving} onClick={save} title="Ctrl+S or ⌘S">
-                            {saving ? 'Saving…' : 'Save'}
+                        <button type="button" className="sve-button" disabled={!changed || saving} onClick={save} title={t('Ctrl+S or ⌘S')}>
+                            {saving ? t('Saving…') : t('Save')}
                         </button>
                     </>
                 )}
@@ -164,24 +165,24 @@ export function CodePanel({ template, current: opened, draft, onDraft, onSaved, 
             {(trouble !== null || conflict) && (
                 <div className="sve-code__trouble" role="alert">
                     <p>
-                        {trouble?.kind === 'syntax' && <strong>Not saved: this doesn’t compile. </strong>}
-                        {(trouble?.kind === 'conflict' || conflict) && <strong>Not saved. </strong>}
-                        {trouble?.message ?? 'The file changed on disk while this draft was open. Your draft is kept; reload only when you are ready to discard it.'}
+                        {trouble?.kind === 'syntax' && <strong>{t('Not saved: this doesn’t compile.')}{' '}</strong>}
+                        {(trouble?.kind === 'conflict' || conflict) && <strong>{t('Not saved.')}{' '}</strong>}
+                        {trouble?.message ?? t('The file changed on disk while this draft was open. Your draft is kept; reload only when you are ready to discard it.')}
                     </p>
                     {(trouble?.kind === 'conflict' || conflict) && (
                         <button type="button" className="sve-button sve-button--quiet" onClick={() => { setTrouble(null); onReload(); }}>
-                            Load the file as it is now
+                            {t('Load the file as it is now')}
                         </button>
                     )}
                 </div>
             )}
 
             {template.source === null ? (
-                <p className="sve-empty sve-code__none">This file is not UTF-8 text and can’t be shown here. Save it as UTF-8 in a code editor first.</p>
+                <p className="sve-empty sve-code__none">{t('This file is not UTF-8 text and can’t be shown here. Save it as UTF-8 in a code editor first.')}</p>
             ) : script === 'waiting' ? (
                 <div className="sve-code__scroll" aria-busy="true" />
             ) : script === 'none' ? (
-                <PlainCode text={text} readOnly={readOnly} label={`Source of ${template.path}`} onText={typed} onSave={save} />
+                <PlainCode text={text} readOnly={readOnly} label={t('Source of :file', { file: template.path })} onText={typed} onSave={save} />
             ) : (
                 <RichCode
                     script={script}
@@ -189,7 +190,7 @@ export function CodePanel({ template, current: opened, draft, onDraft, onSaved, 
                     text={text}
                     saved={original}
                     readOnly={readOnly}
-                    label="Source of the open template"
+                    label={t('Source of the open template')}
                     onText={typed}
                     onSave={save}
                     kept={tabs.map((tab) => `${tab.origin}:${tab.path}`)}

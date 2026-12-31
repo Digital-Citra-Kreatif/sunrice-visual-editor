@@ -15,3 +15,8 @@ export function t(text: string, values: Values = {}): string {
 export function listed(items: string[]): string {
     return items.length < 2 ? items.join('') : t(':first and :last', { first: items.slice(0, -1).join(', '), last: items.at(-1)! });
 }
+
+/** A sentence with an element in the place of a name: "Press :key" with `key` a <kbd>. Each element has its own `key`. */
+export function woven<Part>(sentence: string, parts: Record<string, Part>): (string | Part)[] {
+    return sentence.split(/(:[a-z]+)/i).map((piece) => (piece.startsWith(':') && Object.hasOwn(parts, piece.slice(1)) ? parts[piece.slice(1)] : piece));
+}

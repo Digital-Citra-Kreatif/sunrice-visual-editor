@@ -9,6 +9,7 @@ use Sunrice\Admin\Activity\ActivityLog;
 use Sunrice\VisualEditor\Support\Files;
 use Sunrice\VisualEditor\Support\SourceWrites;
 use Sunrice\VisualEditor\Support\SunriceBridge;
+use Sunrice\VisualEditor\Support\Words;
 use Sunrice\VisualEditor\Templates\CopyRefused;
 use Sunrice\VisualEditor\Templates\TemplateNotFound;
 use Sunrice\VisualEditor\Templates\TemplateRepository;
@@ -35,7 +36,7 @@ final class CopyPackageView
 
         $view = $this->templates->find($path, 'package');
         if ($view->copyTo === null) {
-            throw new CopyRefused("The CMS doesn't look for \"{$path}\" in the site, so a copy would never be used.");
+            throw new CopyRefused(Words::of('The CMS doesn\'t look for ":path" in the site, so a copy would never be used.', ['path' => $path]));
         }
 
         $target = SunriceBridge::templateDirectory().'/'.$view->copyTo;
@@ -50,7 +51,7 @@ final class CopyPackageView
         Files::locked($target, function () use ($target, $source, $view): void {
             clearstatcache(true, $target);
             if (file_exists($target)) {
-                throw new CopyRefused("The site already has \"{$view->copyTo}\".");
+                throw new CopyRefused(Words::of('The site already has ":path".', ['path' => $view->copyTo]));
             }
             Files::replace($target, $source);
         });

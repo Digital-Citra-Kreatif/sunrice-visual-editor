@@ -8,6 +8,7 @@ use Illuminate\Container\Container;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\View\Compilers\BladeCompiler;
 use ParseError;
+use Sunrice\VisualEditor\Support\Words;
 use Throwable;
 
 /**
@@ -24,14 +25,14 @@ final class Syntax
      * are left as they are: a template that names a component this
      * application doesn't have can then still be checked for the rest.
      */
-    public static function error(string $blade, bool $components = true): ?string
+    public static function error(string $blade, bool $components = true): string|Words|null
     {
         try {
             // Throws a ParseError on invalid PHP.
             $tokens = token_get_all(self::compile($blade, $components), TOKEN_PARSE);
             unset($tokens);
         } catch (ParseError $e) {
-            return $e->getMessage().' (line '.$e->getLine().' of the compiled template)';
+            return Words::of(':error (line :line of the compiled template)', ['error' => $e->getMessage(), 'line' => $e->getLine()]);
         } catch (Throwable $e) {
             return $e->getMessage();
         }
@@ -47,12 +48,12 @@ final class Syntax
      * this application doesn't have, is not held to that: its PHP still
      * has to be sound.
      */
-    public static function brokenBy(string $before, string $after): ?string
+    public static function brokenBy(string $before, string $after): string|Words|null
     {
         $error = self::error($after);
         if ($error === null) {
             return self::strayTags($after) > self::strayTags($before)
-                ? 'Blade would take a @php(…) above for the start of this @php … @endphp block, and show the code between them as text. Write the one above as a block too, or this one without @endphp.'
+                ? Words::of('Blade would take a @php(…) above for the start of this @php … @endphp block, and show the code between them as text. Write the one above as a block too, or this one without @endphp.')
                 : null;
         }
         if (self::error($before) === null) {

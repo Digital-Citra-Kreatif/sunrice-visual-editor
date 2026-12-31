@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Sunrice\VisualEditor\Blade;
 
+use Sunrice\VisualEditor\Support\Words;
+
 /**
  * Changes to where nodes are: insert, move, duplicate, delete, wrap, unwrap.
  *
@@ -140,7 +142,7 @@ final class Structure
         self::mustMove($node);
         for ($up = $target; $up !== null; $up = $up->parent) {
             if ($up === $node) {
-                throw new EditRejected('A node can\'t be moved into or beside itself.');
+                throw new EditRejected(Words::of('A node can\'t be moved into or beside itself.'));
             }
         }
         if (! in_array($position, ['before', 'after', 'inside'], true)) {
@@ -151,7 +153,7 @@ final class Structure
             self::mustNotEndArm($target);
         }
         if (Layout::isSpace($target)) {
-            throw new EditRejected('Whitespace is no place to move to.');
+            throw new EditRejected(Words::of('Whitespace is no place to move to.'));
         }
 
         if ($position !== 'inside' && $target->parent === $node->parent) {
@@ -180,7 +182,7 @@ final class Structure
     public static function wrap(Node $node, string $wrapper): Node
     {
         if (! Rules::wrappable($node)) {
-            throw new EditRejected('This can\'t be wrapped on its own.');
+            throw new EditRejected(Words::of('This can\'t be wrapped on its own.'));
         }
         $parsed = Fragment::parse($wrapper, $node->parent);
         $outer = $parsed[0] ?? null;
@@ -237,7 +239,7 @@ final class Structure
         $holder = match (true) {
             $node->type === 'element' && $node->close !== '' && ! in_array($node->name, HtmlLexer::RAW_TEXT, true) => $node,
             $node->type === 'block' && count($node->children) === 1 => $node->children[0],
-            default => throw new EditRejected($node->type === 'block' ? 'A block with more than one arm can\'t be unwrapped.' : 'There is nothing inside this to keep.'),
+            default => throw new EditRejected($node->type === 'block' ? Words::of('A block with more than one arm can\'t be unwrapped.') : Words::of('There is nothing inside this to keep.')),
         };
 
         $inside = $holder->children;
@@ -393,7 +395,7 @@ final class Structure
     private static function siblingsOf(Node $reference): Node
     {
         if ($reference->parent === null || $reference->type === 'branch' || $reference->type === 'root') {
-            throw new EditRejected('Nothing can be put beside this.');
+            throw new EditRejected(Words::of('Nothing can be put beside this.'));
         }
         self::mustHold($reference->parent);
 
@@ -403,21 +405,21 @@ final class Structure
     private static function mustHold(Node $parent): void
     {
         if (! Rules::holdsChildren($parent)) {
-            throw new EditRejected('Nothing can be put inside this.');
+            throw new EditRejected(Words::of('Nothing can be put inside this.'));
         }
     }
 
     private static function mustNotEndArm(Node $reference): void
     {
         if (Rules::isArmBreak($reference)) {
-            throw new EditRejected('Nothing can come after the @break that ends this arm.');
+            throw new EditRejected(Words::of('Nothing can come after the @break that ends this arm.'));
         }
     }
 
     private static function mustMove(Node $node): void
     {
         if (! Rules::movable($node)) {
-            throw new EditRejected('This can\'t be moved or removed on its own.');
+            throw new EditRejected(Words::of('This can\'t be moved or removed on its own.'));
         }
     }
 }

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Sunrice\VisualEditor\Blade;
 
+use Sunrice\VisualEditor\Support\Words;
+
 /**
  * A node of the template tree. Every node owns the exact source text it was
  * parsed from, so printing an untouched tree gives back the file byte for
@@ -42,7 +44,7 @@ final class Node
      * left out, an @endif the parser didn't pair): why. Such a leaf is kept
      * as written, shown as code, and stays where it is.
      */
-    public ?string $stray = null;
+    public string|Words|null $stray = null;
 
     /** Directive arguments or echo expression. */
     public ?string $args = null;

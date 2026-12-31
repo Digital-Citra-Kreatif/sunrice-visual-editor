@@ -44,7 +44,7 @@ final class Build
 
         $command = self::command();
         if ($command === null) {
-            throw new BuildRefused('No build command is set for this site (build.command in config/sunrice-visual-editor.php).');
+            throw new BuildRefused((string) __('No build command is set for this site (build.command in config/sunrice-visual-editor.php).'));
         }
         $timeout = max(1, (int) config('sunrice-visual-editor.build.timeout', 120));
 
@@ -52,7 +52,7 @@ final class Build
         Files::directory($directory);
         $lock = fopen($directory.'/build.lock', 'c');
         if ($lock === false || ! flock($lock, LOCK_EX | LOCK_NB)) {
-            throw new BuildRefused('A build is running already. Wait for it to end.');
+            throw new BuildRefused((string) __('A build is running already. Wait for it to end.'));
         }
 
         try {
@@ -69,17 +69,17 @@ final class Build
                     $output .= $buffer;
                 });
                 $message = match (true) {
-                    $code === 0 => 'Built.',
+                    $code === 0 => (string) __('Built.'),
                     // What a shell answers when it has no such program: npm itself, or what npm was to start.
-                    $code === 127 => 'The build could not run: a program it needs is not there for the web server\'s user (the command ended with 127). Is Node installed on this server and in that user\'s path, and are the site\'s npm packages installed?',
-                    default => 'The build failed (the command ended with '.$code.').',
+                    $code === 127 => (string) __('The build could not run: a program it needs is not there for the web server\'s user (the command ended with 127). Is Node installed on this server and in that user\'s path, and are the site\'s npm packages installed?'),
+                    default => (string) __('The build failed (the command ended with :code).', ['code' => $code]),
                 };
             } catch (ProcessTimedOutException) {
                 $code = null;
-                $message = "The build was stopped: it took longer than {$timeout} seconds (build.timeout).";
+                $message = (string) __('The build was stopped: it took longer than :seconds seconds (build.timeout).', ['seconds' => $timeout]);
             } catch (Throwable $e) {
                 $code = null;
-                $message = 'The build command could not be run: '.$e->getMessage();
+                $message = (string) __('The build command could not be run: :why', ['why' => $e->getMessage()]);
             }
             $seconds = round(microtime(true) - $started, 1);
             $ok = $code === 0;

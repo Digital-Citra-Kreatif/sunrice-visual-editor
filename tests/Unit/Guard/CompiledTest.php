@@ -55,7 +55,7 @@ it('counts the PHP tags Blade leaves in the text when it pairs a @php(…) with 
         // What was code is text now: the page would show it.
         ->and(Compiled::islands($paired))->not->toHaveKey('( $a = 1 ) ;')
         // And that is no way to leave a template, whoever writes it.
-        ->and(Syntax::brokenBy("@php(\$a = 1)\n<p>{{ \$a }}</p>", $paired))->toContain('@php')
+        ->and((string) Syntax::brokenBy("@php(\$a = 1)\n<p>{{ \$a }}</p>", $paired))->toContain('@php')
         ->and(Syntax::brokenBy($paired, $paired.'<p>more</p>'))->toBeNull();
 });
 

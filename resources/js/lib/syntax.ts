@@ -7,6 +7,7 @@
  *
  * Lines are counted from 1.
  */
+import { t } from './i18n.ts';
 
 export type Problem = { line: number; message: string };
 
@@ -42,10 +43,10 @@ class Reader {
         }
         const last = this.open.pop();
         if (last === undefined) {
-            return { line: this.line, message: `“${char}” closes nothing: there is no “${CLOSERS[char]}” before it.` };
+            return { line: this.line, message: t('“:close” closes nothing: there is no “:open” before it.', { close: char, open: CLOSERS[char] }) };
         }
         if (PAIRS[last.char] !== char) {
-            return { line: this.line, message: `“${char}” where “${PAIRS[last.char]}” was expected, to close the “${last.char}” of line ${last.line}.` };
+            return { line: this.line, message: t('“:found” where “:close” was expected, to close the “:open” of line :line.', { found: char, close: PAIRS[last.char], open: last.char, line: last.line }) };
         }
 
         return null;
@@ -55,7 +56,7 @@ class Reader {
     comment(): Problem | null {
         const end = this.text.indexOf('*/', this.at + 2);
         if (end === -1) {
-            return { line: this.line, message: 'A comment “/*” is never closed with “*/”.' };
+            return { line: this.line, message: t('A comment “/*” is never closed with “*/”.') };
         }
         while (this.at < end + 2) {
             this.step();
@@ -70,7 +71,7 @@ class Reader {
         this.at++;
         while (this.at < this.text.length && this.text[this.at] !== quote) {
             if (this.text[this.at] === '\n') {
-                return { line: start, message: `A string ${quote}…${quote} is not closed on its line.` };
+                return { line: start, message: t('A string :string is not closed on its line.', { string: `${quote}…${quote}` }) };
             }
             if (this.text[this.at] === '\\') {
                 this.step();
@@ -82,7 +83,7 @@ class Reader {
             this.step();
         }
         if (this.at >= this.text.length) {
-            return { line: start, message: `A string ${quote}…${quote} is never closed.` };
+            return { line: start, message: t('A string :string is never closed.', { string: `${quote}…${quote}` }) };
         }
         this.at++;
 
@@ -93,7 +94,7 @@ class Reader {
     end(): Problem | null {
         const last = this.open.pop();
 
-        return last === undefined ? null : { line: last.line, message: `“${last.char}” is never closed with “${PAIRS[last.char]}”.` };
+        return last === undefined ? null : { line: last.line, message: t('“:open” is never closed with “:close”.', { open: last.char, close: PAIRS[last.char] }) };
     }
 }
 
@@ -129,7 +130,7 @@ export function cssProblem(css: string): Problem | null {
                 end += css[end] === '\\' ? 2 : 1;
             }
             if (end >= css.length) {
-                return { line: reader.line, message: '“url(” is never closed with “)”.' };
+                return { line: reader.line, message: t('“:open” is never closed with “:close”.', { open: 'url(', close: ')' }) };
             }
             while (reader.at <= end) {
                 reader.step();
@@ -184,7 +185,7 @@ export function jsProblem(js: string): Problem | null {
             reader.step();
         }
 
-        return { line: start, message: 'A template literal `…` is never closed.' };
+        return { line: start, message: t('A template literal `…` is never closed.') };
     };
 
     while (reader.at < js.length) {
@@ -230,7 +231,7 @@ export function jsProblem(js: string): Problem | null {
             while (reader.at < js.length && (inClass || js[reader.at] !== '/')) {
                 const now = js[reader.at];
                 if (now === '\n') {
-                    return { line: start, message: 'A regular expression /…/ is not closed on its line.' };
+                    return { line: start, message: t('A regular expression /…/ is not closed on its line.') };
                 }
                 if (now === '\\') {
                     reader.at++;
@@ -242,7 +243,7 @@ export function jsProblem(js: string): Problem | null {
                 reader.at++;
             }
             if (reader.at >= js.length) {
-                return { line: start, message: 'A regular expression /…/ is never closed.' };
+                return { line: start, message: t('A regular expression /…/ is never closed.') };
             }
             reader.at++;
             while (/[a-z]/i.test(js[reader.at] ?? '')) {
@@ -289,15 +290,15 @@ export function jsProblem(js: string): Problem | null {
 export function checkNote(kind: 'css' | 'js', checker: 'command' | 'builtin' | 'node' | null | undefined, checked: boolean | undefined): string {
     switch (checker ?? (checked === true ? 'command' : null)) {
         case 'command':
-            return 'Saves must pass the site’s configured syntax check.';
+            return t('Saves must pass the site’s configured syntax check.');
         case 'builtin':
-            return 'Saves are checked for unclosed braces, brackets, strings and comments.';
+            return t('Saves are checked for unclosed braces, brackets, strings and comments.');
         case 'node':
-            return 'Saves must pass a syntax check by Node.js (node --check).';
+            return t('Saves must pass a syntax check by Node.js (node --check).');
         default:
             return kind === 'js'
-                ? 'Saves are not syntax-checked: Node.js was not found on the server, or syntax_checks.js is false. An administrator can set syntax_checks.js in the editor configuration.'
-                : 'Saves are not syntax-checked: syntax_checks.css is false in the editor configuration.';
+                ? t('Saves are not syntax-checked: Node.js was not found on the server, or syntax_checks.js is false. An administrator can set syntax_checks.js in the editor configuration.')
+                : t('Saves are not syntax-checked: syntax_checks.css is false in the editor configuration.');
     }
 }
 

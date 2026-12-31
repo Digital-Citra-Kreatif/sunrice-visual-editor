@@ -49,7 +49,7 @@ final class CssSyntax
             if ($char === '/' && ($css[$at + 1] ?? '') === '*') {
                 $end = strpos($css, '*/', $at + 2);
                 if ($end === false) {
-                    return ['line' => $line, 'message' => 'A comment “/*” is never closed with “*/”.'];
+                    return ['line' => $line, 'message' => (string) __('A comment “/*” is never closed with “*/”.')];
                 }
                 $line += substr_count($css, "\n", $at, $end - $at);
                 $at = $end + 1;
@@ -60,7 +60,7 @@ final class CssSyntax
                 $start = $line;
                 for ($at++; $at < $length && $css[$at] !== $char; $at++) {
                     if ($css[$at] === "\n") {
-                        return ['line' => $start, 'message' => "A string {$char}…{$char} is not closed on its line."];
+                        return ['line' => $start, 'message' => (string) __('A string :string is not closed on its line.', ['string' => $char.'…'.$char])];
                     }
                     if ($css[$at] === '\\' && $at + 1 < $length) {
                         // An escaped line break goes on to the next line: "\r\n" is one.
@@ -74,7 +74,7 @@ final class CssSyntax
                     }
                 }
                 if ($at >= $length) {
-                    return ['line' => $start, 'message' => "A string {$char}…{$char} is never closed."];
+                    return ['line' => $start, 'message' => (string) __('A string :string is never closed.', ['string' => $char.'…'.$char])];
                 }
 
                 continue;
@@ -83,7 +83,7 @@ final class CssSyntax
                 // url(images/a.png): what is inside is the address, quotes and all; "\)" is part of it.
                 $end = self::urlEnd($css, $at);
                 if ($end === null) {
-                    return ['line' => $line, 'message' => '“url(” is never closed with “)”.'];
+                    return ['line' => $line, 'message' => (string) __('“:open” is never closed with “:close”.', ['open' => 'url(', 'close' => ')'])];
                 }
                 $line += substr_count($css, "\n", $at, $end - $at);
                 $at = $end;
@@ -98,17 +98,17 @@ final class CssSyntax
             if (in_array($char, self::PAIRS, true)) {
                 $last = array_pop($open);
                 if ($last === null) {
-                    return ['line' => $line, 'message' => "“{$char}” closes nothing: there is no “".array_search($char, self::PAIRS, true).'” before it.'];
+                    return ['line' => $line, 'message' => (string) __('“:close” closes nothing: there is no “:open” before it.', ['close' => $char, 'open' => (string) array_search($char, self::PAIRS, true)])];
                 }
                 if (self::PAIRS[$last[0]] !== $char) {
-                    return ['line' => $line, 'message' => "“{$char}” where “".self::PAIRS[$last[0]]."” was expected, to close the “{$last[0]}” of line {$last[1]}."];
+                    return ['line' => $line, 'message' => (string) __('“:found” where “:close” was expected, to close the “:open” of line :line.', ['found' => $char, 'close' => self::PAIRS[$last[0]], 'open' => $last[0], 'line' => $last[1]])];
                 }
             }
         }
 
         $last = array_pop($open);
 
-        return $last === null ? null : ['line' => $last[1], 'message' => "“{$last[0]}” is never closed with “".self::PAIRS[$last[0]].'”.'];
+        return $last === null ? null : ['line' => $last[1], 'message' => (string) __('“:open” is never closed with “:close”.', ['open' => $last[0], 'close' => self::PAIRS[$last[0]]])];
     }
 
     /** Where the unquoted url( opened at $at ends: its first ")" that no "\\" escapes. */

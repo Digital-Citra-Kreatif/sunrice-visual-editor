@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
+import { Fragment, useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
 import type { TreeNode } from '../lib/api';
 import { dropAt, type Action, type Drop } from '../lib/move';
 import { kindOf, rows } from '../lib/tree';
+import { t, woven } from '../lib/i18n.ts';
 
 type Props = {
     /** The open template's tree; null when there is none to show. */
@@ -47,6 +48,13 @@ const BADGES: Record<ReturnType<typeof kindOf>, string> = {
 export function nodeTitle(node: TreeNode): string {
     if (node.type === 'text') {
         return `“${node.label}”`;
+    }
+
+    if (node.type === 'comment') {
+        return t('Comment');
+    }
+    if (node.atom === 'comment') {
+        return t('Blade comment');
     }
 
     return node.label === '' ? node.name : node.label;
@@ -128,16 +136,20 @@ export function LayersPanel({ tree, note, selected, lit, collapsed, fixed, onSel
     return (
         <>
             {tree === null || all.length === 0 ? (
-                <p className="sve-empty">{note ?? 'This template has nothing in it yet.'}</p>
+                <p className="sve-empty">{note ?? t('This template has nothing in it yet.')}</p>
             ) : (
                 <>
                     {!fixed && (
                         // What the rows do, which nothing else on the screen says. (A click on the page puts the keyboard in the code, where these keys are the code's.)
                         <p className="sve-layers__hint" id="sve-layers-hint">
-                            Drag a row to move it. On a row: <kbd>Alt</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd> moves it, <kbd>Ctrl</kbd>+<kbd>D</kbd> duplicates it, <kbd>Delete</kbd> deletes it.
+                            {woven(t('Drag a row to move it. On a row: :arrows moves it, :copy duplicates it, :delete deletes it.'), {
+                                arrows: <Fragment key="arrows"><kbd>Alt</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd></Fragment>,
+                                copy: <Fragment key="copy"><kbd>Ctrl</kbd>+<kbd>D</kbd></Fragment>,
+                                delete: <kbd key="delete">Delete</kbd>,
+                            })}
                         </p>
                     )}
-                    <ul className="sve-layers" role="tree" aria-label="Layers" aria-describedby={fixed ? undefined : 'sve-layers-hint'} ref={list} onMouseLeave={() => onPoint(null)}>
+                    <ul className="sve-layers" role="tree" aria-label={t('Layers')} aria-describedby={fixed ? undefined : 'sve-layers-hint'} ref={list} onMouseLeave={() => onPoint(null)}>
                         {all.map(({ node, depth, parent }) => {
                             const kind = kindOf(node);
 
@@ -174,7 +186,7 @@ export function LayersPanel({ tree, note, selected, lit, collapsed, fixed, onSel
                                     onDragEnd={letGo}
                                 >
                                     {parent ? (
-                                        <button type="button" className="sve-layer__toggle" onClick={() => onToggle(node.id)} aria-label={collapsed.has(node.id) ? 'Show what is inside' : 'Hide what is inside'} tabIndex={-1}>
+                                        <button type="button" className="sve-layer__toggle" onClick={() => onToggle(node.id)} aria-label={collapsed.has(node.id) ? t('Show what is inside') : t('Hide what is inside')} tabIndex={-1}>
                                             <span aria-hidden="true">{collapsed.has(node.id) ? '▸' : '▾'}</span>
                                         </button>
                                     ) : (

@@ -49,7 +49,7 @@ class StyleController extends Controller
         return $this->answer(function () {
             $file = $this->theme->custom();
             if ($file === null) {
-                throw new InvalidRequest('The configuration names no stylesheet for custom CSS (custom_css.file).');
+                throw new InvalidRequest((string) __('The configuration names no stylesheet for custom CSS (custom_css.file).'));
             }
             $source = $file->source();
 
@@ -114,7 +114,7 @@ class StyleController extends Controller
                 throw new InvalidRequest('"source" has to be the stylesheet\'s text.');
             }
             if (strlen($source) > ThemeRepository::MAX_BYTES) {
-                throw new InvalidRequest('That is too large to be a stylesheet.');
+                throw new InvalidRequest((string) __('That is too large to be a stylesheet.'));
             }
 
             $class = $this->class($body['class'] ?? null);

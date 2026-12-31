@@ -3,29 +3,30 @@ import { ApiError, readCustomCss, readCustomJs, saveCustomJs, saveStylesheet, ty
 import { PlainCode, RichCode, useCodeScript } from './CodePanel';
 import { savedDraft } from '../lib/drafts';
 import { checkNote, cssProblem, jsProblem, troubleParts, type Problem } from '../lib/syntax';
+import { t } from '../lib/i18n.ts';
 
 /** What each kind of custom file is: how it is read and saved, and what is said about it. */
 const KINDS = {
     css: {
-        label: 'Custom CSS',
+        label: () => t('Custom CSS'),
         read: readCustomCss,
         save: (file: CustomFile, text: string) => saveStylesheet(file.path, file.version, text, null).then((written) => written.file.version),
         note: (file: CustomFile) =>
             file.injected
-                ? `Every page of the site links this file through its layout’s @stack('${file.stack}'). Save to see it on the page.`
-                : `Pages don’t link this file by themselves here (custom_css.inject is off): link ${file.url} from your layout.`,
-        locked: 'You may read the custom CSS here, not change it.',
+                ? t('Every page of the site links this file through its layout’s :stack. Save to see it on the page.', { stack: `@stack('${file.stack}')` })
+                : t('Pages don’t link this file by themselves here (custom_css.inject is off): link :file from your layout.', { file: file.url }),
+        locked: () => t('You may read the custom CSS here, not change it.'),
         problem: cssProblem,
     },
     js: {
-        label: 'Custom JS',
+        label: () => t('Custom JS'),
         read: readCustomJs,
         save: (file: CustomFile, text: string) => saveCustomJs(file.version, text).then((written) => written.version),
         note: (file: CustomFile) =>
             file.injected
-                ? `Public pages load this script, deferred, through the layout’s @stack('${file.stack}'). Automatic loading is skipped in editor previews. Test it with View page. For a script one template needs, write @push('${file.stack}') … @endpush in that template instead.`
-                : `Pages don’t load this script by themselves here (custom_js.inject is off): load ${file.url} from your layout.`,
-        locked: 'The custom script runs in every visitor’s browser: changing it takes the permission to edit code.',
+                ? t('Public pages load this script, deferred, through the layout’s :stack. Automatic loading is skipped in editor previews. Test it with View page. For a script one template needs, write :push in that template instead.', { stack: `@stack('${file.stack}')`, push: `@push('${file.stack}') … @endpush` })
+                : t('Pages don’t load this script by themselves here (custom_js.inject is off): load :file from your layout.', { file: file.url }),
+        locked: () => t('The custom script runs in every visitor’s browser: changing it takes the permission to edit code.'),
         problem: jsProblem,
     },
 } as const;
@@ -46,7 +47,7 @@ type Props = {
 
 type Trouble = { conflict: boolean; message: string; line: number | null };
 
-const message = (error: unknown) => (error instanceof Error ? error.message : 'Something went wrong.');
+const message = (error: unknown) => (error instanceof Error ? error.message : t('Something went wrong.'));
 
 /**
  * The site's custom CSS, or its custom script, as one text beside the
@@ -94,11 +95,11 @@ export function CustomFilePanel({ kind, shown = true, mayEdit, editorScript, onU
     const problem = checked ?? (mayEdit && kind === 'js' ? (parsed[0] ?? null) : null);
 
     if (file.state !== 'ready') {
-        return <p className="sve-empty sve-code__none">{file.state === 'failed' ? file.error : 'Loading…'}</p>;
+        return <p className="sve-empty sve-code__none">{file.state === 'failed' ? file.error : t('Loading…')}</p>;
     }
     const css = file.data;
     if (css.source === null) {
-        return <p className="sve-empty sve-code__none">{css.path} is not UTF-8 text and can’t be shown here. Save it as UTF-8 in a code editor first.</p>;
+        return <p className="sve-empty sve-code__none">{t(':file is not UTF-8 text and can’t be shown here. Save it as UTF-8 in a code editor first.', { file: css.path })}</p>;
     }
     const saved = css.source;
     const text = draft ?? saved;
@@ -109,7 +110,7 @@ export function CustomFilePanel({ kind, shown = true, mayEdit, editorScript, onU
         if (!changed || saving || readOnly) {
             return;
         }
-        if (problem !== null && !window.confirm(`Line ${problem.line}: ${problem.message}\n\nSave anyway?`)) {
+        if (problem !== null && !window.confirm(`${t('Line :line: :problem', { line: problem.line, problem: problem.message })}\n\n${t('Save anyway?')}`)) {
             return;
         }
         setSaving(true);
@@ -130,38 +131,38 @@ export function CustomFilePanel({ kind, shown = true, mayEdit, editorScript, onU
     };
 
     return (
-        <section className={`sve-code sve-code--beside sve-custom sve-custom-${kind}`} aria-label={how.label}>
+        <section className={`sve-code sve-code--beside sve-custom sve-custom-${kind}`} aria-label={how.label()}>
             <header className="sve-code__bar">
                 <span className="sve-code__name" title={css.url}>
                     {css.displayPath}
                 </span>
-                {readOnly ? <span className="sve-tag">Read-only</span> : changed && <span className="sve-tag sve-tag--changed">Not saved</span>}
+                {readOnly ? <span className="sve-tag">{t('Read-only')}</span> : changed && <span className="sve-tag sve-tag--changed">{t('Not saved')}</span>}
                 <span className="sve-code__space" />
                 {!readOnly && (
                     <>
                         <button type="button" className="sve-button sve-button--quiet" disabled={!changed || saving} onClick={() => { setTrouble(null); setDraft(null); }}>
-                            Revert
+                            {t('Revert')}
                         </button>
-                        <button type="button" className="sve-button" disabled={!changed || saving} onClick={save} title="Ctrl+S or ⌘S">
-                            {saving ? 'Saving…' : 'Save'}
+                        <button type="button" className="sve-button" disabled={!changed || saving} onClick={save} title={t('Ctrl+S or ⌘S')}>
+                            {saving ? t('Saving…') : t('Save')}
                         </button>
                     </>
                 )}
             </header>
 
             <p className="sve-custom-css__note">{how.note(css)}</p>
-            {kind === 'css' && <p className="sve-custom-css__note">CSS changes public pages immediately and can hide content or load external images and fonts. Give edit permission only to trusted designers.</p>}
+            {kind === 'css' && <p className="sve-custom-css__note">{t('CSS changes public pages immediately and can hide content or load external images and fonts. Give edit permission only to trusted designers.')}</p>}
             <p className="sve-custom-css__note">{checkNote(kind, css.checker, css.checked)}</p>
-            {readOnly && <p className="sve-code__banner">{how.locked}</p>}
+            {readOnly && <p className="sve-code__banner">{how.locked()}</p>}
 
             {problem !== null && trouble === null && (
                 <p className="sve-code__lint" role="status">
                     <span>
-                        Line {problem.line}: {problem.message}
+                        {t('Line :line: :problem', { line: problem.line, problem: problem.message })}
                     </span>
                     {script !== 'none' && script !== 'waiting' && (
                         <button type="button" className="sve-button sve-button--quiet" onClick={() => goToLine(problem.line)}>
-                            Go to line {problem.line}
+                            {t('Go to line :line', { line: problem.line })}
                         </button>
                     )}
                 </p>
@@ -171,14 +172,14 @@ export function CustomFilePanel({ kind, shown = true, mayEdit, editorScript, onU
                 <div className="sve-code__trouble" role="alert">
                     <div className="sve-code__trouble-text">
                         <p>
-                            <strong>Not saved. </strong>
+                            <strong>{t('Not saved.')}{' '}</strong>
                             {troubleParts(trouble.message).said}
                         </p>
                         {troubleParts(trouble.message).output !== null && <pre className="sve-code__trouble-output">{troubleParts(trouble.message).output}</pre>}
                     </div>
                     {trouble.line !== null && script !== 'none' && script !== 'waiting' && (
                         <button type="button" className="sve-button sve-button--quiet" onClick={() => goToLine(trouble.line as number)}>
-                            Go to line {trouble.line}
+                            {t('Go to line :line', { line: trouble.line })}
                         </button>
                     )}
                     {trouble.conflict && (
@@ -191,7 +192,7 @@ export function CustomFilePanel({ kind, shown = true, mayEdit, editorScript, onU
                                 setReadings((count) => count + 1);
                             }}
                         >
-                            Load the file as it is now
+                            {t('Load the file as it is now')}
                         </button>
                     )}
                 </div>
@@ -200,7 +201,7 @@ export function CustomFilePanel({ kind, shown = true, mayEdit, editorScript, onU
             {script === 'waiting' ? (
                 <div className="sve-code__scroll" aria-busy="true" />
             ) : script === 'none' ? (
-                <PlainCode text={text} readOnly={readOnly} label={how.label} onText={typed} onSave={save} />
+                <PlainCode text={text} readOnly={readOnly} label={how.label()} onText={typed} onSave={save} />
             ) : (
                 <RichCode
                     script={script}
@@ -208,7 +209,7 @@ export function CustomFilePanel({ kind, shown = true, mayEdit, editorScript, onU
                     text={text}
                     saved={saved}
                     readOnly={readOnly}
-                    label={how.label}
+                    label={how.label()}
                     onText={typed}
                     onSave={save}
                     kept={[`${kind}:${css.path}`]}

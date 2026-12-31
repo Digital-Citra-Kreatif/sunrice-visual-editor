@@ -14,6 +14,7 @@ use Sunrice\VisualEditor\Blade\Template;
 use Sunrice\VisualEditor\Blade\Unsupported;
 use Sunrice\VisualEditor\Fields\Picker;
 use Sunrice\VisualEditor\Insert\Library;
+use Sunrice\VisualEditor\Support\Words;
 use Sunrice\VisualEditor\Templates\TemplateFile;
 use Throwable;
 
@@ -121,7 +122,7 @@ final class CodeGuard
     {
         $this->refuse($this->added($before, $after));
         if ($before !== $after) {
-            throw new CodeRefused('Writing template source requires visual-editor.code. Use the offered operations, or restore an exact saved version.');
+            throw new CodeRefused(Words::of('Writing template source requires visual-editor.code. Use the offered operations, or restore an exact saved version.'));
         }
     }
 
@@ -141,7 +142,7 @@ final class CodeGuard
             $expression = trim($node->args);
             $literal = preg_match('/^__\((.+)\)$/s', $expression, $match) === 1 ? $match[1] : $expression;
             if (Literal::isScalar($literal)) {
-                throw new CodeRefused('Raw literal output requires visual-editor.code. Use escaped text instead.');
+                throw new CodeRefused(Words::of('Raw literal output requires visual-editor.code. Use escaped text instead.'));
             }
         }
     }
@@ -180,7 +181,7 @@ final class CodeGuard
                 }
             }
             if (! $allowed) {
-                throw new CodeRefused('Raw markup adds code, and you may not edit code without visual-editor.code. Choose an offered insert or wrapper instead.');
+                throw new CodeRefused(Words::of('Raw markup adds code, and you may not edit code without visual-editor.code. Choose an offered insert or wrapper instead.'));
             }
         }
     }
@@ -203,7 +204,7 @@ final class CodeGuard
             $starts = fn (string $code): bool => ! Rules::isComponentTag($node)
                 && (isset($at($node, false)['addresses'][$code]) || isset(self::startingAddresses($template)[$code]));
             if (! self::isSafeAddress($operation->text('value'), $operation->flag('blade'), $starts)) {
-                throw new CodeRefused('That address could run a script, and you may not edit code. Use a path (/about), #section, https://, mailto: or tel:, or start it with a field that holds an address: a link, a page or a file.');
+                throw new CodeRefused(Words::of('That address could run a script, and you may not edit code. Use a path (/about), #section, https://, mailto: or tel:, or start it with a field that holds an address: a link, a page or a file.'));
             }
         }
         if (Rules::isComponentTag($node)) {
@@ -304,14 +305,14 @@ final class CodeGuard
         try {
             if (Compiled::strayTags($after) > Compiled::strayTags($before)) {
                 // Not code PHP runs, and no way to write a template: Blade has taken a `@php` and an `@endphp` for a pair that are none.
-                throw new CodeRefused('That would leave PHP tags in the text of the page, which is what Blade makes of a @php and an @endphp that do not belong together. You may not edit code: ask someone who may.');
+                throw new CodeRefused(Words::of('That would leave PHP tags in the text of the page, which is what Blade makes of a @php and an @endphp that do not belong together. You may not edit code: ask someone who may.'));
             }
 
             return array_diff_key(Compiled::islands($after), Compiled::islands($before));
         } catch (CodeRefused $e) {
             throw $e;
         } catch (Throwable $e) {
-            throw new CodeRefused('What this template runs can\'t be worked out, so it can only be changed by someone who may edit code: '.$e->getMessage());
+            throw new CodeRefused(Words::of('What this template runs can\'t be worked out, so it can only be changed by someone who may edit code: :why', ['why' => $e instanceof Unsupported ? $e->words : $e->getMessage()]));
         }
     }
 
@@ -325,7 +326,7 @@ final class CodeGuard
         }
         $code = (string) preg_replace('/\s+/', ' ', (string) array_key_first($islands));
 
-        throw new CodeRefused('That would add code to the template, and you may not edit code: '.mb_strimwidth($code, 0, 160, '…').' Pick a field from the list in place of typing it, or ask someone who may edit code.');
+        throw new CodeRefused(Words::of('That would add code to the template, and you may not edit code: :code Pick a field from the list in place of typing it, or ask someone who may edit code.', ['code' => mb_strimwidth($code, 0, 160, '…')]));
     }
 
     // --- What the editor offers -----------------------------------------------------

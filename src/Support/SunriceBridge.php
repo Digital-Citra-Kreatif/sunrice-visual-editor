@@ -861,7 +861,7 @@ final class SunriceBridge
                 $blueprint = $blueprints->get($handle);
                 $url = $blueprint === null ? null : $link('sunrice.admin.cms.blueprints.edit', ['blueprint' => $handle]);
                 if ($url !== null) {
-                    $links[] = ['label' => 'Edit fields: '.$blueprint->title, 'url' => $url];
+                    $links[] = ['label' => (string) __('Edit fields: :title', ['title' => $blueprint->title]), 'url' => $url];
                 }
             }
 
@@ -873,7 +873,7 @@ final class SunriceBridge
             $sources['collection:'.$collection->handle] = ['title' => $collection->title,
                 'values' => $canView ? $link('sunrice.admin.cms.collections.entries.index', ['collection' => $collection->handle, ...$language]) : null,
                 'definitions' => $definitions($collection->allowedBlueprints())];
-            $sources['listing:'.$collection->handle] = ['title' => 'Listing: '.$collection->title,
+            $sources['listing:'.$collection->handle] = ['title' => (string) __('Listing: :title', ['title' => $collection->title]),
                 'values' => $canView ? $link('sunrice.admin.cms.collections.listing.edit', ['collection' => $collection->handle, ...$language]) : null,
                 'definitions' => $definitions([$collection->listing_blueprint])];
         }
@@ -882,7 +882,7 @@ final class SunriceBridge
             $sources['taxonomy:'.$taxonomy->handle] = ['title' => $taxonomy->title,
                 'values' => $canView ? $link('sunrice.admin.cms.taxonomies.terms.index', ['taxonomy' => $taxonomy->handle, ...$language]) : null,
                 'definitions' => $definitions([$taxonomy->blueprint])];
-            $sources['index:'.$taxonomy->handle] = ['title' => 'Index: '.$taxonomy->title,
+            $sources['index:'.$taxonomy->handle] = ['title' => (string) __('Index: :title', ['title' => $taxonomy->title]),
                 'values' => $canView ? $link('sunrice.admin.cms.taxonomies.index-page.edit', ['taxonomy' => $taxonomy->handle, ...$language]) : null,
                 'definitions' => $definitions([$taxonomy->index_blueprint])];
         }
@@ -895,7 +895,7 @@ final class SunriceBridge
             foreach (Fieldset::query()->orderBy('title')->get() as $set) {
                 $url = $link('sunrice.admin.cms.fieldsets.edit', ['fieldset' => $set->handle]);
                 $sources['fieldset:'.$set->handle] = ['title' => $set->title, 'values' => null,
-                    'definitions' => $url === null ? [] : [['label' => 'Edit fields: '.$set->title, 'url' => $url]]];
+                    'definitions' => $url === null ? [] : [['label' => (string) __('Edit fields: :title', ['title' => $set->title]), 'url' => $url]]];
             }
         }
         if ($user->can('cms.menus.view')) {
@@ -915,7 +915,7 @@ final class SunriceBridge
         }
 
         $manage = [];
-        foreach (['blueprints' => 'Blueprints', 'fieldsets' => 'Fieldsets'] as $area => $label) {
+        foreach (['blueprints' => __('Blueprints'), 'fieldsets' => __('Fieldsets')] as $area => $label) {
             $url = $user->can('cms.'.$area.'.view') ? $link('sunrice.admin.cms.'.$area.'.index', []) : null;
             if ($url !== null) {
                 $manage[] = ['label' => $label.' ↗', 'url' => $url];

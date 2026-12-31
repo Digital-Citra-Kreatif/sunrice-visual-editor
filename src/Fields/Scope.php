@@ -97,7 +97,7 @@ final class Scope
                 }
                 foreach ($this->setBy($beside, $shapes()) as $name => [$shape, $written]) {
                     unset($here[$name]);
-                    $here[$name] = new Variable('$'.$name, $shape ?? Shape::of(Shape::VALUE), Variable::SET, 'Set above: '.$written, sure: false);
+                    $here[$name] = new Variable('$'.$name, $shape ?? Shape::of(Shape::VALUE), Variable::SET, (string) __('Set above: :code', ['code' => $written]), sure: false);
                 }
             }
             if ($index < count($path) - 1 || $inside) {
@@ -113,7 +113,7 @@ final class Scope
             foreach ($holder->children ?? [] as $within) {
                 foreach ($this->setBy($within, $shapes()) as $name => [$shape, $written]) {
                     unset($here[$name]);
-                    $here[$name] = new Variable('$'.$name, $shape ?? Shape::of(Shape::VALUE), Variable::SET, 'Set above: '.$written, sure: false);
+                    $here[$name] = new Variable('$'.$name, $shape ?? Shape::of(Shape::VALUE), Variable::SET, (string) __('Set above: :code', ['code' => $written]), sure: false);
                 }
             }
         }
@@ -175,21 +175,21 @@ final class Scope
                 default => [],
             };
             if ($gives !== []) {
-                $brought['component'] = new Variable('$component', Shape::group($gives), Variable::COMPONENT, 'What <x-'.$node->name.'> found');
+                $brought['component'] = new Variable('$component', Shape::group($gives), Variable::COMPONENT, (string) __('What :component found', ['component' => '<x-'.$node->name.'>']));
             }
         } elseif ($node->kind === 'directive' && in_array($name, ['foreach', 'forelse'], true)) {
             $loop = Expression::loop((string) $node->args, $shapes, $this->catalog);
             if ($loop !== null) {
                 $over = self::brief((string) preg_replace('/\s+as\s+[^)]*$/s', '', (string) $node->args));
                 if ($loop['key'] !== null) {
-                    $brought[$loop['key']] = new Variable('$'.$loop['key'], Shape::of(Shape::VALUE), Variable::LOOP, 'The key of each of '.$over);
+                    $brought[$loop['key']] = new Variable('$'.$loop['key'], Shape::of(Shape::VALUE), Variable::LOOP, (string) __('The key of each of :list', ['list' => $over]));
                 }
-                $brought[$loop['item']] = new Variable('$'.$loop['item'], $loop['shape'] ?? Shape::of(Shape::VALUE), Variable::LOOP, 'Each of '.$over);
+                $brought[$loop['item']] = new Variable('$'.$loop['item'], $loop['shape'] ?? Shape::of(Shape::VALUE), Variable::LOOP, (string) __('Each of :list', ['list' => $over]));
             }
         } elseif ($node->kind === 'directive' && in_array($name, ['if', 'elseif'], true)) {
             // @if ($excerpt = $values['excerpt'] ?? null): inside, it is there.
             foreach (Expression::read((string) $node->args, $shapes, $this->catalog)[1] as $set => $shape) {
-                $brought[$set] = new Variable('$'.$set, $shape ?? Shape::of(Shape::VALUE), Variable::SET, 'Set by the condition: '.self::brief((string) $node->args));
+                $brought[$set] = new Variable('$'.$set, $shape ?? Shape::of(Shape::VALUE), Variable::SET, (string) __('Set by the condition: :code', ['code' => self::brief((string) $node->args)]));
             }
         }
 
@@ -210,61 +210,61 @@ final class Scope
 
         $of = fn (string $role): array => array_values(array_unique(array_column(array_filter($file->usedBy, fn (array $use) => $use['role'] === $role), 'handle')));
         $draws = fn (string $role): bool => $file->role === $role || $of($role) !== [];
-        $collection = fn (array $handles, bool $sure = true): Variable => new Variable('$collection', Shape::collection(count($handles) === 1 ? $handles[0] : null), Variable::PAGE, 'The collection of the page', $sure);
+        $collection = fn (array $handles, bool $sure = true): Variable => new Variable('$collection', Shape::collection(count($handles) === 1 ? $handles[0] : null), Variable::PAGE, (string) __('The collection of the page'), $sure);
         $values = fn (string $subject, array $handles, string $title): Variable => new Variable('$values', Shape::values($subject, $handles), Variable::PAGE, $title);
 
         $given = [];
         if ($draws('entry')) {
-            $given['entry'] = new Variable('$entry', Shape::entry($of('entry')), Variable::PAGE, 'The entry the page shows');
-            $given['values'] = $values('collection', $of('entry'), 'The fields of the entry');
+            $given['entry'] = new Variable('$entry', Shape::entry($of('entry')), Variable::PAGE, (string) __('The entry the page shows'));
+            $given['values'] = $values('collection', $of('entry'), (string) __('The fields of the entry'));
             $given['collection'] = $collection($of('entry'));
         }
         if ($draws('listing')) {
-            $given['entries'] = new Variable('$entries', Shape::listOf(Shape::entry($of('listing'))), Variable::PAGE, 'The entries listed on the page');
-            $given['values'] ??= $values('listing', $of('listing'), 'The fields of the listing page');
+            $given['entries'] = new Variable('$entries', Shape::listOf(Shape::entry($of('listing'))), Variable::PAGE, (string) __('The entries listed on the page'));
+            $given['values'] ??= $values('listing', $of('listing'), (string) __('The fields of the listing page'));
             $given['collection'] = $collection([...$of('entry'), ...$of('listing')]);
-            $given['url'] = new Variable('$url', Shape::of(Shape::TEXT), Variable::PAGE, 'The address of the page');
+            $given['url'] = new Variable('$url', Shape::of(Shape::TEXT), Variable::PAGE, (string) __('The address of the page'));
         }
         if ($draws('term')) {
-            $given['term'] = new Variable('$term', Shape::termTranslation($of('term')), Variable::PAGE, 'The term the page shows');
-            $given['values'] ??= $values('taxonomy', $of('term'), 'The fields of the term');
-            $given['taxonomy'] = new Variable('$taxonomy', Shape::of(Shape::TAXONOMY), Variable::PAGE, 'The taxonomy of the term');
-            $given['entries'] ??= new Variable('$entries', Shape::listOf(Shape::entry()), Variable::PAGE, 'The entries with the term');
+            $given['term'] = new Variable('$term', Shape::termTranslation($of('term')), Variable::PAGE, (string) __('The term the page shows'));
+            $given['values'] ??= $values('taxonomy', $of('term'), (string) __('The fields of the term'));
+            $given['taxonomy'] = new Variable('$taxonomy', Shape::of(Shape::TAXONOMY), Variable::PAGE, (string) __('The taxonomy of the term'));
+            $given['entries'] ??= new Variable('$entries', Shape::listOf(Shape::entry()), Variable::PAGE, (string) __('The entries with the term'));
             // One collection's term page, or the term's page across all of them.
             $given['collection'] ??= $collection([], sure: false);
         }
         if ($draws('index')) {
-            $given['terms'] = new Variable('$terms', Shape::listOf(Shape::term($of('index'))), Variable::PAGE, 'The terms listed on the page');
-            $given['values'] ??= $values('index', $of('index'), 'The fields of the index page');
-            $given['taxonomy'] = new Variable('$taxonomy', Shape::of(Shape::TAXONOMY), Variable::PAGE, 'The taxonomy whose terms the page lists');
+            $given['terms'] = new Variable('$terms', Shape::listOf(Shape::term($of('index'))), Variable::PAGE, (string) __('The terms listed on the page'));
+            $given['values'] ??= $values('index', $of('index'), (string) __('The fields of the index page'));
+            $given['taxonomy'] = new Variable('$taxonomy', Shape::of(Shape::TAXONOMY), Variable::PAGE, (string) __('The taxonomy whose terms the page lists'));
             // One collection's index page, or the shared one.
             $given['collection'] ??= $collection([], sure: false);
-            $given['url'] ??= new Variable('$url', Shape::of(Shape::TEXT), Variable::PAGE, 'The address of the page');
+            $given['url'] ??= new Variable('$url', Shape::of(Shape::TEXT), Variable::PAGE, (string) __('The address of the page'));
         }
         if ($file->role === 'search') {
-            $given['query'] = new Variable('$query', Shape::of(Shape::TEXT), Variable::PAGE, 'What was searched for');
-            $given['results'] = new Variable('$results', Shape::listOf(Shape::entry()), Variable::PAGE, 'The entries found');
+            $given['query'] = new Variable('$query', Shape::of(Shape::TEXT), Variable::PAGE, (string) __('What was searched for'));
+            $given['results'] = new Variable('$results', Shape::listOf(Shape::entry()), Variable::PAGE, (string) __('The entries found'));
         }
         if ($given !== []) {
-            $given['title'] = new Variable('$title', Shape::of(Shape::TEXT), Variable::PAGE, 'The title of the page');
-            $given['page'] = new Variable('$page', Shape::of(Shape::PAGE), Variable::PAGE, 'The page being shown');
+            $given['title'] = new Variable('$title', Shape::of(Shape::TEXT), Variable::PAGE, (string) __('The title of the page'));
+            $given['page'] = new Variable('$page', Shape::of(Shape::PAGE), Variable::PAGE, (string) __('The page being shown'));
         }
         if (isset($given['values'])) {
-            $given['richText'] = new Variable('$richText', Shape::listOf(Shape::of(Shape::TEXT)), Variable::PAGE, 'The handles of its rich text fields');
-            $given['code'] = new Variable('$code', Shape::of(Shape::VALUE), Variable::PAGE, 'Its code fields: handle => language');
+            $given['richText'] = new Variable('$richText', Shape::listOf(Shape::of(Shape::TEXT)), Variable::PAGE, (string) __('The handles of its rich text fields'));
+            $given['code'] = new Variable('$code', Shape::of(Shape::VALUE), Variable::PAGE, (string) __('Its code fields: handle => language'));
         }
         if (isset($given['entry']) || isset($given['term'])) {
             if (isset($given['entry'])) {
-                $given['preview'] = new Variable('$preview', Shape::of(Shape::BOOL), Variable::PAGE, 'Whether this is a preview of the draft');
-                $given['draft'] = new Variable('$draft', Shape::of(Shape::BOOL), Variable::PAGE, 'Whether this is the newer draft, seen by someone signed in');
+                $given['preview'] = new Variable('$preview', Shape::of(Shape::BOOL), Variable::PAGE, (string) __('Whether this is a preview of the draft'));
+                $given['draft'] = new Variable('$draft', Shape::of(Shape::BOOL), Variable::PAGE, (string) __('Whether this is the newer draft, seen by someone signed in'));
             }
-            $given['fallback'] = new Variable('$fallback', Shape::of(Shape::BOOL), Variable::PAGE, 'Whether the content is the main language\'s, on a page in another');
-            $given['contentLocale'] = new Variable('$contentLocale', Shape::of(Shape::TEXT), Variable::PAGE, 'The language the content is in');
+            $given['fallback'] = new Variable('$fallback', Shape::of(Shape::BOOL), Variable::PAGE, (string) __('Whether the content is the main language\'s, on a page in another'));
+            $given['contentLocale'] = new Variable('$contentLocale', Shape::of(Shape::TEXT), Variable::PAGE, (string) __('The language the content is in'));
         }
         if ($file->role === 'block') {
             $fieldset = basename($file->path, '.blade.php');
             $known = isset($this->catalog->titles('fieldset')[$fieldset]);
-            $given['block'] = new Variable('$block', Shape::block($known ? [$fieldset] : []), Variable::PAGE, $known ? 'The '.$this->catalog->titles('fieldset')[$fieldset].' block being drawn' : 'The block being drawn');
+            $given['block'] = new Variable('$block', Shape::block($known ? [$fieldset] : []), Variable::PAGE, (string) ($known ? __('The :title block being drawn', ['title' => $this->catalog->titles('fieldset')[$fieldset]]) : __('The block being drawn')));
         }
 
         // What it reads and nothing above gives: from the templates that include it.
@@ -286,7 +286,7 @@ final class Scope
                 'page' => Shape::of(Shape::PAGE),
                 default => Shape::of(Shape::VALUE),
             };
-            $given[$name] = new Variable('$'.$name, $shape, Variable::INCLUDED, isset($passed[$name]) ? 'Passed on by the templates that include this one' : 'Has to be given by whatever includes this template');
+            $given[$name] = new Variable('$'.$name, $shape, Variable::INCLUDED, (string) (isset($passed[$name]) ? __('Passed on by the templates that include this one') : __('Has to be given by whatever includes this template')));
         }
 
         // Worked out while another template's was: it may lack what that one would have passed.
@@ -361,8 +361,8 @@ final class Scope
     private function everywhere(): array
     {
         $everywhere = [
-            new Variable('cms_page()', Shape::of(Shape::PAGE), Variable::SITE, 'The page being shown', sure: false),
-            new Variable('$locale', Shape::of(Shape::TEXT), Variable::SITE, 'The language of the page'),
+            new Variable('cms_page()', Shape::of(Shape::PAGE), Variable::SITE, (string) __('The page being shown'), sure: false),
+            new Variable('$locale', Shape::of(Shape::TEXT), Variable::SITE, (string) __('The language of the page')),
         ];
         foreach (SunriceBridge::globals() as $set) {
             $everywhere[] = new Variable("cms_global('".addcslashes($set['handle'], "'\\")."')", Shape::globals($set['handle']), Variable::SITE, $set['title']);

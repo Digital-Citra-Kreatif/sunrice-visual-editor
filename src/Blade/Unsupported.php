@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Sunrice\VisualEditor\Blade;
 
 use RuntimeException;
+use Sunrice\VisualEditor\Support\Words;
 
 /**
  * The template can't be represented as a tree without guessing. The editor
@@ -12,8 +13,8 @@ use RuntimeException;
  */
 class Unsupported extends RuntimeException
 {
-    public function __construct(string $reason, public readonly int $offset = 0)
+    public function __construct(public readonly string|Words $words, public readonly int $offset = 0)
     {
-        parent::__construct($reason);
+        parent::__construct((string) $words);
     }
 }

@@ -12,6 +12,7 @@ use Sunrice\VisualEditor\Css\StylesheetNotFound;
 use Sunrice\VisualEditor\Css\ThemeFile;
 use Sunrice\VisualEditor\Css\ThemeRepository;
 use Sunrice\VisualEditor\Support\SunriceBridge;
+use Sunrice\VisualEditor\Support\Words;
 use Sunrice\VisualEditor\Templates\Conflict;
 use Sunrice\VisualEditor\Templates\DoesNotCompile;
 use Sunrice\VisualEditor\Templates\TemplateNotFound;
@@ -52,7 +53,7 @@ final class LinkStylesheet
         try {
             $tree = Template::open($source);
         } catch (Unsupported $e) {
-            throw new EditRejected('This template can only be edited as code: '.lcfirst($e->getMessage()).'.');
+            throw new EditRejected(Words::of('This template can only be edited as code: :why.', ['why' => $e->words]));
         }
 
         $head = null;

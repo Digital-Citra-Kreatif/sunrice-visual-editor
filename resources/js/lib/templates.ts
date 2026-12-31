@@ -2,6 +2,7 @@
  * What the panels need to know about the templates of a page, worked out
  * from the manifest.
  */
+import { t } from './i18n.ts';
 import type { ManifestFile } from '../bridge/protocol';
 
 /** A template, named the way the API names it. */
@@ -46,26 +47,26 @@ export function shortName(path: string): string {
 export function roleLabel(role: string): string {
     return (
         {
-            layout: 'Layout',
-            entry: 'Page template',
-            listing: 'Listing',
-            term: 'Term page',
-            search: 'Search',
-            error: 'Error page',
-            partial: 'Partial',
-            block: 'Block',
-            component: 'Component',
-        }[role] ?? 'Template'
+            layout: t('Layout'),
+            entry: t('Page template'),
+            listing: t('Listing'),
+            term: t('Term page'),
+            search: t('Search'),
+            error: t('Error page'),
+            partial: t('Partial'),
+            block: t('Block'),
+            component: t('Component'),
+        }[role] ?? t('Template')
     );
 }
 
 /** Why a template can't be edited visually, in a few words; null when it can. */
 export function limit(file: { origin: string; opens: boolean }): string | null {
     if (file.origin === 'package') {
-        return 'Read-only';
+        return t('Read-only');
     }
 
-    return file.opens ? null : 'Code only';
+    return file.opens ? null : t('Code only');
 }
 
 /** Text as it is compared in a search: one way of writing each letter ("é" typed or composed), and no case. */
