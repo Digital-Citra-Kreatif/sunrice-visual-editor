@@ -197,7 +197,7 @@ try {
             if (responsive) {
                 await other.getByLabel('Preview width').selectOption('390');
                 await stale.click();
-                await other.getByLabel('Font size · px').fill('29');
+                await other.getByLabel('Font size · px', { exact: true }).fill('29');
             }
             await other.getByRole('button',{name:'Save as private copy'}).click();
             await other.waitForURL(url=>url.href!==page.url() && url.searchParams.get('copy')?.startsWith('f5ed1700-'));

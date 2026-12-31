@@ -75,8 +75,8 @@ async function imported() {
     await on('Larger text').click();
     await on('Larger text').click();
     assert.equal(await css('.sv-stage h1', 'fontSize'), '50px');
-    assert.equal(await inspector.getByLabel('Font size · px').inputValue(), '50');
-    await inspector.getByLabel('Font size · px').fill('52');
+    assert.equal(await inspector.getByLabel('Font size · px', { exact: true }).inputValue(), '50');
+    await inspector.getByLabel('Font size · px', { exact: true }).fill('52');
     assert.equal(await bar.getByLabel('Text size', { exact: true }).inputValue(), '52');
     await bar.getByLabel('Font weight', { exact: true }).selectOption('300');
     assert.equal(await css('.sv-stage h1', 'fontWeight'), '300');
@@ -102,7 +102,7 @@ async function imported() {
 
     // Space: a handle dragged, moved with the keys, and typed.
     await on('Spacing').click();
-    const handle = page.getByRole('button', { name: 'Space inside, top handle' });
+    const handle = page.getByRole('button', { name: 'Handle for the space inside, top' });
     const at = await handle.boundingBox();
     const scale = await page.locator('.sv-stage > div').evaluate(el => Number(el.style.zoom));
     await page.mouse.move(at.x + 12, at.y + 12);
@@ -353,7 +353,7 @@ async function sections() {
     assert.equal(await css('.sv-stage h1', 'fontSize'), '20px');
     await button('Desktop').click();
     await on('Spacing').click();
-    const handle = page.getByRole('button', { name: 'Space inside, top handle' });
+    const handle = page.getByRole('button', { name: 'Handle for the space inside, top' });
     const at = await handle.boundingBox();
     await page.mouse.move(at.x + 12, at.y + 12);
     await page.mouse.down();
