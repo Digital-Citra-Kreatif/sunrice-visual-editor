@@ -3,7 +3,7 @@
 Versions follow [semantic versioning](https://semver.org). Before 1.0, a
 minor version may change behaviour; what changes is said here.
 
-## Unreleased
+## 0.1.2 (2026-12-31)
 
 - **The layout canvas speaks Indonesian**, for people who use the panel in Indonesian: the canvas and its dialogs, the review and publishing screen, the menu, the command palette, the names of the permissions and what the server answers. What is saved, published and written into templates is the same in both languages.
 - **The template editor is called "Template code (for developers)"** in the menu, in the ⋮ menu of an entry, in the command palette and in the names of its permissions. The layout canvas is the one called "Visual editor". The permissions themselves have not changed.
