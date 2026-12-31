@@ -3,7 +3,7 @@
 Versions follow [semantic versioning](https://semver.org). Before 1.0, a
 minor version may change behaviour; what changes is said here.
 
-## Unreleased
+## 0.1.3 (2026-12-31)
 
 - The sidebar now shows **Template code** with a file icon. The full developer label stays on the editor page.
 - Publishing, restoring, closing unsaved code and saving with errors now ask inside the panel. The layout editor uses panel dialogs and dropdowns, with larger buttons in both editors.
