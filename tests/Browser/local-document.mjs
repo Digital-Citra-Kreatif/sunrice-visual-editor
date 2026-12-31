@@ -89,7 +89,7 @@ try {
     await button('Edit on page').click();
     const direct = panel.frameLocator('iframe[title="Edit website"]');
     const apply = button('Apply to local preview');
-    await panel.getByText(/Click text to edit/).waitFor();
+    await panel.getByText(/Click a text to change it/).waitFor();
     assert.equal(await panel.locator('iframe').getAttribute('sandbox'), 'allow-scripts');
     const headingInPage = direct.locator('h1').first();
     async function clickText(node = headingInPage) {
@@ -111,7 +111,7 @@ try {
     if (design) {
         await page.getByLabel('Size (px)', { exact: true }).selectOption('48');
         await page.getByLabel('Color', { exact: true }).fill('#fff1cd');
-        await page.getByLabel('Weight', { exact: true }).selectOption('700');
+        await page.getByLabel('Font weight', { exact: true }).selectOption('700');
         await page.getByLabel('Line height', { exact: true }).selectOption('1.2');
         await direct.locator('h1 span').first().waitFor();
         await page.screenshot({ path: dir + '/' + engine + '-type.png' });
@@ -164,11 +164,11 @@ try {
     await button('Reset block').click();
     await frame.getByText(original, { exact: true }).first().waitFor();
     await button('Edit on page').click();
-    await panel.getByText(/Click text to edit/).waitFor();
+    await panel.getByText(/Click a text to change it/).waitFor();
     await clickText();
     await editor.fill('Discarded');
     if (design) await button('Reset style').click();
-    await button('Discard session').click();
+    await button('Discard changes').click();
     await frame.getByText(original, { exact: true }).first().waitFor();
     await page.getByLabel('Document width').selectOption('1440');
     await panel.getByRole('searchbox').fill(original.slice(0, 6));
@@ -192,7 +192,7 @@ try {
             if (req.method() === 'POST') writes.push(req);
         });
         await button('Use in Sunrice').click();
-        await button('Review selected text (1)').click();
+        await button('Check the selected texts (1)').click();
         await button('Create private copy').waitFor();
         await page.screenshot({ path: dir + '/' + engine + '-review.png' });
         await button('Create private copy').click();
@@ -351,7 +351,7 @@ try {
         }
         assert.deepEqual(events, []);
         await button('Edit on page').click();
-        await panel.getByText(/Click text to edit/).waitFor();
+        await panel.getByText(/Click a text to change it/).waitFor();
         assert.equal(await direct.locator('script').count(), 1);
         assert.equal(
             await direct.locator('script[src],iframe,embed,object,[onclick],a[href],form[action],img[src]').count(),
@@ -383,7 +383,7 @@ try {
             await writeFile(photos + '/two.webp', await readFile(folder + '/assets/images/p2.webp'));
             await choose(photos);
             await button('Edit on page').click();
-            await panel.getByText(/Click text to edit/).waitFor();
+            await panel.getByText(/Click a text to change it/).waitFor();
             const picture = direct.locator('img').first();
             await picture.evaluate((img) => img.decode());
             await clickText(picture);
@@ -476,7 +476,7 @@ try {
                 await choose(folder);
                 await frame.locator('h1').first().waitFor();
                 await button('Edit on page').click();
-                await panel.getByText(/Click text to edit/).waitFor();
+                await panel.getByText(/Click a text to change it/).waitFor();
                 await clickText();
                 const title = 'Private device draft';
                 await editor.fill(title);

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { manageProject, type ProjectCard, projectError } from './canvasProject';
+import { t } from '../lib/i18n.ts';
 
 export function ProjectManager({
     items,
@@ -46,14 +47,14 @@ export function ProjectManager({
     return (
         <fieldset disabled={locked}>
             <div className="sv-row">
-                <p>{items.length} of 8 projects · Private to this layout copy</p>
+                <p>{t(':count of 8 projects. Only this copy of the layout has them.', { count: items.length })}</p>
                 {free.length > 0 && (
                     <label>
-                        Destination for new projects{' '}
+                        {t('Destination for new projects')}{' '}
                         <select value={space} onChange={(e) => select(+e.target.value)}>
                             {free.map((i) => (
                                 <option key={i} value={i}>
-                                    Space {i + 1}
+                                    {t('Space :number', { number: i + 1 })}
                                 </option>
                             ))}
                         </select>
@@ -70,12 +71,12 @@ export function ProjectManager({
                             <div aria-hidden="true">{card.name.slice(0, 1).toUpperCase()}</div>
                         )}
                         <section>
-                            <small>Space {card.number + 1}</small>
+                            <small>{t('Space :number', { number: card.number + 1 })}</small>
                             <h3>{card.name}</h3>
                             {editing?.card === card ? (
                                 <>
                                     <label>
-                                        {editing.copy ? 'Copy name' : 'Project name'}
+                                        {editing.copy ? t('Copy name') : t('Project name')}
                                         <input
                                             autoFocus
                                             maxLength={60}
@@ -90,25 +91,25 @@ export function ProjectManager({
                                                 fail('');
                                             }}
                                         >
-                                            Cancel
+                                            {t('Cancel')}
                                         </button>
                                         <button
                                             className="sv-primary"
                                             disabled={!name.trim()}
                                             onClick={() => void apply()}
                                         >
-                                            {editing.copy ? 'Create copy' : 'Save name'}
+                                            {editing.copy ? t('Create copy') : t('Save name')}
                                         </button>
                                     </div>
                                 </>
                             ) : (
                                 <div className="sv-row">
                                     <button className="sv-primary" onClick={() => resume(card)}>
-                                        Open
+                                        {t('Open')}
                                     </button>
-                                    <button onClick={() => start(card, false)}>Rename</button>
+                                    <button onClick={() => start(card, false)}>{t('Rename')}</button>
                                     <button disabled={!free.length} onClick={() => start(card, true)}>
-                                        Duplicate
+                                        {t('Duplicate')}
                                     </button>
                                 </div>
                             )}
@@ -117,9 +118,9 @@ export function ProjectManager({
                 ))}
             </div>
             {free.length ? (
-                <h3>Add a website to space {space + 1}</h3>
+                <h3>{t('Add a website to space :number', { number: space + 1 })}</h3>
             ) : (
-                <p>All spaces are in use. Use another layout copy to add more.</p>
+                <p>{t('All spaces are in use. Use another layout copy to add more.')}</p>
             )}
         </fieldset>
     );

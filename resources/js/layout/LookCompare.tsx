@@ -2,11 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { compare, drawnParts, type Drawn, type Outline, type Verdict } from './compare';
 import { Sample } from './Library';
 import { type Inline, type Section } from './model';
+import { t } from '../lib/i18n.ts';
 
-const screens = [['Computer', 1440], ['Tablet', 820], ['Phone', 390]] as const;
+const screens = [[t('Computer'), 1440], [t('Tablet'), 820], [t('Mobile'), 390]] as const;
 
 /** What the comparison knows, and what only someone who looks can tell. It stands under every result. */
-const checked = 'Measured were the length of the page, where its photos and texts stand, and the size, colour and weight of the letters. Backgrounds, shadows, drawings, the menu and what a script adds were not. Look at Computer and at Phone below, from top to bottom. Once the draft is made, open its phone menu under Compare.';
+const checked = t('Measured were the length of the page, where its photos and texts stand, and the size, colour and weight of the letters. Backgrounds, shadows, drawings, the menu and what a script adds were not. Look at Computer and at Mobile below, from top to bottom. Once the draft is made, open its phone menu under Compare.');
 
 /** Waits until every photo is there, or can't be; a page without them has another length. */
 async function settled(root: Element) {
@@ -60,7 +61,7 @@ export function LookCompare({ html, plan, own, tree, inline, judged }: {
             if (gone) return;
             let result: Verdict;
             try { result = compare(plan, pages.map(page => read(page, plan, ids))); }
-            catch { result = { level: 'far', lines: ['The comparison did not finish. Compare the two pictures yourself.'], sections: [] }; }
+            catch { result = { level: 'far', lines: [t('The comparison did not finish. Compare the two pictures yourself.')], sections: [] }; }
             setVerdict(result);
             judged(result);
         })();
@@ -70,25 +71,25 @@ export function LookCompare({ html, plan, own, tree, inline, judged }: {
     const scale = Math.min(1, room / width);
     const length = plan?.lengths[screen] ?? 6000;
     return <div className="sv-look">
-        {!plan && own ? <div className="sv-look-verdict" data-level="check" role="status"><p><strong>The new page keeps the file’s own CSS, so it was not compared for you.</strong></p><p>Look at both pictures on every screen before you go on.</p></div>
-            : !plan ? <div className="sv-look-verdict" data-level="far" role="alert"><p><strong>The new page could not be compared with your file.</strong></p><p>Its colours, sizes and columns could not be read. Look at both pictures before you go on: the new page may look very different.</p></div>
-            : !verdict ? <p role="status">Comparing the new page with your file…</p>
+        {!plan && own ? <div className="sv-look-verdict" data-level="check" role="status"><p><strong>{t('The new page keeps the file’s own CSS, so it was not compared for you.')}</strong></p><p>{t('Look at both pictures on every screen before you go on.')}</p></div>
+            : !plan ? <div className="sv-look-verdict" data-level="far" role="alert"><p><strong>{t('The new page could not be compared with your file.')}</strong></p><p>{t('Its colours, sizes and columns could not be read. Look at both pictures before you go on: the new page may look very different.')}</p></div>
+            : !verdict ? <p role="status">{t('Comparing the new page with your file…')}</p>
             : <div className="sv-look-verdict" data-level={verdict.level} role={verdict.level === 'far' ? 'alert' : 'status'}>
-                <p><strong>{verdict.level === 'far' ? 'The new page does not look like your file.' : verdict.level === 'check' ? 'The new page looks like your file, but not everywhere.' : 'No large difference was measured. That is no approval: compare the two pages yourself.'}</strong></p>
-                {verdict.level === 'far' && <p>Import it only if you want to rebuild those parts on the canvas.</p>}
+                <p><strong>{verdict.level === 'far' ? t('The new page does not look like your file.') : verdict.level === 'check' ? t('The new page looks like your file, but not everywhere.') : t('No large difference was measured. That is no approval: compare the two pages yourself.')}</strong></p>
+                {verdict.level === 'far' && <p>{t('Import it only if you want to rebuild those parts on the canvas.')}</p>}
                 {verdict.lines.length > 0 && <ul>{verdict.lines.slice(0, 8).map(line => <li key={line}>{line}</li>)}</ul>}
-                {verdict.lines.length > 8 && <p>And {verdict.lines.length === 9 ? '1 more photo' : verdict.lines.length - 8 + ' more photos'}.</p>}
-                {verdict.sections.length > 0 && <><p>Look at {verdict.sections.length === 1 ? 'this section' : 'these sections'} first:</p>
+                {verdict.lines.length > 8 && <p>{verdict.lines.length === 9 ? t('And 1 more photo.') : t('And :count more photos.', { count: verdict.lines.length - 8 })}</p>}
+                {verdict.sections.length > 0 && <><p>{verdict.sections.length === 1 ? t('Look at this section first:') : t('Look at these sections first:')}</p>
                     <ul>{verdict.sections.slice(0, 6).map(({ name, why }) => <li key={name}><strong>{name}</strong>: {why}.</li>)}</ul>
-                    {verdict.sections.length > 6 && <p>And {verdict.sections.length === 7 ? '1 more section' : verdict.sections.length - 6 + ' more sections'}.</p>}</>}
+                    {verdict.sections.length > 6 && <p>{verdict.sections.length === 7 ? t('And 1 more section.') : t('And :count more sections.', { count: verdict.sections.length - 6 })}</p>}</>}
                 <p>{checked}</p>
             </div>}
-        <div className="sv-look-screens" role="group" aria-label="Screen">{screens.map(([name], i) => <button type="button" key={name} aria-pressed={screen === i} onClick={() => show(i)}>{name}</button>)}</div>
-        <div className="sv-look-pair" ref={view} role="region" tabIndex={0} aria-label="Your file and the new page beside each other">
-            <figure><figcaption>Your file</figcaption><div style={{ height: length * scale }}>
-                <iframe title="Your file" sandbox="" referrerPolicy="no-referrer" tabIndex={-1} srcDoc={html} style={{ width, height: length, transform: 'scale(' + scale + ')' }}/>
+        <div className="sv-look-screens" role="group" aria-label={t('Screen')}>{screens.map(([name], i) => <button type="button" key={name} aria-pressed={screen === i} onClick={() => show(i)}>{name}</button>)}</div>
+        <div className="sv-look-pair" ref={view} role="region" tabIndex={0} aria-label={t('Your file and the new page beside each other')}>
+            <figure><figcaption>{t('Your file')}</figcaption><div style={{ height: length * scale }}>
+                <iframe title={t('Your file')} sandbox="" referrerPolicy="no-referrer" tabIndex={-1} srcDoc={html} style={{ width, height: length, transform: 'scale(' + scale + ')' }}/>
             </div></figure>
-            <figure><figcaption>The new page</figcaption><div inert style={{ zoom: scale, width }}><Sample node={tree} inline={inline} at={width}/></div></figure>
+            <figure><figcaption>{t('The new page')}</figcaption><div inert style={{ zoom: scale, width }}><Sample node={tree} inline={inline} at={width}/></div></figure>
         </div>
         {plan && !verdict && <div className="sv-look-stage" ref={stage} inert aria-hidden="true">{screens.map(([name, width]) => <div key={name} style={{ width }}><Sample node={tree} inline={inline} at={width}/></div>)}</div>}
     </div>;

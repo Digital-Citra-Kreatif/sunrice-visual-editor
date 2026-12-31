@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n.ts';
 import type { Paint, Section } from './model.ts';
 import { names } from './names.ts';
 
@@ -36,6 +37,6 @@ export function places(tree: Section[]): [string, string][] {
     const shown = (nodes: Section[]): Section[] => nodes.filter(node => !node.hidden).flatMap(node => [node, ...shown(node.children)]);
     return shown(tree).filter(node => node.anchor).map(node => {
         const words = shown([node]).map(item => item.title || item.caption).find(text => text.trim()) ?? names[node.type];
-        return ['#' + node.anchor, 'This page · ' + (words.length > 48 ? words.slice(0, 47) + '…' : words)];
+        return ['#' + node.anchor, t('This page') + ' · ' + (words.length > 48 ? words.slice(0, 47) + '…' : words)];
     });
 }

@@ -56,21 +56,21 @@ try {
     await button('Import HTML').click();
     await button('Import a website folder').click();
     await page.locator('.sv-drop input').setInputFiles(folder);
-    await page.getByText('1 of 2 photos were found on this site. 1 is still open.').waitFor();
+    await page.getByText('Photos found on this site: 1 of 2. Still open: 1.').waitFor();
     // Another folder with another photo under the same name: it is not taken for the first one.
     await writeFile(folder + '/img/renamed.jpg', Buffer.from(other, 'base64'));
     await button('Back').click();
     await page.locator('.sv-drop input').setInputFiles(folder);
-    await page.getByText('0 of 2 photos were found on this site. 2 are still open.').waitFor();
+    await page.getByText('Photos found on this site: 0 of 2. Still open: 2.').waitFor();
     await writeFile(folder + '/img/renamed.jpg', Buffer.from(own, 'base64'));
     await button('Back').click();
     await page.locator('.sv-drop input').setInputFiles(folder);
-    await page.getByText('1 of 2 photos were found on this site. 1 is still open.').waitFor();
+    await page.getByText('Photos found on this site: 1 of 2. Still open: 1.').waitFor();
     const rows = page.locator('.sv-photos li');
     // Matched by what it shows, though the other photo comes first.
     assert.equal(await page.getByLabel('Photo for On the site already').inputValue(), published[0]);
     assert.equal(await page.getByLabel('Photo for Never on the site').inputValue(), '');
-    assert.ok(await button('Review').isDisabled(), 'An open photo has to be decided on first.');
+    assert.ok(await button('Check what comes along').isDisabled(), 'An open photo has to be decided on first.');
     await shot('guided-photos');
     // Left out by hand stays left out, also when photos chosen for the others show the same.
     await page.getByLabel('Photo for On the site already').selectOption('-');
@@ -88,7 +88,7 @@ try {
     await page.getByLabel('Photo for On the site already').selectOption(published[0]);
     await page.getByLabel('Photo for Never on the site').selectOption('-');
     assert.equal(await rows.locator('nth=0').getAttribute('data-state'), 'skipped');
-    await button('Review').click();
+    await button('Check what comes along').click();
     await button('Create private draft').waitFor();
     const report = page.locator('.sv-review').first();
     for (const text of ['Not on the new page · 2', 'Never on the site', 'Your name', 'Book now', '1 of 2 photos']) assert.ok((await report.innerText()).includes(text), text);
@@ -96,7 +96,7 @@ try {
     // Both pictures are as wide as each other on every screen, in the window and in the comparison: a page
     // drawn smaller would be told apart from the file by its length alone.
     await page.locator('.sv-look-verdict').waitFor();
-    for (const [screen, width] of [['Computer', 1440], ['Tablet', 820], ['Phone', 390]]) {
+    for (const [screen, width] of [['Computer', 1440], ['Tablet', 820], ['Mobile', 390]]) {
         await page.locator('.sv-look-screens').getByRole('button', { name: screen, exact: true }).click();
         const look = await page.locator('.sv-look-pair').evaluate(pair => {
             const sheet = pair.querySelector('.sve-sheet');
@@ -123,12 +123,12 @@ try {
     await local.locator('input[webkitdirectory]').setInputFiles(folder);
     await button('Use in Sunrice').click();
     await button('Import the whole page').click();
-    await local.getByText('of 2 photos were found on this site').waitFor();
+    await local.getByText(/Photos found on this site: \d of 2/).waitFor();
     await page.getByRole('button', { name: /Upload or choose several photos/ }).click();
     await dialog.getByRole('button', { name: /^Select / }).first().click();
     await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
     await dialog.waitFor({ state: 'detached' });
-    await local.getByText('of 2 photos were found on this site').waitFor();
+    await local.getByText(/Photos found on this site: \d of 2/).waitFor();
     assert.ok(await local.evaluate(window => window.matches(':modal')), 'The window of the open website is modal again.');
 
     // The picture of the file: a part as high as the screen, and one that waits for scrolling. And a photo
@@ -139,10 +139,10 @@ try {
     await button('Import HTML').click();
     await button('Import a website folder').click();
     await page.locator('.sv-drop input').setInputFiles(folder);
-    await page.getByText('1 of 1 photos were found on this site').waitFor();
+    await page.getByText('Photos found on this site: 1 of 1').waitFor();
     const lost = url => url.pathname === new URL(published[1].url, site).pathname;
     await page.route(lost, route => route.abort());
-    await button('Review').click();
+    await button('Check what comes along').click();
     const verdict = page.locator('.sv-look-verdict');
     await verdict.getByText('The photo “On the site already” can’t be seen on every screen.').waitFor();
     const picture = await (await page.locator('.sv-look-pair iframe').elementHandle()).contentFrame();
@@ -151,7 +151,7 @@ try {
     await button('Back').click();
     await page.getByText('More options').click();
     await page.getByLabel(/Keep the file’s own CSS/).check();
-    await button('Review').click();
+    await button('Check what comes along').click();
     await verdict.getByText('keeps the file’s own CSS, so it was not compared for you').waitFor();
     assert.equal(await page.getByRole('region', { name: 'Your file and the new page beside each other' }).count(), 1);
 

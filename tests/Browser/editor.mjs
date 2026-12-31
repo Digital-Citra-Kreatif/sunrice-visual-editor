@@ -73,7 +73,7 @@ await step('sign in as the workbench admin', async () => {
 });
 
 await step('reach the editor from the admin sidebar', async () => {
-    await page.getByRole('link', { name: 'Visual editor' }).first().click();
+    await page.getByRole('link', { name: 'Template code (for developers)' }).first().click();
     await page.waitForSelector('.sve-shell');
 });
 
@@ -1342,7 +1342,7 @@ await step('find a page by its title in the command palette, and open the editor
     await page.goto(`${base}/admin`);
     await page.getByRole('button', { name: /Go to/ }).first().click();
     await page.locator('[role=dialog] input[role=combobox]').fill('About');
-    const item = page.locator('[role=dialog] [role=option]', { hasText: 'Edit About in the visual editor' }).first();
+    const item = page.locator('[role=dialog] [role=option]', { hasText: 'Edit About in the template code' }).first();
     await item.waitFor();
     await item.click();
     await page.waitForSelector('.sve-shell');
@@ -1452,7 +1452,7 @@ await step('take a screenshot', async () => {
 
 await step('sign in as the designer, who may change templates and not write code', async () => {
     await signIn('designer@example.com');
-    await page.getByRole('link', { name: 'Visual editor' }).first().click();
+    await page.getByRole('link', { name: 'Template code (for developers)' }).first().click();
     await page.waitForSelector('.sve-template', { state: 'attached' });
     await frame.getByText('Templates you can see').waitFor();
     // The site's build command is not theirs to run.
@@ -1520,7 +1520,7 @@ await step('find nothing, quietly, in the command palette for someone who may no
     page.off('response', answered);
     await page.keyboard.press('Escape');
     if (asked.length !== 2 || asked.some((each) => !each.startsWith('200 '))) throw new Error(`The editor's searches answered: ${asked.join(', ') || 'nothing'}`);
-    if (await page.getByText('in the visual editor').count()) throw new Error('The palette offered the visual editor to someone who may not open it');
+    if (await page.getByText('in the template code').count()) throw new Error('The palette offered the visual editor to someone who may not open it');
 });
 
 await browser.close();

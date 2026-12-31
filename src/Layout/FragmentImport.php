@@ -25,9 +25,27 @@ final class FragmentImport
             && config('sunrice-visual-editor.layout.import') === true;
     }
 
+    /** @param  array{int|null,string}  $part  what the worker found, counted from the top of the page */
+    private static function blocked(array $part): string
+    {
+        $what = match ($part[1]) {
+            'script' => __('a script'),
+            'stylesheet' => __('a stylesheet'),
+            'embed' => __('a drawing or embed'),
+            'form' => __('a form, field or button'),
+            'element' => __('an HTML tag that can’t be used here'),
+            'link' => __('a link with an address that can’t be used'),
+            'code' => __('template code'),
+            // The tag and the attribute, as they stand in the HTML.
+            default => $part[1],
+        };
+
+        return $part[0] === null ? $what : '#'.$part[0].' · '.$what;
+    }
+
     /**
      * @param  array<string,array<string,mixed>>  $images
-     * @return array{tree:list<array<string,mixed>>,warnings:list<string>,count:int}|array{paths:list<string>}
+     * @return array{tree:list<array<string,mixed>>,warnings:list<string>,count:int,general:list<string>}|array{paths:list<string>}
      */
     public function convert(string $html, array $images, bool $discover = false): array
     {
@@ -39,26 +57,33 @@ final class FragmentImport
             $worker->mustRun();
             $result = json_decode($worker->getOutput(), true, flags: JSON_THROW_ON_ERROR);
         } catch (Throwable) {
-            abort(503, 'The bounded parser is unavailable or reached its time or memory limit.');
+            abort(503, __('This HTML took too long to read. Try again, or import it in parts.'));
         }
         if (isset($result['error'])) {
-            $this->invalid($result['error']);
+            [$text, $values] = $result['error'];
+            if (is_array($values['parts'] ?? null)) {
+                $values['parts'] = implode(' • ', array_map(self::blocked(...), $values['parts']));
+            }
+            $this->invalid(__($text, $values));
         }
         if (isset($result['paths'])) {
             if (! $discover || ! $images) {
-                $this->invalid('Map each local image to an available published image field.');
+                $this->invalid(__('Choose a published image of the page for every image.'));
             }
 
             return ['paths' => $result['paths']];
         }
         $this->index = 0;
-        $this->warnings = $result['warnings'];
+        // The worker has no translations: its texts are looked up here.
+        $this->warnings = array_map(static fn (array $note): string => __($note[0], $note[1]), $result['warnings']);
+        // The order of the stylesheets comes last.
+        $general = array_slice($this->warnings, $result['linked'] ? -1 : count($this->warnings));
         if ($result['styled']) {
             $this->container($result['root']);
-            $this->warnings[] = 'Supported styles only. Fluid widths use the preview width. Images are capped at container width and equal columns may shrink. Viewport heights, fonts and default margins can vary. Links are inactive on the canvas.';
+            $this->warnings[] = $general[] = __('Sizes, fonts and spacing can differ a little from the original. Images are never wider than their place. Links don’t work on the canvas.');
             foreach ($result['root']['children'] as $child) {
                 if ($child['tag'] === 'li') {
-                    $this->invalid('Place list items inside a list.');
+                    $this->invalid(__('A list item stands outside a list. Put it in a <ul> or <ol>.'));
                 }
             }
             $tree = array_map(fn ($item) => $this->element($item, $images), $result['root']['children']);
@@ -66,10 +91,10 @@ final class FragmentImport
             $tree = $this->sections($result['root'], $images);
         }
         if (! $tree) {
-            $this->invalid('Add at least one section.');
+            $this->invalid(__('There is nothing in this HTML that can be imported.'));
         }
 
-        return ['tree' => $tree, 'warnings' => $this->warnings, 'count' => $result['count']];
+        return ['tree' => $tree, 'warnings' => $this->warnings, 'count' => $result['count'], 'general' => $general];
     }
 
     /**
@@ -81,7 +106,7 @@ final class FragmentImport
     {
         $tag = $item['tag'];
         if ($tag === 'li' && $item['text'] === '' && ! $item['children']) {
-            $this->invalid('Empty list item.');
+            $this->invalid(__('A list item is empty. Take it out or give it a text.'));
         }
         $base = ['element' => $tag, 'paint' => $item['paint']] + array_intersect_key($item, ['cascade' => true]);
         if (isset($item['attrs']['anchor'])) {
@@ -115,7 +140,7 @@ final class FragmentImport
         }
         if (isset($item['attrs']['shape']) || isset($item['attrs']['menu'])) {
             if ($item['text'] !== '' || $item['children']) {
-                $this->invalid('A shape or menu button has nothing in it.');
+                $this->invalid(__('A shape or menu button has nothing in it.'));
             }
 
             return $base + ['children' => []] + $this->node('fragment');
@@ -124,7 +149,7 @@ final class FragmentImport
         $children = [];
         foreach ($item['children'] as $child) {
             if (in_array($tag, ['ul', 'ol'], true) !== ($child['tag'] === 'li')) {
-                $this->invalid('Lists must contain list items only.');
+                $this->invalid(__('Something other than a list item stands in a list. Put it outside the list.'));
             }
             $children[] = $this->element($child, $images);
         }
@@ -147,19 +172,19 @@ final class FragmentImport
             $tag = $item['tag'];
             $attrs = $item['attrs'];
             if (in_array($tag, ['section', 'main', 'header', 'div'], true)) {
-                $this->warnings[] = "$tag wrapper flattened";
+                $this->warnings[] = __(':part: only what is inside it was taken along', ['part' => "<$tag>"]);
                 array_push($out, ...$this->sections($item, $images));
             } elseif ($tag === 'img') {
                 $field = $attrs['src'] ?? '';
                 if (! isset($images[$field]) || $item['text'] !== '' || $item['children']) {
-                    $this->invalid('Use an available image field name as src. URLs and files cannot be imported.');
+                    $this->invalid(__('An image isn’t on this page. Choose one of the images published here.'));
                 }
                 $extra = [];
                 foreach (['phone', 'tablet'] as $device) {
                     $source = $attrs['data-'.$device] ?? null;
                     if ($source !== null) {
                         if (! isset($images[$source])) {
-                            $this->invalid('Use published image fields for responsive images.');
+                            $this->invalid(__('An image isn’t on this page. Choose one of the images published here.'));
                         }
                         $extra['sources'][$device] = ['field' => $source, 'id' => $images[$source]['id']];
                     }
@@ -176,12 +201,12 @@ final class FragmentImport
                 } else {
                     $this->container($item);
                     $items = $item['children'];
-                    $this->warnings[] = "$tag converted to cards without list markers";
+                    $this->warnings[] = __(':part: the list became cards', ['part' => "<$tag>"]);
                 }
                 $cards = [];
                 foreach ($items as $card) {
                     if ($tag !== 'article' && $card['tag'] !== 'li') {
-                        $this->invalid('Lists must contain only list items.');
+                        $this->invalid(__('Something other than a list item stands in a list. Put it outside the list.'));
                     }
                     if (! $card['children']) {
                         $cards[] = $this->node('card', $this->text($card));
@@ -191,7 +216,7 @@ final class FragmentImport
                     $this->container($card);
                     $parts = $card['children'];
                     if (! $this->heading($parts[0]) || count($parts) > 2 || (isset($parts[1]) && $parts[1]['tag'] !== 'p')) {
-                        $this->invalid('Use a heading and optional paragraph in each card.');
+                        $this->invalid(__('Give each card one heading, and at most one paragraph under it.'));
                     }
                     $cards[] = $this->node('card', $this->text($parts[0]), isset($parts[1]) ? $this->text($parts[1]) : '');
                 }
@@ -201,14 +226,14 @@ final class FragmentImport
             } elseif ($this->heading($item)) {
                 $caption = ($nodes[$i + 1]['tag'] ?? null) === 'p' ? $this->text($nodes[++$i]) : '';
                 if ($tag !== 'h1') {
-                    $this->warnings[] = "$tag converted to an article heading";
+                    $this->warnings[] = __(':part: the heading became an article header', ['part' => "<$tag>"]);
                 }
                 $out[] = $this->node($tag === 'h1' ? 'hero' : 'article-header', $this->text($item), $caption);
             } elseif ($tag === 'p') {
-                $this->warnings[] = 'Standalone paragraph mapped to an article caption';
+                $this->warnings[] = __('A paragraph on its own became the text of an article header');
                 $out[] = $this->node('article-header', '', $this->text($item));
             } else {
-                $this->invalid('Place list items inside a list.');
+                $this->invalid(__('A list item stands outside a list. Put it in a <ul> or <ol>.'));
             }
         }
 
@@ -225,7 +250,7 @@ final class FragmentImport
     private function container(array $node): void
     {
         if ($node['text'] !== '' || ! $node['children']) {
-            $this->invalid('Wrap text in headings or paragraphs and remove empty containers.');
+            $this->invalid(__('Put every text in a heading or a paragraph, and take out empty blocks.'));
         }
     }
 
@@ -233,7 +258,7 @@ final class FragmentImport
     private function text(array $node): string
     {
         if ($node['children'] || $node['text'] === '') {
-            $this->invalid('Use non-empty plain text. Place links on their own line outside paragraphs.');
+            $this->invalid(__('A heading, paragraph or link is empty, or has something else in it. Use only text, and put links on a line of their own.'));
         }
 
         return $node['text'];

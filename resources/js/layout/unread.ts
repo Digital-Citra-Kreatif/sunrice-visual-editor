@@ -1,6 +1,7 @@
 // What the file gets from elsewhere, and is not to be seen in its own HTML and CSS: a stylesheet of another
 // site, or what a script writes. Nothing is fetched and no script runs; their text is only looked through.
 
+import { listed as named, t } from '../lib/i18n.ts';
 import type { Looks } from './measure';
 
 /** Why the picture of the file isn't the page visitors know. `far`: it can’t be judged by that picture. */
@@ -19,15 +20,16 @@ const tidy = (text: string | null | undefined) => (text ?? '').replace(/\s+/g, '
 export function naming(address: string): string {
     const [, host = '', path = ''] = /^(?:https?:)?\/\/([^/?#]+)([^?#]*)/i.exec(address.trim()) ?? [];
     const file = path.split('/').filter(Boolean).pop() ?? '';
-    return file.includes('.') ? '“' + file.slice(0, 60) + '” of ' + host.slice(0, 60) : '“' + (host + path).slice(0, 80) + '”';
+    return file.includes('.') ? t('“:file” of :site', { file: file.slice(0, 60), site: host.slice(0, 60) }) : '“' + (host + path).slice(0, 80) + '”';
 }
-const listed = (names: string[]) => { const all = [...new Set(names)]; return all.length > 3 ? all.slice(0, 2).join(', ') + ' and ' + (all.length - 2) + ' more' : all.length > 1 ? all.slice(0, -1).join(', ') + ' and ' + all.at(-1) : all[0]; };
+const listed = (names: string[]) => { const all = [...new Set(names)]; return all.length > 3 ? all.slice(0, 2).join(', ') + ' ' + t('and :count more', { count: all.length - 2 }) : named(all); };
 
 export function elsewhere(sheets: string[]): Unread[] {
     const some = sheets.filter(sheet => extras.test(sheet)), most = sheets.filter(sheet => !extras.test(sheet));
     return [
-        ...(most.length ? [{ far: true, why: 'Your file takes its look from ' + listed(most.map(naming)) + '. Nothing is fetched from other sites, so that look is missing. Save ' + (most.length > 1 ? 'those stylesheets' : 'that stylesheet') + ' in the folder, link to it in index.html, and choose the folder again.' }] : []),
-        ...(some.length ? [{ far: false, why: 'Icons or movement come from ' + listed(some.map(naming)) + ', which is not fetched. Compare them with the real website.' }] : []),
+        ...(most.length ? [{ far: true, why: most.length > 1 ? t('Your file takes its look from :files. Nothing is fetched from other sites, so that look is missing. Save those stylesheets in the folder, link to it in index.html, and choose the folder again.', { files: listed(most.map(naming)) })
+            : t('Your file takes its look from :files. Nothing is fetched from other sites, so that look is missing. Save that stylesheet in the folder, link to it in index.html, and choose the folder again.', { files: listed(most.map(naming)) }) }] : []),
+        ...(some.length ? [{ far: false, why: t('Icons or movement come from :files, which is not fetched. Compare them with the real website.', { files: listed(some.map(naming)) }) }] : []),
     ];
 }
 
@@ -40,8 +42,8 @@ export function classless(root: ParentNode, styles: string[], renamed: ReadonlyM
 }
 export function dressedByScript(scripts: string[]): Unread {
     const from = scripts.filter(script => remote.test(script));
-    return { far: true, why: 'Most of the look of your file is in none of its stylesheets. ' + (from.length ? 'It comes from a script, such as ' + naming(from.find(script => /css|tailwind|uno|twind/i.test(script)) ?? from[0]) + ', and scripts don’t run here' : 'It comes from a script or from a stylesheet that is not linked')
-        + '. Save the finished stylesheet in the folder, link to it in index.html, and choose the folder again.' };
+    return { far: true, why: t('Most of the look of your file is in none of its stylesheets.') + ' ' + (from.length ? t('It comes from a script, such as :file, and scripts don’t run here.', { file: naming(from.find(script => /css|tailwind|uno|twind/i.test(script)) ?? from[0]) }) : t('It comes from a script or from a stylesheet that is not linked.'))
+        + ' ' + t('Save the finished stylesheet in the folder, link to it in index.html, and choose the folder again.') };
 }
 
 const boxes = 'div,ul,ol,main,section,article,aside,nav,header,footer,tbody,table';
@@ -272,17 +274,19 @@ export function filled(empty: Slot[], added: string[], names: string[], looks: (
     const waiting = empty.map(slot => ({ ...slot, at: slot.el.localName.includes('-') ? slot.el.parentElement : slot.el })).filter(({ at, kind }) => !at || (bare?.has(at) || looks(at)?.some(look => look && !look.loose && look.width > 200) || kind === 'few' && [at, at.parentElement!].some(own => looks(own)?.some(Boolean))) && !loose(at, looks));
     if (!waiting.length && !added.length) return;
     const where = (el: Element) => tidy(el.closest('section,article')?.querySelector('h1,h2,h3')?.textContent).slice(0, 48);
-    const parts = (kind?: Slot['kind']) => { const some = waiting.filter(slot => slot.kind === kind); return { n: some.length, at: some.length ? listed(some.map(({ el, name }) => where(el) ? 'in “' + where(el) + '”' : (kind ? 'in ' : '') + '“' + name + '”')) : '' }; };
+    const parts = (kind?: Slot['kind']) => { const some = waiting.filter(slot => slot.kind === kind); return { n: some.length, at: some.length ? listed(some.map(({ el, name }) => where(el) ? t('in “:part”', { part: where(el) }) : kind ? t('in “:part”', { part: name }) : '“' + name + '”')) : '' }; };
     const [gaps, few, more] = [parts(), parts('few'), parts('more')];
     const own = names.filter(name => !remote.test(name)).map(name => '“' + name.split('?')[0].slice(0, 60) + '”');
     // What only shows after a press, or lies over a picture as the pins of a map do, is a loss, but not the page.
     const small = !added.length && waiting.every(({ el, sure, kind, soft }) => !sure || kind || soft || el.closest('[hidden]') || Array.from(el.parentElement?.children ?? []).some(near => near !== el && near.matches('canvas,img,picture,video')));
-    return { far: !small, why: 'A script' + (own.length ? ' (' + listed(own) + ')' : '') + (added.length || waiting.some(({ sure }) => sure) ? ' writes ' : ' may write ') + [
-        ...(added.length ? ['the ' + listed(added) + ' of this page'] : []),
-        ...(gaps.n ? [(gaps.n === 1 ? 'one part' : gaps.n + ' parts') + ' that ' + (gaps.n === 1 ? 'is' : 'are') + ' empty in the file: ' + gaps.at] : []),
-        ...(few.n ? [(few.n === 1 ? 'a number or a word' : few.n + ' numbers or words') + ' ' + few.at] : []),
-        ...(more.n ? ['something more ' + more.at] : []),
-    ].join(', and ') + '. Scripts don’t run here, so that is missing, and not counted. Open the page in a browser, save it as a complete page, and import that as index.html.' };
+    const script = own.length ? t('A script (:files)', { files: listed(own) }) : t('A script'), written = [
+        ...(added.length ? [t('the :parts of this page', { parts: listed(added) })] : []),
+        ...(gaps.n ? [gaps.n === 1 ? t('one part that is empty in the file: :where', { where: gaps.at }) : t(':count parts that are empty in the file: :where', { count: gaps.n, where: gaps.at })] : []),
+        ...(few.n ? [few.n === 1 ? t('a number or a word :where', { where: few.at }) : t(':count numbers or words :where', { count: few.n, where: few.at })] : []),
+        ...(more.n ? [t('something more :where', { where: more.at })] : []),
+    ].join(t(', and '));
+    return { far: !small, why: (added.length || waiting.some(({ sure }) => sure) ? t(':script writes :parts.', { script, parts: written }) : t(':script may write :parts.', { script, parts: written }))
+        + ' ' + t('Scripts don’t run here, so that is missing, and not counted. Open the page in a browser, save it as a complete page, and import that as index.html.') };
 }
 function loose(el: Element, looks: (el: Element) => Looks | undefined): boolean {
     for (let at: Element | null = el; at; at = at.parentElement) {

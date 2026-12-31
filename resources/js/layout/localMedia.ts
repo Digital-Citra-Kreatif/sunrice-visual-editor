@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n.ts';
 // Only the parent may ask Sunrice for media. Drafts carry IDs and content
 // fingerprints, never a fetch destination, credentials or image bytes.
 export type Item = {
@@ -12,7 +13,7 @@ export type Item = {
 };
 type Listing = { items: Item[]; folders?: { id: number; name: string }[]; nextPage?: number | null };
 const maximum = 2000000;
-const unavailable = 'Choose an available local PNG, JPEG or WebP up to 2 MB.';
+const unavailable = t('This image can’t be used. Choose a PNG, JPEG or WebP of up to 2 MB.');
 export function allowed(item: Item, origin: string) {
     if (
         !item ||
@@ -50,7 +51,7 @@ export async function listMedia(picker: string, params: Record<string, string>, 
         cache: 'no-store',
         headers: { Accept: 'application/json' },
     });
-    if (!res.ok) throw Error('Media Library unavailable. Check your access.');
+    if (!res.ok) throw Error(t('The media library could not be opened. Try again, or ask an administrator for access.'));
     const data: Listing = await res.json();
     if (!Array.isArray(data.items) || data.items.length > 30) throw Error(unavailable);
     return { ...data, items: data.items.filter((i) => allowed(i, location.origin)) };
@@ -136,7 +137,7 @@ export function photoPaths(images: Photos) {
 export function mediaIds(images: Photos) {
     if (!images || typeof images !== 'object' || Object.keys(images).length > 500) throw Error(unavailable);
     const keys = new Set(photoPaths(images).filter((p) => p.startsWith('@cms/')));
-    if (keys.size > 8) throw Error('Use up to eight different library images.');
+    if (keys.size > 8) throw Error(t('Choose up to 8 different images from the media library.'));
     return Array.from(keys, (path) => {
         const match = /^@cms\/([1-9]\d{0,14})\/[a-f0-9]{64}$/.exec(path);
         if (!match) throw Error(unavailable);

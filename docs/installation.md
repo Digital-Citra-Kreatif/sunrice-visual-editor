@@ -82,13 +82,13 @@ The permissions exist only where the editor is on, so run the second
 command there: on a staging copy, after setting
 `SUNRICE_VISUAL_EDITOR=true`.
 
-**Visual editor** now appears in the panel's sidebar, under *Structure*,
+**Template code (for developers)** now appears in the panel's sidebar, under *Structure*,
 for Super Admins and for anyone given one of its permissions. It is also
 at `/admin/visual-editor` (`/admin` being the panel's path), and
 `/admin/visual-editor?url=/about` opens it on that page. An entry's page
-in the admin has **Edit with Visual Editor** in its ⋮ menu, while the
+in the admin has **Template code (for developers)** in its ⋮ menu, while the
 entry is live, and the panel's command palette (Cmd/Ctrl+K) finds the
-site's pages by title: **Edit About in the visual editor** opens the
+site's pages by title: **Edit About in the template code** opens the
 editor on that page.
 
 ## Where it is on
@@ -120,20 +120,20 @@ these in **Roles**, under *Visual editor*:
 
 | Permission | Lets someone |
 | --- | --- |
-| Open the visual editor | look at the page, its templates, their layers and code |
-| Change templates and styles in the visual editor | move, copy and delete in the tree, write the custom CSS, without writing code |
-| Edit template code in the visual editor | write Blade and PHP |
+| Open the template code (for developers) | look at the page, its templates, their layers and code |
+| Change templates and styles in the template code (for developers) | move, copy and delete in the tree, write the custom CSS, without writing code |
+| Write code in the template code (for developers) | write Blade and PHP |
 
 Each includes the ones above it. [Permissions](permissions.md) says exactly
 where the line between the last two is.
 
-A fourth stands apart from those: **Run the site's build command from the
-visual editor**. It does nothing until a [build command](#settings) is
+A fourth stands apart from those: **Run the site’s build command from the
+template code (for developers)**. It does nothing until a [build command](#settings) is
 set, and none of the three above includes it.
 
 Three more are for [page layouts](safe-layout-publishing.md), and include
-nothing of the above: **Save private layout drafts**, **Review requested
-layout revisions** and **Activate and restore approved layout releases**.
+nothing of the above: **Design page layouts as private drafts**, **Review and
+approve page layouts** and **Publish approved page layouts and put earlier versions back**.
 They count only for the people named in a page's settings.
 
 ## Settings

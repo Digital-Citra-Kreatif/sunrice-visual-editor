@@ -51,7 +51,7 @@ function environment() {
         setTimeout: () => 0, clearTimeout() {}, confirm: () => true,
     };
     globalThis.document = { cookie: '', visibilityState: 'visible', addEventListener() {}, removeEventListener() {} };
-    globalThis.Sunrice = { adminUrl: (path) => '/admin/' + (path ?? '') };
+    globalThis.Sunrice = { adminUrl: (path) => '/admin/' + (path ?? ''), t: (text) => text };
     const files = { 'a.blade.php': template('a.blade.php', 'original', 'a1'), 'b.blade.php': template('b.blade.php', 'other', 'b1') };
     const requests = [];
     const fieldRequests = [];

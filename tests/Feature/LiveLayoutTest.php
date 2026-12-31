@@ -117,7 +117,7 @@ it('refuses a page with frames of two editions, and leaves what is there as it i
 
     // Sent by hand: no screen makes such a page.
     foreach ([[3, 2], [2, 3], [3, null, 2]] as $editions) {
-        $save(array_map(fn (?int $edition): array => $frame($edition, 'Text'), $editions))->assertUnprocessable()->assertJsonPath('message', SaveLayoutDraft::MIXED);
+        $save(array_map(fn (?int $edition): array => $frame($edition, 'Text'), $editions))->assertUnprocessable()->assertJsonPath('message', SaveLayoutDraft::mixed());
     }
     // More frames of one edition are fine, and one from before there were editions beside them.
     $older = $save([$frame(2, 'Second edition'), $frame(null, 'Before editions'), $frame(2, 'Once more')])->assertOk()->json('revision');
@@ -136,7 +136,7 @@ it('refuses a page with frames of two editions, and leaves what is there as it i
     $mixed = json_encode([$newer['tree'][0], $frame(2, 'Over it')]);
     DB::table('sve_layout_revisions')->where('id', $back)->update(['tree' => $mixed, 'digest' => hash('sha256', $mixed)]);
     $this->getJson($this->getJson($this->url.'/preview-link?compact=1&revision='.$back)->assertOk()->json('url'))->assertOk()->assertJsonPath('publishable', false);
-    $this->postJson($this->url.'/review', ['revision' => $back])->assertUnprocessable()->assertJsonPath('message', SaveLayoutDraft::MIXED);
+    $this->postJson($this->url.'/review', ['revision' => $back])->assertUnprocessable()->assertJsonPath('message', SaveLayoutDraft::mixed());
     // One that was published by hand before stays as visitors know it.
     $live = DB::table('sve_layout_revisions')->where('id', $older['id']);
     $before = $live->first(['tree', 'digest']);
@@ -149,7 +149,7 @@ it('refuses a page with frames of two editions, and leaves what is there as it i
 
     // The import says it before a draft is made.
     $this->call('POST', $this->url.'/import', [], [], [], ['CONTENT_TYPE' => 'text/plain', 'HTTP_ACCEPT' => 'application/json'], '<div data-edition="3"><p>One</p></div><div data-edition="2"><p>Two</p></div>')
-        ->assertUnprocessable()->assertJsonPath('message', SaveLayoutDraft::MIXED);
+        ->assertUnprocessable()->assertJsonPath('message', SaveLayoutDraft::mixed());
     app()->detectEnvironment(fn (): string => 'testing');
 });
 

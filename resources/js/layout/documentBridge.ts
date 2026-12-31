@@ -7,6 +7,7 @@ function bridge() {
         const port = event.ports[0];
         // The panel's colour for a line on the page: this frame can't read it itself.
         const mark = String(event.data.mark);
+        const label = String(event.data.label);
         const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_COMMENT);
         const nodes = new Map<Node, number>();
         const blocks = new Map<number, Node>();
@@ -38,7 +39,7 @@ function bridge() {
             field.contentEditable = 'plaintext-only';
             if (field.contentEditable !== 'plaintext-only') return;
             field.setAttribute('role', 'textbox');
-            field.setAttribute('aria-label', 'Edit website text');
+            field.setAttribute('aria-label', label);
             field.spellcheck = false;
             const single = !node.parentElement.childElementCount && node.parentElement.childNodes.length === 2;
             field.style.cssText =

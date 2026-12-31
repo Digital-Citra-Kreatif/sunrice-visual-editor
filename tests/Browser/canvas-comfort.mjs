@@ -41,14 +41,14 @@ try {
     const reach = bar.getByLabel('Changes count for');
     assert.equal(await reach.locator('option:checked').innerText(), 'Desktop only');
     await color('#aa0000');
-    await button('Phone').click();
+    await button('Mobile').click();
     assert.equal(await css('color'), 'rgb(34, 51, 68)');
     await button('Desktop').click();
     await reach.selectOption('all');
-    assert.equal(await page.getByRole('complementary', { name: 'Inspector' }).getByLabel('Change it on').inputValue(), 'all', 'The side panel follows.');
+    assert.equal(await page.getByRole('complementary', { name: 'Settings of the selected layer' }).getByLabel('Change it on').inputValue(), 'all', 'The side panel follows.');
     await color('#0000aa');
     assert.equal(await css('color'), 'rgb(0, 0, 170)');
-    await button('Phone').click();
+    await button('Mobile').click();
     assert.equal(await css('color'), 'rgb(0, 0, 170)');
     await button('Desktop').click();
 
@@ -77,7 +77,7 @@ try {
         await page.setViewportSize({ width, height });
         const stage = await page.locator('.sv-stage').boundingBox();
         assert.ok(stage.height >= room && stage.width === width, `${width} × ${height}: ${stage.height} px of canvas`);
-        const inspector = page.getByRole('complementary', { name: 'Inspector' });
+        const inspector = page.getByRole('complementary', { name: 'Settings of the selected layer' });
         assert.equal(await inspector.count(), 0, 'The side panel waits to be asked for.');
         await button('Settings').click();
         await inspector.getByLabel('Change it on').waitFor();
@@ -102,7 +102,7 @@ try {
     await color('#aa00aa');
     await page.getByText('You are signed out. Your work is still here').waitFor();
     await context.addCookies(cookies);
-    await button('Retry save').click();
+    await button('Try saving again').click();
     await page.getByText('Draft saved').first().waitFor();
     assert.equal(await css('color'), 'rgb(170, 0, 170)');
 

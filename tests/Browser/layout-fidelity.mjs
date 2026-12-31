@@ -71,11 +71,11 @@ try {
                 const picker = page.locator('.sv-import input[accept=".css"]');
                 await picker.setInputFiles([file,file]);
                 await paste(html,422);
-                await page.getByText(/Ambiguous filename/).waitFor();
+                await page.getByText(/Two files are called/).waitFor();
                 await shot('ambiguous-css');
                 await picker.setInputFiles({ ...file, buffer:Buffer.from('p{background:url(https://invalid.example/x)}') });
                 await paste(html,422);
-                await page.getByText(/remove unsafe CSS/).waitFor();
+                await page.getByText(/take out url\(\)/).waitFor();
                 await shot('blocked-css');
             }
             await page.locator('.sv-import input[accept=".css"]').setInputFiles(files);
@@ -177,7 +177,7 @@ try {
             await page.keyboard.press('Enter');
             await stage.locator('h1').click();
             await page.getByLabel('Change it on').selectOption('all');
-            await page.getByLabel('Inspector', { exact: true }).getByLabel('Text color',{exact:true}).fill('#bc3679');
+            await page.getByLabel('Settings of the selected layer', { exact: true }).getByLabel('Text color',{exact:true}).fill('#bc3679');
             await stage.locator('img').click();
             const saving=page.waitForResponse(r=>r.url().endsWith('/layout/save'));
             await page.locator('.sve-layout-picker').getByRole('button',{name:/cover/}).first().click();
@@ -197,7 +197,7 @@ try {
             if (responsive) {
                 await other.getByLabel('Preview width').selectOption('390');
                 await stale.click();
-                await other.getByLabel('font-size · px').fill('29');
+                await other.getByLabel('Font size · px', { exact: true }).fill('29');
             }
             await other.getByRole('button',{name:'Save as private copy'}).click();
             await other.waitForURL(url=>url.href!==page.url() && url.searchParams.get('copy')?.startsWith('f5ed1700-'));
@@ -217,7 +217,7 @@ try {
                 await stage.locator('h1').click();
                 for (let i=0;i<5;i++) {
                     const saved = page.waitForResponse(r=>r.url().endsWith('/layout/save'));
-                    await page.getByLabel('Inspector', { exact: true }).getByLabel('Text color',{exact:true}).fill('#12345'+i);
+                    await page.getByLabel('Settings of the selected layer', { exact: true }).getByLabel('Text color',{exact:true}).fill('#12345'+i);
                     const result = await saved;
                     assert.equal(result.status(),200);
                     await result.finished();

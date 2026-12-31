@@ -26,11 +26,11 @@ final class PreviewReceipt
         try {
             $data = json_decode(Crypt::decryptString($receipt), true, flags: JSON_THROW_ON_ERROR);
         } catch (DecryptException|\JsonException) {
-            abort(409, 'Refresh the proposed preview before approving.');
+            abort(409, __('The page changed since you looked at it, or that was too long ago. Refresh the previews before you approve.'));
         }
         abort_unless(is_array($data) && ($data['scope'] ?? null) === $scope->key() && ($data['actor'] ?? null) === $actor
             && ($data['revision'] ?? null) === $revision && ($data['epoch'] ?? null) === $epoch
             && ($data['fingerprint'] ?? null) === $fingerprint && ($data['expires'] ?? 0) > now()->timestamp,
-            409, 'The proposed preview expired or its dependencies changed. Refresh the comparison before approving.');
+            409, __('The page changed since you looked at it, or that was too long ago. Refresh the previews before you approve.'));
     }
 }

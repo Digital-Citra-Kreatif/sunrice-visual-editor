@@ -77,7 +77,7 @@ test('publishing over a newer page says whether this one is an older file or was
 });
 
 test('the change summary names layers in words and never prints stored data', () => {
-    assert.deepEqual(changes([], [node('x', { type: 'cta' })]), ['Added Call to action']);
+    assert.deepEqual(changes([], [node('x', { type: 'cta' })]), ['Added: Call to action']);
     const [line] = changes([node('x', { title: 'Seeds' })], [node('x', { title: 'Seeds', styles: { phone: { spacing: 'compact' } } })]);
     assert.match(line, /^Seeds · .* changed$/);
     assert.match(changes([node('x', { title: 'Seeds' })], [node('x', { title: 'Seeds', spacing: 'roomy' })])[0], /changed from “normal” to “roomy”/);

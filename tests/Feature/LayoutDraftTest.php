@@ -685,7 +685,7 @@ it('requires a fresh scoped review and creates an independent private workspace 
     $send(str_repeat('<p>x</p>', 500))->assertOk()->assertJsonPath('count', 1000);
     $send(str_repeat('<div>', 18).'<p>x</p>'.str_repeat('</div>', 18))->assertOk();
     $blocked = $send('<form/><p style="color:red" onclick="run()">No</p>')->assertUnprocessable();
-    expect($blocked->json('message'))->toContain('forms or controls', 'event handler')->not->toContain('run()', 'color:red');
+    expect($blocked->json('message'))->toContain('#1 · a form, field or button', '#2 · p onclick')->not->toContain('run()', 'color:red');
     foreach (['<a href="//bad">Go</a>', '<img src="cover">', '<p style="background:url(https://outside)">Hi</p>', str_repeat('<p>x</p>', 501), str_repeat('<div>', 20).'<p>x</p>'.str_repeat('</div>', 20)] as $bad) {
         $send($bad)->assertStatus(422);
     }
@@ -736,7 +736,7 @@ it('keeps typed nested presentations local and revalidates them on every write',
         ->assertJsonPath('tree.0.paint.font-weight', ['number', 700]);
     $html = '<main style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));padding:clamp(10px,4vw,32px);position:fixed"><article style="border:1px solid #abc"><h2 style="font-size:38px;color:#112233">Seeds</h2><p style="margin:0 auto">A &amp; B</p></article></main>';
     $report = $send($html)->assertOk()->assertJsonPath('tree.0.paint.grid-template-columns', ['fit', 300])->assertJsonPath('tree.0.children.0.children.0.paint.color', ['hex', '112233'])->json();
-    expect($report['warnings'][0])->toContain('position omitted');
+    expect($report['warnings'][0])->toContain('position can’t be used here and was left out');
     $workspace = $send($html, $report['ticket'])->assertOk()->json('workspace');
     $revision = DB::table('sve_layout_revisions')->first();
     expect($revision->tree)->not->toContain('position', '<main', 'clamp(', 'display:grid');
@@ -784,9 +784,9 @@ it('binds selected CSS bytes to the review and persists only typed matching rule
     $send(str_replace('b.css', 'a.css', $body))->assertUnprocessable();
     $send(str_replace('a.css', 'https://evil.invalid/a.css', $body))->assertUnprocessable();
     $review = $send($body)->assertOk()->json();
-    expect($review['warnings'][0])->toContain('selector omitted');
-    expect($review['warnings'][1])->toContain('selector list omitted');
-    expect($review['warnings'][2])->toContain('media condition omitted');
+    expect($review['warnings'][0])->toContain('b.css: a rule can’t be used here and was left out');
+    expect($review['warnings'][1])->toContain('a rule can’t be used here and was left out');
+    expect($review['warnings'][2])->toContain('left out');
     $p = $review['tree'][0]['children'][0]['children'][0];
     expect($p['cascade'])->toBe([[0, null, ['color' => ['hex', '000000']]], [0, null, ['color' => ['hex', 'ff0000']]], [600, 800, ['padding' => ['px', 20]]], [0, null, ['color' => ['hex', '123']]]]);
     $send(str_replace('black', 'green', $body), $review['ticket'])->assertConflict();
@@ -1490,7 +1490,7 @@ it('keeps contact and web links from an import, and opens other sites safely', f
         ->and(substr_count($page, '>Later</a>'))->toBe(1)
         ->and($page)->not->toContain('href=""');
     foreach (['javascript:alert(1)', 'java&#9;script:alert(1)', 'data:text/html,x', 'http://example.com', 'https://user@example.com', 'mailto:a@b.example?cc=c@d.example', '//example.com'] as $bad) {
-        expect(fn () => $parser->convert('<a href="'.$bad.'">Go</a>', []))->toThrow(ValidationException::class, 'unsupported link');
+        expect(fn () => $parser->convert('<a href="'.$bad.'">Go</a>', []))->toThrow(ValidationException::class, 'a link with an address that can’t be used');
     }
 });
 
@@ -1969,15 +1969,15 @@ it('has one way in: the canvas for the page\'s designers, the template code for 
     };
     $code = layoutUser('code@example.com', Access::OPEN, Access::EDIT, Access::CODE);
     expect($links($this->designer))->toBe(['Visual editor visual-editor-layout'])
-        ->and($links($code))->toBe(['Visual editor visual-editor']);
+        ->and($links($code))->toBe(['Template code (for developers) visual-editor']);
     $this->designer->givePermissionTo(Access::CODE);
-    expect($links($this->designer->fresh()))->toBe(['Visual editor visual-editor-layout', 'Template code visual-editor-templates']);
+    expect($links($this->designer->fresh()))->toBe(['Visual editor visual-editor-layout', 'Template code (for developers) visual-editor-templates']);
     // Also for someone whose page isn't the first.
     $second = layoutUser('second@example.com', Access::OPEN, Access::DRAFT);
-    expect($links($second))->toBe(['Visual editor visual-editor']);
+    expect($links($second))->toBe(['Template code (for developers) visual-editor']);
     config(['sunrice-visual-editor.layout.pages' => [['path' => '/second', 'designers' => [(string) $second->id]]]]);
     // Who may open the template editor always finds it, also when the canvas has nothing to show.
-    expect($links($second))->toBe(['Visual editor visual-editor-layout', 'Template code visual-editor-templates']);
+    expect($links($second))->toBe(['Visual editor visual-editor-layout', 'Template code (for developers) visual-editor-templates']);
 });
 
 it('shows a page, not JSON, to someone who opens the canvas without access', function () {
@@ -2023,7 +2023,7 @@ it('hides a link only where the import marked it as one that skips to the conten
     foreach ([['children', 0, 'skip', 1], ['children', 1, 'skip', true]] as [$list, $n, $key, $value]) {
         $forged = $tree;
         $forged[0][$list][$n][$key] = $value;
-        expect(fn () => $registry($forged))->toThrow(ValidationException::class, 'Only a link can skip');
+        expect(fn () => $registry($forged))->toThrow(ValidationException::class, 'This page has a part that can’t be saved');
     }
 });
 

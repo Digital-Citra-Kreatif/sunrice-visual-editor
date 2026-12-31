@@ -10,6 +10,7 @@ import { DocumentTransfer, type Destination } from './DocumentTransfer';
 import { descendants } from './model';
 import { useEffect, useRef, useState } from 'react';
 import { localPage, type LocalPage } from './localDocument';
+import { t } from '../lib/i18n.ts';
 
 function DocumentEditor({
     doc,
@@ -94,7 +95,7 @@ function DocumentEditor({
             change(false);
             return true;
         } catch {
-            fail('Check the text length before previewing.');
+            fail(t('Check the text length before previewing.'));
         }
     }
     async function saveCMS(next: string[], appearance: LocalDesign) {
@@ -102,7 +103,7 @@ function DocumentEditor({
         fail('');
         pending(true);
         setWriting(true);
-        report('Saving private draft…');
+        report(t('Saving private draft…'));
         try {
             const result = await canvasRequest(endpoint, doc, { base: revision, values: next, design: appearance });
             remember(result.revision);
@@ -111,7 +112,7 @@ function DocumentEditor({
                 setValues(next);
                 setDesign(appearance);
             }
-            report('Private draft saved in Sunrice.');
+            report(t('Private draft saved in Sunrice.'));
         } catch (e) {
             report('');
             fail(draftError(e));
@@ -128,18 +129,18 @@ function DocumentEditor({
             if (project) {
                 if (
                     !confirm(
-                        'Remove the stored files? You will need the original folder to reopen your edits. The private draft will be kept.',
+                        t('Remove the stored files? You will need the original folder to reopen your edits. The private draft will be kept.'),
                     )
                 )
                     return;
                 await removeProject(endpoint, project);
                 setProject(undefined);
-                report('Stored files removed. The private draft is unchanged.');
+                report(t('Stored files removed. The private draft is unchanged.'));
             } else if (revision) {
-                report('Storing project files…');
+                report(t('Storing project files…'));
                 const result = await storeProject(endpoint, doc, revision, name.trim());
                 setProject(result.revision);
-                report('Project files saved. Open them again with Open a saved website.');
+                report(t('Project files saved. Open them again with Open a saved website.'));
             }
         } catch (e) {
             report('');
@@ -161,14 +162,14 @@ function DocumentEditor({
             (!resume &&
                 !confirm(
                     previous
-                        ? 'Replace your preview with this revision? Save to CMS to make it current.'
-                        : 'Replace this preview with your private CMS draft and reload any library images?',
+                        ? t('Replace your preview with this revision? Save to CMS to make it current.')
+                        : t('Replace this preview with your private CMS draft and reload any library images?'),
                 ))
         )
             return;
         fail('');
         pending(true);
-        report('Loading private draft…');
+        report(t('Loading private draft…'));
         try {
             const { revision, draft } = await canvasRequest(endpoint, doc, undefined, previous);
             if (!draft || draft.version !== 4) throw Error();
@@ -183,8 +184,8 @@ function DocumentEditor({
             showVersions(undefined);
             report(
                 previous
-                    ? 'Previous version loaded in preview. Save to CMS to make it current.'
-                    : 'Private draft loaded.',
+                    ? t('Previous version loaded in preview. Save to CMS to make it current.')
+                    : t('Private draft loaded.'),
             );
         } catch (e) {
             report('');
@@ -207,7 +208,7 @@ function DocumentEditor({
             const restored = data.version >= 2 ? data.design : blankDesign();
             await restoreDesign(data.values, restored, false);
         } catch {
-            fail('Choose a draft for this index.html with available, unchanged images and valid styles.');
+            fail(t('Choose a draft for this index.html with available, unchanged images and valid styles.'));
         } finally {
             pending(false);
         }
@@ -217,7 +218,7 @@ function DocumentEditor({
         const picker = destination.inline.mediaPicker;
         const additions = new Map<string, string>();
         if (refs.length) {
-            if (!picker || (!fromCMS && !confirm('Reload ' + refs.length + ' image(s) from this CMS Media Library?')))
+            if (!picker || (!fromCMS && !confirm(t('Load :count images again from the media library?', { count: refs.length }))))
                 throw Error();
             const signal = AbortSignal.timeout(30000);
             for (const { path, id } of refs) {
@@ -311,20 +312,20 @@ function DocumentEditor({
                                 pending(true);
                                 fail('');
                             } catch {
-                                fail('Direct editing unavailable. Use the text panel.');
+                                fail(t('The page can’t be edited directly here. Use the list of texts.'));
                             }
                         }}
                     >
-                        Edit on page
+                        {t('Edit on page')}
                     </button>
                     <button
                         disabled={locked || dirty || active < 0 || !values[active]?.trim()}
                         onClick={() => send(true)}
                     >
-                        Use in Sunrice
+                        {t('Use in Sunrice')}
                     </button>
                     <select
-                        aria-label="Document width"
+                        aria-label={t('Document width')}
                         value={size}
                         onChange={(e) => {
                             const width = +e.target.value;
@@ -336,12 +337,12 @@ function DocumentEditor({
                             resize(width);
                         }}
                     >
-                        <option value="1440">Desktop · 1440</option>
-                        <option value="768">Tablet · 768</option>
-                        <option value="390">Phone · 390</option>
+                        <option value="1440">{t('Desktop · 1440')}</option>
+                        <option value="768">{t('Tablet · 768')}</option>
+                        <option value="390">{t('Mobile · 390')}</option>
                     </select>
                     <label>
-                        Restore draft{' '}
+                        {t('Restore draft')}{' '}
                         <input
                             type="file"
                             accept=".json"
@@ -353,31 +354,31 @@ function DocumentEditor({
                         />
                     </label>
                     <button className="sv-primary" disabled={dirty} onClick={save}>
-                        Download local draft
+                        {t('Download local draft')}
                     </button>
                     {endpoint && (
                         <>
                             {project ? (
-                                <button onClick={() => void filesAction()}>Remove stored files</button>
+                                <button onClick={() => void filesAction()}>{t('Remove stored files')}</button>
                             ) : (
                                 <>
                                     <button
                                         disabled={!revision || dirty}
-                                        title="Save your draft first"
+                                        title={t('Save your draft first')}
                                         onClick={() => review.current?.showModal()}
                                     >
-                                        Store project files
+                                        {t('Store project files')}
                                     </button>
                                     <dialog
                                         ref={review}
-                                        aria-label="Store project files"
+                                        aria-label={t('Store project files')}
                                         className="sv-library"
                                         onClose={(e) => e.stopPropagation()}
                                         onCancel={(e) => e.stopPropagation()}
                                     >
-                                        <h3>Keep a private copy in space {space + 1}</h3>
+                                        <h3>{t('Keep a private copy in space :number', { number: space + 1 })}</h3>
                                         <label>
-                                            Project name{' '}
+                                            {t('Project name')}{' '}
                                             <input
                                                 value={name}
                                                 maxLength={60}
@@ -385,11 +386,10 @@ function DocumentEditor({
                                             />
                                         </label>
                                         <p>
-                                            Includes original HTML, inline code, CSS, fonts and images, even unused
-                                            assets. Check for confidential files. Scripts stay disabled.
+                                            {t('Includes original HTML, inline code, CSS, fonts and images, even unused assets. Check for confidential files. Scripts stay disabled.')}
                                         </p>
                                         <p>
-                                            {doc.files.size} files · {Math.ceil(total / 1000)} KB of 4000 KB
+                                            {t(':count files · :size KB of 4000 KB', { count: doc.files.size, size: Math.ceil(total / 1000) })}
                                         </p>
                                         <ul style={{ maxHeight: '35vh', overflow: 'auto' }}>
                                             {Array.from(doc.files.keys())
@@ -398,9 +398,9 @@ function DocumentEditor({
                                                     <li key={name}>{name}</li>
                                                 ))}
                                         </ul>
-                                        {total > 4000000 && <p>Use a smaller project or keep your folder locally.</p>}
+                                        {total > 4000000 && <p>{t('Use a smaller project or keep your folder locally.')}</p>}
                                         <div className="sv-row">
-                                            <button onClick={() => review.current?.close()}>Cancel</button>
+                                            <button onClick={() => review.current?.close()}>{t('Cancel')}</button>
                                             <button
                                                 className="sv-primary"
                                                 disabled={total > 4000000 || !name.trim()}
@@ -409,7 +409,7 @@ function DocumentEditor({
                                                     void filesAction();
                                                 }}
                                             >
-                                                Store private copy
+                                                {t('Store private copy')}
                                             </button>
                                         </div>
                                     </dialog>
@@ -417,18 +417,18 @@ function DocumentEditor({
                             )}
                             {revision && (
                                 <button disabled={dirty} onClick={() => void history()}>
-                                    History
+                                    {t('History')}
                                 </button>
                             )}
                             <button disabled={dirty} onClick={() => void loadCMS()}>
-                                Load CMS draft
+                                {t('Load CMS draft')}
                             </button>
                             <button
                                 disabled={dirty}
                                 className="sv-primary"
                                 onClick={() => void saveCMS(values, design)}
                             >
-                                Save to CMS
+                                {t('Save to CMS')}
                             </button>
                         </>
                     )}
@@ -438,9 +438,9 @@ function DocumentEditor({
                         {versions.length ? (
                             <>
                                 <label>
-                                    Previous saves{' '}
+                                    {t('Previous saves')}{' '}
                                     <select
-                                        aria-label="Saved version"
+                                        aria-label={t('Saved version')}
                                         defaultValue=""
                                         onChange={(e) => {
                                             const v = e.target.value;
@@ -448,7 +448,7 @@ function DocumentEditor({
                                             if (v) void loadCMS(false, v);
                                         }}
                                     >
-                                        <option value="">Choose a version to preview</option>
+                                        <option value="">{t('Choose a version to preview')}</option>
                                         {versions.map((v, i) => (
                                             <option key={v.revision} value={v.revision}>
                                                 {i + 1} · {v.saved_at} · {v.revision.slice(0, 6)}
@@ -458,16 +458,16 @@ function DocumentEditor({
                                 </label>
                             </>
                         ) : (
-                            <p>No previous versions yet.</p>
+                            <p>{t('No previous versions yet.')}</p>
                         )}
-                        <button onClick={() => showVersions(undefined)}>Hide history</button>
+                        <button onClick={() => showVersions(undefined)}>{t('Hide history')}</button>
                     </div>
                 )}
                 {status && <p role="status">{status}</p>} {error && <p role="alert">{error}</p>}
                 <div className="sv-doc-grid">
                     <div>
                         <label>
-                            Find text
+                            {t('Find text')}
                             <input
                                 type="search"
                                 value={filter}
@@ -482,7 +482,7 @@ function DocumentEditor({
                             />
                         </label>
                         <select
-                            aria-label="Text blocks"
+                            aria-label={t('Text blocks')}
                             size={8}
                             value={matches.includes(active) ? active : -1}
                             onChange={(e) => select(+e.target.value)}
@@ -493,11 +493,11 @@ function DocumentEditor({
                                 </option>
                             ))}
                         </select>
-                        {!matches.length && <p role="status">No matching text</p>}
+                        {!matches.length && <p role="status">{t('No matching text')}</p>}
                         {doc.parts[active] && (
                             <>
                                 <label>
-                                    Text · {doc.parts[active].tag}
+                                    {t('Text')} · {doc.parts[active].tag}
                                     <textarea
                                         rows={4}
                                         maxLength={10000}
@@ -514,16 +514,16 @@ function DocumentEditor({
                                 </label>
                                 {!!options.length && (
                                     <details>
-                                        <summary>Copy from current draft</summary>
+                                        <summary>{t('Copy from current draft')}</summary>
                                         <select
-                                            aria-label="Draft text"
+                                            aria-label={t('Draft text')}
                                             value={source}
                                             onChange={(e) => pick(e.target.value)}
                                         >
-                                            <option value="">Select text…</option>
+                                            <option value="">{t('Select text…')}</option>
                                             {options.map((v, i) => (
                                                 <option key={i} value={i}>
-                                                    {i === 0 && destination.inline.entry ? 'CMS title' : 'Canvas'} ·{' '}
+                                                    {i === 0 && destination.inline.entry ? t('CMS title') : t('Canvas')} ·{' '}
                                                     {v.slice(0, 80)}
                                                 </option>
                                             ))}
@@ -538,12 +538,12 @@ function DocumentEditor({
                                                 pick('');
                                             }}
                                         >
-                                            Use in local preview
+                                            {t('Use in local preview')}
                                         </button>
                                     </details>
                                 )}
                                 <button disabled={!dirty} onClick={() => update(values)}>
-                                    Apply text
+                                    {t('Apply text')}
                                 </button>
                                 <button
                                     onClick={() => {
@@ -552,7 +552,7 @@ function DocumentEditor({
                                         update(next);
                                     }}
                                 >
-                                    Reset block
+                                    {t('Reset block')}
                                 </button>
                             </>
                         )}
@@ -561,7 +561,7 @@ function DocumentEditor({
                     <div ref={holder} className="sv-doc-frame">
                         <iframe
                             sandbox=""
-                            title="Local document"
+                            title={t('Local document')}
                             referrerPolicy="no-referrer"
                             key={frame.id}
                             srcDoc={frame.html}
@@ -621,7 +621,7 @@ export function DocumentDialog({ disabled, destination }: { disabled: boolean; d
         try {
             open(await localPage(files));
         } catch (e) {
-            fail(e instanceof Error ? e.message : 'Unable to read folder.');
+            fail(e instanceof Error ? e.message : t('The folder could not be read.'));
         } finally {
             wait(false);
         }
@@ -629,7 +629,7 @@ export function DocumentDialog({ disabled, destination }: { disabled: boolean; d
     return (
         <>
             <button disabled={disabled} aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>
-                Open local website
+                {t('Open local website')}
             </button>
             {endpoint && (
                 <button
@@ -640,13 +640,13 @@ export function DocumentDialog({ disabled, destination }: { disabled: boolean; d
                         void refresh();
                     }}
                 >
-                    Open a saved website
+                    {t('Open a saved website')}
                 </button>
             )}
             <dialog
                 ref={dialog}
                 className="sv-library sv-import sv-document"
-                aria-label={stored ? 'Saved website' : items && !doc ? 'My projects' : 'Local website'}
+                aria-label={stored ? t('Saved website') : items && !doc ? t('My projects') : t('Local website')}
                 onKeyDown={(e) => e.stopPropagation()}
                 onPaste={(e) => e.stopPropagation()}
                 onCancel={(e) => {
@@ -664,16 +664,16 @@ export function DocumentDialog({ disabled, destination }: { disabled: boolean; d
                 }}
             >
                 <div className="sv-row">
-                    <h2>{stored ? 'Saved website' : items && !doc ? 'My projects' : 'Local website'}</h2>
+                    <h2>{stored ? t('Saved website') : items && !doc ? t('My projects') : t('Local website')}</h2>
                     <button disabled={busy} onClick={() => dialog.current?.close()}>
-                        Close website
+                        {t('Close website')}
                     </button>
                 </div>
                 <p>
-                    Site scripts and navigation are off.{' '}
+                    {t('The website’s scripts and links don’t work here.')}{' '}
                     {stored
-                        ? 'Save to CMS keeps your changes in a private draft. Your source files stay unchanged.'
-                        : 'After Save to CMS, choose Store project files once to reopen without your folder.'}
+                        ? t('Save to CMS keeps your changes in a private draft. Your source files stay unchanged.')
+                        : t('After Save to CMS, choose Store project files once to reopen without your folder.')}
                 </p>
                 {!doc && items && endpoint && (
                     <ProjectManager
@@ -689,7 +689,7 @@ export function DocumentDialog({ disabled, destination }: { disabled: boolean; d
                 )}
                 {!doc && !busy && (!items || items.length < 8) && (
                     <label>
-                        Select a trusted folder with index.html, CSS, images and WOFF2 fonts (12 MB maximum).
+                        {t('Select a trusted folder with index.html, CSS, images and WOFF2 fonts (12 MB maximum).')}
                         <input
                             ref={(el) => {
                                 el?.setAttribute('webkitdirectory', '');
@@ -705,7 +705,7 @@ export function DocumentDialog({ disabled, destination }: { disabled: boolean; d
                         />
                     </label>
                 )}
-                {busy && !doc && <p role="status">Opening website…</p>}
+                {busy && !doc && <p role="status">{t('Opening website…')}</p>}
                 {error && <p role="alert">{error}</p>}
                 {doc && (
                     <DocumentEditor

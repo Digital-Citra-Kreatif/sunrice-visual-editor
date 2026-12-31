@@ -1,5 +1,6 @@
 // A photo of the design is matched with one of the site by what it shows, not by its place in a
 // list or by its name alone: many designs have a hero.webp, and they are not the same photo.
+import { t } from '../lib/i18n.ts';
 import { pictureAt, type ResponsivePhoto } from './localDesign.ts';
 import type { Loss } from './lossReport';
 
@@ -74,12 +75,12 @@ export function photoPlaces(images: ResponsivePhoto[], fields: Record<string, st
         places[i] = shown;
         if (own[1]) places[i + '-tablet'] = own[1];
         if (own[2]) places[i + '-phone'] = own[2];
-        const instead = own[0] ? 'computers' : own[1] ? 'tablets' : 'phones';
+        const instead = own[0] ? t('computers') : own[1] ? t('tablets') : t('phones');
         [desktop, tablet, phone].forEach((photo, at) => {
             if (own[at] || (at && photo.path === desktop.path)) return;
-            const screens = ['computers', 'tablets', 'phones'][at];
-            notes.push({ status: 'todo', kind: 'photo', what: photo.alt || photo.path.split('/').pop()!, where: 'Page',
-                todo: `Its photo for ${screens} was left out, so they show the one for ${instead}. Replace it on the canvas if it should differ.` });
+            const screens = [t('computers'), t('tablets'), t('phones')][at];
+            notes.push({ status: 'todo', kind: 'photo', what: photo.alt || photo.path.split('/').pop()!, where: t('Page'),
+                todo: t('Its photo for :screens was left out, so they show the one for :others. Replace it on the canvas if it should differ.', { screens, others: instead }) });
         });
     });
     return { places, notes };

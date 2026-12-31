@@ -1,5 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { moment, type Version } from './names';
+import { t } from '../lib/i18n.ts';
 
 /** Sends the saved draft to the reviewer, with a name people will know it by later. */
 export function RequestReview({ disabled, title, label, primary, send }: {
@@ -25,15 +26,15 @@ export function RequestReview({ disabled, title, label, primary, send }: {
         <button type="button" className={primary ? 'sv-primary' : undefined} disabled={disabled} title={title} onClick={() => dialog.current?.showModal()}>{label}</button>
         <dialog ref={dialog} className="sve-review-dialog" aria-labelledby="sve-review-title" onKeyDown={event => event.stopPropagation()}>
             <form onSubmit={event => void submit(event)}>
-                <h2 id="sve-review-title">Send this draft for review</h2>
-                <label>Name of this version (optional)
-                    <input value={name} maxLength={80} autoFocus placeholder="New prices for January" onChange={event => setName(event.target.value)} />
+                <h2 id="sve-review-title">{t('Send this draft for review')}</h2>
+                <label>{t('Name of this version (optional)')}
+                    <input value={name} maxLength={80} autoFocus placeholder={t('New prices for January')} onChange={event => setName(event.target.value)} />
                 </label>
-                <p>The name, the time and who made it are shown wherever this version is listed.</p>
+                <p>{t('The name, the time and who made it are shown wherever this version is listed.')}</p>
                 {error && <p role="alert">{error}</p>}
                 <div className="sve-layout-actions">
-                    <button type="button" onClick={() => dialog.current?.close()}>Cancel</button>
-                    <button type="submit" className="sv-primary" disabled={busy}>{busy ? 'Sending…' : 'Send for review'}</button>
+                    <button type="button" onClick={() => dialog.current?.close()}>{t('Cancel')}</button>
+                    <button type="submit" className="sv-primary" disabled={busy}>{busy ? t('Sending…') : t('Send for review')}</button>
                 </div>
             </form>
         </dialog>
@@ -44,18 +45,18 @@ export function RequestReview({ disabled, title, label, primary, send }: {
 export function AskForChanges({ disabled, approved, send }: { disabled: boolean; approved: boolean; send(note: string): Promise<void> }) {
     const [open, setOpen] = useState(false);
     const [note, setNote] = useState('');
-    if (!open) return <button type="button" disabled={disabled} onClick={() => setOpen(true)}>Ask for changes</button>;
+    if (!open) return <button type="button" disabled={disabled} onClick={() => setOpen(true)}>{t('Ask for changes')}</button>;
     return <form className="sve-layout-fields" onSubmit={event => {
         event.preventDefault();
         void send(note.trim());
     }}>
-        <label>What should change?
+        <label>{t('What should change?')}
             <textarea value={note} maxLength={1000} rows={5} autoFocus required onChange={event => setNote(event.target.value)} />
         </label>
-        <p>The designer sees this on the canvas.{approved ? ' The approval you gave this version is taken back.' : ''}</p>
+        <p>{t('The designer sees this on the canvas.')}{approved ? ' ' + t('The approval you gave this version is taken back.') : ''}</p>
         <div className="sve-layout-actions">
-            <button type="button" onClick={() => setOpen(false)}>Cancel</button>
-            <button type="submit" disabled={disabled || !note.trim()}>Send back to the designer</button>
+            <button type="button" onClick={() => setOpen(false)}>{t('Cancel')}</button>
+            <button type="submit" disabled={disabled || !note.trim()}>{t('Send back to the designer')}</button>
         </div>
     </form>;
 }
@@ -65,9 +66,9 @@ export function ReturnedNotice({ version, name }: { version?: Version; name: str
     const [hidden, hide] = useState(false);
     if (!version?.returned || hidden) return null;
     return <div className="sve-live-notice" role="status">
-        <strong>The reviewer asked for changes.</strong>
+        <strong>{t('The reviewer asked for changes.')}</strong>
         <p className="sve-review-note">{version.returned.note}</p>
-        <p>{moment(version.returned.at)} · about {name}. Change the draft and send it for review again.</p>
-        <button type="button" onClick={() => hide(true)}>Hide</button>
+        <p>{moment(version.returned.at)} · {name}<br/>{t('Change the draft and send it for review again.')}</p>
+        <button type="button" onClick={() => hide(true)}>{t('Hide')}</button>
     </div>;
 }

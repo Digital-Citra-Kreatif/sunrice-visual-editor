@@ -66,7 +66,7 @@ export async function canvasTools(page, shot) {
     const read = () => image.evaluate(el => el.computedStyleMap().get('width').toString());
     const resize = async fraction => {
         const rect = await image.boundingBox();
-        const handle = await start('Resize phone width');
+        const handle = await start('Change the width · Mobile');
         assert.ok(Math.abs(handle.x-rect.x-rect.width)<2);
         await page.mouse.move(handle.x+handle.width/2-rect.width*fraction,handle.y+handle.height/2,{steps:16});
     };
@@ -84,7 +84,7 @@ export async function canvasTools(page, shot) {
     assert.equal(await read(),'100%');
     await click('Redo');
     assert.equal(await read(),'75%');
-    await button('Resize phone width').press('Shift+ArrowLeft');
+    await button('Change the width · Mobile').press('Shift+ArrowLeft');
     assert.equal(await read(),'65%');
     await resize(.95);
     await page.mouse.up();
@@ -120,7 +120,7 @@ export async function canvasTools(page, shot) {
     await page.keyboard.press('Escape');
     assert.ok(await image.evaluate(el=>el===document.activeElement));
     await page.locator('.sv-import-styles summary').filter({hasText:'Size and layout'}).click();
-    const fluid = page.getByLabel('width · %',{exact:true});
+    const fluid = page.getByLabel('Width · %',{exact:true});
     await fluid.fill('101');
     assert.equal(await read(),'100%');
     await fluid.fill('72');

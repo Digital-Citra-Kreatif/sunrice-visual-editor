@@ -110,7 +110,7 @@ other page that uses the template.
   plain text field, which still saves.
 - Which sides are folded and how wide the code is are kept in that browser, not
   for the person.
-- **Edit with Visual Editor**, in the ⋮ menu of an entry's page, is
+- **Template code (for developers)**, in the ⋮ menu of an entry's page, is
   there only while the entry has a page on the site: not for a draft, an
   entry dated to come, one in the trash or one of a collection without
   pages. The same goes for the command palette, which finds a page by its

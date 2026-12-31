@@ -36,7 +36,7 @@ page.on('request', request => { if (request.url().includes('/admin/media')) aske
 const shot = async name => evidence && page.screenshot({ path: evidence + '/' + name + '.png' });
 const button = (name, root = page) => root.getByRole('button', { name, exact: true });
 const bar = page.getByRole('group', { name: 'Style on the canvas' });
-const inspector = page.getByLabel('Inspector', { exact: true });
+const inspector = page.getByLabel('Settings of the selected layer', { exact: true });
 const dialog = page.getByRole('dialog', { name: 'Choose a file' });
 const saved = () => page.getByText('Draft saved', { exact: true }).waitFor({ timeout: 20000 });
 

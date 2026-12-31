@@ -34,7 +34,7 @@ final readonly class ActivateLayoutRelease
         $started = hrtime(true);
         abort_unless(Scope::writable() && $scope->publisher($user), 403);
         $refusal = Releases::refusal($scope);
-        abort_if($refusal !== null, 409, $refusal.' Ask your developer.');
+        abort_if($refusal !== null, 409, $refusal.' '.__('Ask your developer.'));
         $actor = Scope::actor($user);
 
         $prior = $rollback && $target !== null ? Releases::find($scope, $target) : null;
@@ -43,15 +43,15 @@ final readonly class ActivateLayoutRelease
         abort_if(($target !== null && $draft === null) || (! $rollback && $target === null), 404);
         $tree = $draft === null ? [] : Revisions::tree($draft, $scope);
         $fields = SunriceBridge::layoutFields($scope, $user);
-        abort_if($fields === null, 409, 'The published entry is unavailable.');
-        abort_unless(SunriceBridge::mayUseLayoutMedia($user, $tree), LibraryImage::ids($tree) === [] ? 403 : 422, 'This layout uses the media library. Ask for access to it.');
+        abort_if($fields === null, 409, __('This page is no longer published in the CMS. Publish it there, then reload.'));
+        abort_unless(SunriceBridge::mayUseLayoutMedia($user, $tree), LibraryImage::ids($tree) === [] ? 403 : 422, __('This layout uses the media library. Ask for access to it.'));
         $rendered = null;
         if (! $rollback) {
             $fields['@content'] = LayoutRenderer::FOLLOW;
             $rendered = $this->renderer->render($scope, $tree, $fields);
-            abort_unless(Editions::single($tree), 409, SaveLayoutDraft::MIXED);
-            abort_unless(ImportRelease::permits($draft->workspace, $tree), 409, 'This layout is draft-only. Check local import settings and remove unsupported bindings or presets.');
-            abort_if($draft->schema_version !== SectionRegistry::VERSION, 409, 'This layout requires a schema migration.');
+            abort_unless(Editions::single($tree), 409, SaveLayoutDraft::mixed());
+            abort_unless(ImportRelease::permits($draft->workspace, $tree), 409, __('This version has parts that can’t be published from here. Ask your developer.'));
+            abort_if($draft->schema_version !== SectionRegistry::VERSION, 409, __('This version was made with an older editor and can’t be used any more. Ask your developer.'));
         } elseif ($prior !== null) {
             // An earlier version comes back as it was published, whatever package drew it, and without the pictures
             // that are gone, like a page that is live. Visitors have to get to see it, though.
@@ -66,23 +66,23 @@ final readonly class ActivateLayoutRelease
             // First take the write lock without changing what readers see. A competing
             // promotion with the same epoch fails after the winner commits.
             $changed = Releases::state($scope)->where('epoch', $expected)->update(['epoch' => $epoch]);
-            abort_unless($changed === 1, 409, 'The active release changed. Reload the comparison.');
+            abort_unless($changed === 1, 409, __('The live page changed in the meantime. Reload and compare again.'));
             $live = Releases::selected($scope);
             $previous = $live?->id;
             $over = ! $rollback && Releases::overtaken($draft, $live);
-            abort_if($over && $replace !== $previous, 409, 'The live page is newer than the start of this version, so publishing this would undo it. Reload, compare both, and confirm that you want to replace it, or ask the designer to start again from the live page.');
-            abort_if($rollback && $previous === $selection, 409, 'That release is already active.');
+            abort_if($over && $replace !== $previous, 409, __('The live page is newer than the start of this version, so publishing this would undo it. Reload, compare both, and confirm that you want to replace it, or ask the designer to start again from the live page.'));
+            abort_if($rollback && $previous === $selection, 409, __('That version is live already.'));
             $fresh = SunriceBridge::layoutFields($scope, $user);
-            abort_if($fresh === null, 409, 'The published entry is unavailable.');
+            abort_if($fresh === null, 409, __('This page is no longer published in the CMS. Publish it there, then reload.'));
             if ($rendered !== null) {
                 $fresh['@content'] = LayoutRenderer::FOLLOW;
-                abort_if($this->renderer->dependencies($tree, $fresh) !== $rendered['dependencies'], 409, 'Published dependencies changed during release preparation.');
+                abort_if($this->renderer->dependencies($tree, $fresh) !== $rendered['dependencies'], 409, __('The page’s content changed in the CMS just now. Reload and compare again.'));
                 $approval = Releases::approvals($scope)->where('revision', $draft->id)->first();
                 abort_unless($approval !== null && $approval->expected_epoch === $expected
                     && $approval->fingerprint === Releases::fingerprint($draft, $rendered)
                     && CarbonImmutable::parse($approval->expires_at)->isFuture()
-                    && Revisions::head($scope, $draft->actor, $draft->workspace)->where('revision', $draft->id)->exists(), 409, 'An unexpired approval for this exact current revision and its dependencies is required.');
-                abort_unless(Releases::mayApprove($scope, $approval->reviewer, $tree), 409, 'The reviewer no longer has access.');
+                    && Revisions::head($scope, $draft->actor, $draft->workspace)->where('revision', $draft->id)->exists(), 409, __('This version needs a new approval: the old one has expired, or the page or its content changed since.'));
+                abort_unless(Releases::mayApprove($scope, $approval->reviewer, $tree), 409, __('Who approved this version may no longer do so. Ask someone else to approve it.'));
                 DB::table('sve_layout_releases')->insert([
                     'id' => $selection, 'scope' => $scope->key(), 'revision' => $draft->id,
                     'schema_version' => SectionRegistry::VERSION, 'renderer_version' => Releases::rendererVersion(),

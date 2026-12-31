@@ -81,7 +81,7 @@ final readonly class ReceiveLayout
         // What it is made of, before anything is added to the media library.
         $tree = $this->registry->validate($layout['tree'], $scope->fields);
         if (! Editions::single($tree)) {
-            throw new RuntimeException(SaveLayoutDraft::MIXED);
+            throw new RuntimeException(SaveLayoutDraft::mixed());
         }
         // Each file has a copy of its own, two of the same release too.
         $workspace = Revisions::workspace($scope, $actor, (object) ['id' => $operation, 'workspace' => $layout['imported'] ? 'f5ed1700-' : '']);

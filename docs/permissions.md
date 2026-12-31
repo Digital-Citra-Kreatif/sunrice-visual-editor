@@ -9,16 +9,16 @@ marked privileged in the panel: they let someone run code on the server.
 
 | Permission | Name in the admin | Lets someone |
 | --- | --- | --- |
-| `visual-editor.open` | Open the visual editor | look: the page, its templates, their layers, their code, the fields |
-| `visual-editor.edit` | Change templates and styles in the visual editor | change templates without writing code, and write the custom CSS |
-| `visual-editor.code` | Edit template code in the visual editor | write Blade and PHP, and the custom JS |
+| `visual-editor.open` | Open the template code (for developers) | look: the page, its templates, their layers, their code, the fields |
+| `visual-editor.edit` | Change templates and styles in the template code (for developers) | change templates without writing code, and write the custom CSS |
+| `visual-editor.code` | Write code in the template code (for developers) | write Blade and PHP, and the custom JS |
 
 Each includes the ones above it, so a role needs only the highest it should
 have.
 
 | Permission | Name in the admin | Lets someone |
 | --- | --- | --- |
-| `visual-editor.build` | Run the site's build command from the visual editor | press **Build**: run the one command the site's configuration names |
+| `visual-editor.build` | Run the site’s build command from the template code (for developers) | press **Build**: run the one command the site's configuration names |
 
 None of the three includes this one, not even `code`, and it includes none
 of them: someone needs one of the three to be in the editor at all, and
@@ -164,9 +164,9 @@ public issue.
 
 | Permission | Panel label |
 | --- | --- |
-| `visual-editor.layout-draft` | Save private layout drafts |
-| `visual-editor.layout-review` | Review requested layout revisions |
-| `visual-editor.layout-publish` | Activate and restore approved layout releases |
+| `visual-editor.layout-draft` | Design page layouts as private drafts |
+| `visual-editor.layout-review` | Review and approve page layouts |
+| `visual-editor.layout-publish` | Publish approved page layouts and put earlier versions back |
 
 Layout permissions grant access to the layout workspace only when the account
 is named in its site configuration and permitted to view the CMS entry. They do not open

@@ -102,7 +102,7 @@ final class Revisions
         if ($revision === null) {
             return $scope->initial;
         }
-        abort_unless($revision->digest === hash('sha256', $revision->tree), 409, 'Stored layout content changed. Restore a verified revision.');
+        abort_unless($revision->digest === hash('sha256', $revision->tree), 409, __('This version is damaged and can’t be used. Go back to another version.'));
 
         return json_decode($revision->tree, true, flags: JSON_THROW_ON_ERROR);
     }

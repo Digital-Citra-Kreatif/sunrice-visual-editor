@@ -1,3 +1,4 @@
+import { listed, t } from '../lib/i18n.ts';
 import type { Box, Looks, Measurement } from './measure';
 import type { Unread } from './unread';
 
@@ -99,7 +100,7 @@ export function outline(root: DocumentFragment, frame: Element, from: Map<Elemen
     const bands = sources.map(el => {
         const title = tidy(spoken(el.querySelector('h1,h2,h3,h4')));
         const words = tidy(el.getAttribute('aria-label') ?? '') || tidy(Array.from(el.querySelectorAll('p,li,label,a,span,div')).find(part => !part.childElementCount && tidy(part.textContent).length > 2)?.textContent);
-        return { name: el.localName === 'header' ? 'Header' : el.localName === 'footer' ? 'Footer' : title ? '“' + short(title) + '”' : words ? 'The part with “' + short(words) + '”' : 'A part without words', boxes: looks(el)!.map(box) };
+        return { name: el.localName === 'header' ? t('Header') : el.localName === 'footer' ? t('Footer') : title ? '“' + short(title) + '”' : words ? t('The part with “:words”', { words: short(words) }) : t('A part without words'), boxes: looks(el)!.map(box) };
     });
     const spots: Spot[] = [];
     const revealed = new Set<Element>();
@@ -119,7 +120,7 @@ export function outline(root: DocumentFragment, frame: Element, from: Map<Elemen
             const voices = source && !photo ? voicesOf(source, tidy(el.textContent)).filter(voice => looks(voice)) : [], main = voices.length ? looks(voices[0])! : seen;
             const letters = (own: Looks) => own.map(look => look && { color: look.style.color, size: parseFloat(look.style['font-size']), weight: Number(look.style['font-weight']) });
             const others = voices.slice(1).filter(voice => letters(looks(voice)!).some((look, at) => look && letters(main)[at] && unlike(letters(main)[at]!, look).length));
-            if (band >= 0) spots.push({ path, band, kind: photo ? 'photo' : 'text', name: photo ? tidy(source?.getAttribute('alt')) || decodeURIComponent((source?.getAttribute('src') ?? '').split('/').pop() ?? '') || 'Photo' : short(tidy(el.textContent)), boxes: seen.map(box), ...(!source || !looks(source) || shy(source, seen) ? { shy: true } : {}),
+            if (band >= 0) spots.push({ path, band, kind: photo ? 'photo' : 'text', name: photo ? tidy(source?.getAttribute('alt')) || decodeURIComponent((source?.getAttribute('src') ?? '').split('/').pop() ?? '') || t('Photo') : short(tidy(el.textContent)), boxes: seen.map(box), ...(!source || !looks(source) || shy(source, seen) ? { shy: true } : {}),
                 ...(photo ? {} : { looks: letters(main), ...(others.length ? { several: true as const } : {}), ...(source && others.includes(source) ? { base: letters(looks(source)!) } : {}), inks: seen.map(look => box(look?.ink)), ...(/^h[1-6]$/.test(el.localName) ? { heading: true as const } : {}) }) });
         }
         Array.from(el.children).forEach((child, n) => walk(child, [...path, n], source));
@@ -155,10 +156,10 @@ export function drawnParts(sheet: Element, parts: [Spot['kind'], Element | undef
     return found;
 }
 
-const screens = ['a computer', 'a tablet', 'a phone'];
-const times = (ratio: number) => (ratio >= 10 ? Math.round(ratio) : Math.round(ratio * 10) / 10) + ' times';
+const screens = [t('a computer'), t('a tablet'), t('a phone')];
+const times = (ratio: number) => ratio >= 10 ? Math.round(ratio) : Math.round(ratio * 10) / 10;
 /** “on a computer and a phone” */
-const on = (at: number[]) => at.length === 3 ? 'on every screen' : 'on ' + at.map(i => screens[i]).join(' and ');
+const on = (at: number[]) => at.length === 3 ? t('on every screen') : t('on :screens', { screens: listed(at.map(i => screens[i])) });
 const around = (boxes: Box[]): Box | undefined => {
     if (!boxes.length) return;
     const x = Math.min(...boxes.map(own => own.x)), y = Math.min(...boxes.map(own => own.y));
@@ -198,6 +199,8 @@ export function apart(one: string, two: string): boolean {
 /** In what the letters differ at once. */
 const unlike = (was: Letters, is: Letters) => [apart(was.color, is.color) && 'colour', (is.size / was.size > 1.3 || is.size / was.size < 0.75) && Math.abs(is.size - was.size) >= 4 && 'size', Math.abs(is.weight - was.weight) >= 300 && 'weight'].filter(Boolean) as string[];
 
+const faultNames = { colour: t('colour'), size: t('size'), weight: t('weight') };
+
 /** What differs between the file and the new page, in plain words. `drawn` has one entry for each screen. */
 export function compare(file: Outline, drawn: Drawn[]): Verdict {
     const lines: string[] = [];
@@ -219,8 +222,8 @@ export function compare(file: Outline, drawn: Drawn[]): Verdict {
 
     // A page can do without a drawing sooner than without its photos.
     file.without?.forEach(([photos, drawings], band) => {
-        const some = [photos && (photos === 1 ? 'a photo' : photos + ' photos'), drawings && (drawings === 1 ? 'a drawing' : drawings + ' drawings')].filter(Boolean);
-        if (some.length) blame(band, photos ? 2 : 0.5, some.join(' and ') + ' of it did not come along');
+        const some = [photos && (photos === 1 ? t('a photo') : t(':count photos', { count: photos })), drawings && (drawings === 1 ? t('a drawing') : t(':count drawings', { count: drawings }))].filter(part => !!part) as string[];
+        if (some.length) blame(band, photos ? 2 : 0.5, t(':parts of it did not come along', { parts: listed(some) }));
     });
     // Then the file itself is not drawn as visitors see it, and being like it says little.
     for (const { far: much, why } of file.unread ?? []) {
@@ -228,7 +231,9 @@ export function compare(file: Outline, drawn: Drawn[]): Verdict {
         far ||= much;
     }
 
-    if (file.menuless?.length) lines.push('On a phone the new page has no menu, so visitors can’t reach ' + file.menuless.slice(0, 3).map(name => '“' + short(name, 24) + '”').join(', ') + (file.menuless.length > 3 ? ' and ' + (file.menuless.length - 3) + ' more' : '') + ' at the top. In your file, put those links in a <nav> inside the <header>, and choose the folder again.');
+    if (file.menuless?.length) lines.push(t('On a phone the new page has no menu, so visitors can’t reach :links at the top. In your file, put those links in a <nav> inside the <header>, and choose the folder again.', {
+        links: file.menuless.slice(0, 3).map(name => '“' + short(name, 24) + '”').join(', ') + (file.menuless.length > 3 ? ' ' + t('and :count more', { count: file.menuless.length - 3 }) : ''),
+    }));
 
     const long: { at: number; key: 'longer' | 'shorter'; size: number }[] = [];
     drawn.forEach(({ length }, at) => {
@@ -239,7 +244,11 @@ export function compare(file: Outline, drawn: Drawn[]): Verdict {
         if (ratio > 1.15) long.push({ at, key: 'longer', size: ratio });
         else if (ratio < 0.85) long.push({ at, key: 'shorter', size: 1 / ratio });
     });
-    say(long, (key, size, at) => lines.push('The new page is ' + (size >= 1.95 ? times(size) + ' as ' + (key === 'longer' ? 'long' : 'short') : Math.round((key === 'longer' ? size - 1 : 1 - 1 / size) * 100) + '% ' + key) + ' ' + on(at) + '.'));
+    say(long, (key, size, at) => {
+        const said = { count: size >= 1.95 ? times(size) : Math.round((key === 'longer' ? size - 1 : 1 - 1 / size) * 100), where: on(at) };
+        lines.push(size >= 1.95 ? (key === 'longer' ? t('The new page is :count times as long :where.', said) : t('The new page is :count times as short :where.', said))
+            : key === 'longer' ? t('The new page is :count% longer :where.', said) : t('The new page is :count% shorter :where.', said));
+    });
 
     const grown: { at: number; key: number; size: number }[] = [];
     drawn.forEach(({ boxes }, at) => file.spots.forEach((spot, n) => {
@@ -251,8 +260,8 @@ export function compare(file: Outline, drawn: Drawn[]): Verdict {
         if (ratio >= 4 && area(is) > 40000) far = true;
     }));
     say(grown, (n, size, at) => {
-        lines.push('The photo “' + short(file.spots[n].name) + '” is drawn ' + times(size) + ' as large as in the file ' + on(at) + '.');
-        blame(file.spots[n].band, size, 'a photo is too large');
+        lines.push(t('The photo “:name” is drawn :count times as large as in the file :where.', { name: short(file.spots[n].name), count: times(size), where: on(at) }));
+        blame(file.spots[n].band, size, t('a photo is too large'));
     });
 
     // A photo that didn't load, or shrank away. One that is seen on no screen of the file is no loss.
@@ -265,9 +274,13 @@ export function compare(file: Outline, drawn: Drawn[]): Verdict {
         if (!is) lost.push({ at, key: n, size: 0 });
         else if (area(is) < area(was) / 5) small.push({ at, key: n, size: 0 });
     }));
-    for (const [items, how, why] of [[lost, 'can’t be seen', 'a photo is missing'], [small, 'is much smaller than in the file', 'a photo is too small']] as const) say(items, (n, _, at) => {
-        lines.push('The photo “' + short(file.spots[n].name) + '” ' + how + ' ' + on(at) + '.');
-        blame(file.spots[n].band, 2, why);
+    say(lost, (n, _, at) => {
+        lines.push(t('The photo “:name” can’t be seen :where.', { name: short(file.spots[n].name), where: on(at) }));
+        blame(file.spots[n].band, 2, t('a photo is missing'));
+    });
+    say(small, (n, _, at) => {
+        lines.push(t('The photo “:name” is much smaller than in the file :where.', { name: short(file.spots[n].name), where: on(at) }));
+        blame(file.spots[n].band, 2, t('a photo is too small'));
     });
 
     /** One of some that take turns at the same place, or lie outside the window until they are slid into sight. */
@@ -287,17 +300,17 @@ export function compare(file: Outline, drawn: Drawn[]): Verdict {
             const pairs = file.spots.flatMap((spot, n) => spot.band === b && !waits(n, at) && (!spot.shy || boxes[n]) && spot.boxes[at] && spot.boxes[at]!.x > -1 && spot.boxes[at]!.x < width ? [[spot.boxes[at]!, boxes[n]] as const] : []);
             if (!band.boxes[at] || pairs.length === 0) return;
             const there = pairs.filter((pair): pair is [Box, Box] => !!pair[1] && area(pair[1]) > 0);
-            if (!there.length) { blame(b, 5, 'none of it can be seen ' + on([at])); far = true; return; }
+            if (!there.length) { blame(b, 5, t('none of it can be seen :where', { where: on([at]) })); far = true; return; }
             const [was, is] = [around(there.map(pair => pair[0]))!, around(there.map(pair => pair[1]))!];
             tops.push({ band: b, was: was.y, is: is.y });
             const ratio = is.height / was.height;
-            if (Math.abs(is.height - was.height) > 120 && (ratio > 1.4 || ratio < 0.6)) blame(b, Math.max(ratio, 1 / ratio), ratio > 1 ? 'it is much longer' : 'it is much shorter');
+            if (Math.abs(is.height - was.height) > 120 && (ratio > 1.4 || ratio < 0.6)) blame(b, Math.max(ratio, 1 / ratio), ratio > 1 ? t('it is much longer') : t('it is much shorter'));
             // A part that went elsewhere: beside what it stood under, or under what it stood beside.
             const moved = there.filter(([a, z]) => (aside(a, z) > width * 0.15 || Math.abs((a.y - was.y) - (z.y - is.y)) > Math.max(120, was.height * 0.3)) && !wrapped(there, a, z));
-            if (moved.length >= 2 && moved.length / there.length > 0.3) blame(b, 1 + 2 * moved.length / there.length, 'its parts stand in other places');
-            else if (there.length / pairs.length < 0.6) blame(b, 1, 'parts of it can’t be seen');
+            if (moved.length >= 2 && moved.length / there.length > 0.3) blame(b, 1 + 2 * moved.length / there.length, t('its parts stand in other places'));
+            else if (there.length / pairs.length < 0.6) blame(b, 1, t('parts of it can’t be seen'));
         });
-        for (const one of tops) if (tops.some(other => other.was + 80 < one.was && other.is > one.is + 80)) { blame(one.band, 2, 'it stands in another order'); broken++; }
+        for (const one of tops) if (tops.some(other => other.was + 80 < one.was && other.is > one.is + 80)) { blame(one.band, 2, t('it stands in another order')); broken++; }
     });
     // Words that look otherwise: at once to be seen, and not the shade a colour gets so that it can be read.
     const other = new Map<number, Map<string, Set<number>>>(), written = new Map<number, Set<number>>();
@@ -314,8 +327,9 @@ export function compare(file: Outline, drawn: Drawn[]): Verdict {
         const all = written.get(band)!.size;
         const much = Array.from(faults).filter(([, spots]) => spots.size > all * 0.34 || Array.from(spots).some(n => file.spots[n].heading));
         if (!much.length) continue;
-        const some = new Set(much.flatMap(([, spots]) => Array.from(spots))), names = much.map(([name]) => name);
-        blame(band, some.size > all * 0.6 ? 1 : 0.5, (some.size === 1 ? '“' + short(file.spots[Array.from(some)[0]].name, 40) + '” has' : some.size + ' of its texts have') + ' another ' + (names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names.at(-1) : names[0]));
+        const some = new Set(much.flatMap(([, spots]) => Array.from(spots))), differ = listed(much.map(([name]) => faultNames[name as keyof typeof faultNames]));
+        blame(band, some.size > all * 0.6 ? 1 : 0.5, some.size === 1 ? t('“:words” has another :differences', { words: short(file.spots[Array.from(some)[0]].name, 40), differences: differ })
+            : t(':count of its texts have another :differences', { count: some.size, differences: differ }));
     }
 
     // Words under a photo or under other words, that the file keeps apart.
@@ -331,7 +345,7 @@ export function compare(file: Outline, drawn: Drawn[]): Verdict {
             if (grounds[at].has(near)) continue;
             const [is, was] = [near.kind === 'photo' ? boxes[k] : inks[k], letters(near, at)], own = letters(spot, at)!;
             if (k === n || !is || !was || near.shy || shared(words, is) < 0.3 * Math.min(area(words), area(is)) || shared(own, was) > 0.02 * Math.min(area(own), area(was))) continue;
-            const why = '“' + short(spot.name, 40) + '” ' + (near.kind === 'photo' ? 'and a photo lie over each other' : 'and other words lie over each other');
+            const why = near.kind === 'photo' ? t('“:words” and a photo lie over each other', { words: short(spot.name, 40) }) : t('“:words” and other words lie over each other', { words: short(spot.name, 40) });
             const known = covered.get(why) ?? { band: spot.band, at: new Set() };
             known.at.add(at);
             covered.set(why, known);
@@ -340,10 +354,10 @@ export function compare(file: Outline, drawn: Drawn[]): Verdict {
     }));
     for (const [why, { band, at }] of covered) blame(band, 3, why + ' ' + on([...at]));
 
-    const sections = Array.from(found).sort((a, b) => b[1].score - a[1].score).map(([band, { why }]) => ({ name: file.bands[band].name, why: why.join(' and ') }));
+    const sections = Array.from(found).sort((a, b) => b[1].score - a[1].score).map(([band, { why }]) => ({ name: file.bands[band].name, why: listed(why) }));
     let gone = 0;
     for (const [b, band] of file.bands.entries()) if (!file.spots.some(spot => spot.band === b) && band.boxes.some(own => own && own.height > 200)) {
-        sections.unshift({ name: band.name, why: 'nothing of it came along' });
+        sections.unshift({ name: band.name, why: t('nothing of it came along') });
         gone += Math.max(...band.boxes.map((own, at) => (own?.height ?? 0) / (file.lengths[at] || Infinity)));
     }
     if (gone > 0.1) far = true;

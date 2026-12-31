@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n.ts';
 import type { Inline, Picture, Section } from './model';
 
 // An image is either one of the page's published fields, by its name, or a file
@@ -53,8 +54,8 @@ export type LibraryItem = {
 
 /** A library file as the canvas draws it, or why a page can't show it. */
 export function asPicture(item: LibraryItem | undefined, locale: string): Picture | string {
-    if (!item?.url) return 'This image is no longer in the media library.';
-    if (!/^image\/(?!svg|x-icon|vnd\.microsoft\.icon)/.test(item.mimeType)) return 'Choose a photo or picture (JPEG, PNG, WebP, GIF or AVIF). SVG files and icons can’t be used here.';
+    if (!item?.url) return t('This image is no longer in the media library.');
+    if (!/^image\/(?!svg|x-icon|vnd\.microsoft\.icon)/.test(item.mimeType)) return t('Choose a photo or picture (JPEG, PNG, WebP, GIF or AVIF). SVG files and icons can’t be used here.');
     return { id: item.id, url: item.url, name: item.title || item.filename, alt: item.translations?.[locale]?.alt || item.alt || '', width: item.width, height: item.height };
 }
 
@@ -63,7 +64,7 @@ export async function lookUp(endpoint: string, ids: number[], signal?: AbortSign
     const url = new URL(endpoint, location.origin);
     ids.forEach(id => url.searchParams.append('ids[]', String(id)));
     const response = await fetch(url, { signal, credentials: 'same-origin', cache: 'no-store', redirect: 'error', headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
-    if (!response.ok) throw new Error(response.status === 403 ? 'You don’t have access to the media library.' : 'The media library did not answer. Try again.');
+    if (!response.ok) throw new Error(response.status === 403 ? t('You don’t have access to the media library.') : t('The media library did not answer. Try again.'));
     const data = await response.json() as { items?: LibraryItem[] };
     return Array.isArray(data.items) ? data.items : [];
 }

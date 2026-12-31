@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n.ts';
 import type { LocalPage } from './localDocument';
 import type { PageSelection } from './pageTransfer';
 
@@ -13,12 +14,12 @@ const bytes = (value: string) => new TextEncoder().encode(value).length;
 export async function convertPage<T extends { tree?: unknown[] }>(doc: Pick<LocalPage, 'measure' | 'page'>, selection: PageSelection, send: (data: Data) => Promise<T>): Promise<{ data: Data; answer: T; notes: string[] }> {
     const attempt = async (look: boolean) => {
         const data = doc.page(selection, look);
-        if (bytes(data.body) > 100000) throw Error('This page is too large to import at once. Split the file into two pages.');
+        if (bytes(data.body) > 100000) throw Error(t('This page is too large to import at once. Split the file into two pages.'));
         return { data, answer: await send(data) };
     };
     if (!selection.adapt) return { ...await attempt(false), notes: [] };
     let sent = false;
-    let note = 'The look of the file could not be read, so general colours and columns were used. Check them on the canvas.';
+    let note = t('The look of the file could not be read, so general colours and columns were used. Check them on the canvas.');
     try {
         await doc.measure(selection.widths);
         // A page that is too large keeps its columns and colours, and gives up most of its small drawings first.
@@ -34,17 +35,17 @@ export async function convertPage<T extends { tree?: unknown[] }>(doc: Pick<Loca
             });
             sent = false;
             if (bytes(JSON.stringify(answer.tree ?? [])) > roomy) continue;
-            const notes = data.left ? ['This page has more different looks than fit, so some parts have general colours and columns. Check them on the canvas, or split the file into two pages.'] : [];
-            if (paint) notes.push('This page is large, so only its first small drawings and icons were taken along.');
+            const notes = data.left ? [t('This page has more different looks than fit, so some parts have general colours and columns. Check them on the canvas, or split the file into two pages.')] : [];
+            if (paint) notes.push(t('This page is large, so only its first small drawings and icons were taken along.'));
             return { data, answer, notes };
         }
-        note = 'This page is too large to keep all its own colours and columns, so general ones were used. Check them on the canvas, or split the file into two pages.';
+        note = t('This page is too large to keep all its own colours and columns, so general ones were used. Check them on the canvas, or split the file into two pages.');
     } catch (reason) {
         // Signed out, no network or a site with a problem: that has nothing to do with the look. 503 is also
         // the answer when checking the page took the site too long.
         const status = (reason as { status?: number }).status;
         if (sent && ![413, 422, 503].includes(status ?? 0)) throw reason;
-        if (sent) note = 'The site could not take the look of the file, so general colours and columns were used. Check them on the canvas.';
+        if (sent) note = t('The site could not take the look of the file, so general colours and columns were used. Check them on the canvas.');
     }
     return { ...await attempt(false), notes: [note] };
 }

@@ -28,7 +28,7 @@ class GetTemplateTree extends Tool
             'origin' => ['nullable', 'in:site,package'],
         ]);
         if (! Access::may(Access::user(), Access::OPEN)) {
-            return Response::error('You may not use the visual editor (it needs the "Open the visual editor" permission, and the editor to be on for this site).');
+            return Response::error('You may not use the visual editor (it needs the "Open the template code (for developers)" permission, and the editor to be on for this site).');
         }
 
         if (! isset($args['path']) || $args['path'] === '') {

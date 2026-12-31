@@ -109,14 +109,14 @@ afterEach(fn () => File::deleteDirectory(storage_path('app/sunrice-cms/template-
 
 it('registers its permissions with Sunrice, for roles to be given', function () {
     expect(collect(app(Panel::class)->getPermissions())->where('group', 'Visual editor')->pluck('label', 'name')->all())->toBe([
-        'visual-editor.layout-draft' => 'Save private layout drafts',
-        'visual-editor.layout-review' => 'Review requested layout revisions',
-        'visual-editor.layout-publish' => 'Activate and restore approved layout releases',
-        'visual-editor.open' => 'Open the visual editor',
-        'visual-editor.edit' => 'Change templates and styles in the visual editor',
-        'visual-editor.code' => 'Edit template code in the visual editor',
+        'visual-editor.layout-draft' => 'Design page layouts as private drafts',
+        'visual-editor.layout-review' => 'Review and approve page layouts',
+        'visual-editor.layout-publish' => 'Publish approved page layouts and put earlier versions back',
+        'visual-editor.open' => 'Open the template code (for developers)',
+        'visual-editor.edit' => 'Change templates and styles in the template code (for developers)',
+        'visual-editor.code' => 'Write code in the template code (for developers)',
         // Apart from the three: it is in none of them.
-        'visual-editor.build' => 'Run the site\'s build command from the visual editor',
+        'visual-editor.build' => 'Run the site’s build command from the template code (for developers)',
     ]);
 });
 

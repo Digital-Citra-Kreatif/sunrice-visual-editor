@@ -3,6 +3,8 @@ import { LocalPicker } from './LocalPicker';
 import { changePicture, pictureAt, type Picture, device, changeStyle, type StyledText } from './localDesign';
 import type { LocalPage } from './localDocument';
 import { leading, sizes, weights, type LocalDesign, type Typography } from './localDesign';
+import { t } from '../lib/i18n.ts';
+import { deviceNames } from './names';
 export type Selection = { kind: 'text' | 'images'; id: number };
 export function DesignTools({
     doc,
@@ -27,6 +29,7 @@ export function DesignTools({
             target!,
             changePicture(doc.images[target!.id], design.images[target!.id], specific ? device(width) : 'All', picture),
         );
+    const onlyHere = { Desktop: t('Desktop only'), Tablet: t('Tablet only'), Phone: t('Mobile only') }[device(width)];
     const [individual, selectScope] = useState(false);
     const scope = individual ? device(width) : 'All';
     const existing = target?.kind === 'text' ? (design.text[target.id] ?? {}) : {};
@@ -43,7 +46,7 @@ export function DesignTools({
                     onChange={(e) => update({ ...style, [key]: e.target.value ? Number(e.target.value) : undefined })}
                 >
                     <option value="">
-                        {individual ? 'Inherit' + (base[key] ? ' · ' + base[key] : '') : 'Original'}
+                        {individual ? t('Same as all devices') + (base[key] ? ' · ' + base[key] : '') : t('Original')}
                     </option>
                     {choices.map((n) => (
                         <option key={n} value={n}>
@@ -58,15 +61,15 @@ export function DesignTools({
         <div className="sv-design-tools">
             {doc.images.length > 0 && (
                 <label>
-                    Image on page
+                    {t('Image on page')}
                     <select
-                        aria-label="Image on page"
+                        aria-label={t('Image on page')}
                         value={image ? target!.id : ''}
                         onChange={(e) => {
                             if (e.target.value !== '') patch({ kind: 'images', id: +e.target.value }, undefined);
                         }}
                     >
-                        <option value="">Choose image…</option>
+                        <option value="">{t('Choose image…')}</option>
                         {doc.images.map((pic, i) => (
                             <option key={i} value={i}>
                                 {i + 1} · {pic.alt || pic.path}
@@ -78,25 +81,25 @@ export function DesignTools({
             {target && image ? (
                 <>
                     <label>
-                        Apply image to
+                        {t('Apply image to')}
                         <select
-                            aria-label="Apply image to"
+                            aria-label={t('Apply image to')}
                             value={specific ? 'device' : 'all'}
                             onChange={(e) => setSpecific(e.target.value === 'device')}
                         >
-                            <option value="all">All devices</option>
-                            <option value="device">{device(width)} only</option>
+                            <option value="all">{t('All devices')}</option>
+                            <option value="device">{onlyHere}</option>
                         </select>
                     </label>
                     <label>
-                        Replace with
+                        {t('Replace with')}
                         <select
-                            aria-label="Replace with"
+                            aria-label={t('Replace with')}
                             value={image.path}
                             onChange={(e) => replace({ ...image, path: e.target.value })}
                         >
                             {image.path.startsWith('@cms/') && (
-                                <option value={image.path}>CMS #{image.path.split('/')[1]}</option>
+                                <option value={image.path}>{t('From the media library')} · #{image.path.split('/')[1]}</option>
                             )}
                             {Array.from(doc.assets.keys())
                                 .filter((p) => !p.startsWith('@cms/'))
@@ -118,35 +121,35 @@ export function DesignTools({
                         />
                     )}
                     <label>
-                        Alt text
+                        {t('Alt text')}
                         <input
                             maxLength={500}
                             value={image.alt}
                             onChange={(e) => replace({ ...image, alt: e.target.value })}
                         />
                     </label>
-                    <button onClick={() => replace(null)}>Reset image</button>
+                    <button onClick={() => replace(null)}>{t('Reset image')}</button>
                     {design.images[target.id]?.devices?.[device(width)] ? (
-                        <small>{device(width)} image takes priority.</small>
+                        <small>{t('The image for :device counts here.', { device: deviceNames[device(width).toLowerCase() as keyof typeof deviceNames].toLowerCase() })}</small>
                     ) : specific ? (
-                        <small>Inherits the shared image.</small>
+                        <small>{t('Shows the image for all screens.')}</small>
                     ) : null}
                 </>
             ) : target ? (
                 <>
                     <label>
-                        Apply style to
+                        {t('Apply style to')}
                         <select
-                            aria-label="Apply style to"
+                            aria-label={t('Apply style to')}
                             value={individual ? 'device' : 'all'}
                             onChange={(e) => selectScope(e.target.value === 'device')}
                         >
-                            <option value="all">All devices</option>
-                            <option value="device">{device(width)} only</option>
+                            <option value="all">{t('All devices')}</option>
+                            <option value="device">{onlyHere}</option>
                         </select>
                     </label>
                     <label>
-                        Color
+                        {t('Color')}
                         <input
                             type="color"
                             value={style.color ?? base.color ?? '#000000'}
@@ -155,17 +158,17 @@ export function DesignTools({
                     </label>
                     {style.color && (
                         <button onClick={() => update({ ...style, color: undefined })}>
-                            {individual ? 'Inherit color' : 'Original color'}
+                            {individual ? t('Inherit color') : t('Original color')}
                         </button>
                     )}
-                    {numeric('size', 'Size (px)', sizes)}
-                    {numeric('weight', 'Weight', weights)}
-                    {numeric('line', 'Line height', leading)}
-                    <button onClick={() => update(null)}>Reset style</button>
-                    {!individual && devices?.[device(width)] && <small>{device(width)} styles take priority.</small>}
+                    {numeric('size', t('Size (px)'), sizes)}
+                    {numeric('weight', t('Font weight'), weights)}
+                    {numeric('line', t('Line height'), leading)}
+                    <button onClick={() => update(null)}>{t('Reset style')}</button>
+                    {!individual && devices?.[device(width)] && <small>{t('The style for :device counts here.', { device: deviceNames[device(width).toLowerCase() as keyof typeof deviceNames].toLowerCase() })}</small>}
                 </>
             ) : (
-                <span>Select text or an image to change its appearance.</span>
+                <span>{t('Select text or an image to change its appearance.')}</span>
             )}
         </div>
     );

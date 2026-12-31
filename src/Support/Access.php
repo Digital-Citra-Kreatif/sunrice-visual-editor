@@ -60,13 +60,13 @@ final class Access
 
     /** What the panel's role editor lists: each permission and what it says there. */
     public const LABELS = [
-        self::DRAFT => 'Save private layout drafts',
-        self::REVIEW => 'Review requested layout revisions',
-        self::PUBLISH => 'Activate and restore approved layout releases',
-        self::OPEN => 'Open the visual editor',
-        self::EDIT => 'Change templates and styles in the visual editor',
-        self::CODE => 'Edit template code in the visual editor',
-        self::BUILD => 'Run the site\'s build command from the visual editor',
+        self::DRAFT => 'Design page layouts as private drafts',
+        self::REVIEW => 'Review and approve page layouts',
+        self::PUBLISH => 'Publish approved page layouts and put earlier versions back',
+        self::OPEN => 'Open the template code (for developers)',
+        self::EDIT => 'Change templates and styles in the template code (for developers)',
+        self::CODE => 'Write code in the template code (for developers)',
+        self::BUILD => 'Run the site’s build command from the template code (for developers)',
     ];
 
     public static function enabled(): bool
@@ -92,7 +92,7 @@ final class Access
         $user = Auth::createUserProvider(config('auth.guards.'.self::guard().'.provider'))?->retrieveById($id);
         $name = data_get($user, 'name');
 
-        return is_string($name) && trim($name) !== '' ? trim($name) : ($user === null ? 'a former account' : 'account '.$id);
+        return is_string($name) && trim($name) !== '' ? trim($name) : ($user === null ? __('a former account') : __('account :id', ['id' => $id]));
     }
 
     /** Whether someone may open the template editor, which shows all template source. */

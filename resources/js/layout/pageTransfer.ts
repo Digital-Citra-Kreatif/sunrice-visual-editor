@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n.ts';
 import { staticPage } from './staticPage';
 import { effective, pictureAt, typography, type LocalDesign, type Picture } from './localDesign';
 import type { Inline } from './model';
@@ -54,8 +55,8 @@ export function pageBundle(
         const tag = el.localName;
         if (['meta', 'title', 'script', 'link', 'style', 'template'].includes(tag)) return '';
         if (!/^(figure|figcaption|section|main|div|header|footer|aside|nav|article|h[1-6]|p|ul|ol|li|a|img)$/.test(tag))
-            throw Error('Unsupported page element <' + tag + '>. Simplify the page or transfer selected text.');
-        if (el.hasAttribute('hidden')) throw Error('Remove hidden content before publishing.');
+            throw Error(t('The page has a part that can’t be used here: <:tag>. Take it out, or copy only the text you need.', { tag }));
+        if (el.hasAttribute('hidden')) throw Error(t('The page has hidden parts. Take them out of the file first.'));
         const attributes = new Map<string, string>();
         for (const name of ['id', 'class', 'style'])
             if (el.hasAttribute(name)) attributes.set(name, el.getAttribute(name)!);
@@ -71,7 +72,7 @@ export function pageBundle(
         for (const name of ['data-menu', 'data-fold', 'data-shape', 'data-quiet']) if (adapted && el.hasAttribute(name)) attributes.set(name, el.getAttribute(name)!);
         if (tag === 'a') attributes.set('href', el.getAttribute('href') ?? '');
         if (tag === 'img') {
-            if (i === undefined || !fields[i]) throw Error('Map every image to a published CMS field.');
+            if (i === undefined || !fields[i]) throw Error(t('Choose a published image of the page for every image first.'));
             const photo = design.images[i] ?? images[i];
             attributes.set('src', fields[i]);
             attributes.set('alt', pictureAt(photo, 1440).alt);
@@ -83,7 +84,7 @@ export function pageBundle(
         for (const child of el.childNodes) {
             const index = indices.get(child);
             if (child.nodeType !== 3 || index === undefined || !design.text[index]) continue;
-            if (el.childNodes.length !== 1) throw Error('Use standalone blocks for edited typography.');
+            if (el.childNodes.length !== 1) throw Error(t('This text shares its line with other text, so its look can’t be changed on its own. Undo that change first.'));
             const name = 'svcopy' + index;
             attributes.set('class', ((attributes.get('class') ?? '') + ' ' + name).trim());
             [1440, 768, 390].forEach((w, d) => {
@@ -102,7 +103,7 @@ export function pageBundle(
     const body = Array.from(root.childNodes, write).join('');
     const css = [...styles, ...rules].join('\n');
     if (css.length > 100000 || /url\s*\(|@import|@font-face|image-set\s*\(/i.test(css + body))
-        throw Error('Use compact CSS without external assets. Map images through CMS fields.');
+        throw Error(t('The styles of this page are too large, or name files of other sites. Make them smaller, and choose the images from the CMS.'));
     const html = '<link rel="stylesheet" href="page.css"/>' + body;
     return {
         fonts: adapted?.root.firstElementChild?.getAttribute('data-fonts')?.split(',') ?? [],

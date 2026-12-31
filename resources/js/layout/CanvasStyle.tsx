@@ -9,6 +9,8 @@ import { choices, pictureOf } from './pictures';
 import { cssValue, sides } from './paint';
 import { setEverywhere } from './reach';
 import { clearPaint, describeImage, fillsPlace, full, keeps, setFontSize, hasToken, overruled, paintAt, palette, perDevice, projectStyle, setImage, setPaint, setSource, setToken, settable, tokenAt, tokenNames, tokens, words, type Token } from './styleEdit';
+import { listed, t } from '../lib/i18n.ts';
+import { deviceNames, sideNames } from './names';
 
 export type Row = '' | 'link' | 'image' | 'alt' | 'color' | 'background-color' | 'spacing' | 'corners' | 'crop' | 'why';
 type Props = {
@@ -25,7 +27,8 @@ type Props = {
     patch(id: string, data: Change, step?: string): void;
 };
 
-const weights: [number, string][] = [[300, 'Light'], [400, 'Normal'], [500, 'Medium'], [600, 'Semibold'], [700, 'Bold'], [900, 'Black']];
+const weights: [number, string][] = [[300, t('Light weight')], [400, t('Normal weight')], [500, t('Medium weight')], [600, t('Semibold')], [700, t('Bold')], [900, t('Extra bold')]];
+const aligned = [t('Align left'), t('Align center'), t('Align right')];
 const paddings = ['padding', ...sides.map(side => 'padding-' + side)];
 
 /**
@@ -37,9 +40,9 @@ export const CanvasStyle = memo(function CanvasStyle({ node, tree, inline, width
     const element = !!node.element;
     const paint = element ? paintAt(node, width, on) : {};
     const local = node.edits?.[scope] ?? {};
-    const device = on[0].toUpperCase() + on.slice(1);
+    const only = { all: t('All screens'), desktop: t('Desktop only'), tablet: t('Tablet only'), phone: t('Mobile only') };
     const others = element && scope === 'all' ? keeps(node, on) : [];
-    const reach = element ? scope === 'all' ? 'All screens' : device + ' only' : size === 'base' ? 'All screens' : size === 'tablet' ? 'Tablet and phone' : 'Phone only';
+    const reach = element ? only[scope] : size === 'base' ? only.all : size === 'tablet' ? t('Tablet and phone') : only.phone;
     const apply = (key: string, value?: Paint[string]) => patch(node.id, key === 'font-size' ? setFontSize(node, scope, width, on, measured[key], value && Number(value[1]))
         : setPaint(node, scope, key, value, on), scope + key);
     const toggle = (row: Row) => (event: React.MouseEvent) => {
@@ -49,9 +52,9 @@ export const CanvasStyle = memo(function CanvasStyle({ node, tree, inline, width
         if (!event.detail && open !== row) requestAnimationFrame(() => bar?.querySelector<HTMLElement>('.sv-style-row :is(button,input,select,a):not(:disabled)')?.focus());
     };
     function control(name: string, own: boolean, reset: () => void, children: ReactNode) {
-        return <span className="sv-control" data-own={own} title={own ? name + ' is set for ' + reach.toLowerCase() : undefined}>
+        return <span className="sv-control" data-own={own} title={own ? t(':name is set here · :screens', { name, screens: reach }) : undefined}>
             {children}
-            {own && <button type="button" className="sv-reset" aria-label={'Reset ' + name.toLowerCase()} title={'Reset ' + name.toLowerCase() + ' · ' + reach.toLowerCase()} onClick={reset}>↶</button>}
+            {own && <button type="button" className="sv-reset" aria-label={t('Reset :name', { name: name.toLowerCase() })} title={t('Reset :name', { name: name.toLowerCase() }) + ' · ' + reach} onClick={reset}>↶</button>}
         </span>;
     }
     const opener = (row: Row, label: ReactNode, name?: string) =>
@@ -63,15 +66,15 @@ export const CanvasStyle = memo(function CanvasStyle({ node, tree, inline, width
         const disabled = !settable(node, scope, key);
         const step = (by: number) => from !== undefined && apply(key, ['px', Math.max(min, Math.min(max, from + by))]);
         return control(name, !!local[key], () => apply(key), <>
-            <button type="button" aria-label="Smaller text" disabled={disabled || from === undefined || from <= min} onClick={() => step(-1)}>−</button>
+            <button type="button" aria-label={t('Smaller text')} disabled={disabled || from === undefined || from <= min} onClick={() => step(-1)}>−</button>
             <Numeric aria-label={name} min={min} max={max} step={1} disabled={disabled} value={set} shown={measured[key]} set={n => apply(key, ['px', n])}/>
-            <button type="button" aria-label="Larger text" disabled={disabled || from === undefined || from >= max} onClick={() => step(1)}>+</button>
+            <button type="button" aria-label={t('Larger text')} disabled={disabled || from === undefined || from >= max} onClick={() => step(1)}>+</button>
         </>);
     }
     function swatch(key: 'color' | 'background-color', name: string) {
         const hex = paint[key]?.[0] === 'hex' ? full(String(paint[key][1])) : '';
         return control(name, !!local[key], () => apply(key),
-            opener(key, <><i className="sv-swatch" data-empty={!hex || hex.slice(6) === '00'} style={hex ? { background: '#' + hex } : undefined}/>{key === 'color' ? 'Text' : 'Fill'}</>, name));
+            opener(key, <><i className="sv-swatch" data-empty={!hex || hex.slice(6) === '00'} style={hex ? { background: '#' + hex } : undefined}/>{key === 'color' ? t('Text') : t('Fill')}</>, name));
     }
     function colors(key: 'color' | 'background-color') {
         const hex = paint[key]?.[0] === 'hex' ? full(String(paint[key][1])).slice(0, 6) : '';
@@ -79,10 +82,10 @@ export const CanvasStyle = memo(function CanvasStyle({ node, tree, inline, width
         const gradient = key === 'background-color' && paint['background-image']?.[0] === 'gradient';
         return <>
             {palette(inline.projectStyles, tree).map(choice => <button key={choice.hex} type="button" className="sv-dot" disabled={disabled} aria-pressed={choice.hex === hex}
-                aria-label={'Use ' + choice.name} title={choice.name} style={{ background: '#' + choice.hex }} onClick={() => apply(key, ['hex', choice.hex])}/>)}
-            <label>Other<input type="color" disabled={disabled} value={'#' + (hex || '000000')} onChange={event => apply(key, ['hex', event.target.value.slice(1)])}/></label>
-            {gradient && <><span>A gradient covers the fill.</span>
-                <button type="button" disabled={!settable(node, scope, 'background-image')} onClick={() => apply('background-image', ['choice', 'none'])}>Hide gradient</button></>}
+                aria-label={t('Use :name', { name: choice.name })} title={choice.name} style={{ background: '#' + choice.hex }} onClick={() => apply(key, ['hex', choice.hex])}/>)}
+            <label>{t('Other')}<input type="color" disabled={disabled} value={'#' + (hex || '000000')} onChange={event => apply(key, ['hex', event.target.value.slice(1)])}/></label>
+            {gradient && <><span>{t('A gradient covers the fill.')}</span>
+                <button type="button" disabled={!settable(node, scope, 'background-image')} onClick={() => apply('background-image', ['choice', 'none'])}>{t('Hide gradient')}</button></>}
         </>;
     }
     function token(key: Token) {
@@ -90,7 +93,7 @@ export const CanvasStyle = memo(function CanvasStyle({ node, tree, inline, width
         const fixed = key === 'spacing' && size === 'base';
         return control(tokenNames[key], fixed ? own !== 'normal' : !!own, () => patch(node.id, setToken(node, size, key, '')),
             <label>{tokenNames[key]}<select aria-label={tokenNames[key]} value={own} onChange={event => patch(node.id, setToken(node, size, key, event.target.value))}>
-                {!fixed && <option value="">{size === 'base' ? 'Default' : 'Same · ' + (words[own ? tokenAt({ ...node, ...setToken(node, size, key, '') }, size, key).shown : shown] ?? shown)}</option>}
+                {!fixed && <option value="">{size === 'base' ? t('Default') : t('Same · :value', { value: words[own ? tokenAt({ ...node, ...setToken(node, size, key, '') }, size, key).shown : shown] ?? shown })}</option>}
                 {tokens[key].map(value => <option key={value} value={value}>{words[value]}</option>)}
             </select></label>);
     }
@@ -107,82 +110,83 @@ export const CanvasStyle = memo(function CanvasStyle({ node, tree, inline, width
     const spaced = paddings.filter(key => local[key]);
     return <>
         <div className="sv-style-main">
-            {element ? <select className="sv-reach" aria-label="Changes count for" title="Changes count for" value={scope === 'all' ? 'all' : 'device'} onChange={event => setEverywhere(event.target.value === 'all')}>
-                <option value="device">{device} only</option>
-                <option value="all">All screens</option>
-            </select> : <span className="sv-reach" title={'Changes here apply to: ' + reach.toLowerCase()}>{reach}</span>}
+            {element ? <select className="sv-reach" aria-label={t('Changes count for')} title={t('Changes count for')} value={scope === 'all' ? 'all' : 'device'} onChange={event => setEverywhere(event.target.value === 'all')}>
+                <option value="device">{only[on]}</option>
+                <option value="all">{t('All screens')}</option>
+            </select> : <span className="sv-reach" title={t('Changes here count for: :screens', { screens: reach })}>{reach}</span>}
             {picture && <>
-                {control('Image', !!own, () => patch(node.id, setSource(node, inline, scope as 'tablet' | 'phone')), opener('image', 'Replace'))}
-                {shown && opener('alt', 'Alt text')}
+                {control(t('Image'), !!own, () => patch(node.id, setSource(node, inline, scope as 'tablet' | 'phone')), opener('image', t('Replace')))}
+                {shown && opener('alt', t('Alt text'))}
             </>}
-            {(node.type === 'cta' || (inline.library && asLink(node, '/'))) && opener('link', 'Link')}
+            {(node.type === 'cta' || (inline.library && asLink(node, '/'))) && opener('link', t('Link'))}
             {!element && (['scale', 'align', 'columns', 'gap', 'fit'] as const).filter(key => hasToken(node, key)).map(key => <span key={key}>{token(key)}</span>)}
-            {!element && <><span className="sv-control" data-own={size === 'base' ? node.spacing !== 'normal' : !!tokenAt(node, size, 'spacing').own}>{opener('spacing', 'Spacing')}</span>{opener('why', 'Why fewer options?')}</>}
+            {!element && <><span className="sv-control" data-own={size === 'base' ? node.spacing !== 'normal' : !!tokenAt(node, size, 'spacing').own}>{opener('spacing', t('Spacing'))}</span>{opener('why', t('Why fewer options?'))}</>}
             {element && <>
-                {picture && control('Crop', cropped.length > 0, () => patch(node.id, clearPaint(node, scope, cropped)), opener('crop', 'Crop'))}
+                {picture && control(t('Crop'), cropped.length > 0, () => patch(node.id, clearPaint(node, scope, cropped)), opener('crop', t('Crop')))}
                 {!picture && !node.children.length && <>
-                    {stepper('font-size', 'Text size', 8, 160)}
-                    {control('Weight', !!local['font-weight'], () => apply('font-weight'),
-                        <select aria-label="Weight" value={weight ?? ''} disabled={!settable(node, scope, 'font-weight')}
+                    {stepper('font-size', t('Text size'), 8, 160)}
+                    {control(t('Font weight'), !!local['font-weight'], () => apply('font-weight'),
+                        <select aria-label={t('Font weight')} value={weight ?? ''} disabled={!settable(node, scope, 'font-weight')}
                             onChange={event => apply('font-weight', event.target.value ? ['number', Number(event.target.value)] : undefined)}>
-                            {weight === undefined && <option value="">{weights.find(([value]) => value === measured['font-weight'])?.[1] ?? measured['font-weight'] ?? 'Weight'}</option>}
+                            {weight === undefined && <option value="">{weights.find(([value]) => value === measured['font-weight'])?.[1] ?? measured['font-weight'] ?? t('Font weight')}</option>}
                             {weight !== undefined && !weights.some(([value]) => value === weight) && <option value={weight}>{weight}</option>}
                             {weights.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                         </select>)}
                 </>}
                 {!picture && <>
-                    {swatch('color', 'Text color')}
-                    {swatch('background-color', 'Fill color')}
-                    {control('Alignment', !!local['text-align'], () => apply('text-align'), <span role="group" aria-label="Alignment">{['left', 'center', 'right'].map((side, index) =>
-                        <button key={side} type="button" aria-label={'Align ' + side} title={'Align ' + side} aria-pressed={align === side} disabled={!settable(node, scope, 'text-align')}
+                    {swatch('color', t('Text color'))}
+                    {swatch('background-color', t('Fill color'))}
+                    {control(t('Alignment'), !!local['text-align'], () => apply('text-align'), <span role="group" aria-label={t('Alignment')}>{['left', 'center', 'right'].map((side, index) =>
+                        <button key={side} type="button" aria-label={aligned[index]} title={aligned[index]} aria-pressed={align === side} disabled={!settable(node, scope, 'text-align')}
                             onClick={() => apply('text-align', ['choice', side])}>
                             <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" stroke="currentColor" strokeWidth="1.6"><path d={'M2 3h12 M' + [2, 5, 8][index] + ' 8h6 M2 13h12'}/></svg>
                         </button>)}</span>)}
                 </>}
-                {control('Spacing', spaced.length > 0, () => patch(node.id, clearPaint(node, scope, spaced)), opener('spacing', 'Spacing'))}
-                {control('Corners', !!local['border-radius'], () => apply('border-radius'), opener('corners', 'Corners'))}
-                {!!inline.projectStyles?.length && <select aria-label="Apply a project style" value="" onChange={event => {
+                {control(t('Spacing'), spaced.length > 0, () => patch(node.id, clearPaint(node, scope, spaced)), opener('spacing', t('Spacing')))}
+                {control(t('Corners'), !!local['border-radius'], () => apply('border-radius'), opener('corners', t('Corners')))}
+                {!!inline.projectStyles?.length && <select aria-label={t('Apply a project style')} value="" onChange={event => {
                     const change = projectStyle(node, scope, inline.projectStyles![Number(event.target.value)].paint, on);
                     if (change) patch(node.id, change);
                 }}>
-                    <option value="" disabled>Style…</option>
+                    <option value="" disabled>{t('Style…')}</option>
                     {inline.projectStyles.map((style, index) => <option key={style.label} value={index} disabled={!projectStyle(node, scope, style.paint)}>{style.label}</option>)}
                 </select>}
             </>}
         </div>
-        {element && overruled(local, measured) && <p className="sv-overruled" role="status">This part’s page layout sets some of these values itself, so not all of your changes show.</p>}
-        {others.length > 0 && <p className="sv-overruled" role="status">{others.map(other => other[0].toUpperCase() + other.slice(1)).join(' and ')} {others.length > 1 ? 'keep' : 'keeps'} some values of {others.length > 1 ? 'their' : 'its'} own. Show {others.length > 1 ? 'them' : 'it'} in the top bar to change those.</p>}
+        {element && overruled(local, measured) && <p className="sv-overruled" role="status">{t('This part’s page layout sets some of these values itself, so not all of your changes show.')}</p>}
+        {others.length > 0 && <p className="sv-overruled" role="status">{others.length > 1 ? t(':devices keep some values of their own. Show them in the top bar to change those.', { devices: listed(others.map(other => deviceNames[other])) })
+            : t(':device keeps some values of its own. Show it in the top bar to change those.', { device: deviceNames[others[0]] })}</p>}
         {open && <div className="sv-style-row">
             {(open === 'color' || open === 'background-color') && colors(open)}
             {open === 'spacing' && (element ? <>
                 {sides.map(side => {
                     const value = paint['padding-' + side];
-                    return <label key={side}>{side[0].toUpperCase() + side.slice(1)}<Numeric aria-label={'Space inside, ' + side} min={0} max={320} step={1} disabled={!settable(node, scope, 'padding-' + side)}
+                    return <label key={side}>{sideNames[side as keyof typeof sideNames]}<Numeric aria-label={t('Space inside, :side', { side: sideNames[side as keyof typeof sideNames].toLowerCase() })} min={0} max={320} step={1} disabled={!settable(node, scope, 'padding-' + side)}
                         value={value?.[0] === 'px' && typeof value[1] === 'number' ? value[1] : undefined} shown={measured['padding-' + side]} set={n => apply('padding-' + side, ['px', n])}/></label>;
                 })}
-                <span>px inside. Or drag the handles on the layer.</span>
-            </> : <>{token('spacing')}<span>Or drag the handles on the section.</span></>)}
+                <span>{t('px inside. Or drag the handles on the layer.')}</span>
+            </> : <>{token('spacing')}<span>{t('Or drag the handles on the section.')}</span></>)}
             {open === 'crop' && <>
-                <label>Image fit<select aria-label="Image fit" value={String(paint['object-fit']?.[1] ?? '')} disabled={!settable(node, scope, 'object-fit')}
+                <label>{t('Image fit')}<select aria-label={t('Image fit')} value={String(paint['object-fit']?.[1] ?? '')} disabled={!settable(node, scope, 'object-fit')}
                     onChange={event => apply('object-fit', event.target.value ? ['choice', event.target.value] : undefined)}>
-                    <option value="">Default</option>
+                    <option value="">{t('Default')}</option>
                     {['cover', 'contain', 'fill'].map(value => <option key={value} value={value}>{words[value]}</option>)}
                 </select></label>
-                <label>Height<Numeric aria-label="Image height" min={0} max={1920} step={1} disabled={!settable(node, scope, 'height') || fills}
+                <label>{t('Height')}<Numeric aria-label={t('Image height')} min={0} max={1920} step={1} disabled={!settable(node, scope, 'height') || fills}
                     value={height?.[0] === 'px' ? Number(height[1]) : undefined} shown={measured.height} set={n => apply('height', ['px', n])}/>px</label>
-                <span>Focus</span><Focus value={paint['object-position']} disabled={!settable(node, scope, 'object-position')} set={value => apply('object-position', value)}/>
-                <p>{fills ? 'This image fills its place, so its height follows from what holds it. Set the height there. Focus is the part that stays in view.' : paint['object-fit']?.[1] === 'cover' ? 'Set the height here and the width with the handle on the image. Focus is the part that stays in view.' : 'To crop, choose Fill the frame, then set a height and a width. Focus is the part that stays in view.'}</p>
+                <span>{t('Focus')}</span><Focus value={paint['object-position']} disabled={!settable(node, scope, 'object-position')} set={value => apply('object-position', value)}/>
+                <p>{fills ? t('This image fills its place, so its height follows from what holds it. Set the height there. Focus is the part that stays in view.') : paint['object-fit']?.[1] === 'cover' ? t('Set the height here and the width with the handle on the image. Focus is the part that stays in view.') : t('To crop, choose Fill the frame, then set a height and a width. Focus is the part that stays in view.')}</p>
             </>}
-            {open === 'corners' && <label>Rounding<Numeric aria-label="Corner rounding" min={0} max={320} step={1} disabled={!settable(node, scope, 'border-radius')}
+            {open === 'corners' && <label>{t('Rounding')}<Numeric aria-label={t('Corner rounding')} min={0} max={320} step={1} disabled={!settable(node, scope, 'border-radius')}
                 value={radius?.[0] === 'px' && radius.length === 2 ? Number(radius[1]) : undefined} shown={measured['border-radius']} set={n => apply('border-radius', ['px', n])}/>
                 {radius && (radius[0] !== 'px' || radius.length > 2) ? cssValue(radius)?.replaceAll('cqw', 'vw') : 'px'}</label>}
             {open === 'link' && (node.type === 'cta' || asLink(node, '/')) && <>
-                <span className="sv-reach">On all screens</span>
+                <span className="sv-reach">{t('On all screens')}</span>
                 <LinkField key={node.id} href={node.href ?? ''} optional={element} places={element ? places(tree) : []}
                     apply={href => patch(node.id, latest => latest.type === 'cta' ? { href } : href ? asLink(latest, href) : undefined)}/>
-                {asText(node) && <button type="button" onClick={() => patch(node.id, asText)}>Turn into plain text</button>}
+                {asText(node) && <button type="button" onClick={() => patch(node.id, asText)}>{t('Turn into plain text')}</button>}
             </>}
-            {open === 'why' && <p>This is a built-in section. It comes with ready-made choices, so it always fits the site’s design. Color, weight, free spacing and corners can be set on elements of an imported page.</p>}
+            {open === 'why' && <p>{t('This is a built-in section. It comes with ready-made choices, so it always fits the site’s design. Color, weight, free spacing and corners can be set on elements of an imported page.')}</p>}
             {open === 'image' && picture && <Pictures key={node.id} {...{ node, inline, scope, patch, setOpen }}/>}
             {open === 'alt' && shown && <Alt key={[picture.field, picture.alt, shown.id, shown.alt].join('|')} value={picture.alt ?? shown.alt} decorative={!!picture.decorative}
                 set={values => patch(node.id, describeImage(node, values))}/>}
@@ -204,11 +208,11 @@ function Pictures({ node, inline, scope, patch, setOpen }: Pick<Props, 'node' | 
             {choices(inline).map(([field, image]) => <button key={field} type="button" aria-pressed={field === current} title={image.alt || image.name || field}
                 onClick={() => use(field)}><img loading="lazy" src={image.url} alt=""/><span>{image.name || field}</span></button>)}
         </div>
-        <p>{device ? 'For ' + device + ' only. Pick the desktop’s image to use the same one.' : perDevice(node, inline) ? 'For every screen without an image of its own.' : 'For every screen.'}{' '}
-            {inline.mediaLibrary ? 'Above are the images already on this page.' : inline.entry
-                ? <>These are the images published on this page. To use another, <a href={inline.entry.review} target="_blank" rel="noreferrer">add it to the page in the CMS ↗</a>, publish and reload.</>
-                : 'These are the images published on this page. Others are added to the page in the CMS.'}</p>
-        <FromLibrary inline={inline} label="Another image from the media library" pick={(field, image) => {
+        <p>{device ? t('For :device only. Pick the desktop’s image to use the same one.', { device: deviceNames[device].toLowerCase() }) : perDevice(node, inline) ? t('For every screen without an image of its own.') : t('For every screen.')}{' '}
+            {inline.mediaLibrary ? t('Above are the images already on this page.') : inline.entry
+                ? <>{t('These are the images published on this page. To use another, add it to the page in the CMS, publish, and reload.')} <a href={inline.entry.review} target="_blank" rel="noreferrer">{t('Open the page in the CMS')} ↗</a></>
+                : t('These are the images published on this page. Others are added to the page in the CMS.')}</p>
+        <FromLibrary inline={inline} label={t('Another image from the media library')} pick={(field, image) => {
             use(field);
             // A picture nobody has described yet: ask while it is in view.
             if (device || image.alt || !here.current) return;
@@ -222,9 +226,9 @@ function Alt({ value, decorative, set }: { value: string; decorative: boolean; s
     const [text, setText] = useState(value);
     const commit = () => { if (text.trim() !== value) set({ alt: text.trim() || undefined }); };
     return <>
-        <span className="sv-reach">On all screens</span>
-        {!decorative && <label className="sv-alt">What the image shows<input maxLength={300} value={text} onChange={event => setText(event.target.value)} onBlur={commit}
+        <span className="sv-reach">{t('On all screens')}</span>
+        {!decorative && <label className="sv-alt">{t('What the image shows')}<input maxLength={300} value={text} onChange={event => setText(event.target.value)} onBlur={commit}
             onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) commit(); }}/></label>}
-        <label><input type="checkbox" checked={decorative} onChange={event => set({ decorative: event.target.checked })}/>Decoration only, skip for screen readers</label>
+        <label><input type="checkbox" checked={decorative} onChange={event => set({ decorative: event.target.checked })}/>{t('Decoration only, skip for screen readers')}</label>
     </>;
 }

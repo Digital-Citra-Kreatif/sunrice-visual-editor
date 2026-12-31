@@ -7,21 +7,22 @@ import { localPage, type LocalPage } from './localDocument';
 import type { Loss } from './lossReport';
 import { LookCompare } from './LookCompare';
 import type { Outline, Verdict } from './compare';
-import { layoutRequest, type Inline, type Section } from './model';
+import { LayoutRequestError, layoutRequest, type Inline, type Section } from './model';
 import { look, photoPlaces, photoRows, same, searchName, type Look } from './photoMatch';
 import { asPicture, choices, libraryField, lookUp, pictureOf, type LibraryItem } from './pictures';
+import { t } from '../lib/i18n.ts';
 
-type Proof = { ticket: string; tree: Section[]; warnings: string[]; body: string; report: Loss[]; counts?: Record<'texts' | 'photos' | 'links', [number, number]>; popups?: [number, number]; plan?: Outline; apart?: string[]; html: string };
+type Proof = { ticket: string; tree: Section[]; warnings: string[]; /** Those of the notes that say how every import works. */ general?: string[]; body: string; report: Loss[]; counts?: Record<'texts' | 'photos' | 'links', [number, number]>; popups?: [number, number]; plan?: Outline; apart?: string[]; html: string };
 type Opened = { doc: LocalPage; design: LocalDesign; values: string[] };
-const steps = ['File', 'Photos', 'Review'] as const;
+const steps = [t('File'), t('Photos'), t('Check')];
 const kinds: Record<Loss['kind'], string> = {
-    photo: 'Photos', background: 'Background photos', text: 'Texts', button: 'Buttons', link: 'Links', form: 'Forms', popup: 'Popups',
-    drawing: 'Drawings', video: 'Video and sound', embed: 'Embedded pages', control: 'Script buttons',
+    photo: t('Photos'), background: t('Background photos'), text: t('Texts'), button: t('Buttons'), link: t('Links'), form: t('Forms'), popup: t('Popups'),
+    drawing: t('Drawings'), video: t('Video and sound'), embed: t('Embedded pages'), control: t('Script buttons'),
 };
 const groups: [Loss['status'], string, string][] = [
-    ['missing', 'Not on the new page', 'Decide for each whether the page needs it.'],
-    ['todo', 'On the page, needs finishing', 'Do these on the canvas after the import.'],
-    ['repeat', 'Left out because it was there twice', 'Nothing to do.'],
+    ['missing', t('Not on the new page'), t('Decide for each whether the page needs it.')],
+    ['todo', t('On the page, needs finishing'), t('Do these on the canvas after the import.')],
+    ['repeat', t('Left out because it was there twice'), t('Nothing to do.')],
 ];
 const stop = (event: SyntheticEvent) => event.stopPropagation();
 
@@ -67,7 +68,7 @@ export function GuidedImport({ inline, page, opened, disabled, pending, back }: 
         try {
             return await job();
         } catch (reason) {
-            fail(reason instanceof Error ? reason.message : 'That did not work. Nothing was saved. Try again.');
+            fail(reason instanceof Error ? reason.message : t('That did not work. Nothing was saved. Try again.'));
         } finally {
             work('');
             pending(false);
@@ -123,7 +124,7 @@ export function GuidedImport({ inline, page, opened, disabled, pending, back }: 
         return result;
     }
     async function matchAll(from: Opened) {
-        await run('Looking for the photos on this site…', async () => {
+        await run(t('Looking for the photos on this site…'), async () => {
             const published = await match(from, choices(inline), {});
             setFields(published);
             setFields(await search(from, published));
@@ -138,7 +139,7 @@ export function GuidedImport({ inline, page, opened, disabled, pending, back }: 
     }, []);
 
     async function choose(files: File[]) {
-        const from = await run('Reading the folder…', async () => {
+        const from = await run(t('Reading the folder…'), async () => {
             const doc = await localPage(files);
             return { doc, design: blankDesign(), values: doc.parts.map(part => part.value) };
         });
@@ -150,18 +151,18 @@ export function GuidedImport({ inline, page, opened, disabled, pending, back }: 
     async function pick(ids: number | number[] | null) {
         const list = typeof ids === 'number' ? [ids] : ids ?? [];
         if (!list.length || !source) return;
-        await run('Matching the photos…', async () => {
+        await run(t('Matching the photos…'), async () => {
             const items: LibraryItem[] = [];
             for (let i = 0; i < list.length; i += 100) items.push(...await lookUp(inline.mediaLibrary!, list.slice(i, i + 100)));
             const next = await offer(source, items, fields, skipped);
             const added = Object.keys(next).length - Object.keys(fields).length;
             setFields(next);
-            if (!added) fail('None of the chosen photos shows the same as one that is still open. Pick those by hand in the list.');
+            if (!added) fail(t('None of the chosen photos shows the same as one that is still open. Pick those by hand in the list.'));
         });
     }
     async function pickOne(path: string, id: number | number[] | null) {
         if (typeof id !== 'number') return;
-        await run('Looking up the photo…', async () => {
+        await run(t('Looking up the photo…'), async () => {
             const picture = asPicture((await lookUp(inline.mediaLibrary!, [id])).find(item => item.id === id), inline.locale);
             if (typeof picture === 'string') throw Error(picture);
             inline.keep?.(picture);
@@ -170,7 +171,7 @@ export function GuidedImport({ inline, page, opened, disabled, pending, back }: 
     }
     async function review() {
         if (!source) return;
-        const result = await run('Converting the page…', async () => {
+        const result = await run(t('Converting the page…'), async () => {
             const { doc, design, values } = source;
             const { places, notes } = photoPlaces(doc.images.map((image, i) => design.images[i] ?? image), fields);
             // Without its look the page can still come along, with the general rules.
@@ -180,10 +181,10 @@ export function GuidedImport({ inline, page, opened, disabled, pending, back }: 
                     fonts ??= inline.fontImport ? await importFonts(doc.files, families, inline.fontImport) : [];
                     return layoutRequest<Omit<Proof, 'body' | 'report'>>(inline.importUrl!, body, undefined, '');
                 });
-            if (!answer.ticket || !answer.tree?.length) throw Error('Nothing on this page could be imported.');
+            if (!answer.ticket || !answer.tree?.length) throw Error(t('Nothing on this page could be imported.'));
             // What the converter did on its way is in the pictures and in the list. Only the file's own CSS is told line by line.
             return { ...answer, body: data.body, report: [...notes, ...data.report], counts: data.counts, popups: data.popups, plan: data.plan, apart: data.plan ? [] : doc.apart, html: doc.picture(values, design, data.plan),
-                warnings: [...plain, ...(fonts ?? []), ...doc.notes, ...(strict ? answer.warnings.filter(note => !/^(Applied in link order|Supported styles only)/.test(note)) : [])] };
+                warnings: [...plain, ...(fonts ?? []), ...doc.notes, ...(strict ? answer.warnings.filter(note => !answer.general?.includes(note)) : [])] };
         });
         if (result) {
             setRead(false);
@@ -193,10 +194,10 @@ export function GuidedImport({ inline, page, opened, disabled, pending, back }: 
     }
     async function create() {
         if (!proof) return;
-        await run('Creating the private draft…', async () => {
+        await run(t('Creating the private draft…'), async () => {
             const { workspace } = await layoutRequest<{ workspace: string }>(inline.importUrl!, proof.body, undefined, proof.ticket).catch(reason => {
                 // The site says why. When only a new review helps, go back to it instead of leaving a dead end.
-                if (reason?.status === 409 && /review the page again/i.test(reason.message)) prove(undefined);
+                if (reason instanceof LayoutRequestError && reason.again) prove(undefined);
                 throw reason;
             });
             const next = new URL(location.href);
@@ -206,7 +207,7 @@ export function GuidedImport({ inline, page, opened, disabled, pending, back }: 
     }
     function download() {
         const link = document.createElement('a');
-        link.href = URL.createObjectURL(new Blob([reportText('Import of ' + page, proof!.report)], { type: 'text/plain;charset=utf-8' }));
+        link.href = URL.createObjectURL(new Blob([reportText(t('Import of :page', { page }), proof!.report)], { type: 'text/plain;charset=utf-8' }));
         link.download = 'import-list.txt';
         link.click();
         setTimeout(() => URL.revokeObjectURL(link.href), 10000);
@@ -241,64 +242,65 @@ export function GuidedImport({ inline, page, opened, disabled, pending, back }: 
         <MediaPickerInput id={id + '-input'} triggerLabelId={id} value={null} multiple={multiple} max={null} types={['image']} disabled={locked} invalid={false} onChange={change}/>
     </div>;
     const options = choices(inline);
-    const count = (name: string, pair?: [number, number]) => pair && pair[1] > 0 && <li><strong>{pair[0]} of {pair[1]}</strong> {name}</li>;
+    const count = (name: string, pair?: [number, number]) => pair && pair[1] > 0 && <li><strong>{t(':count of :total', { count: pair[0], total: pair[1] })}</strong> {name}</li>;
 
-    return <section className="sv-guided" aria-label="Import a website">
+    return <section className="sv-guided" aria-label={t('Import a website')}>
         <ol className="sv-steps">{steps.map((name, i) => <li key={name} aria-current={i === at ? 'step' : undefined} data-done={i < at}>{i + 1}. {name}</li>)}</ol>
-        <h3 ref={title} tabIndex={-1}>{['Choose the website’s folder', 'Match the photos', 'Check what comes along'][at]}</h3>
+        <h3 ref={title} tabIndex={-1}>{[t('Choose the website’s folder'), t('Match the photos'), t('Check what comes along')][at]}</h3>
         {at === 0 && <>
-            <p>The folder needs index.html at its top, with its stylesheets and photos beside it. The files stay on this computer; scripts never run.</p>
-            <label className="sv-drop">Website folder
+            <p>{t('The folder needs index.html at its top, with its stylesheets and photos beside it. The files stay on this computer; scripts never run.')}</p>
+            <label className="sv-drop">{t('Website folder')}
                 <input type="file" disabled={locked} ref={input => { input?.setAttribute('webkitdirectory', ''); }} onChange={event => {
                     const files = Array.from(event.target.files ?? []);
                     event.target.value = '';
                     if (files.length) void choose(files);
                 }}/>
             </label>
-            <p>Your page and your current draft stay as they are. The import makes a separate private draft.</p>
+            <p>{t('Your page and your current draft stay as they are. The import makes a separate private draft.')}</p>
         </>}
         {at === 1 && source && <>
-            {photos.length === 0 ? <p>This page has no photos to match.</p> : <>
-                <p role="status">{photos.length - waiting.length - skipped.size} of {photos.length} photos were found on this site{waiting.length ? '. ' + waiting.length + (waiting.length === 1 ? ' is' : ' are') + ' still open.' : '.'}{skipped.size ? ' ' + skipped.size + ' left out.' : ''}</p>
+            {photos.length === 0 ? <p>{t('This page has no photos to match.')}</p> : <>
+                <p role="status">{[t('Photos found on this site: :count of :total.', { count: photos.length - waiting.length - skipped.size, total: photos.length }),
+                    waiting.length && t('Still open: :count.', { count: waiting.length }), skipped.size && t('Left out: :count.', { count: skipped.size })].filter(Boolean).join(' ')}</p>
                 {waiting.length > 0 && inline.mediaLibrary && <div className="sv-note">
-                    <p><strong>Photos that aren’t on this site yet:</strong> upload them to the media library here, choose them all, and each goes to its place by what it shows.</p>
-                    {picker('Upload or choose several photos', 'sv-many', true, value => void pick(value))}
+                    <p><strong>{t('Photos that aren’t on this site yet')}</strong><br/>{t('Upload them to the media library here and choose them all. Each goes to its place by what it shows.')}</p>
+                    {picker(t('Upload or choose several photos'), 'sv-many', true, value => void pick(value))}
                 </div>}
-                {waiting.length > 0 && !inline.mediaLibrary && <p className="sv-note">Ask someone who manages the media library to add the photos that are still open, or leave them out.</p>}
+                {waiting.length > 0 && !inline.mediaLibrary && <p className="sv-note">{t('Ask someone who manages the media library to add the photos that are still open, or leave them out.')}</p>}
                 <ul className="sv-photos">{photos.map((photo, i) => {
                     const key = fields[photo.path] ?? '';
                     const chosen = key ? pictureOf(inline, key) : undefined;
                     return <li key={photo.path} data-state={key ? 'matched' : skipped.has(photo.path) ? 'skipped' : 'open'}>
                         <figure><img loading="lazy" src={source.doc.assets.get(photo.path)} alt=""/><figcaption>{photo.path.split('/').pop()}</figcaption></figure>
                         <span aria-hidden="true">→</span>
-                        <figure>{chosen ? <img loading="lazy" src={chosen.url} alt=""/> : <span className="sv-empty-photo">{skipped.has(photo.path) ? 'Left out' : 'Open'}</span>}</figure>
+                        <figure>{chosen ? <img loading="lazy" src={chosen.url} alt=""/> : <span className="sv-empty-photo">{skipped.has(photo.path) ? t('Left out') : t('Open')}</span>}</figure>
                         <div>
-                            <strong>{photo.alt || 'Photo ' + (i + 1)}</strong>
-                            <select aria-label={'Photo for ' + (photo.alt || photo.path)} disabled={locked} value={key || (skipped.has(photo.path) ? '-' : '')} onChange={event => {
+                            <strong>{photo.alt || t('Photo :number', { number: i + 1 })}</strong>
+                            <select aria-label={t('Photo for :name', { name: photo.alt || photo.path })} disabled={locked} value={key || (skipped.has(photo.path) ? '-' : '')} onChange={event => {
                                 const value = event.target.value;
                                 setFields(({ [photo.path]: _, ...rest }) => value && value !== '-' ? { ...rest, [photo.path]: value } : rest);
                                 skip(now => { const next = new Set(now); if (value === '-') next.add(photo.path); else next.delete(photo.path); return next; });
                             }}>
-                                <option value="">Choose a photo…</option>
-                                <option value="-">Leave this photo out</option>
+                                <option value="">{t('Choose a photo…')}</option>
+                                <option value="-">{t('Leave this photo out')}</option>
                                 {options.map(([name, picture]) => <option key={name} value={name}>{picture.name || picture.alt || name}</option>)}
                             </select>
-                            {!key && !skipped.has(photo.path) && picker('or from the media library', 'sv-photo-' + i, false, value => void pickOne(photo.path, value))}
+                            {!key && !skipped.has(photo.path) && picker(t('or from the media library'), 'sv-photo-' + i, false, value => void pickOne(photo.path, value))}
                         </div>
                     </li>;
                 })}</ul>
-                {waiting.length > 1 && <button type="button" disabled={locked} onClick={() => skip(new Set([...skipped, ...waiting.map(photo => photo.path)]))}>Leave out the {waiting.length} open photos</button>}
+                {waiting.length > 1 && <button type="button" disabled={locked} onClick={() => skip(new Set([...skipped, ...waiting.map(photo => photo.path)]))}>{t('Leave out the :count open photos', { count: waiting.length })}</button>}
             </>}
-            <details><summary>More options</summary>
-                <label><input type="checkbox" checked={strict} disabled={locked} onChange={event => setStrict(event.target.checked)}/> Keep the file’s own CSS. Only for simple pages without buttons, forms or scripts.</label>
+            <details><summary>{t('More options')}</summary>
+                <label><input type="checkbox" checked={strict} disabled={locked} onChange={event => setStrict(event.target.checked)}/>{' '}{t('Keep the file’s own CSS. Only for simple pages without buttons, forms or scripts.')}</label>
             </details>
-            {inline.fontImport && <p>Reviewing also puts the design’s fonts that this site allows on the site, even if you cancel later.</p>}
+            {inline.fontImport && <p>{t('Reviewing also puts the design’s fonts that this site allows on the site, even if you cancel later.')}</p>}
         </>}
         {at === 2 && proof && <div className="sv-review sv-compared">
             <LookCompare html={proof.html} plan={proof.plan} own={strict} tree={proof.tree} inline={inline} judged={judge}/>
             <div>
-                {proof.counts && <ul className="sv-counts">{count('texts', proof.counts.texts)}{count('photos', proof.counts.photos)}{count('links and buttons', proof.counts.links)}{proof.popups && proof.popups[1] > 0 && <li>{proof.popups[0]} {proof.popups[0] === 1 ? 'popup' : 'popups'} with <strong>{proof.popups[1]} words</strong> {proof.popups[0] === 1 ? 'stays' : 'stay'} behind</li>}</ul>}
-                {strict && <p>What the file itself holds came along, or the import would have stopped. Check the notes on styles below.</p>}
+                {proof.counts && <ul className="sv-counts">{count('texts', proof.counts.texts)}{count('photos', proof.counts.photos)}{count(t('links and buttons'), proof.counts.links)}{proof.popups && proof.popups[1] > 0 && <li>{proof.popups[0] === 1 ? t('1 popup with :words words stays behind', { words: proof.popups[1] }) : t(':count popups with :words words stay behind', { count: proof.popups[0], words: proof.popups[1] })}</li>}</ul>}
+                {strict && <p>{t('What the file itself holds came along, or the import would have stopped. Check the notes on styles below.')}</p>}
                 {proof.apart?.map(line => <p key={line} role="alert">{line}</p>)}
                 {groups.map(([status, name, help]) => {
                     const lines = proof.report.filter(line => line.status === status);
@@ -311,18 +313,18 @@ export function GuidedImport({ inline, page, opened, disabled, pending, back }: 
                         })}
                     </details>;
                 })}
-                {!strict && proof.report.length === 0 && <p>Everything in the file came along.</p>}
-                {proof.report.length > 0 && <button type="button" onClick={download}>Save this list as a file</button>}
-                {proof.warnings.length > 0 && <details><summary>{strict ? 'Notes on styles' : 'Good to know'} · {new Set(proof.warnings).size}</summary>{[...new Set(proof.warnings)].map(line => <p key={line}>{line}</p>)}</details>}
+                {!strict && proof.report.length === 0 && <p>{t('Everything in the file came along.')}</p>}
+                {proof.report.length > 0 && <button type="button" onClick={download}>{t('Save this list as a file')}</button>}
+                {proof.warnings.length > 0 && <details><summary>{strict ? t('Notes on styles') : t('Good to know')} · {new Set(proof.warnings).size}</summary>{[...new Set(proof.warnings)].map(line => <p key={line}>{line}</p>)}</details>}
             </div>
         </div>}
-        {at === 2 && proof && <label><input type="checkbox" checked={read} disabled={locked} onChange={event => setRead(event.target.checked)}/> I have compared both pages on a computer and a phone, and read what is missing and what needs finishing</label>}
+        {at === 2 && proof && <label><input type="checkbox" checked={read} disabled={locked} onChange={event => setRead(event.target.checked)}/>{' '}{t('I have compared both pages on a computer and a phone, and read what is missing and what needs finishing')}</label>}
         <p role="status">{busy}</p>
         {error && <p role="alert">{error}</p>}
         <div className="sv-row sv-steps-foot">
-            <button type="button" disabled={locked} onClick={() => { fail(''); if (proof) prove(undefined); else if (source && !opened) open(undefined); else back(); }}>Back</button>
-            {at === 1 && <button type="button" className="sv-primary" disabled={locked || waiting.length > 0} title={waiting.length ? 'Choose a photo for each open one, or leave it out' : undefined} onClick={() => void review()}>Review</button>}
-            {at === 2 && <button type="button" className="sv-primary" disabled={locked || (!!proof?.plan && !verdict) || !read} onClick={() => void create()}>{verdict?.level === 'far' ? 'Create the draft anyway' : 'Create private draft'}</button>}
+            <button type="button" disabled={locked} onClick={() => { fail(''); if (proof) prove(undefined); else if (source && !opened) open(undefined); else back(); }}>{t('Back')}</button>
+            {at === 1 && <button type="button" className="sv-primary" disabled={locked || waiting.length > 0} title={waiting.length ? t('Choose a photo for each open one, or leave it out') : undefined} onClick={() => void review()}>{t('Check what comes along')}</button>}
+            {at === 2 && <button type="button" className="sv-primary" disabled={locked || (!!proof?.plan && !verdict) || !read} onClick={() => void create()}>{verdict?.level === 'far' ? t('Create the draft anyway') : t('Create private draft')}</button>}
         </div>
     </section>;
 }

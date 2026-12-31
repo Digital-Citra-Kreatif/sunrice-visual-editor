@@ -93,17 +93,17 @@ it('takes parts that lie over each other only in a page of edition 3', function 
     // Pasted into another page they are left out with a warning, as before.
     $made = (new FragmentImport)->convert('<section><p style="opacity:.5;z-index:3;grid-row:1 3;color:#112233">Text</p></section>', []);
     expect(json_encode($made['tree']))->not->toContain('z-index', 'opacity', 'grid-row')
-        ->and(implode(' ', $made['warnings']))->toContain('z-index omitted', 'opacity omitted');
+        ->and(implode(' ', $made['warnings']))->toContain('z-index can’t be used here and was left out', 'opacity can’t be used here and was left out');
     foreach ([['z-index' => ['number', 9]], ['display' => ['choice', 'none']], ['grid-template-columns' => ['spans', '3fr', '20px']]] as $paint) {
         $tree = ($this->tree)('<div data-edition="2"><p>Text</p></div>');
         $tree[0]['children'][0]['paint'] = $paint;
-        expect(fn () => ($this->check)($tree))->toThrow(ValidationException::class, 'Only pages of edition 3');
+        expect(fn () => ($this->check)($tree))->toThrow(ValidationException::class, 'This page has a part that can’t be saved');
         $tree[0]['edition'] = 3;
         expect(($this->check)($tree))->toHaveCount(1);
         $tree[0]['children'][0]['paint'] = [];
         $tree[0]['children'][0]['cascade'] = [[0, 767, $paint]];
         unset($tree[0]['edition']);
-        expect(fn () => ($this->check)($tree))->toThrow(ValidationException::class, 'Only pages of edition 3');
+        expect(fn () => ($this->check)($tree))->toThrow(ValidationException::class, 'This page has a part that can’t be saved');
     }
 });
 
@@ -156,7 +156,7 @@ it('keeps a page to 64 drawings and 1024 selectors', function () {
     expect(fn () => ($this->check)(($this->tree)($icons(68))))->toThrow(ValidationException::class);
     $sheet = fn (int $n) => [['name' => 'page.css', 'css' => implode('', array_map(fn (int $i) => ".a$i{color:#111111}", range(1, $n)))]];
     expect(($this->tree)('<link rel="stylesheet" href="page.css"><p class="a1">x</p>', $sheet(1024)))->toHaveCount(1);
-    expect(fn () => ($this->tree)('<link rel="stylesheet" href="page.css"><p class="a1">x</p>', $sheet(1025)))->toThrow(ValidationException::class, '1024');
+    expect(fn () => ($this->tree)('<link rel="stylesheet" href="page.css"><p class="a1">x</p>', $sheet(1025)))->toThrow(ValidationException::class, 'The stylesheets have too many rules');
 });
 
 it('adds the rules of an edition only to the pages made with it', function () {

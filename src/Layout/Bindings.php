@@ -37,7 +37,7 @@ final class Bindings
             return [];
         }
         $map = $node['bindings'];
-        $invalid = fn () => ValidationException::withMessages(['tree' => 'Unavailable CMS mapping. Restore the pilot or return to local content.']);
+        $invalid = fn () => ValidationException::withMessages(['tree' => __('A text or image of the CMS that this page shows is no longer available. Choose another one, or type the text here.')]);
         if (! self::enabled() || ! is_array($map) || ! $map) {
             throw $invalid();
         }

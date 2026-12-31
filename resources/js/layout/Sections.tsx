@@ -6,8 +6,9 @@ import { FromLibrary } from './FromLibrary';
 import { LinkField } from './LinkField';
 import { choices, libraryId, pictureOf } from './pictures';
 import { describeImage, perDevice, setImage, setSource } from './styleEdit';
-import { names } from './names';
+import { addNames, names } from './names';
 import { descendants, duplicate, withChildren, type Change, type Inline, type Size, moveSection, type Section, type SectionType } from './model';
+import { t } from '../lib/i18n.ts';
 
 type Props = {
     inline: Inline | null;
@@ -35,7 +36,7 @@ export function Sections({ tree, fields, media, cards, inline, saveTitle, remain
         <div className="sve-layout-sections">
             {(!inspect || cards) && <div className="sve-layout-actions">
                 {(cards ? ['card'] as const : ['hero', 'image', 'card-group'] as const).map(type => (
-                    <button key={type} type="button" disabled={full || (type === 'image' && Object.keys(media).length === 0)} onClick={() => add(type)}>Add {names[type].toLowerCase()}</button>
+                    <button key={type} type="button" disabled={full || (type === 'image' && Object.keys(media).length === 0)} onClick={() => add(type)}>{addNames[type]}</button>
                 ))}
             </div>}
             {tree.map((section, index) => {
@@ -54,24 +55,24 @@ export function Sections({ tree, fields, media, cards, inline, saveTitle, remain
                 const describe = (values: Pick<Section, 'alt' | 'decorative'>) => patch(describeImage(section, values));
                 const image = inline && pictureOf(inline, source);
                 const controls = <div className="sve-layout-fields">
-                    {section.fonts && <button type="button" onClick={() => patch({ fonts: undefined })}>Remove site fonts ({section.fonts.split(',').join(', ')})</button>}
-                    {section.emblem && <button type="button" onClick={() => patch({ emblem: undefined, quiet: undefined })}>Remove logo or icon</button>}
-                    {section.flow && section.flow !== 'rail' && <button type="button" onClick={() => patch({ flow: undefined })}>Remove imported section layout</button>}
-                    {section.cover && <button type="button" onClick={() => patch({ cover: undefined })}>Move cover image into page flow</button>}
+                    {section.fonts && <button type="button" onClick={() => patch({ fonts: undefined })}>{t('Remove site fonts')} ({section.fonts.split(',').join(', ')})</button>}
+                    {section.emblem && <button type="button" onClick={() => patch({ emblem: undefined, quiet: undefined })}>{t('Remove logo or icon')}</button>}
+                    {section.flow && section.flow !== 'rail' && <button type="button" onClick={() => patch({ flow: undefined })}>{t('Remove the imported layout of this section')}</button>}
+                    {section.cover && <button type="button" onClick={() => patch({ cover: undefined })}>{t('Put the cover image between the other parts')}</button>}
                     {inline?.bindings && <Bindings node={section} inline={inline} patch={patch}/>}
                     {section.type === 'cta' && <>
-                        <label>{section.element ? 'Link text' : 'Button label'}{section.bindings?.label && ' if the CMS has none'}<input maxLength={section.element ? 180 : 60} required value={section.label} onChange={e => patch({ label: e.target.value })}/></label>
+                        <label>{section.element ? t('Link text') : t('Button label')}{section.bindings?.label && ' ' + t('if the CMS has none')}<input maxLength={section.element ? 180 : 60} required value={section.label} onChange={e => patch({ label: e.target.value })}/></label>
                         <LinkField key={section.id} href={section.href ?? ''} optional={!!section.element} apply={href => patch({ href })}/>
                     </>}
                     {inline && (usesTitle || section.type !== 'image' && section.field) && (
                         usesTitle && inline.entry
-                            ? <Text key={inline.entry.version} label={'CMS draft title · ' + inline.locale} limit={180} value={inline.entry.title} apply={saveTitle} cms />
-                            : <p>This text comes from the page’s “{usesTitle ? 'title' : section.field}” field. Change it in the CMS.</p>
+                            ? <Text key={inline.entry.version} label={t('Title of the draft in the CMS') + ' · ' + inline.locale} limit={180} value={inline.entry.title} apply={saveTitle} cms />
+                            : <p>{t('This text comes from the page’s “:field” field. Change it in the CMS.', { field: usesTitle ? 'title' : section.field! })}</p>
                     )}
-                    {!inline && section.type !== 'image' && <label>Heading<input maxLength={180} value={section.title} onChange={event => patch({ title: event.target.value })} /></label>}
-                    {!inline && section.type !== 'card-group' && <label>Caption<textarea aria-label="Caption" maxLength={1000} value={section.caption} onChange={event => patch({ caption: event.target.value })} /></label>}
+                    {!inline && section.type !== 'image' && <label>{t('Heading')}<input maxLength={180} value={section.title} onChange={event => patch({ title: event.target.value })} /></label>}
+                    {!inline && section.type !== 'card-group' && <label>{t('Caption')}<textarea aria-label={t('Caption')} maxLength={1000} value={section.caption} onChange={event => patch({ caption: event.target.value })} /></label>}
                     {inline && section.type === 'image' && <fieldset>
-                        <legend>Image · {inline.locale}</legend>
+                        <legend>{t('Image')} · {inline.locale}</legend>
                         <div className="sve-layout-picker">
                             {choices(inline).map(([field, choice]) => (
                                 <button key={field} type="button" aria-pressed={field === source && choice.id === pin}
@@ -81,20 +82,20 @@ export function Sections({ tree, fields, media, cards, inline, saveTitle, remain
                                     }}>
                                     <img loading="lazy" src={choice.url} alt={choice.alt} />
                                     <strong>{choice.name || field}</strong>
-                                    <span>{choice.width && choice.height ? choice.width + ' × ' + choice.height : 'Dimensions unavailable'}</span>
+                                    <span>{choice.width && choice.height ? choice.width + ' × ' + choice.height : t('Dimensions unavailable')}</span>
                                 </button>
                             ))}
                         </div>
-                        <FromLibrary inline={inline} label="From the media library" pick={field => inspect?.patch(section.id, latest => setImage(latest, inline, field))}/>
+                        <FromLibrary inline={inline} label={t('From the media library')} pick={field => inspect?.patch(section.id, latest => setImage(latest, inline, field))}/>
                         {perDevice(section, inline) && <>
-                            <p>Desktop is the default. Choose an override for each smaller screen.</p>
+                            <p>{t('Every screen shows the desktop’s image. Choose another one for a tablet or a phone here.')}</p>
                             {(['tablet', 'phone'] as const).map(device => {
                                 const current = section.sources?.[device];
                                 const stale = current && pictureOf(inline, current.field)?.id !== current.id;
-                                return <label key={device}>{device === 'tablet' ? 'Tablet' : 'Phone'} image
+                                return <label key={device}>{device === 'tablet' ? t('Image on a tablet') : t('Image on a phone')}
                                     <select value={stale ? '!' : current?.field ?? ''} onChange={event => patch(setSource(section, inline, device, event.target.value))}>
-                                        <option value="">Use desktop</option>
-                                        {stale && <option disabled value="!">Choose a replacement</option>}
+                                        <option value="">{t('Use desktop')}</option>
+                                        {stale && <option disabled value="!">{t('Choose a replacement')}</option>}
                                         {choices(inline).map(([field, choice]) => <option key={field} value={field}>{choice.name || field}</option>)}
                                     </select>
                                 </label>;
@@ -104,36 +105,36 @@ export function Sections({ tree, fields, media, cards, inline, saveTitle, remain
                             const bindings = { ...section.bindings };
                             delete bindings.image;
                             patch({ bindings: Object.keys(bindings).length ? bindings : undefined });
-                        }}>Restore original image · {section.field}</button>}
-                        {image?.id === pin ? null : image === undefined && libraryId(source) ? <p role="status">Loading the image…</p>
-                            : <p role="alert">{image === null ? 'This image is no longer in the media library. Choose another before saving.' : 'Choose an available image before saving.'}</p>}
+                        }}>{t('Restore the original image')} · {section.field}</button>}
+                        {image?.id === pin ? null : image === undefined && libraryId(source) ? <p role="status">{t('Loading the image…')}</p>
+                            : <p role="alert">{image === null ? t('This image is no longer in the media library. Choose another before saving.') : t('Choose an available image before saving.')}</p>}
                     </fieldset>}
-                    {!inline?.bindings && !section.element && (options.length > 0 || section.field) && (!inline || section.type !== 'image') && <label>{section.type === 'image' ? 'Published image' : 'Heading comes from'}
+                    {!inline?.bindings && !section.element && (options.length > 0 || section.field) && (!inline || section.type !== 'image') && <label>{section.type === 'image' ? t('Published image') : t('Heading comes from')}
                         <select value={section.field ?? ''} onChange={event => patch({ field: event.target.value || null, media: media[event.target.value] ?? null, alt: undefined, decorative: undefined })}>
-                            {section.type !== 'image' && <option value="">Typed on the page</option>}
-                            {section.field && !options.includes(section.field) && <option disabled value={section.field}>{libraryId(section.field) ? 'Media library image' : section.field + ' · unavailable'}</option>}
-                            {options.map(option => <option key={option} value={option}>{section.type === 'image' ? option : 'CMS field · ' + option}</option>)}
+                            {section.type !== 'image' && <option value="">{t('Typed on the page')}</option>}
+                            {section.field && !options.includes(section.field) && <option disabled value={section.field}>{libraryId(section.field) ? t('Media library image') : section.field + ' · unavailable'}</option>}
+                            {options.map(option => <option key={option} value={option}>{section.type === 'image' ? option : t('CMS field') + ' · ' + option}</option>)}
                         </select>
                     </label>}
                     {inline && image && section.type === 'image' && <>
-                        <label><input type="checkbox" checked={!!description.decorative} onChange={event => describe({ decorative: event.target.checked })} /> Decorative image</label>
-                        {!description.decorative && <Text key={source} label="Alt text" limit={300} value={description.alt ?? image.alt} apply={alt => describe({ alt: alt.trim() || undefined })} />}
+                        <label><input type="checkbox" checked={!!description.decorative} onChange={event => describe({ decorative: event.target.checked })} />{' '}{t('Decorative image')}</label>
+                        {!description.decorative && <Text key={source} label={t('Alt text')} limit={300} value={description.alt ?? image.alt} apply={alt => describe({ alt: alt.trim() || undefined })} />}
                     </>}
-                    {section.element && inline ? <ImportedStyles styles={inline.projectStyles} key={section.id + inspect?.size} widths={inline.widths} width={inspect?.width} node={section} patch={patch}/> : inline ? <Styles current={inspect?.size} node={section} widths={inline.widths} patch={patch} /> : <label>Spacing<select aria-label="Spacing" value={section.spacing} onChange={event => patch({ spacing: event.target.value as Section['spacing'] })}>
-                        <option value="compact">Compact</option><option value="normal">Normal</option><option value="roomy">Roomy</option>
+                    {section.element && inline ? <ImportedStyles styles={inline.projectStyles} key={section.id + inspect?.size} widths={inline.widths} width={inspect?.width} node={section} patch={patch}/> : inline ? <Styles current={inspect?.size} node={section} widths={inline.widths} patch={patch} /> : <label>{t('Spacing')}<select aria-label={t('Spacing')} value={section.spacing} onChange={event => patch({ spacing: event.target.value as Section['spacing'] })}>
+                        <option value="compact">{t('Compact')}</option><option value="normal">{t('Normal')}</option><option value="roomy">{t('Roomy')}</option>
                     </select></label>}
                     <div className="sve-layout-actions">
-                        <button type="button" disabled={index === 0} onClick={() => onChange(moveSection(tree, index, -1))}>Move up</button>
-                        <button type="button" disabled={index === tree.length - 1} onClick={() => onChange(moveSection(tree, index, 1))}>Move down</button>
+                        <button type="button" disabled={index === 0} onClick={() => onChange(moveSection(tree, index, -1))}>{t('Move up')}</button>
+                        <button type="button" disabled={index === tree.length - 1} onClick={() => onChange(moveSection(tree, index, 1))}>{t('Move down')}</button>
                         {inline && <>
                             <button type="button" disabled={full || room < descendants([section]).length} onClick={() => {
                                 const copy = duplicate(section);
                                 inspect?.select(copy.id);
                                 onChange([...tree.slice(0, index + 1), copy, ...tree.slice(index + 1)]);
-                            }}>Duplicate</button>
-                            <button type="button" onClick={() => patch({ hidden: !section.hidden })}>{section.hidden ? 'Show' : 'Hide'}</button>
+                            }}>{t('Duplicate')}</button>
+                            <button type="button" onClick={() => patch({ hidden: !section.hidden })}>{section.hidden ? t('Show') : t('Hide')}</button>
                         </>}
-                        <button type="button" onClick={() => inspect ? inspect.remove(section.id) : onChange(tree.filter(node => node.id !== section.id))}>Remove</button>
+                        <button type="button" onClick={() => inspect ? inspect.remove(section.id) : onChange(tree.filter(node => node.id !== section.id))}>{t('Remove')}</button>
                     </div>
                     {section.type === 'card-group' && !section.bindings?.cards && <Sections cards inspect={inspect} inline={inline} saveTitle={saveTitle} remaining={room} tree={section.children} fields={fields} media={media} onChange={children => patch({ children })} />}
                 </div>;
@@ -143,7 +144,7 @@ export function Sections({ tree, fields, media, cards, inline, saveTitle, remain
                         const open = event.currentTarget.open;
                         setExpanded(previous => ({ ...previous, [section.id]: open }));
                     }}>
-                        <summary>{section.hidden && 'Hidden · '}{names[section.type]} {index + 1}{section.field ? ' · ' + section.field : section.title ? ' · ' + section.title.slice(0, 54) + (section.title.length > 54 ? '…' : '') : ''}</summary>
+                        <summary>{section.hidden && t('Hidden') + ' · '}{names[section.type]} {index + 1}{section.field ? ' · ' + section.field : section.title ? ' · ' + section.title.slice(0, 54) + (section.title.length > 54 ? '…' : '') : ''}</summary>
                         {expanded[section.id] && controls}
                     </details>
                 );

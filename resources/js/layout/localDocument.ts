@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n.ts';
 import { emblem } from './brand';
 import {pageBundle,type PageSelection} from './pageTransfer';
 import type { Outline } from './compare';
@@ -91,26 +92,26 @@ function encode(bytes: Uint8Array) {
 }
 
 export async function localPage(files: File[]): Promise<LocalPage> {
-    if (files.length > 256) throw new Error('This folder has ' + files.length + ' files. Choose the folder of one website, with at most 256 files.');
+    if (files.length > 256) throw new Error(t('This folder has :count files. Choose the folder of one website, with at most 256 files.', { count: files.length }));
     const selected = new Map<string, File>();
     let total = 0;
     for (const f of files) {
         const name = f.webkitRelativePath ? f.webkitRelativePath.split('/').slice(1).join('/') : f.name;
         if (!/^(index\.html|.+\.(css|woff2|webp|png|jpg|jpeg|svg))$/i.test(name)) continue;
         if (name.length > 240 || !pathPattern.test(name) || selected.has(name))
-            throw new Error('The name “' + name.slice(0, 120) + '” can’t be used. Give the file and its folders names with only letters without accents, digits, dots, hyphens and underscores, change them in index.html too, and choose the folder again.');
+            throw new Error(t('The name “:name” can’t be used. Give the file and its folders names with only letters without accents, digits, dots, hyphens and underscores, change them in index.html too, and choose the folder again.', { name: name.slice(0, 120) }));
         total += f.size;
-        if (f.size > 2000000) throw new Error('“' + name + '” is ' + (f.size / 1000000).toFixed(1) + ' MB, and a file can be 2 MB at most. Make it smaller and choose the folder again.');
-        if (total > 12000000) throw new Error('The photos, fonts and stylesheets of this folder are larger than 12 MB together. Make the photos smaller, or take out those the page doesn’t use, and choose the folder again.');
+        if (f.size > 2000000) throw new Error(t('“:name” is :size MB, and a file can be 2 MB at most. Make it smaller and choose the folder again.', { name, size: (f.size / 1000000).toFixed(1) }));
+        if (total > 12000000) throw new Error(t('The photos, fonts and stylesheets of this folder are larger than 12 MB together. Make the photos smaller, or take out those the page doesn’t use, and choose the folder again.'));
         selected.set(name, f);
     }
     async function read(name: string) {
         const f = selected.get(name);
         const limit = name === 'index.html' ? 500 : 200;
-        if (!f) throw new Error('“' + name + '” isn’t in the folder. Choose the whole website folder, with index.html at its top.');
-        if (f.size > limit * 1000) throw new Error('“' + name + '” is larger than ' + limit + ' KB. Make it smaller and choose the folder again.');
+        if (!f) throw new Error(t('“:name” isn’t in the folder. Choose the whole website folder, with index.html at its top.', { name }));
+        if (f.size > limit * 1000) throw new Error(t('“:name” is larger than :limit KB. Make it smaller and choose the folder again.', { name, limit }));
         try { return new TextDecoder('utf-8', { fatal: true }).decode(await f.arrayBuffer()); }
-        catch { throw new Error('“' + name + '” holds letters that can’t be read. Save it as UTF-8 in your text editor and choose the folder again.'); }
+        catch { throw new Error(t('“:name” holds letters that can’t be read. Save it as UTF-8 in your text editor and choose the folder again.', { name })); }
     }
     const source = await read('index.html');
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(source));
@@ -119,9 +120,9 @@ export async function localPage(files: File[]): Promise<LocalPage> {
     const root = template.content;
     // A template drops the outer two tags, and with them the class that half a stylesheet can hang on.
     const outer = new DOMParser().parseFromString(source, 'text/html');
-    if (root.querySelectorAll('*').length > 2000) throw new Error('index.html has ' + root.querySelectorAll('*').length + ' elements, and 2,000 is the most. Split the page in two, or take out what is repeated.');
+    if (root.querySelectorAll('*').length > 2000) throw new Error(t('index.html has :count elements, and 2,000 is the most. Split the page in two, or take out what is repeated.', { count: root.querySelectorAll('*').length }));
     if (!root.querySelector('main,section,header,h1,article,div,p'))
-        throw new Error('index.html has nothing on it that visitors see. A script may write the page: open it in a browser, save it as a complete page, and import that as index.html.');
+        throw new Error(t('index.html has nothing on it that visitors see. A script may write the page: open it in a browser, save it as a complete page, and import that as index.html.'));
     const logos = new WeakMap<Element, string>();
     const marks = new Map<string, string>();
     const assets = new Map<string, string>();
@@ -137,9 +138,9 @@ export async function localPage(files: File[]): Promise<LocalPage> {
             if (sanitized) assets.set(path, sanitized);
         }
         const url = assets.get(path.startsWith('data:image/svg+xml,') ? path : local(path, sheet));
-        if (!url) notes.add(path.startsWith('data:') ? 'A picture that is written in the file itself can’t be used here. Save it as a file in the folder.' : '“' + path.split(/[?#]/)[0].slice(-60) + '” is not in the folder, or is no picture that can be used here.');
+        if (!url) notes.add(path.startsWith('data:') ? t('A picture that is written in the file itself can’t be used here. Save it as a file in the folder.') : t('“:name” is not in the folder, or is no picture that can be used here.', { name: path.split(/[?#]/)[0].slice(-60) }));
         remaining -= url?.length ?? 0;
-        if (remaining < 0) throw new Error('The photos and drawings of this page are too large together, counted each time they are used. Make them smaller and choose the folder again.');
+        if (remaining < 0) throw new Error(t('The photos and drawings of this page are too large together, counted each time they are used. Make them smaller and choose the folder again.'));
         return url ?? '';
     }
     /** Class names with a sign in them, like the “md:flex” that Tailwind writes, and a plain name for each. */
@@ -169,7 +170,8 @@ export async function localPage(files: File[]): Promise<LocalPage> {
     /** A fault as someone finds it again: the file, and the line in it. `first` is the line this CSS starts at. */
     const fault = (text: string, at: number, sheet: string, first: () => number, what: string) => {
         const line = first();
-        return new Error('“' + (sheet || 'index.html') + '”' + (line ? ', line ' + (line + text.slice(0, at).split('\n').length - 1) : '') + ': ' + what + ' Then choose the folder again.');
+        const file = sheet || 'index.html';
+        return new Error((line ? t('“:file”, line :line:', { file, line: line + text.slice(0, at).split('\n').length - 1 }) : '“' + file + '”:') + ' ' + what + ' ' + t('Then choose the folder again.'));
     };
     /** The line of index.html that holds this, asked for only when it is said. 0: it is written in another way there. */
     const lineOf = (text: string) => () => {
@@ -186,7 +188,7 @@ export async function localPage(files: File[]): Promise<LocalPage> {
             const start = input.indexOf('/*', cursor);
             if (start < 0) break;
             const end = input.indexOf('*/', start + 2);
-            if (end < 0) throw fault(input, start, sheet, first, 'a comment starts there with /* and never ends. Close it with */.');
+            if (end < 0) throw fault(input, start, sheet, first, t('a comment starts there with /* and never ends. Close it with */.'));
             pieces.push(input.slice(cursor, start), input.slice(start, end).replace(/[^\n]+/g, ''));
             cursor = end + 2;
         }
@@ -199,7 +201,7 @@ export async function localPage(files: File[]): Promise<LocalPage> {
             const address = found?.slice(1, 6).find(part => part !== undefined)?.trim() ?? '';
             if (!found || !remote.test(address) || (!found[6] && index + found[0].length < text.length)) continue;
             if (!fontHosts.test(address)) outside.push(address);
-            else notes.add('Fonts of ' + address.split('/')[2].slice(0, 60) + ' are not fetched. The page uses fonts of this site.');
+            else notes.add(t('Fonts of :site are not fetched. The page uses fonts of this site.', { site: address.split('/')[2].slice(0, 60) }));
             kept.push(text.slice(from, index), found[0].replace(/[^\n]+/g, ''));
             from = index + found[0].length;
         }
@@ -212,7 +214,7 @@ export async function localPage(files: File[]): Promise<LocalPage> {
             const code = parseInt(hex, 16);
             return code >= 0xa0 && code <= 0x10ffff && (code < 0xd800 || code > 0xdfff) ? String.fromCodePoint(code) : raw;
         });
-        if ((input.match(/url\(/gi)?.length ?? 0) > 256) throw fault(written, 0, sheet, first, 'this stylesheet uses more than 256 photos and drawings. Take out those the page doesn’t need.');
+        if ((input.match(/url\(/gi)?.length ?? 0) > 256) throw fault(written, 0, sheet, first, t('this stylesheet uses more than 256 photos and drawings. Take out those the page doesn’t need.'));
         // A drawing written into the stylesheet is drawn again from its shapes, so its own markup goes no further.
         const drawn = input.replace(/url\((?:\s*"([^"]*)"\s*|\s*'([^']*)'\s*|([^()'"]*))\)/gi, (_, a, b, c) => {
             const path = (a ?? b ?? c).trim();
@@ -220,12 +222,12 @@ export async function localPage(files: File[]): Promise<LocalPage> {
             return 'url("' + asset(path, sheet) + '")' + path.replace(/[^\n]+/g, '');
         });
         for (const [sign, what] of [
-            [/@import/i, 'it loads another stylesheet with @import. Put a link to that file in index.html instead, above this one, and take the @import out.'],
-            [/</, 'there is a “<”, which can’t stand in a stylesheet here. Write a width as (max-width: 600px), and take out what isn’t CSS.'],
-            [/\\/, 'there is a “\\”, which can’t be read. Write the sign itself, and use class names without it.'],
-            [/@namespace/i, '@namespace can’t be read. Take that line out.'],
-            [/image-set\s*\(/i, 'image-set() can’t be read. Name one photo with url() instead.'],
-            [/\/\*/, 'a comment can’t be read. Take it out.'],
+            [/@import/i, t('it loads another stylesheet with @import. Put a link to that file in index.html instead, above this one, and take the @import out.')],
+            [/</, t('there is a “<”, which can’t stand in a stylesheet here. Write a width as (max-width: 600px), and take out what isn’t CSS.')],
+            [/\\/, t('there is a “\\”, which can’t be read. Write the sign itself, and use class names without it.')],
+            [/@namespace/i, t('@namespace can’t be read. Take that line out.')],
+            [/image-set\s*\(/i, t('image-set() can’t be read. Name one photo with url() instead.')],
+            [/\/\*/, t('a comment can’t be read. Take it out.')],
         ] as const) {
             const at = drawn.search(sign);
             // Drawings are longer now than they were, but stand on the same lines.
@@ -250,7 +252,7 @@ export async function localPage(files: File[]): Promise<LocalPage> {
         chunks[chunks.length - 1] += value;
     }
     function visit(node: Node, depth: number, vectorOnly = false) {
-        if (depth > 40) throw new Error('index.html has parts in parts more than 40 deep. Take out the boxes that only hold another box.');
+        if (depth > 40) throw new Error(t('index.html has parts in parts more than 40 deep. Take out the boxes that only hold another box.'));
         if (node.nodeType === 3) {
             const value = node.textContent ?? '';
             if (!vectorOnly && value.trim() && !node.parentElement?.closest('svg,textarea,select') && !(node.parentElement && formed(node.parentElement))) {
@@ -276,7 +278,7 @@ export async function localPage(files: File[]): Promise<LocalPage> {
                 : !vectorOnly && el.namespaceURI === 'http://www.w3.org/1999/xhtml' && htmlTags.has(tag))
         ) {
             // What the list of the review names is not said here as well.
-            if (!el.matches(hard) && !vectorOnly && !el.closest('svg') && (el.textContent?.trim() || el.querySelector('img'))) notes.add('Parts written as <' + tag.slice(0, 40) + '> can’t be read. Compare the page with your file, and add on the canvas what is missing.');
+            if (!el.matches(hard) && !vectorOnly && !el.closest('svg') && (el.textContent?.trim() || el.querySelector('img'))) notes.add(t('Parts written as <:tag> can’t be read. Compare the page with your file, and add on the canvas what is missing.', { tag: tag.slice(0, 40) }));
             return;
         }
         const path = tag === 'img' ? local(el.getAttribute('src') ?? '') : '';
@@ -332,11 +334,11 @@ export async function localPage(files: File[]): Promise<LocalPage> {
     // URI verbatim, or expose its scripts, links or foreign HTML to the frame.
     let drawings = 0;
     function vector(markup: string, name?: string) {
-        if (++drawings > 128) throw new Error('The folder has more than 128 different drawings. Take out those the page doesn’t use.');
-        const t = document.createElement('template');
-        t.innerHTML = markup;
-        const svg = t.content.querySelector('svg');
-        if (!svg || t.content.querySelectorAll('*').length > 2000) return '';
+        if (++drawings > 128) throw new Error(t('The folder has more than 128 different drawings. Take out those the page doesn’t use.'));
+        const holder = document.createElement('template');
+        holder.innerHTML = markup;
+        const svg = holder.content.querySelector('svg');
+        if (!svg || holder.content.querySelectorAll('*').length > 2000) return '';
         chunks.push('');
         if (name) {
             const mark = emblem(svg);
@@ -356,10 +358,10 @@ export async function localPage(files: File[]): Promise<LocalPage> {
         const data = await new Promise<string>((resolve, reject) => {
             const reader = new FileReader();
             reader.onload = () => resolve(String(reader.result).split(',')[1]);
-            reader.onerror = () => reject(new Error('“' + name + '” could not be read. Choose the folder again.'));
+            reader.onerror = () => reject(new Error(t('“:name” could not be read. Choose the folder again.', { name })));
             reader.readAsDataURL(file);
         });
-        if (ext === 'woff2' && atob(data.slice(0, 8)).slice(0, 4) !== 'wOF2') throw new Error('“' + name + '” is no WOFF2 font, whatever its name says. Replace it or take it out, and choose the folder again.');
+        if (ext === 'woff2' && atob(data.slice(0, 8)).slice(0, 4) !== 'wOF2') throw new Error(t('“:name” is no WOFF2 font, whatever its name says. Replace it or take it out, and choose the folder again.', { name }));
         const type = ext === 'woff2' ? 'font/woff2' : 'image/' + (ext === 'jpg' ? 'jpeg' : ext);
         assets.set(name, 'data:' + type + ';base64,' + data);
     }
@@ -377,7 +379,7 @@ export async function localPage(files: File[]): Promise<LocalPage> {
     const nonce = document.querySelector<HTMLMetaElement>('meta[property=csp-nonce]')?.nonce ?? '';
     const styleTag = /^[a-zA-Z0-9+/_=-]+$/.test(nonce) ? '<style nonce="' + nonce + '"' : '<style';
     const sheets = root.querySelectorAll('link[rel~=stylesheet]:not([rel~=alternate]),style');
-    if (sheets.length > 8) throw new Error('index.html has ' + sheets.length + ' stylesheets, and 8 is the most. Put some of them together in one file.');
+    if (sheets.length > 8) throw new Error(t('index.html has :count stylesheets, and 8 is the most. Put some of them together in one file.', { count: sheets.length }));
     const opening = '<!doctype html><html' + stance(outer.documentElement) + '>';
     append(
         opening + '<head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' +
@@ -390,12 +392,12 @@ export async function localPage(files: File[]): Promise<LocalPage> {
         if (sheet.localName === 'link' && remote.test(address)) {
             // One for paper only gives the page no look. Some switch to the screen once they are loaded.
             if (/^\s*(?:only\s+)?(?:print|speech)\b[^,]*$/i.test(sheet.getAttribute('media') ?? '') && !sheet.hasAttribute('onload')) continue;
-            if (fontHosts.test(address)) notes.add('Fonts of ' + address.split('/')[2].slice(0, 60) + ' are not fetched. The page uses fonts of this site.');
+            if (fontHosts.test(address)) notes.add(t('Fonts of :site are not fetched. The page uses fonts of this site.', { site: address.split('/')[2].slice(0, 60) }));
             else outside.push(address);
             continue;
         }
         const href = local(address);
-        if (sheet.localName === 'link' && !/\.css$/i.test(href)) throw new Error('index.html links to the stylesheet “' + address.slice(0, 120) + '”, and that is no file of this folder. Write its place from index.html, such as “css/style.css”, and choose the folder again.');
+        if (sheet.localName === 'link' && !/\.css$/i.test(href)) throw new Error(t('index.html links to the stylesheet “:address”, and that is no file of this folder. Write its place from index.html, such as “css/style.css”, and choose the folder again.', { address: address.slice(0, 120) }));
         const [name, raw] = sheet.localName === 'style' ? ['', sheet.textContent ?? ''] : [href, await read(href)], first = name ? top : lineOf(raw);
         const text = bare(plainNames(raw), name, first);
         const media = sheet.getAttribute('media');
@@ -462,9 +464,9 @@ export async function localPage(files: File[]): Promise<LocalPage> {
                 values.some((v) => typeof v !== 'string') ||
                 values.join('').length > 250000
             )
-                throw new Error('Invalid text draft.');
+                throw new Error(t('The saved texts belong to another version of this page. Choose the folder again.'));
             if (edit && !/^[a-zA-Z0-9+/_=-]{16,128}$/.test(nonce))
-                throw Error('Direct editing requires a panel nonce.');
+                throw Error(t('This page can’t be edited here. Ask your developer to check the security settings of the admin.'));
             return chunks
                 .map((chunk, i) => {
                     const list = positions.get(i);

@@ -29,9 +29,15 @@ final readonly class SaveLayoutDraft
     /** Drafts one person can have of a page: their main one and private copies. */
     public const COPIES = 100;
 
-    public const TOO_LARGE = 'This page is too large to save. Remove some sections or shorten long texts, and it saves again. Your changes are still here.';
+    public static function tooLarge(): string
+    {
+        return __('This page is too large to save. Remove some sections or shorten long texts, and it saves again. Your changes are still here.');
+    }
 
-    public const MIXED = 'This page has parts of two imports that can’t stand on one page. Import the whole page again, or go back to an earlier version.';
+    public static function mixed(): string
+    {
+        return __('This page has parts of two imports that can’t stand on one page. Import the whole page again, or go back to an earlier version.');
+    }
 
     public function __construct(private SectionRegistry $registry, private LayoutRenderer $renderer, private PruneLayoutDrafts $prune) {}
 
@@ -50,25 +56,25 @@ final readonly class SaveLayoutDraft
         $actor = Scope::actor($user);
         $tree = $this->registry->validate($input, $scope->fields);
         if ($expectedScope !== null || Bindings::present($tree)) {
-            abort_unless($expectedScope === $scope->key(), 422, 'Page or language changed. Reload this workspace.');
+            abort_unless($expectedScope === $scope->key(), 422, __('This is a draft of another page or language. Reload the page.'));
         }
         if (array_column($tree, 'element') !== []) {
             abort_unless(str_starts_with($workspace, 'f5ed1700-'), 403);
-            abort_unless($received !== null || FragmentImport::enabled(request()), 403, 'Imported pages are changed on the copy of the site they were made on, and sent here again.');
+            abort_unless($received !== null || FragmentImport::enabled(request()), 403, __('Imported pages are changed on the copy of the site they were made on, and sent here again.'));
         }
-        abort_unless(Editions::single($tree), 422, self::MIXED);
+        abort_unless(Editions::single($tree), 422, self::mixed());
         abort_unless(SunriceBridge::mayUseLayoutMedia($user, $tree), 403);
         $encoded = json_encode($tree, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
-        abort_if(strlen($encoded) > self::LIMIT, 413, self::TOO_LARGE);
+        abort_if(strlen($encoded) > self::LIMIT, 413, self::tooLarge());
         $digest = hash('sha256', $encoded);
         $receipt = Revisions::all($scope)->where(['actor' => $actor, 'operation' => $operation])->first();
         if ($receipt !== null) {
-            abort_unless($receipt->parent === $base && $receipt->workspace === $workspace && $receipt->digest === $digest, 409, 'This operation ID is already in use.');
+            abort_unless($receipt->parent === $base && $receipt->workspace === $workspace && $receipt->digest === $digest, 409, __('This could not be saved. Reload the page and try again.'));
 
             return ['revision' => Revisions::describe($receipt, $scope)];
         }
         $this->renderer->dependencies($tree, $published);
-        abort_if(is_string($release) && Releases::find($scope, $release) === null, 422, 'Page or language changed. Reload this workspace.');
+        abort_if(is_string($release) && Releases::find($scope, $release) === null, 422, __('This is a draft of another page or language. Reload the page.'));
         if ($release === false) {
             $release = match (true) {
                 $base !== null => Revisions::get($scope, $base)?->release,
@@ -85,7 +91,7 @@ final readonly class SaveLayoutDraft
 
         abort_if($base === null && $received === null && Revisions::head($scope, $actor, $workspace)->doesntExist()
             && Revisions::copies($scope, $actor)->count() >= self::COPIES,
-            409, 'You have '.self::COPIES.' drafts and copies of this page, the most one person can keep. Ask your developer to remove old copies, then try again.');
+            409, __('You have :count drafts and copies of this page, the most one person can keep. Ask your developer to remove old copies, then try again.', ['count' => self::COPIES]));
 
         $saved = DB::transaction(function () use ($scope, $actor, $workspace, $base, $operation, $tree, $encoded, $digest, $release, $answer, $received): array {
             // A continuing draft already has a head. Create the first one with its revision.
@@ -98,7 +104,7 @@ final readonly class SaveLayoutDraft
             $changed = Revisions::head($scope, $actor, $workspace)->where('revision', $base)->update(['revision' => $id]);
             $previous = Revisions::all($scope)->where(['actor' => $actor, 'operation' => $operation])->first();
             if ($previous !== null) {
-                abort_unless($previous->parent === $base && $previous->workspace === $workspace && $previous->digest === $digest, 409, 'This operation ID is already in use.');
+                abort_unless($previous->parent === $base && $previous->workspace === $workspace && $previous->digest === $digest, 409, __('This could not be saved. Reload the page and try again.'));
                 if ($changed === 1) {
                     Revisions::head($scope, $actor, $workspace)->update(['revision' => $base]);
                 }
