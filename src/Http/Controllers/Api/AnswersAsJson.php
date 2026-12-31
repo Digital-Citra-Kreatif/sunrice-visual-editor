@@ -11,6 +11,7 @@ use Sunrice\VisualEditor\Blade\EditRejected;
 use Sunrice\VisualEditor\Css\CssRejected;
 use Sunrice\VisualEditor\Css\StylesheetNotFound;
 use Sunrice\VisualEditor\Support\AssetCheckFailed;
+use Sunrice\VisualEditor\Support\Words;
 use Sunrice\VisualEditor\Templates\Conflict;
 use Sunrice\VisualEditor\Templates\CopyRefused;
 use Sunrice\VisualEditor\Templates\DoesNotCompile;
@@ -39,20 +40,22 @@ trait AnswersAsJson
     {
         try {
             return response()->json($work(), $status);
-        } catch (TemplateNotFound|StylesheetNotFound $e) {
+        } catch (TemplateNotFound $e) {
+            return $this->refuse('not_found', $e->words, 404);
+        } catch (StylesheetNotFound $e) {
             return $this->refuse('not_found', $e->getMessage(), 404);
         } catch (Conflict $e) {
-            return $this->refuse('conflict', $e->getMessage().' Load it again before changing it.', 409, ['version' => $e->current]);
+            return $this->refuse('conflict', (string) __('":path" has changed since it was opened. Load it again before changing it.', ['path' => $e->path]), 409, ['version' => $e->current]);
         } catch (EditRejected $e) {
-            return $this->refuse('rejected', $e->getMessage(), 422, ['operation' => $e->operation]);
+            return $this->refuse('rejected', $e->words, 422, ['operation' => $e->operation]);
         } catch (CssRejected $e) {
             return $this->refuse('rejected', $e->getMessage(), 422, ['change' => $e->change]);
         } catch (CopyRefused $e) {
-            return $this->refuse('rejected', $e->getMessage(), 422);
+            return $this->refuse('rejected', $e->words, 422);
         } catch (AssetCheckFailed $e) {
             return $this->refuse($e->reason, $e->getMessage(), 422, $e->sourceLine === null ? [] : ['line' => $e->sourceLine]);
         } catch (DoesNotCompile $e) {
-            return $this->refuse('syntax', $e->getMessage(), 422);
+            return $this->refuse('syntax', $e->words, 422);
         } catch (InvalidRequest $e) {
             return $this->refuse('invalid', $e->getMessage(), 422);
         }
@@ -61,7 +64,7 @@ trait AnswersAsJson
     /**
      * @param  array<string, mixed>  $extra
      */
-    private function refuse(string $reason, string $message, int $status, array $extra = []): JsonResponse
+    private function refuse(string $reason, string|Words $message, int $status, array $extra = []): JsonResponse
     {
         return response()->json(['reason' => $reason, 'message' => $message] + $extra, $status);
     }

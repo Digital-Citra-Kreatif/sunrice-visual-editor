@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import type { ManifestFile } from '../bridge/protocol';
 import type { TemplateInfo } from '../lib/api';
 import { inPanelOrder, limit, matchesSearch, roleLabel, sameTemplate, shortName, type TemplateName } from '../lib/templates';
+import { t } from '../lib/i18n.ts';
 
 type Props = {
     /** The templates that drew the page in the frame; null while there is none to speak of. */
@@ -39,8 +40,8 @@ export function TemplatesPanel({ files, waiting, all, open, onOpen, onPoint }: P
                 ref={field}
                 type="search"
                 className="sve-templates__search"
-                aria-label="Find a template"
-                placeholder="Find a template"
+                aria-label={t('Find a template')}
+                placeholder={t('Find a template')}
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 onKeyDown={(event) => {
@@ -54,19 +55,19 @@ export function TemplatesPanel({ files, waiting, all, open, onOpen, onPoint }: P
             {nothing && (
                 // The live region says what happened and holds no control of its own.
                 <div className="sve-empty sve-templates__none">
-                    <span role="status">No templates match your search.</span>
+                    <span role="status">{t('No templates match your search.')}</span>
                     <button type="button" className="sve-button sve-button--quiet" onClick={clear}>
-                        Clear
+                        {t('Clear')}
                     </button>
                 </div>
             )}
             {!nothing && (!searching || (shownFiles ?? []).length > 0) && (
                 <>
-                    <h3 className="sve-templates__title">On this page</h3>
+                    <h3 className="sve-templates__title">{t('On this page')}</h3>
                     {shownFiles === null ? (
-                        <p className="sve-empty">{waiting === 'unknown' ? 'This page was not drawn for the editor, so its templates can’t be listed. It may be an error page, or not one of the site’s own.' : 'Loading the page…'}</p>
+                        <p className="sve-empty">{waiting === 'unknown' ? t('This page was not drawn for the editor, so its templates can’t be listed. It may be an error page, or not one of the site’s own.') : t('Loading the page…')}</p>
                     ) : shownFiles.length === 0 ? (
-                        <p className="sve-empty">No template of the site drew this page.</p>
+                        <p className="sve-empty">{t('No template of the site drew this page.')}</p>
                     ) : (
                         <ul className="sve-templates" onMouseLeave={() => onPoint(null)}>
                             {inPanelOrder(shownFiles).map((file) => (
@@ -83,7 +84,7 @@ export function TemplatesPanel({ files, waiting, all, open, onOpen, onPoint }: P
                 // Open while a search is typed: what it found is not hidden behind a click.
                 <details className="sve-others" open={searching || othersOpen} onToggle={(event) => !searching && setOthersOpen(event.currentTarget.open)}>
                     {/* Kept open while searching, so not a stop for Tab: from the field, Tab goes to the first template found. */}
-                    <summary tabIndex={searching ? -1 : undefined}>{searching ? `Other templates (${shownOthers.length} of ${others.length})` : `Other templates (${others.length})`}</summary>
+                    <summary tabIndex={searching ? -1 : undefined}>{searching ? t('Other templates (:shown of :all)', { shown: shownOthers.length, all: others.length }) : t('Other templates (:all)', { all: others.length })}</summary>
                     <ul className="sve-templates">
                         {inPanelOrder(shownOthers).map((template) => (
                             <li key={`${template.origin}:${template.path}`}>

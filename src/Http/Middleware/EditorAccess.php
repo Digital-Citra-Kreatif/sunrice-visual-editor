@@ -43,16 +43,16 @@ final class EditorAccess
             return response()->json([
                 'reason' => 'forbidden',
                 'message' => match ($permission) {
-                    Access::BUILD => 'You may not run the site\'s build from the visual editor.',
-                    Access::CODE => 'You may not edit template code in the visual editor.',
-                    Access::EDIT => 'You may look at this in the visual editor, not change it.',
-                    default => 'You may not use the visual editor.',
+                    Access::BUILD => __('You may not run the site\'s build from here.'),
+                    Access::CODE => __('You may not edit template code here.'),
+                    Access::EDIT => __('You may look at this, not change it.'),
+                    default => __('You may not use the visual editor.'),
                 },
             ], 403);
         }
 
         if (in_array($needs, ['source-edit', 'source-code', 'build'], true) && ! SourceWrites::allowed()) {
-            return response()->json(['reason' => 'source_read_only', 'message' => SourceWrites::MESSAGE], 403);
+            return response()->json(['reason' => 'source_read_only', 'message' => __(SourceWrites::MESSAGE)], 403);
         }
 
         return $next($request);

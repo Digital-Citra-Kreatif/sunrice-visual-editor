@@ -2,12 +2,19 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Ramsey\Uuid\Uuid;
+use Sunrice\VisualEditor\Blade\EditRejected;
+use Sunrice\VisualEditor\Blade\Operations;
+use Sunrice\VisualEditor\Blade\Template;
 use Sunrice\VisualEditor\Layout\FragmentImport;
+use Sunrice\VisualEditor\Mcp\Tree;
 use Sunrice\VisualEditor\Support\Access;
+use Sunrice\VisualEditor\Support\SourceWrites;
+use Sunrice\VisualEditor\Templates\TemplateRepository;
 use Sunrice\VisualEditor\Tests\Support\WithEveryField;
 use Sunrice\VisualEditor\Tests\Support\WithPublishedLayout;
 use Sunrice\VisualEditor\Tests\Support\WithStarterSite;
@@ -26,11 +33,11 @@ uses(WithStarterSite::class, WithEveryField::class, WithPublishedLayout::class);
 function saidTexts(): array
 {
     $text = "'((?:[^'\\\\]|\\\\.)*)'";
-    $said = array_values(Access::LABELS);
+    $said = [...array_values(Access::LABELS), SourceWrites::MESSAGE];
     foreach (Finder::create()->files()->in([__DIR__.'/../../src', __DIR__.'/../../resources'])->name(['*.php', '*.ts', '*.tsx']) as $file) {
         // Comments say nothing, and what stands in {{ }} is written into the site's templates.
         $code = (string) preg_replace(['~^\s*(?:\*|//|/\*).*$~m', '~\{\{ __\(.*?\) \}\}~'], '', $file->getContents());
-        preg_match_all("/(?:(?:\b__|\bt|\breject)\(|->(?:label|group)\(|\\\$warnings\[\] = \[)\s*{$text}/", $code, $matches);
+        preg_match_all("/(?:(?:\b__|\bt|\breject|Words::of)\(|->(?:label|group)\(|(?:->builtIn|new Field)\('[^']*',|\\\$warnings\[\] = \[)\s*{$text}/", $code, $matches);
         $said = [...$said, ...array_map(stripslashes(...), $matches[1])];
     }
 
@@ -120,6 +127,52 @@ it('saves, imports and publishes the same bytes in both languages', function () 
         ->and($said['en'][0])->toContain('#1: position can’t be used here and was left out')
         ->and($said['id'][0])->toContain('#1: position tidak bisa dipakai di sini dan tidak diikutkan')
         ->and($said['id'][1])->not->toBe($said['en'][1]);
+});
+
+it('writes the same Blade for a field in both languages, and only calls it something else', function () {
+    $this->setUpStarterSite();
+    $this->setUpEveryField();
+    actingAsSuperAdmin();
+    $blade = $titles = [];
+    foreach (['en', 'id'] as $language) {
+        config(['sunrice-admin.locale' => $language]);
+        foreach (['blocks/hero.blade.php', 'collections/show.blade.php', 'collections/index.blade.php', 'layout.blade.php'] as $path) {
+            $version = sha1((string) file_get_contents($this->templates.'/'.$path));
+            $variables = $this->getJson(route('sunrice.admin.visual-editor.api.templates.fields', compact('path', 'version')))->assertOk()->json('variables');
+            foreach (Arr::dot($variables) as $key => $value) {
+                $shown = preg_match('/(?:^|\.)(?:title|label|what|note)$|\.of\./', $key) === 1;
+                $shown ? $titles[$language]["{$path} {$key}"] = $value : $blade[$language]["{$path} {$key}"] = $value;
+            }
+        }
+    }
+
+    expect($blade['id'])->toBe($blade['en'])
+        ->and(implode("\n", array_filter($blade['en'], is_string(...))))->toContain('<img src=', '@foreach (')
+        ->and($titles['en'])->toContain('The page being shown', 'Rich text', 'Every block')
+        ->and($titles['id'])->toContain('Halaman yang sedang tampil', 'Teks kaya', 'Semua blok');
+});
+
+it('refuses a change in the language of whoever makes it, and answers an agent in English', function () {
+    $this->setUpStarterSite();
+    actingAsSuperAdmin();
+    app()->setLocale('id');
+    config(['sunrice-admin.locale' => 'id']);
+    $file = $this->templates.'/layout.blade.php';
+    $before = (string) file_get_contents($file);
+    $api = '/admin/visual-editor/api/templates';
+    $element = Template::open($before)->elements()[0]->id();
+
+    $this->putJson("{$api}/layout.blade.php/source", ['version' => str_repeat('0', 40), 'source' => 'x'])->assertConflict()
+        ->assertJsonPath('message', '"layout.blade.php" sudah berubah sejak dibuka. Muat ulang sebelum mengubahnya.');
+    $this->postJson("{$api}/layout.blade.php/operations", ['version' => sha1($before), 'operations' => [['type' => 'move', 'node' => $element, 'target' => $element, 'position' => 'after']]])
+        ->assertUnprocessable()->assertJsonPath('message', 'Elemen tidak bisa dipindahkan ke dalam atau ke samping dirinya sendiri.');
+    $this->getJson("{$api}/nothing.blade.php")->assertNotFound()->assertJsonPath('message', 'Situs ini tidak punya template "nothing.blade.php".');
+
+    file_put_contents($file, "<main>\n<div>\n@endif\n</main>\n");
+    expect($this->getJson("{$api}/layout.blade.php")->assertOk()->getContent())->toContain('tidak ditutup di sini')
+        ->and(json_encode(Tree::compact(app(TemplateRepository::class)->read('layout.blade.php')['tree'])))->toContain('is not closed here', 'has nothing to close')
+        ->and(fn () => Operations::run('<p>x</p>', [['type' => 'remove', 'node' => '99']]))
+        ->toThrow(EditRejected::class, 'There is no node "99" in this version of the template.');
 });
 
 it('says what an import can’t take in the language of the panel', function () {

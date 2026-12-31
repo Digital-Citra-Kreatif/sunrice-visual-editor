@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Sunrice\VisualEditor\Blade;
 
+use Sunrice\VisualEditor\Support\Words;
+
 /**
  * Applies operations to a template and hands back the new file, or refuses
  * and leaves nothing changed.
@@ -45,7 +47,7 @@ final class Operations
         try {
             $template = Template::open($source);
         } catch (Unsupported $e) {
-            throw new EditRejected('This template can only be edited as code: '.lcfirst($e->getMessage()).'.');
+            throw new EditRejected(Words::of('This template can only be edited as code: :why.', ['why' => $e->words]));
         }
 
         return self::runOn($template, $operations);
@@ -109,24 +111,24 @@ final class Operations
         try {
             $result = Template::open($out);
         } catch (Unsupported $e) {
-            throw new ResultRejected('That would leave a template the editor can\'t open: '.lcfirst($e->getMessage()).'.');
+            throw new ResultRejected(Words::of('That would leave a template the editor can\'t open: :why.', ['why' => $e->words]));
         }
 
         // An edit never leaves a tag without its other half that wasn't one before.
         $left = $result->strays();
         if (count($left) > $strays) {
-            throw new ResultRejected('That would leave tags that don\'t match up: '.lcfirst((string) $left[0]->stray).'.');
+            throw new ResultRejected(Words::of('That would leave tags that don\'t match up: :why.', ['why' => $left[0]->stray ?? '']));
         }
 
         // PHP's parser lets a stray "break" through; running the page would not.
         $stray = self::orphans($result->root);
         if (count($stray) > $orphans) {
-            throw new ResultRejected("That would leave @{$stray[0]->name} with no loop around it.");
+            throw new ResultRejected(Words::of('That would leave :part with no loop around it.', ['part' => '@'.$stray[0]->name]));
         }
 
         $error = Syntax::brokenBy($template->source, $out);
         if ($error !== null) {
-            throw new ResultRejected('That would leave a template that doesn\'t compile: '.$error.'.');
+            throw new ResultRejected(Words::of('That would leave a template that doesn\'t compile: :why.', ['why' => $error]));
         }
 
         if ($focus === null || ($id = self::idIn($template->root, $focus)) === null) {
@@ -211,7 +213,7 @@ final class Operations
     private static function find(Template $template, string $id): Node
     {
         return $template->find($id)
-            ?? throw new EditRejected("There is no node \"{$id}\" in this version of the template. It may have changed since it was opened.");
+            ?? throw new EditRejected(Words::of('There is no node ":id" in this version of the template. It may have changed since it was opened.', ['id' => $id]));
     }
 
     /** A node an earlier operation took out of the tree can't be worked on. */

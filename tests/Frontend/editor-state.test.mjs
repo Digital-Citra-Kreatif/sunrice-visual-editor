@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
+import { t } from './support/english.mjs';
 
 const directory = await mkdtemp(join(tmpdir(), 'sve-state-'));
 after(() => rm(directory, { recursive: true, force: true }));
@@ -51,7 +52,7 @@ function environment() {
         setTimeout: () => 0, clearTimeout() {}, confirm: () => true,
     };
     globalThis.document = { cookie: '', visibilityState: 'visible', addEventListener() {}, removeEventListener() {} };
-    globalThis.Sunrice = { adminUrl: (path) => '/admin/' + (path ?? ''), t: (text) => text };
+    globalThis.Sunrice = { adminUrl: (path) => '/admin/' + (path ?? ''), t };
     const files = { 'a.blade.php': template('a.blade.php', 'original', 'a1'), 'b.blade.php': template('b.blade.php', 'other', 'b1') };
     const requests = [];
     const fieldRequests = [];

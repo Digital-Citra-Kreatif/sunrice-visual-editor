@@ -18,6 +18,6 @@ final class SourceWrites
 
     public static function authorize(): void
     {
-        abort_unless(self::allowed(), 403, self::MESSAGE);
+        abort_unless(self::allowed(), 403, (string) __(self::MESSAGE));
     }
 }

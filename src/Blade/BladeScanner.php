@@ -18,6 +18,7 @@ use Stillat\BladeParser\Nodes\PhpBlockNode;
 use Stillat\BladeParser\Nodes\PhpTagNode;
 use Stillat\BladeParser\Nodes\VerbatimNode;
 use Stillat\BladeParser\Parser\DocumentParser;
+use Sunrice\VisualEditor\Support\Words;
 
 /**
  * Finds the Blade constructs in a template with stillat/blade-parser and
@@ -95,7 +96,7 @@ final class BladeScanner
 
         if ($document->getErrors()->count() > 0) {
             $error = $document->getErrors()->first();
-            throw new Unsupported('Blade syntax error: '.(method_exists($error, 'getErrorMessage') ? $error->getErrorMessage() : 'unknown'));
+            throw new Unsupported(Words::of('Blade syntax error: :error', ['error' => method_exists($error, 'getErrorMessage') ? $error->getErrorMessage() : '?']));
         }
 
         $byte = $this->byteOffsets($source);
@@ -173,13 +174,13 @@ final class BladeScanner
         }
         if ($node->isClosingTag) {
             if ($node->isOpenedBy === null) {
-                throw new Unsupported("</x-{$node->tagName}> has no opening tag", 0);
+                throw new Unsupported(Words::of(':part has no opening tag', ['part' => "</x-{$node->tagName}>"]), 0);
             }
 
             return Atom::CLOSE;
         }
         if ($node->isClosedBy === null) {
-            throw new Unsupported("<x-{$node->tagName}> is never closed", 0);
+            throw new Unsupported(Words::of(':part is never closed', ['part' => "<x-{$node->tagName}>"]), 0);
         }
 
         return Atom::OPEN;

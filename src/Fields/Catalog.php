@@ -53,9 +53,9 @@ final class Catalog
     public function members(Shape $shape): array
     {
         return match ($shape->kind) {
-            Shape::ENTRY => [new Members('Every entry', $this->ofEveryEntry()), ...$this->blueprints('collection', $shape->of, self::ON_ENTRY)],
-            Shape::TERM => [new Members('Every term', $this->ofEveryTerm($shape->of)), ...$this->blueprints('taxonomy', $shape->of, self::ON_TERM)],
-            Shape::TERM_TRANSLATION => [new Members('Term', [
+            Shape::ENTRY => [new Members((string) __('Every entry'), $this->ofEveryEntry()), ...$this->blueprints('collection', $shape->of, self::ON_ENTRY)],
+            Shape::TERM => [new Members((string) __('Every term'), $this->ofEveryTerm($shape->of)), ...$this->blueprints('taxonomy', $shape->of, self::ON_TERM)],
+            Shape::TERM_TRANSLATION => [new Members((string) __('Term'), [
                 $this->builtIn('title', 'Title', Shape::of(Shape::TEXT), '%s->title'),
                 $this->builtIn('url', 'URL', Shape::of(Shape::TEXT), '%s->url()'),
                 $this->builtIn('slug', 'Slug', Shape::of(Shape::TEXT), '%s->slug'),
@@ -69,21 +69,21 @@ final class Catalog
                 }, $shape->of))
                 : $this->blueprints((string) $shape->subject, $shape->of, self::BY_KEY),
             // A block's own fields first: its type and key are seldom what is wanted.
-            Shape::BLOCK => [...$this->blueprints('fieldset', $shape->of, self::ON_BLOCK), new Members('Every block', [
+            Shape::BLOCK => [...$this->blueprints('fieldset', $shape->of, self::ON_BLOCK), new Members((string) __('Every block'), [
                 $this->builtIn('type', 'Block type', Shape::of(Shape::TEXT), '%s->type'),
                 $this->builtIn('key', 'Key', Shape::of(Shape::TEXT), '%s->key'),
                 $this->builtIn('id', 'ID', Shape::of(Shape::TEXT), '%s->id'),
             ])],
             Shape::GLOBALS => $this->blueprints('global', $shape->of, self::BY_KEY),
-            Shape::COLLECTION => [new Members('Collection', [
+            Shape::COLLECTION => [new Members((string) __('Collection'), [
                 $this->builtIn('title', 'Title', Shape::of(Shape::TEXT), '%s->titleIn($locale)'),
                 $this->builtIn('listingUrl', 'Listing page URL', Shape::of(Shape::TEXT), '%s->listingUrl($locale)'),
             ])],
-            Shape::TAXONOMY => [new Members('Taxonomy', [
+            Shape::TAXONOMY => [new Members((string) __('Taxonomy'), [
                 $this->builtIn('title', 'Title', Shape::of(Shape::TEXT), '%s->titleIn($locale)'),
                 $this->builtIn('indexUrl', 'Index page URL', Shape::of(Shape::TEXT), '%s->indexUrl($locale)'),
             ])],
-            Shape::ASSET => [new Members('File', [
+            Shape::ASSET => [new Members((string) __('File'), [
                 ...$this->urls(),
                 $this->builtIn('alt', 'Alt text', Shape::of(Shape::TEXT), '%s->altIn()'),
                 $this->builtIn('caption', 'Caption', Shape::of(Shape::TEXT), '%s->captionIn()'),
@@ -91,21 +91,21 @@ final class Catalog
                 $this->builtIn('width', 'Width', Shape::of(Shape::NUMBER), '%s->width'),
                 $this->builtIn('height', 'Height', Shape::of(Shape::NUMBER), '%s->height'),
             ])],
-            Shape::LINK => [new Members('Link', [
+            Shape::LINK => [new Members((string) __('Link'), [
                 $this->builtIn('url', 'URL', Shape::of(Shape::TEXT), "%s['url']"),
                 $this->builtIn('label', 'Label', Shape::of(Shape::TEXT), "%s['label']"),
                 $this->builtIn('title', 'Title of the entry it links to', Shape::of(Shape::TEXT), "%s['title']"),
                 $this->builtIn('new_tab', 'Opens in a new tab', Shape::of(Shape::BOOL), "%s['new_tab']"),
             ])],
-            Shape::DATE => [new Members('Date', [
+            Shape::DATE => [new Members((string) __('Date'), [
                 $this->builtIn('long', 'As a date (11 October 2026)', Shape::of(Shape::TEXT), "%s->translatedFormat('j F Y')"),
                 $this->builtIn('short', 'As a short date (11/10/2026)', Shape::of(Shape::TEXT), "%s->format('d/m/Y')"),
                 $this->builtIn('time', 'Time (14:30)', Shape::of(Shape::TEXT), "%s->format('H:i')"),
                 $this->builtIn('year', 'Year', Shape::of(Shape::NUMBER), '%s->year'),
                 $this->builtIn('machine', 'For a datetime attribute', Shape::of(Shape::TEXT), '%s->toAtomString()'),
             ])],
-            Shape::USER => [new Members('User', [$this->builtIn('name', 'Name', Shape::of(Shape::TEXT), '%s->name')])],
-            Shape::MENU_ITEM => [new Members('Menu item', [
+            Shape::USER => [new Members((string) __('User'), [$this->builtIn('name', 'Name', Shape::of(Shape::TEXT), '%s->name')])],
+            Shape::MENU_ITEM => [new Members((string) __('Menu item'), [
                 $this->builtIn('label', 'Label', Shape::of(Shape::TEXT), "%s['label']"),
                 $this->builtIn('url', 'URL', Shape::of(Shape::TEXT), "%s['url']"),
                 $this->builtIn('new_tab', 'Opens in a new tab', Shape::of(Shape::BOOL), "%s['new_tab']"),
@@ -113,7 +113,7 @@ final class Catalog
                 $this->builtIn('active_trail', 'Is the page being shown, or above it', Shape::of(Shape::BOOL), "%s['active_trail']"),
                 $this->builtIn('children', 'Items below it', Shape::listOf(Shape::of(Shape::MENU_ITEM)), "%s['children']"),
             ])],
-            Shape::PAGE => [new Members('The page being shown', [
+            Shape::PAGE => [new Members((string) __('The page being shown'), [
                 $this->builtIn('entry', 'Entry', Shape::entry(), '%s->entry'),
                 $this->builtIn('term', 'Term', Shape::termTranslation(), '%s->term'),
                 $this->builtIn('collection', 'Collection', Shape::collection(), '%s->collection'),
@@ -121,7 +121,7 @@ final class Catalog
                 $this->builtIn('home', 'Is the homepage', Shape::of(Shape::BOOL), '%s->home'),
                 $this->builtIn('pageNumber', 'Page number', Shape::of(Shape::NUMBER), '%s->pageNumber'),
             ])],
-            Shape::GROUP, Shape::ROW => $shape->fields === [] ? [] : [new Members('Fields', $shape->fields)],
+            Shape::GROUP, Shape::ROW => $shape->fields === [] ? [] : [new Members((string) __('Fields'), $shape->fields)],
             default => [],
         };
     }
@@ -170,8 +170,8 @@ final class Catalog
             $handle = (string) $handle;
             if (isset($titles[$handle])) {
                 $title = match ($subject) {
-                    'listing' => 'Listing page of '.$titles[$handle],
-                    'index' => 'Index page of '.$titles[$handle],
+                    'listing' => (string) __('Listing page of :title', ['title' => $titles[$handle]]),
+                    'index' => (string) __('Index page of :title', ['title' => $titles[$handle]]),
                     default => $titles[$handle],
                 };
                 $fields = $this->fields($subject, $handle, $how);

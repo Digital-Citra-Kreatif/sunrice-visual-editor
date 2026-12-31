@@ -59,14 +59,14 @@ final class AssetSyntax
         if ($checker === 'builtin') {
             $problem = CssSyntax::problem($source);
             if ($problem !== null && ($before === null || CssSyntax::problem($before) === null)) {
-                throw new AssetCheckFailed('CSS check failed on line '.$problem['line'].'. Nothing was saved.'."\nLine {$problem['line']}: {$problem['message']}", sourceLine: $problem['line']);
+                throw new AssetCheckFailed(__('The :kind check failed on line :line. Nothing was saved.', ['kind' => 'CSS', 'line' => $problem['line']])."\n".__('Line :line: :problem', ['line' => $problem['line'], 'problem' => $problem['message']]), sourceLine: $problem['line']);
             }
 
             return;
         }
         $command = $checker === 'node' ? [(string) self::node(), '--check', '-'] : config('sunrice-visual-editor.syntax_checks.'.$kind);
         if (! is_array($command) || ! array_is_list($command) || $command === [] || count(array_filter($command, is_string(...))) !== count($command) || $command[0] === '') {
-            throw self::cannotRun($kind, 'The '.$label.' syntax check is misconfigured. Nothing was saved. Ask an administrator to set syntax_checks.'.$kind.' to a command argument list.', 'not an argument list');
+            throw self::cannotRun($kind, (string) __('The :kind syntax check is misconfigured. Nothing was saved. Ask an administrator to set :setting to a command argument list.', ['kind' => $label, 'setting' => 'syntax_checks.'.$kind]), 'not an argument list');
         }
         /** @var non-empty-list<string> $command */
         if (self::executable($command[0]) === null) {
@@ -78,7 +78,7 @@ final class AssetSyntax
             $process = new Process($command, base_path(), input: $source, timeout: $timeout);
             $process->run();
         } catch (ProcessTimedOutException) {
-            throw self::cannotRun($kind, 'The '.$label.' syntax check timed out. Nothing was saved. Ask an administrator to check its configuration.', 'timed out after '.$timeout.' s');
+            throw self::cannotRun($kind, (string) __('The :kind syntax check timed out. Nothing was saved. Ask an administrator to check its configuration.', ['kind' => $label]), 'timed out after '.$timeout.' s');
         } catch (Throwable $e) {
             throw self::cannotRun($kind, null, $e->getMessage());
         }
@@ -88,7 +88,9 @@ final class AssetSyntax
         }
         if (! $process->isSuccessful()) {
             [$output, $line] = self::shown($process->getErrorOutput()."\n".$process->getOutput());
-            throw new AssetCheckFailed($label.' check failed'.($line === null ? '' : ' on line '.$line).'. Nothing was saved.'.($output === '' ? '' : "\n".$output), sourceLine: $line);
+            throw new AssetCheckFailed(($line === null
+                ? __('The :kind check failed. Nothing was saved.', ['kind' => $label])
+                : __('The :kind check failed on line :line. Nothing was saved.', ['kind' => $label, 'line' => $line])).($output === '' ? '' : "\n".$output), sourceLine: $line);
         }
     }
 
@@ -147,7 +149,7 @@ final class AssetSyntax
         Log::warning('Visual editor: the '.$kind.' syntax checker could not run: '.$detail);
 
         return new AssetCheckFailed(
-            $message ?? 'The '.strtoupper($kind).' syntax checker could not run. Nothing was saved. Ask an administrator to check its configuration (syntax_checks.'.$kind.').',
+            $message ?? (string) __('The :kind syntax checker could not run. Nothing was saved. Ask an administrator to check its configuration (:setting).', ['kind' => strtoupper($kind), 'setting' => 'syntax_checks.'.$kind]),
             reason: 'checker',
         );
     }

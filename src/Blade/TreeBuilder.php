@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Sunrice\VisualEditor\Blade;
 
+use Sunrice\VisualEditor\Support\Words;
+
 /**
  * Builds the template tree from the Blade atoms and the HTML tokens.
  *
@@ -89,11 +91,11 @@ final class TreeBuilder
                     $element = $this->openElement($current, $event['name']);
                     if ($element !== $current) {
                         if ($this->strict) {
-                            throw new Unsupported("</{$event['name']}> does not close ".$this->describe($current), $start);
+                            throw new Unsupported(Words::of(':part does not close :open', ['part' => "</{$event['name']}>", 'open' => $this->describe($current)]), $start);
                         }
                         if ($element === null) {
                             // Nothing here for it to close: its opening tag is in another arm, another file, or missing.
-                            $this->stray($current, 'tag', $event['name'], $text, $start, $end, "</{$event['name']}> closes nothing here");
+                            $this->stray($current, 'tag', $event['name'], $text, $start, $end, Words::of(':part closes nothing here', ['part' => "</{$event['name']}>"]));
                             break;
                         }
                         // It closes an element further out: the ones in between were left open.
@@ -113,7 +115,7 @@ final class TreeBuilder
             $current = $this->leaveOpen($current, $this->arm($current));
         }
         if ($current !== $root) {
-            throw new Unsupported($this->describe($current).' is never closed', $current->start);
+            throw new Unsupported(Words::of(':part is never closed', ['part' => $this->describe($current)]), $current->start);
         }
 
         return $root;
@@ -163,7 +165,7 @@ final class TreeBuilder
             $tag->attrs = $current->attrs;
             $tag->start = $current->start;
             $tag->end = $current->start + strlen($current->open);
-            $tag->stray = "<{$current->name}> is not closed here";
+            $tag->stray = Words::of(':part is not closed here', ['part' => "<{$current->name}>"]);
             $tag->parent = $parent;
             foreach ($current->children as $child) {
                 $child->parent = $parent;
@@ -176,7 +178,7 @@ final class TreeBuilder
         return $current;
     }
 
-    private function stray(Node $parent, string $kind, string $name, string $text, int $start, int $end, string $reason): Node
+    private function stray(Node $parent, string $kind, string $name, string $text, int $start, int $end, string|Words $reason): Node
     {
         $leaf = $this->leafFromText($parent, 'atom', $text, $start, $end);
         $leaf->kind = $kind;
@@ -234,11 +236,11 @@ final class TreeBuilder
                 $arm = $this->arm($current);
                 $direct = $arm->type === 'branch' && $arm->parent === $block;
                 if ($this->strict && ($arm !== $current || ! $direct)) {
-                    throw new Unsupported("@{$atom->name} is inside ".$this->describe($current), $start);
+                    throw new Unsupported(Words::of(':part is inside :open', ['part' => '@'.$atom->name, 'open' => $this->describe($current)]), $start);
                 }
                 if (! $direct) {
                     // Inside another block that is inside its own: it can't start an arm from there.
-                    $this->stray($current, 'directive', $atom->name, $text, $start, $end, "@{$atom->name} is inside ".$this->describe($arm))->args = $atom->args;
+                    $this->stray($current, 'directive', $atom->name, $text, $start, $end, Words::of(':part is inside :open', ['part' => '@'.$atom->name, 'open' => $this->describe($arm)]))->args = $atom->args;
 
                     return $current;
                 }
@@ -278,15 +280,17 @@ final class TreeBuilder
         if ($block === null || $arm->type !== 'branch' || $arm->parent !== $block) {
             // Its block isn't the one open here: it was opened inside a tag, or another block is in the way.
             if ($this->strict || ($block !== null && $this->isOpen($block, $current))) {
-                throw new Unsupported($this->label($atom).' arrives while '.$this->describe($current).' is still open', $start);
+                throw new Unsupported(Words::of(':part arrives while :open is still open', ['part' => $this->label($atom), 'open' => $this->describe($current)]), $start);
             }
-            $this->stray($current, $atom->kind, $atom->name, $text, $start, $end, $this->label($atom).' has nothing here to '.($atom->role === Atom::BRANCH ? 'continue' : 'close'))->args = $atom->args;
+            $this->stray($current, $atom->kind, $atom->name, $text, $start, $end, $atom->role === Atom::BRANCH
+                ? Words::of(':part has nothing here to continue', ['part' => $this->label($atom)])
+                : Words::of(':part has nothing here to close', ['part' => $this->label($atom)]))->args = $atom->args;
 
             return $current;
         }
         if ($arm !== $current) {
             if ($this->strict) {
-                throw new Unsupported($this->label($atom).' arrives while '.$this->describe($current).' is still open', $start);
+                throw new Unsupported(Words::of(':part arrives while :open is still open', ['part' => $this->label($atom), 'open' => $this->describe($current)]), $start);
             }
             $current = $this->leaveOpen($current, $arm);
         }
@@ -363,19 +367,19 @@ final class TreeBuilder
      * is whole. The parser pairs @if with @endif and the rest; one it left
      * unpaired has lost its other half, and the file would not compile.
      */
-    private function unpaired(Atom $atom): ?string
+    private function unpaired(Atom $atom): ?Words
     {
         $name = strtolower($atom->name);
         $known = $this->directives();
 
         return match (true) {
-            $name === 'empty' && $atom->args === null => '@empty is outside any @forelse',
-            in_array($name, ['case', 'default'], true) => "@{$atom->name} is outside any @switch",
+            $name === 'empty' && $atom->args === null => Words::of(':part is outside any :block', ['part' => '@empty', 'block' => '@forelse']),
+            in_array($name, ['case', 'default'], true) => Words::of(':part is outside any :block', ['part' => '@'.$atom->name, 'block' => '@switch']),
             // @section may end with @show or @stop, and with @php, @slot and @lang it has a one-line form.
             in_array($name, ['section', 'php', 'slot', 'lang'], true) => null,
-            str_starts_with($name, 'else') && isset($known[$name]) => "@{$atom->name} has nothing before it to continue",
-            str_starts_with($name, 'end') && isset($known[substr($name, 3)]) => "@{$atom->name} has nothing to close",
-            isset($known['end'.$name]) => "@{$atom->name} is never closed",
+            str_starts_with($name, 'else') && isset($known[$name]) => Words::of(':part has nothing before it to continue', ['part' => '@'.$atom->name]),
+            str_starts_with($name, 'end') && isset($known[substr($name, 3)]) => Words::of(':part has nothing to close', ['part' => '@'.$atom->name]),
+            isset($known['end'.$name]) => Words::of(':part is never closed', ['part' => '@'.$atom->name]),
             default => null,
         };
     }
@@ -424,12 +428,12 @@ final class TreeBuilder
         return $atom->kind === 'component' ? "</x-{$atom->name}>" : '@'.$atom->name;
     }
 
-    private function describe(Node $node): string
+    private function describe(Node $node): string|Words
     {
         return match ($node->type) {
             'element' => "<{$node->name}>",
             'branch', 'block' => $node->kind === 'component' ? "<x-{$node->name}>" : '@'.$node->name,
-            default => 'the template root',
+            default => Words::of('the template root'),
         };
     }
 }

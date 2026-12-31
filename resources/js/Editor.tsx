@@ -7,7 +7,7 @@ import { ApiError, applyOperations, copyToSite, fieldsAt, listTemplates, readTem
 import { useBridge } from './lib/frame';
 import { typedDraft, savedDraft, sameVersion, type Draft } from './lib/drafts';
 import { canRedo, canUndo, recorded, redoStep, redone, undoStep, undone, type History } from './lib/history';
-import { t } from './lib/i18n';
+import { t, woven } from './lib/i18n';
 import { readLayout, shareOf, siding, writeLayout } from './lib/layout';
 import { pageOf, rememberPage } from './lib/memory';
 import { actionOn, moveTo, type Action } from './lib/move';
@@ -75,7 +75,7 @@ function DeviceIcon({ width }: { width: number }) {
 /** What a side folded away leaves at the edge: a narrow strip that opens it again. */
 function Rail({ side, label, onOpen }: { side: 'left' | 'right'; label: string; onOpen(): void }) {
     return (
-        <button type="button" className={`sve-rail sve-rail--${side}`} onClick={onOpen} aria-label={`Show the ${label.toLowerCase()}`} title={`Show the ${label.toLowerCase()}`}>
+        <button type="button" className={`sve-rail sve-rail--${side}`} onClick={onOpen} aria-label={side === 'left' ? t('Show the tree') : t('Show the code')} title={side === 'left' ? t('Show the tree') : t('Show the code')}>
             <span className="sve-rail__mark" aria-hidden="true">
                 {side === 'left' ? '»' : '«'}
             </span>
@@ -107,7 +107,7 @@ const later = (after: number, run: () => void) => {
 /** The name a template's history goes by. */
 const historyKey = (template: { origin: string; path: string }) => `${template.origin}:${template.path}`;
 
-const message = (error: unknown) => (error instanceof ApiError || error instanceof Error ? error.message : 'Something went wrong.');
+const message = (error: unknown) => (error instanceof ApiError || error instanceof Error ? error.message : t('Something went wrong.'));
 
 /**
  * The editor's screen, in three parts:
@@ -298,7 +298,7 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
      * also when the open template may be read again (the page it drew is another version, or
      * one without it), and an undo asked for meanwhile would do nothing: the button waits.
      */
-    const undoAction: Notice['action'] = { label: 'Undo', run: () => shortcuts.current('undo'), ready: () => undoableNow.current };
+    const undoAction: Notice['action'] = { label: t('Undo'), run: () => shortcuts.current('undo'), ready: () => undoableNow.current };
     /** The page in the frame is being drawn again, not left: what is known about it holds until it is back. */
     const redrawing = useRef(false);
     /** While it is, and until the new page has measured what is asked of it, the boxes over the page stay as they were. */
@@ -347,7 +347,7 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
             const unpaired = unpairedSaved.current;
             unpairedSaved.current = null;
             if (before !== null && before < 400 && status >= 400) {
-                say('problem', `The page could not be drawn after that change: the server answered ${status}.`, undoAction);
+                say('problem', t('The page could not be drawn after that change: the server answered :status.', { status }), undoAction);
             } else if (unpaired !== null) {
                 say('problem', unpaired, undoAction);
             }
@@ -384,7 +384,7 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
             }
             if (sameTemplate(file, open) && template.state === 'ready' && !sameVersion(file.version, template.data.version)) {
                 setSelected(null);
-                say('problem', 'The preview is from an earlier file version. Refreshing it; select the element again.');
+                say('problem', t('The preview is from an earlier file version. Refreshing it; select the element again.'));
                 setReadings((count) => count + 1);
                 redraw();
 
@@ -596,7 +596,7 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
                 if (statusBefore.current !== null) {
                     // It was a page of the editor's before the change, and is none now.
                     statusBefore.current = null;
-                    say('problem', 'The page did not come back after that change.', undoAction);
+                    say('problem', t('The page did not come back after that change.'), undoAction);
                 }
             }
         }, READY_WITHIN);
@@ -608,12 +608,12 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
         event.preventDefault();
         const next = sitePath(typed ?? address, window.location.origin);
         if (next === null) {
-            setProblem('The editor only opens pages of this site.');
+            setProblem(t('The editor only opens pages of this site.'));
 
             return;
         }
         if (isAdminPath(next, Sunrice.adminUrl())) {
-            setProblem('That is the admin. The editor opens pages of the site itself.');
+            setProblem(t('That is the admin. The editor opens pages of the site itself.'));
 
             return;
         }
@@ -685,7 +685,7 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
         if (tabs.length < 2) {
             return;
         }
-        if (drafts[historyKey(name)] !== undefined && !window.confirm(`Close ${name.path} without saving what you changed in its code?`)) {
+        if (drafts[historyKey(name)] !== undefined && !window.confirm(t('Close :file without saving what you changed in its code?', { file: name.path }))) {
             return;
         }
         const at = tabs.findIndex((tab) => sameTemplate(tab, name));
@@ -759,7 +759,7 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
         setCopying(true);
         copyToSite(path)
             .then((made) => {
-                say('done', `Copied to ${made.path}.`);
+                say('done', t('Copied to :file.', { file: made.path }));
                 // The site uses the copy from now on: draw the page again and open it.
                 wanted.current = { path: made.path, origin: 'site' };
                 relist();
@@ -846,7 +846,7 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
     // A template asked for by the address that the server does not list: said once, and nothing is read.
     useEffect(() => {
         if (templateMissing === true) {
-            say('problem', 'Template not found. The address asked for a template the site does not have, so nothing was opened.');
+            say('problem', t('Template not found. The address asked for a template the site does not have, so nothing was opened.'));
         }
     }, []);
 
@@ -926,7 +926,7 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
         const was = template.state === 'ready' && sameTemplate(template.data, data) ? template.data.tree : null;
         remember(data);
         // Saved as typed; but an @if left open or a tag without its other half is worth saying, and where.
-        say('done', `Saved ${data.path}.`);
+        say('done', t('Saved :file.', { file: data.path }));
         // Said with its Undo once the page is back (as a page that fails to draw is): until then the tree waits for the page's version.
         unpairedSaved.current = was === null ? null : strayLeft(data.path, was, data.tree, data.source ?? sent.text);
         setDrafts((all) => {
@@ -999,7 +999,7 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
                     return;
                 }
                 setBehind(false);
-                say('done', `Built in ${built.seconds} seconds.`);
+                say('done', t('Built in :seconds seconds.', { seconds: built.seconds }));
                 redraw();
                 // A build can write templates too.
                 relist();
@@ -1168,29 +1168,29 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
 
     const layersNote =
         open === null
-            ? 'No template is open. Click a part of the page, or a template in the Templates tab.'
+            ? t('No template is open. Click a part of the page, or a template in the Templates tab.')
             : template.state === 'loading' || template.state === 'idle'
-              ? 'Opening…'
+              ? t('Opening…')
               : template.state === 'failed'
-                ? 'The template could not be opened.'
+                ? t('The template could not be opened.')
                 : template.data.tree === null
-                  ? 'This template can only be read as code, so it has no tree to show. Its code is on the right.'
+                  ? t('This template can only be read as code, so it has no tree to show. Its code is on the right.')
                   : null;
 
     /** Why the open template can't be changed from the tree right now, when it can't. */
     const fixed =
         template.state !== 'ready'
-            ? (layersNote ?? 'No template is open.')
+            ? (layersNote ?? t('No template is open.'))
             : !mayEdit
-              ? 'You may look at this template here, not change it.'
+              ? t('You may look at this template here, not change it.')
               : !template.data.editable
-                ? 'This is one of the CMS’s own views: it can’t be changed here.'
+                ? t('This is one of the CMS’s own views: it can’t be changed here.')
                 : tree === null
-                  ? 'This template can only be edited as code.'
+                  ? t('This template can only be edited as code.')
                   : openFile !== null && !sameVersion(openFile.version, template.data.version)
-                    ? 'The preview is from another file version. Wait for it to refresh before changing layers.'
+                    ? t('The preview is from another file version. Wait for it to refresh before changing layers.')
                   : unsaved
-                    ? 'The code of this template has changes that are not saved. Save or revert them first.'
+                    ? t('The code of this template has changes that are not saved. Save or revert them first.')
                     : null;
 
     /** Moves, copies, unwraps or deletes a node, from a key in the tree or on the page. */
@@ -1232,19 +1232,19 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
                     <Link
                         href={Sunrice.adminUrl()}
                         className="sve-bar__back"
-                        title="Back to the admin"
+                        title={t('Back to the admin')}
                         // The admin is left without the page being left, so the browser does not ask: this does.
-                        onBefore={() => !anyUnsaved || window.confirm('Leave the editor without saving what you changed in the code?')}
+                        onBefore={() => !anyUnsaved || window.confirm(t('Leave the editor without saving what you changed in the code?'))}
                     >
-                        <span aria-hidden="true">←</span> Admin
+                        <span aria-hidden="true">←</span>{' '}{t('Admin')}
                     </Link>
                     <strong className="sve-bar__title">{t('Template code (for developers)')}</strong>
 
-                    {sourceReadOnly && <span className="sve-source-status" title="Deploy reviewed source changes through Git">Source is read-only</span>}
+                    {sourceReadOnly && <span className="sve-source-status" title={t('Deploy reviewed source changes through Git')}>{t('Source is read-only')}</span>}
 
                     <form className="sve-address" onSubmit={go}>
                         <label className="sve-address__label" htmlFor="sve-address">
-                            Page
+                            {t('Page')}
                         </label>
                         <input
                             id="sve-address"
@@ -1263,7 +1263,7 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
                             aria-describedby={problem !== null ? 'sve-address-problem' : undefined}
                         />
                         <button className="sve-button" type="submit">
-                            Open
+                            {t('Open')}
                         </button>
                         {problem !== null && (
                             <p className="sve-address__problem" id="sve-address-problem" role="alert">
@@ -1272,21 +1272,21 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
                         )}
                     </form>
 
-                    <div className="sve-modes" role="group" aria-label="What a click on the page does">
-                        <button type="button" className="sve-modes__mode" aria-pressed={mode === 'select'} onClick={() => setMode('select')} title="A click on the page picks what was clicked, in the tree and in the code">
-                            Select
+                    <div className="sve-modes" role="group" aria-label={t('What a click on the page does')}>
+                        <button type="button" className="sve-modes__mode" aria-pressed={mode === 'select'} onClick={() => setMode('select')} title={t('A click on the page picks what was clicked, in the tree and in the code')}>
+                            {t('Choose')}
                         </button>
-                        <button type="button" className="sve-modes__mode" aria-pressed={mode === 'browse'} onClick={() => setMode('browse')} title="Links and forms on the page work as usual">
-                            Browse
+                        <button type="button" className="sve-modes__mode" aria-pressed={mode === 'browse'} onClick={() => setMode('browse')} title={t('Links and forms on the page work as usual')}>
+                            {t('Browse')}
                         </button>
                     </div>
 
-                    <div className="sve-history" role="group" aria-label="Undo and redo">
-                        <button type="button" className="sve-button sve-button--quiet" disabled={!undoable} onClick={() => travel('undo')} title="Undo the last change to this template (Ctrl+Z)">
-                            Undo
+                    <div className="sve-history" role="group" aria-label={t('Undo and redo')}>
+                        <button type="button" className="sve-button sve-button--quiet" disabled={!undoable} onClick={() => travel('undo')} title={t('Undo the last change to this template (Ctrl+Z)')}>
+                            {t('Undo')}
                         </button>
-                        <button type="button" className="sve-button sve-button--quiet" disabled={!redoable} onClick={() => travel('redo')} title="Redo what was undone (Ctrl+Shift+Z)">
-                            Redo
+                        <button type="button" className="sve-button sve-button--quiet" disabled={!redoable} onClick={() => travel('redo')} title={t('Redo what was undone (Ctrl+Shift+Z)')}>
+                            {t('Redo')}
                         </button>
                     </div>
 
@@ -1298,26 +1298,26 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
                             onClick={build}
                             title={
                                 devServer === true
-                                    ? 'Run the site\'s build command. The dev server is running, so the page already has the CSS as it is now.'
+                                    ? t('Run the site\'s build command. The dev server is running, so the page already has the CSS as it is now.')
                                     : behind
-                                      ? 'A template was changed since the last build: the site\'s built CSS may lack what it needs. Run the site\'s build command.'
-                                      : 'Run the site\'s build command'
+                                      ? t('A template was changed since the last build: the site\'s built CSS may lack what it needs. Run the site\'s build command.')
+                                      : t('Run the site\'s build command')
                             }
                         >
-                            {building ? 'Building…' : behind && devServer !== true ? 'Build needed' : 'Build'}
+                            {building ? t('Building…') : behind && devServer !== true ? t('Build needed') : t('Build')}
                         </button>
                     )}
 
                     {page?.preview === true && (
-                        <span className="sve-tag sve-bar__preview" title="Tailwind's browser build is added to the page here, so a class shows before the CSS is built. Visitors get what the build makes: build to see the same on the site.">
-                            Preview CSS
+                        <span className="sve-tag sve-bar__preview" title={t('Tailwind\'s browser build is added to the page here, so a class shows before the CSS is built. Visitors get what the build makes: build to see the same on the site.')}>
+                            {t('Preview CSS')}
                         </span>
                     )}
 
                     {widths.length > 0 && (
-                        <div className="sve-modes sve-devices" role="group" aria-label="Device to preview the page at">
-                            <button type="button" className="sve-modes__mode" aria-pressed={view.kind === 'full'} onClick={() => setView({ kind: 'full' })} title="As wide as there is room">
-                                Fit
+                        <div className="sve-modes sve-devices" role="group" aria-label={t('Device to preview the page at')}>
+                            <button type="button" className="sve-modes__mode" aria-pressed={view.kind === 'full'} onClick={() => setView({ kind: 'full' })} title={t('As wide as there is room')}>
+                                {t('Fit')}
                             </button>
                             {widths.map((each, at) => (
                                 <button
@@ -1326,28 +1326,28 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
                                     className="sve-modes__mode"
                                     aria-pressed={view.kind === 'one' && view.at === at}
                                     onClick={() => setView({ kind: 'one', at })}
-                                    title={`${each.name}: ${each.width} pixels wide`}
+                                    title={t(':screen: :width pixels wide', { screen: each.name, width: each.width })}
                                 >
                                     <DeviceIcon width={each.width} />
                                     <span className="sve-devices__name">{each.name}</span>
                                 </button>
                             ))}
                             {widths.length > 1 && (
-                                <button type="button" className="sve-modes__mode" aria-pressed={view.kind === 'all'} onClick={() => setView({ kind: 'all', at: view.kind === 'full' ? 0 : view.at })} title="Every device side by side">
-                                    All
+                                <button type="button" className="sve-modes__mode" aria-pressed={view.kind === 'all'} onClick={() => setView({ kind: 'all', at: view.kind === 'full' ? 0 : view.at })} title={t('Every device side by side')}>
+                                    {t('All')}
                                 </button>
                             )}
                         </div>
                     )}
 
-                    <div className="sve-shown" role="group" aria-label="What is shown beside the page">
+                    <div className="sve-shown" role="group" aria-label={t('What is shown beside the page')}>
                         <button
                             type="button"
                             className="sve-shown__part"
                             aria-pressed={arranged.left}
                             onClick={() => showSide('left')}
-                            aria-label="Tree on the left"
-                            title={arranged.left ? 'Hide the tree' : 'Show the tree'}
+                            aria-label={t('Tree on the left')}
+                            title={arranged.left ? t('Hide the tree') : t('Show the tree')}
                         >
                             <ShownIcon part="left" />
                         </button>
@@ -1356,8 +1356,8 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
                             className="sve-shown__part"
                             aria-pressed={arranged.right}
                             onClick={() => showSide('right')}
-                            aria-label="Code on the right"
-                            title={arranged.right ? 'Hide the code' : 'Show template HTML / Blade and code'}
+                            aria-label={t('Code on the right')}
+                            title={arranged.right ? t('Hide the code') : t('Show template HTML / Blade and code')}
                         >
                             <ShownIcon part="right" />
                         </button>
@@ -1372,15 +1372,15 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
                         }}
                     />
                     <a className="sve-bar__link" href={page?.url ?? firstPage} target="_blank" rel="noreferrer">
-                        View page ↗
+                        {t('View page ↗')}
                     </a>
                 </header>
 
-                {!arranged.left && <Rail side="left" label="Tree" onOpen={() => showSide('left', true)} />}
+                {!arranged.left && <Rail side="left" label={t('Tree')} onOpen={() => showSide('left', true)} />}
                 <Side side="left" shown={arranged.left}>
-                    <div className="sve-code-tabs" role="group" aria-label="What the tree shows">
-                        <button type="button" className="sve-code-tabs__tab" aria-pressed={treeTab === 'templates'} onClick={() => setTreeTab('templates')} title="The templates that drew this page, and the others">
-                            Templates
+                    <div className="sve-code-tabs" role="group" aria-label={t('What the tree shows')}>
+                        <button type="button" className="sve-code-tabs__tab" aria-pressed={treeTab === 'templates'} onClick={() => setTreeTab('templates')} title={t('The templates that drew this page, and the others')}>
+                            {t('Templates')}
                         </button>
                         <button
                             type="button"
@@ -1388,19 +1388,19 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
                             className="sve-code-tabs__tab"
                             aria-pressed={treeTab === 'layers'}
                             onClick={() => setTreeTab('layers')}
-                            title={open === null ? 'The layers of the open template' : `The layers of ${shortName(open.path)}`}
+                            title={open === null ? t('The layers of the open template') : t('The layers of :template', { template: shortName(open.path) })}
                         >
-                            Layers
+                            {t('Layers')}
                         </button>
                         <span className="sve-code-tabs__space" />
-                        <button type="button" className="sve-side__fold" onClick={() => showSide('left', false)} aria-label="Fold the tree to the side" title="Fold the tree to the side">
+                        <button type="button" className="sve-side__fold" onClick={() => showSide('left', false)} aria-label={t('Fold the tree to the side')} title={t('Fold the tree to the side')}>
                             <span aria-hidden="true">«</span>
                         </button>
                     </div>
-                    <Pane label="Templates" shown={treeTab === 'templates'}>
+                    <Pane label={t('Templates')} shown={treeTab === 'templates'}>
                         <TemplatesPanel files={page?.files ?? null} waiting={waiting} all={all} open={open} onOpen={openTemplate} onPoint={setPointedFile} />
                     </Pane>
-                    <Pane label="Layers" shown={treeTab === 'layers'}>
+                    <Pane label={t('Layers')} shown={treeTab === 'layers'}>
                     <LayersPanel
                         tree={tree}
                         note={layersNote}
@@ -1442,8 +1442,8 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
                                             <span className="sve-slot__name">{slot.name}</span>
                                             <span className="sve-slot__width">{slot.width}</span>
                                             {!slot.active && (
-                                                <button type="button" className="sve-slot__edit" onClick={() => setView({ kind: 'all', at: slot.at ?? 0 })} title={`Select on the page at ${slot.width} pixels`}>
-                                                    Select here
+                                                <button type="button" className="sve-slot__edit" onClick={() => setView({ kind: 'all', at: slot.at ?? 0 })} title={t('Select on the page at :width pixels', { width: slot.width })}>
+                                                    {t('Select here')}
                                                 </button>
                                             )}
                                         </header>
@@ -1457,7 +1457,7 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
                                                     className={which === front ? 'sve-frame' : 'sve-spare'}
                                                     style={life}
                                                     src={which === 0 ? firstAddress : undefined}
-                                                    title={which === front ? 'Page being edited' : undefined}
+                                                    title={which === front ? t('Page being edited') : undefined}
                                                     aria-hidden={which === front ? undefined : true}
                                                     tabIndex={which === front ? undefined : -1}
                                                     onLoad={(event) => (event.currentTarget === frame.current ? loaded() : spareLoaded(event.currentTarget))}
@@ -1474,7 +1474,7 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
                                                 className="sve-beside"
                                                 style={life}
                                                 src={previewAddress}
-                                                title={`The page at ${slot.width} pixels`}
+                                                title={t('The page at :width pixels', { width: slot.width })}
                                                 tabIndex={-1}
                                             />
                                         </div>
@@ -1484,11 +1484,11 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
                         })}
                         <NoticeBar notice={notice} onDismiss={() => setNotice(null)} />
                         {buildFailed !== null && (
-                            <section className="sve-build" role="alert" aria-label="The build">
+                            <section className="sve-build" role="alert" aria-label={t('The build')}>
                                 <header className="sve-build__head">
                                     <strong>{buildFailed.message}</strong>
-                                    <span className="sve-build__took">{buildFailed.seconds} s</span>
-                                    <button type="button" className="sve-notice__dismiss" onClick={() => setBuildFailed(null)} aria-label="Put this away" title="Put this away">
+                                    <span className="sve-build__took">{t(':seconds s', { seconds: buildFailed.seconds })}</span>
+                                    <button type="button" className="sve-notice__dismiss" onClick={() => setBuildFailed(null)} aria-label={t('Put this away')} title={t('Put this away')}>
                                         ×
                                     </button>
                                 </header>
@@ -1498,18 +1498,18 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
                     </div>
                 </main>
 
-                {!arranged.right && <Rail side="right" label="Code" onOpen={() => showSide('right', true)} />}
-                <aside className="sve-side sve-side--right sve-side--code" hidden={!arranged.right} aria-label="Code">
+                {!arranged.right && <Rail side="right" label={t('Code')} onOpen={() => showSide('right', true)} />}
+                <aside className="sve-side sve-side--right sve-side--code" hidden={!arranged.right} aria-label={t('Code')}>
                     <div
                         className="sve-divider"
                         role="separator"
                         aria-orientation="vertical"
-                        aria-label="How wide the code is"
+                        aria-label={t('How wide the code is')}
                         aria-valuenow={Math.round(arranged.share * 100)}
                         aria-valuemin={20}
                         aria-valuemax={70}
                         tabIndex={0}
-                        title="Drag to give the code more room, or less"
+                        title={t('Drag to give the code more room, or less')}
                         onPointerDown={divide}
                         onKeyDown={(event) => {
                             const step = event.key === 'ArrowLeft' ? 0.05 : event.key === 'ArrowRight' ? -0.05 : 0;
@@ -1519,24 +1519,24 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
                             }
                         }}
                     />
-                    <div className="sve-code-tabs" role="group" aria-label="What the side shows">
-                        <button type="button" className="sve-code-tabs__tab" aria-pressed={codeTab === 'template'} onClick={() => setCodeTab('template')} title="HTML / Blade source of the open template. Ctrl+Space lists the fields and variables it can use at the cursor.">
-                            Template · HTML
-                            {Object.keys(drafts).length > 0 && <span className="sve-tab__dot" aria-label="not saved" />}
+                    <div className="sve-code-tabs" role="group" aria-label={t('What the side shows')}>
+                        <button type="button" className="sve-code-tabs__tab" aria-pressed={codeTab === 'template'} onClick={() => setCodeTab('template')} title={t('HTML / Blade source of the open template. Ctrl+Space lists the fields and variables it can use at the cursor.')}>
+                            {t('Template · HTML')}
+                            {Object.keys(drafts).length > 0 && <span className="sve-tab__dot" aria-label={t('not saved')} />}
                         </button>
-                        <button type="button" className="sve-code-tabs__tab" aria-pressed={codeTab === 'fields'} onClick={() => setCodeTab('fields')} title="Available CMS variables, Blade examples, and CMS field editors">
-                            Fields
+                        <button type="button" className="sve-code-tabs__tab" aria-pressed={codeTab === 'fields'} onClick={() => setCodeTab('fields')} title={t('Available CMS variables, Blade examples, and CMS field editors')}>
+                            {t('Fields')}
                         </button>
-                        <button type="button" className="sve-code-tabs__tab" aria-pressed={codeTab === 'css'} onClick={() => setCodeTab('css')} title="CSS of your own, added to every page of the site">
-                            Custom CSS
-                            {cssUnsaved && <span className="sve-tab__dot" aria-label="not saved" />}
+                        <button type="button" className="sve-code-tabs__tab" aria-pressed={codeTab === 'css'} onClick={() => setCodeTab('css')} title={t('CSS of your own, added to every page of the site')}>
+                            {t('Custom CSS')}
+                            {cssUnsaved && <span className="sve-tab__dot" aria-label={t('not saved')} />}
                         </button>
-                        <button type="button" className="sve-code-tabs__tab" aria-pressed={codeTab === 'js'} onClick={() => setCodeTab('js')} title="JavaScript of your own, loaded on every page of the site">
-                            Custom JS
-                            {jsUnsaved && <span className="sve-tab__dot" aria-label="not saved" />}
+                        <button type="button" className="sve-code-tabs__tab" aria-pressed={codeTab === 'js'} onClick={() => setCodeTab('js')} title={t('JavaScript of your own, loaded on every page of the site')}>
+                            {t('Custom JS')}
+                            {jsUnsaved && <span className="sve-tab__dot" aria-label={t('not saved')} />}
                         </button>
                         <span className="sve-code-tabs__space" />
-                        <button type="button" className="sve-side__fold sve-side__fold--right" onClick={() => showSide('right', false)} aria-label="Fold the code to the side" title="Fold the code to the side">
+                        <button type="button" className="sve-side__fold sve-side__fold--right" onClick={() => showSide('right', false)} aria-label={t('Fold the code to the side')} title={t('Fold the code to the side')}>
                             <span aria-hidden="true">»</span>
                         </button>
                     </div>
@@ -1544,7 +1544,7 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
                     {/* Both stay where they are while the other is shown: what is typed in either is kept. */}
                     <div className="sve-code-pane" hidden={codeTab !== 'template'}>
                         {codeOf === null ? (
-                            <p className="sve-empty sve-code__none">{template.state === 'failed' ? template.error : template.state === 'loading' ? 'Loading…' : 'Click a part of the page, or a template on the left, to see its code.'}</p>
+                            <p className="sve-empty sve-code__none">{template.state === 'failed' ? template.error : template.state === 'loading' ? t('Loading…') : t('Click a part of the page, or a template on the left, to see its code.')}</p>
                         ) : (
                             <CodePanel
                                 template={codeOf}
@@ -1572,20 +1572,20 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
                                     (codeOf.copyTo !== null ? (
                                         <div className="sve-code__banner">
                                             <p>
-                                                This is one of the CMS’s own views, used while the site has no <code>{codeOf.copyTo}</code>. Copy it to the site to change it: the site uses the copy from then on.
+                                                {woven(t('This is one of the CMS’s own views, used while the site has no :file. Copy it to the site to change it: the site uses the copy from then on.'), { file: <code key="file">{codeOf.copyTo}</code> })}
                                             </p>
                                             {mayEdit && (
                                                 <button type="button" className="sve-button" disabled={copying} onClick={() => copy(codeOf.path)}>
-                                                    {copying ? 'Copying…' : 'Copy to site'}
+                                                    {copying ? t('Copying…') : t('Copy to site')}
                                                 </button>
                                             )}
                                         </div>
                                     ) : (
                                         <p className="sve-code__banner">
-                                            This is one of the CMS’s own views, drawn by the CMS itself (a component, its draft banner or its comments). The CMS never looks for it among the site’s templates, so it can’t be changed here: style what it draws with Custom CSS, or change the template around it.
+                                            {t('This is one of the CMS’s own views, drawn by the CMS itself (a component, its draft banner or its comments). The CMS never looks for it among the site’s templates, so it can’t be changed here: style what it draws with Custom CSS, or change the template around it.')}
                                         </p>
                                     ))}
-                                {!isPackage && !mayCode && <p className="sve-code__banner">You may read the code here, not change it.</p>}
+                                {!isPackage && !mayCode && <p className="sve-code__banner">{t('You may read the code here, not change it.')}</p>}
                             </CodePanel>
                         )}
                     </div>
@@ -1601,7 +1601,7 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
                             editorScript={editorScript}
                             onUnsaved={setCssUnsaved}
                             onSaved={(path) => {
-                                say('done', `Saved ${path}.`);
+                                say('done', t('Saved :file.', { file: path }));
                                 redraw();
                                 redrawPreviews();
                             }}
@@ -1616,7 +1616,7 @@ export function Editor({ startPath, widths: sentWidths, can, codeEditor, devServ
                             editorScript={editorScript}
                             onUnsaved={setJsUnsaved}
                             onSaved={(path) => {
-                                say('done', `Saved ${path}.`);
+                                say('done', t('Saved :file.', { file: path }));
                                 redraw();
                                 redrawPreviews();
                             }}

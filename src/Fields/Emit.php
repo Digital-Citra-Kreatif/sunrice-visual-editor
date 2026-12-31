@@ -42,21 +42,21 @@ final class Emit
         $shape = $reading->shape;
         $inserts = match (true) {
             $shape->isList() => $this->lists($reading, $label, $taken),
-            $shape->kind === Shape::HTML => [new Insert('Rich text', Insert::PRINT, '{!! '.$reading->printed().' !!}')],
-            $shape->isPrinted() => [new Insert('Text', Insert::PRINT, '{{ '.$reading->printed().' }}')],
+            $shape->kind === Shape::HTML => [new Insert((string) __('Rich text'), Insert::PRINT, '{!! '.$reading->printed().' !!}')],
+            $shape->isPrinted() => [new Insert((string) __('Text'), Insert::PRINT, '{{ '.$reading->printed().' }}')],
             $shape->kind === Shape::BOOL => [],
-            $shape->kind === Shape::DATE => [new Insert('Date', Insert::PRINT, '{{ '.$this->part($reading, 'long')->printed().' }}')],
+            $shape->kind === Shape::DATE => [new Insert((string) __('Date'), Insert::PRINT, '{{ '.$this->part($reading, 'long')->printed().' }}')],
             $shape->kind === Shape::ASSET => $this->files($reading, $label, $taken),
-            $shape->kind === Shape::LINK => [new Insert('Link', Insert::ELEMENT, $this->link($reading, $label, $taken))],
-            $shape->kind === Shape::USER => [new Insert('Name', Insert::PRINT, '{{ '.$this->part($reading, 'name')->printed().' }}')],
+            $shape->kind === Shape::LINK => [new Insert((string) __('Link'), Insert::ELEMENT, $this->link($reading, $label, $taken))],
+            $shape->kind === Shape::USER => [new Insert((string) __('Name'), Insert::PRINT, '{{ '.$this->part($reading, 'name')->printed().' }}')],
             default => [],
         };
 
         if ($shape->kind === Shape::BOOL) {
-            $inserts[] = new Insert('Only when it is on', Insert::STRUCTURE, '@if ('.$reading->asked().")\n@endif");
-            $inserts[] = new Insert('Only when it is off', Insert::STRUCTURE, '@if (! '.($reading->loose ? '('.$reading->code.' ?? false)' : $reading->code).")\n@endif");
+            $inserts[] = new Insert((string) __('Only when it is on'), Insert::STRUCTURE, '@if ('.$reading->asked().")\n@endif");
+            $inserts[] = new Insert((string) __('Only when it is off'), Insert::STRUCTURE, '@if (! '.($reading->loose ? '('.$reading->code.' ?? false)' : $reading->code).")\n@endif");
         } elseif ($inserts !== [] || in_array($shape->kind, [Shape::ENTRY, Shape::TERM, Shape::VALUE], true)) {
-            $inserts[] = new Insert($shape->isList() ? 'Only when there are any' : 'Only when it is set', Insert::STRUCTURE, '@if ('.$reading->asked().")\n@endif");
+            $inserts[] = new Insert((string) ($shape->isList() ? __('Only when there are any') : __('Only when it is set')), Insert::STRUCTURE, '@if ('.$reading->asked().")\n@endif");
         }
 
         return $inserts;
@@ -70,8 +70,8 @@ final class Emit
     {
         return match (true) {
             $reading->shape->isList() => null,
-            $reading->shape->kind === Shape::HTML => new Insert('Rich text', Insert::PRINT, '{!! '.$reading->printed().' !!}'),
-            $reading->shape->isPrinted() => new Insert('Text', Insert::PRINT, '{{ '.$reading->printed().' }}'),
+            $reading->shape->kind === Shape::HTML => new Insert((string) __('Rich text'), Insert::PRINT, '{!! '.$reading->printed().' !!}'),
+            $reading->shape->isPrinted() => new Insert((string) __('Text'), Insert::PRINT, '{{ '.$reading->printed().' }}'),
             default => null,
         };
     }
@@ -90,7 +90,7 @@ final class Emit
             // Each block is drawn by the template named after its type.
             $block = $this->name('block', $taken);
 
-            return [new Insert('Each block, drawn by its own template', Insert::STRUCTURE, implode("\n", [
+            return [new Insert((string) __('Each block, drawn by its own template'), Insert::STRUCTURE, implode("\n", [
                 '@foreach ('.$reading->looped().' as $'.$block.')',
                 "    @includeFirst(['cms.blocks.'.\$".$block."->type, 'cms.partials.block'], ['block' => \$".$block.'])',
                 '@endforeach',
@@ -99,7 +99,7 @@ final class Emit
         if ($item->kind === Shape::MENU_ITEM) {
             $each = $this->name('item', $taken);
 
-            return [new Insert('Menu', Insert::STRUCTURE, implode("\n", [
+            return [new Insert((string) __('Menu'), Insert::STRUCTURE, implode("\n", [
                 '<ul>',
                 '    @foreach ('.$reading->looped().' as $'.$each.')',
                 '        <li><a href="{{ $'.$each."['url'] }}\">{{ $".$each."['label'] }}</a></li>",
@@ -121,10 +121,10 @@ final class Emit
         };
         $loop = implode("\n", ['@foreach ('.$reading->looped().' as $'.$each.')', ...array_map(fn (string $line) => '    '.$line, $this->lines($inside)), '@endforeach']);
 
-        $inserts = [new Insert('Each one, in a loop', Insert::STRUCTURE, $loop)];
+        $inserts = [new Insert((string) __('Each one, in a loop'), Insert::STRUCTURE, $loop)];
         if (in_array($item->kind, [Shape::TEXT, Shape::NUMBER], true)) {
             // A few words picked from a list read better in a row: "Small, Large".
-            array_unshift($inserts, new Insert('All of them, with commas', Insert::PRINT, "{{ implode(', ', (array) (".$reading->code.' ?? [])) }}'));
+            array_unshift($inserts, new Insert((string) __('All of them, with commas'), Insert::PRINT, "{{ implode(', ', (array) (".$reading->code.' ?? [])) }}'));
         }
 
         return $inserts;
@@ -183,8 +183,8 @@ final class Emit
         $link = '<a href="{{ '.$file->code.'->url() }}">{{ '.$file->code.'->title ?: '.$file->code.'->filename }}</a>';
 
         return [
-            new Insert('Image', Insert::ELEMENT, implode("\n", [...$open, ($open === [] ? '' : '    ').$this->image($file), ...$close])),
-            new Insert('Link to the file', Insert::ELEMENT, implode("\n", [...$open, ($open === [] ? '' : '    ').$link, ...$close])),
+            new Insert((string) __('Image'), Insert::ELEMENT, implode("\n", [...$open, ($open === [] ? '' : '    ').$this->image($file), ...$close])),
+            new Insert((string) __('Link to the file'), Insert::ELEMENT, implode("\n", [...$open, ($open === [] ? '' : '    ').$link, ...$close])),
         ];
     }
 

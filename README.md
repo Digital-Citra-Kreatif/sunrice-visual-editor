@@ -61,7 +61,7 @@ content in the admin.
   outlines what it draws on the page. A click selects it, scrolls the page
   so the element is in the middle of the frame, and puts the code cursor
   on it.
-- In **Select** mode a click on the page opens the template that drew what
+- In **Choose** mode a click on the page opens the template that drew what
   was clicked, selects it in the tree and puts the code cursor, and the
   keyboard, on that element. In **Browse** mode links work as on the site.
 - Rows of the tree can be dragged to move what they draw. On a row,

@@ -143,7 +143,7 @@ it('says when a template only opens as code, and when it has tags that don\'t ma
 
     $site = collect($this->repository->all())->where('origin', 'site')->keyBy('path');
     expect($site['partials/broken.blade.php'])->toMatchArray(['opens' => false, 'strays' => 0])
-        ->and($site['partials/broken.blade.php']['reason'])->toContain('Blade syntax error')
+        ->and((string) $site['partials/broken.blade.php']['reason'])->toContain('Blade syntax error')
         ->and($site['partials/top.blade.php'])->toMatchArray(['opens' => true, 'reason' => null, 'strays' => 2]);
 
     $broken = $this->repository->read('partials/broken.blade.php');
@@ -159,7 +159,7 @@ it('leaves a file that is not UTF-8 to a code editor', function () {
     $read = $this->repository->read('partials/latin.blade.php');
 
     expect($read)->toMatchArray(['opens' => false, 'source' => null, 'tree' => null, 'version' => sha1("<p>Caf\xE9</p>")])
-        ->and($read['reason'])->toContain('not UTF-8')
+        ->and((string) $read['reason'])->toContain('not UTF-8')
         ->and(json_encode($this->repository->all()))->toBeString();
 });
 

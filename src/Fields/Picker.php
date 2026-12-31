@@ -135,11 +135,12 @@ final class Picker
                 }
                 $fields[] = [
                     'handle' => $field->handle,
-                    'label' => $field->label,
+                    // Its English goes into the names of variables, so only here is it said in the reader's language.
+                    'label' => $field->builtIn ? (string) __($field->label) : $field->label,
                     'code' => $reading->code,
                     ...($field->isAddress() ? ['address' => true] : []),
                     ...$this->about($reading, $field->label, $taken),
-                    'note' => $lacking === [] ? null : 'Not in '.implode(', ', $lacking),
+                    'note' => $lacking === [] ? null : (string) __('Not in :places', ['places' => implode(', ', $lacking)]),
                     'groups' => $this->groups($reading, $taken, $depth + 1, opens: $depth === 1 && $owner->shape->kind === Shape::PAGE),
                 ];
             }

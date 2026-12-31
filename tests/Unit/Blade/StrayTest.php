@@ -100,7 +100,7 @@ it('keeps a tag whose other half is elsewhere, and reads the rest as usual', fun
 it('says why each one is stray', function () {
     $template = Template::open('<main>@if ($a) <div> @endif <p>x</p></section> @endforeach');
 
-    expect(array_map(fn (Node $node) => [$node->open, $node->stray], $template->strays()))->toBe([
+    expect(array_map(fn (Node $node) => [$node->open, (string) $node->stray], $template->strays()))->toBe([
         ['<main>', '<main> is not closed here'],
         ['<div>', '<div> is not closed here'],
         ['</section>', '</section> closes nothing here'],

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
+import { t } from './support/english.mjs';
 
 const directory = await mkdtemp(join(tmpdir(), 'sve-fields-'));
 after(() => rm(directory, { recursive: true, force: true }));
@@ -25,7 +26,7 @@ function environment() {
     const remove = (type, handler) => events[type]?.delete(handler);
     globalThis.window = { location: { origin: 'http://localhost', href: 'http://localhost/admin/visual-editor' }, addEventListener: add, removeEventListener: remove };
     globalThis.document = { cookie: '', visibilityState: 'visible', addEventListener: add, removeEventListener: remove };
-    globalThis.Sunrice = { adminUrl: (path) => '/admin' + (path ? '/' + path : '') };
+    globalThis.Sunrice = { adminUrl: (path) => '/admin' + (path ? '/' + path : ''), t };
     const calls = [];
     globalThis.fetch = async (url) => { calls.push(url); return { ok: true, json: async () => url.includes('/field-editors?') ? links : { version: 'v1', variables: [variable('$block')] } }; };
     return { calls, event(type) { for (const handler of events[type] ?? []) handler(); } };

@@ -13,17 +13,17 @@ use Sunrice\VisualEditor\Blade\Syntax;
 
 it('checks Blade for syntax errors, knowing the application\'s directives', function () {
     expect(Syntax::error('<p>{{ $entry->title }}</p> @if ($a) x @endif <body @bodyClass>'))->toBeNull()
-        ->and(Syntax::error('@if ($a) <p>never closed</p>'))->toContain('of the compiled template')
-        ->and(Syntax::error('{{ $a +* }}'))->toContain('syntax error')
+        ->and((string) Syntax::error('@if ($a) <p>never closed</p>'))->toContain('of the compiled template')
+        ->and((string) Syntax::error('{{ $a +* }}'))->toContain('syntax error')
         ->and(Syntax::error('<x-sunrice-cms::form handle="contact"></x-sunrice-cms::form>'))->toBeNull();
 });
 
 it('reports a component the application doesn\'t have, unless asked to leave components alone', function () {
-    expect(Syntax::error('<x-sve-missing>Hi</x-sve-missing>'))->toContain('sve-missing')
+    expect((string) Syntax::error('<x-sve-missing>Hi</x-sve-missing>'))->toContain('sve-missing')
         ->and(Syntax::error('<x-sve-missing>Hi</x-sve-missing>', components: false))->toBeNull()
-        ->and(Syntax::error('<x-sve-missing>{{ $a +* }}</x-sve-missing>', components: false))->toContain('syntax error')
+        ->and((string) Syntax::error('<x-sve-missing>{{ $a +* }}</x-sve-missing>', components: false))->toContain('syntax error')
         // Left alone, the application's directives still count.
-        ->and(Syntax::error('<body @bodyClass(\'dark\' +*)>', components: false))->toContain('syntax error');
+        ->and((string) Syntax::error('<body @bodyClass(\'dark\' +*)>', components: false))->toContain('syntax error');
 });
 
 it('refuses an operation that brings in a component the application doesn\'t have', function () {

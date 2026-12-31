@@ -8,6 +8,7 @@
  * tab that is come back to has its text, its undo, its cursor and where it
  * was scrolled to.
  */
+import { t } from '../lib/i18n.ts';
 import { autocompletion, completionKeymap, completionStatus, startCompletion, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { bracketMatching, indentUnit } from '@codemirror/language';
@@ -115,7 +116,15 @@ function decorate(text: string): DecorationSet {
 type Marked = { line: number; message: string }[];
 
 /** What is said of a place the JavaScript parser could not read: a hint, the server's check decides. */
-export const PARSED = 'The editor can’t read the script here: most likely a syntax error.';
+const unread = () => t('The editor can’t read the script here: most likely a syntax error.');
+
+/** The words of CodeMirror's own search panel. */
+const phrases = (): Record<string, string> => ({
+    Find: t('Find'), Replace: t('Replace'), next: t('next'), previous: t('previous'), all: t('all'),
+    'match case': t('match case'), regexp: t('regexp'), 'by word': t('by word'), replace: t('replace'), 'replace all': t('replace all'), close: t('close'),
+    'Go to line': t('Go to line'), go: t('go'), 'current match': t('current match'), 'on line': t('on line'),
+    'replaced $ matches': t('replaced $ matches'), 'replaced match on line $': t('replaced match on line $'), Completions: t('Completions'),
+});
 
 /**
  * CodeMirror's CSS and JavaScript, imported the first time an editor needs
@@ -242,11 +251,11 @@ export function mount(parent: HTMLElement, options: CodeEditorOptions): CodeEdit
         for (const place of loaded?.problems(view.state) ?? []) {
             const line = doc.lineAt(place.from).number;
             if (!parsed.some((each) => each.line === line)) {
-                parsed.push({ line, message: PARSED });
+                parsed.push({ line, message: unread() });
             }
             if (!lines.has(line)) {
                 lines.add(line);
-                found.push({ from: place.from, to: place.to, severity: 'warning', message: PARSED });
+                found.push({ from: place.from, to: place.to, severity: 'warning', message: unread() });
             }
         }
         options.onParsed?.(parsed);
@@ -311,6 +320,7 @@ export function mount(parent: HTMLElement, options: CodeEditorOptions): CodeEdit
                 highlightActiveLine(),
                 highlightSelectionMatches(),
                 search({ top: true }),
+                EditorState.phrases.of(phrases()),
                 // The CMS's fields, while a variable is typed or when asked for. Nothing else is offered: no guesses at HTML or PHP.
                 autocompletion({ override: [offer], icons: false }),
                 indentUnit.of(indentOf(text)),
@@ -353,7 +363,7 @@ export function mount(parent: HTMLElement, options: CodeEditorOptions): CodeEdit
 
     const view = new EditorView({ parent, state: make({ text: '', saved: '', readOnly: true }) });
     view.scrollDOM.tabIndex = 0;
-    view.scrollDOM.setAttribute('aria-label', `${options.label} scroll area`);
+    view.scrollDOM.setAttribute('aria-label', t(':name scroll area', { name: options.label }));
     /** The texts put aside, each as it was left, and where it was scrolled to. */
     const kept = new Map<string, { state: EditorState; scroll: StateEffect<unknown> }>();
     let showing: string | null = null;

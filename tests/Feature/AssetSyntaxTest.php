@@ -74,12 +74,12 @@ it('still answers syntax for code a working checker refuses', function () {
         ->assertStatus(422)
         ->assertJsonPath('reason', 'syntax')
         ->assertJsonPath('line', 3)
-        ->assertJsonPath('message', "CSS check failed on line 3. Nothing was saved.\nUnexpected } on line 3");
+        ->assertJsonPath('message', "The CSS check failed on line 3. Nothing was saved.\nUnexpected } on line 3");
 });
 
 it('checks CSS out of the box with its own checker, and names the line', function (string $source, int $line) {
     $response = $this->putJson(($this->assetUrl)('css'), ['version' => sha1(''), 'source' => $source])->assertStatus(422)->assertJsonPath('reason', 'syntax')->assertJsonPath('line', $line);
-    expect($response->json('message'))->toStartWith("CSS check failed on line {$line}. Nothing was saved.\nLine {$line}: ")
+    expect($response->json('message'))->toStartWith("The CSS check failed on line {$line}. Nothing was saved.\nLine {$line}: ")
         ->and(File::exists($this->theme.'/custom.css'))->toBeFalse();
     $this->getJson('/admin/visual-editor/api/styles/custom')->assertOk()->assertJsonPath('custom.checked', true)->assertJsonPath('custom.checker', 'builtin');
 })->with([
@@ -153,7 +153,7 @@ it('shows what node --check says about the code, not its stack or its version', 
         ->assertJsonPath('reason', 'syntax')
         ->assertJsonPath('line', 2);
     $message = (string) $response->json('message');
-    expect($message)->toStartWith("JS check failed on line 2. Nothing was saved.\n[stdin]:2\nfunction( {{{\n^^^^^^^^")
+    expect($message)->toStartWith("The JS check failed on line 2. Nothing was saved.\n[stdin]:2\nfunction( {{{\n^^^^^^^^")
         ->toContain('SyntaxError')
         ->not->toContain('node:internal')
         ->not->toContain('Node.js v')

@@ -2,6 +2,7 @@
  * Reading a template's tree (TreeData on the server) for the Layers panel
  * and for showing a node on the page.
  */
+import { t } from './i18n.ts';
 import type { TreeNode } from './api';
 
 /** A row of the Layers panel: a node, how deep it sits, and whether it has rows under it. */
@@ -217,7 +218,7 @@ export function strays(tree: TreeNode | null): TreeNode[] {
  */
 export function strayLeft(path: string, before: TreeNode | null, after: TreeNode | null, source: string): string | null {
     if (before !== null && after === null) {
-        return `Saved ${path}, but Blade can't read it as a tree any more: it opens as code only. Check what was just typed.`;
+        return t('Saved :file, but Blade can’t read it as a tree any more: it opens as code only. Check what was just typed.', { file: path });
     }
     const had = strays(before).map((node) => `${node.label}\u0000${String(node.stray)}`);
     const added = strays(after).find((node) => {
@@ -236,5 +237,5 @@ export function strayLeft(path: string, before: TreeNode | null, after: TreeNode
     const line = new TextDecoder().decode(new TextEncoder().encode(source).slice(0, added.start)).split('\n').length;
     const why = String(added.stray).replace(/\.$/, '');
 
-    return `Saved ${path}, but line ${line} doesn't pair up: ${why}. The page may show Blade as text.`;
+    return t('Saved :file, but line :line doesn’t pair up: :why. The page may show Blade as text.', { file: path, line, why });
 }

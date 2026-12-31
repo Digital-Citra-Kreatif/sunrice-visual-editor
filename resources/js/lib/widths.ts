@@ -2,6 +2,7 @@
  * The widths the page is shown at: as wide as there is room, at one
  * width, or at several side by side.
  */
+import { t } from './i18n.ts';
 
 /** A width to show the page at; `media` is the @media condition new rules for it go under when the site's CSS has none that fits. */
 export type Width = { name: string; width: number; media: string | null };
@@ -49,7 +50,7 @@ export function activeWidth(view: View, widths: Width[]): Width | null {
 export function layout(view: View, widths: Width[], room: { width: number; height: number }): Layout {
     const active = activeWidth(view, widths);
     if (view.kind === 'full' || active === null || room.width <= 0) {
-        return { scale: 1, height: room.height, boxHeight: room.height, slots: [{ at: null, name: 'Full width', width: room.width, box: room.width, active: true }] };
+        return { scale: 1, height: room.height, boxHeight: room.height, slots: [{ at: null, name: t('Full width'), width: room.width, box: room.width, active: true }] };
     }
     const shown = view.kind === 'one' ? [view.at] : widths.map((_, at) => at);
     const total = shown.reduce((sum, at) => sum + widths[at].width, 0);
@@ -78,6 +79,11 @@ export function viewOf(value: string, widths: Width[], now: View): View {
     return { kind: 'full' };
 }
 
+/** What the site's configuration calls a width: the names it comes with are said in the reader's language. */
+function screenName(name: string): string {
+    return new Map([['Desktop', t('Desktop')], ['Tablet', t('Tablet')], ['Mobile', t('Mobile')]]).get(name) ?? name;
+}
+
 /** The widths the server sent, as far as they are widths. */
 export function readWidths(sent: unknown): Width[] {
     if (!Array.isArray(sent)) {
@@ -87,6 +93,6 @@ export function readWidths(sent: unknown): Width[] {
     return sent.flatMap((each): Width[] => {
         const one = each as { name?: unknown; width?: unknown; media?: unknown } | null;
 
-        return typeof one?.name === 'string' && typeof one.width === 'number' && one.width >= 200 && one.width <= 4000 ? [{ name: one.name, width: Math.round(one.width), media: typeof one.media === 'string' && one.media !== '' ? one.media : null }] : [];
+        return typeof one?.name === 'string' && typeof one.width === 'number' && one.width >= 200 && one.width <= 4000 ? [{ name: screenName(one.name), width: Math.round(one.width), media: typeof one.media === 'string' && one.media !== '' ? one.media : null }] : [];
     });
 }

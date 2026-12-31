@@ -165,23 +165,41 @@ final class Shape
      */
     public function name(): string
     {
-        return match ($this->kind) {
-            self::LIST => 'list of '.match ($this->item?->kind) {
-                self::ENTRY => 'entries',
-                self::ASSET => 'files',
-                self::ROW => 'rows',
-                self::TEXT => 'texts',
-                default => ($this->item?->name() ?? 'value').'s',
+        $name = match ($this->kind) {
+            self::LIST => match ($this->item?->kind) {
+                self::ENTRY => __('list of entries'),
+                self::TERM => __('list of terms'),
+                self::ASSET => __('list of files'),
+                self::ROW => __('list of rows'),
+                self::BLOCK => __('list of blocks'),
+                self::MENU_ITEM => __('list of menu items'),
+                self::TEXT => __('list of texts'),
+                default => __('list of values'),
             },
-            self::HTML => 'rich text',
-            self::BOOL => 'yes or no',
-            self::ASSET => 'file',
-            self::GLOBALS => 'global set',
-            self::MENU_ITEM => 'menu item',
-            self::TERM_TRANSLATION => 'term',
-            self::VALUES => 'fields',
-            default => $this->kind,
+            self::TEXT => __('text'),
+            self::HTML => __('rich text'),
+            self::NUMBER => __('numeric'),
+            self::BOOL => __('yes or no'),
+            self::DATE => __('date'),
+            self::LINK => __('link'),
+            self::ASSET => __('file'),
+            self::USER => __('user'),
+            self::ENTRY => __('entry'),
+            self::TERM, self::TERM_TRANSLATION => __('term'),
+            self::BLOCK => __('block'),
+            self::GLOBALS => __('global set'),
+            self::COLLECTION => __('collection'),
+            self::TAXONOMY => __('taxonomy'),
+            self::PAGE => __('page'),
+            self::MENU_ITEM => __('menu item'),
+            self::VALUES => __('fields'),
+            self::GROUP => __('group'),
+            self::ROW => __('row'),
+            default => __('value'),
         };
+
+        // A site may have a language file of that name, which is a list and no word.
+        return is_string($name) ? $name : $this->kind;
     }
 
     /**

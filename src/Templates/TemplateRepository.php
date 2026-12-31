@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\File;
 use Sunrice\VisualEditor\Blade\Template;
 use Sunrice\VisualEditor\Blade\Unsupported;
 use Sunrice\VisualEditor\Support\SunriceBridge;
+use Sunrice\VisualEditor\Support\Words;
 
 /**
  * The Blade files the editor works with: the site's templates
@@ -86,7 +87,9 @@ final class TemplateRepository
             }
         }
 
-        throw new TemplateNotFound($origin === TemplateFile::PACKAGE ? "The CMS has no view \"{$path}\"." : "The site has no template \"{$path}\".");
+        throw new TemplateNotFound($origin === TemplateFile::PACKAGE
+            ? Words::of('The CMS has no view ":path".', ['path' => $path])
+            : Words::of('The site has no template ":path".', ['path' => $path]));
     }
 
     /**
@@ -129,18 +132,18 @@ final class TemplateRepository
     /**
      * Whether the source opens as a tree, and the tree.
      *
-     * @return array{0: array{opens: bool, reason: ?string, strays: int}, 1: ?Template}
+     * @return array{0: array{opens: bool, reason: string|Words|null, strays: int}, 1: ?Template}
      */
     private function status(string $source): array
     {
         if (! mb_check_encoding($source, 'UTF-8')) {
-            return [['opens' => false, 'reason' => 'The file is not UTF-8 text: save it as UTF-8 in a code editor first', 'strays' => 0], null];
+            return [['opens' => false, 'reason' => Words::of('the file is not UTF-8 text: save it as UTF-8 in a code editor first'), 'strays' => 0], null];
         }
 
         try {
             $template = Template::open($source);
         } catch (Unsupported $e) {
-            return [['opens' => false, 'reason' => $e->getMessage(), 'strays' => 0], null];
+            return [['opens' => false, 'reason' => $e->words, 'strays' => 0], null];
         }
 
         return [['opens' => true, 'reason' => null, 'strays' => count($template->strays())], $template];

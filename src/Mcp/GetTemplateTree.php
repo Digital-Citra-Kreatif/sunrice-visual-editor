@@ -39,7 +39,7 @@ class GetTemplateTree extends Tool
                 'role' => $template['role'],
                 'editable' => $template['editable'],
                 'opens' => $template['opens'],
-            ] + ($template['opens'] ? [] : ['reason' => $template['reason']]), $templates->all())]);
+            ] + ($template['opens'] ? [] : ['reason' => (string) $template['reason']]), $templates->all())]);
         }
 
         try {
@@ -57,7 +57,7 @@ class GetTemplateTree extends Tool
             'editable' => $template['editable'],
             'version' => $template['version'],
             'opens' => $template['opens'],
-            'reason' => $template['reason'],
+            'reason' => $template['reason'] === null ? null : (string) $template['reason'],
             'tree' => is_array($template['tree']) ? Tree::compact($template['tree']) : null,
         ]);
     }
