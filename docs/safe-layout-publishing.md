@@ -570,7 +570,7 @@ preview and publication.
    compared at 12 × 12 pixels, and their proportions may differ by 2%. Photos that aren't
    on the site yet are uploaded or chosen together through the panel's own dialog and find
    their place the same way. A photo that is still open has to be chosen or left out.
-3. **Review.** A preview beside the list of what did not come along (forms, popups,
+3. **Check.** A preview beside the list of what did not come along (forms, popups,
    videos, drawings, background photos, photos left out), what is there but needs
    finishing (a button without an address) and what was in the file twice. Each entry
    says where it was and what to do. The list can be saved as a text file. Creating the
@@ -593,7 +593,7 @@ then; its button only ever shows it, so one press brings it back. All of it work
 a script of the file could show stand folded at the end of their section, behind a line with their number.
 
 `compare.ts` then compares the new page, drawn out of sight at the three widths, with the measured file:
-its length, the size of each photo, and where each section and its parts stand. **Review** shows both
+its length, the size of each photo, and where each section and its parts stand. **Check what comes along** shows both
 pictures beside each other with the sections that differ most first. A page more than 1.5 times as long (or
 under 0.65), with a giant photo, or with sections missing or in another order is announced as one that does
 not look like the file.
@@ -1708,7 +1708,7 @@ without FULL_PAGE to exercise the original text path.
 
 The import adapts the page unless **More options** → **Keep the file's own CSS** is
 chosen, which suits supported HTML only. Match the photos and choose
-**Review**. Check the list of omissions before creating a
+**Check what comes along**. Check the list of omissions before creating a
 private copy. Compare that copy against the original on phone and desktop
 before submitting for separate approval. The same local release switches,
 permissions, validation limits and rollback procedure from Phase 27 apply.
@@ -1860,7 +1860,7 @@ listing and no other writers. For read-only or distributed hosts keep the
 manual deployment above. Removing the flag disables installation for that
 face. Retain the file and mapping for existing published pages.
 
-On **Review** with adaptation enabled, the browser matches configured
+On **Check what comes along** with adaptation enabled, the browser matches configured
 missing faces for the extracted families by digest, independent of filename.
 Only matched files are sent, once per digest, up to 512 KiB each with a 4 MiB
 local scan budget. Check the review messages for missing faces. A fallback

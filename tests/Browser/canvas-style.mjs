@@ -78,7 +78,7 @@ async function imported() {
     assert.equal(await inspector.getByLabel('Font size · px').inputValue(), '50');
     await inspector.getByLabel('Font size · px').fill('52');
     assert.equal(await bar.getByLabel('Text size', { exact: true }).inputValue(), '52');
-    await bar.getByLabel('Weight', { exact: true }).selectOption('300');
+    await bar.getByLabel('Font weight', { exact: true }).selectOption('300');
     assert.equal(await css('.sv-stage h1', 'fontWeight'), '300');
     await on('Align center').click();
     assert.equal(await css('.sv-stage h1', 'textAlign'), 'center');

@@ -68,6 +68,10 @@ it('says everything in Indonesian too, with the same values in it', function () 
 
 it('gives no text of the panel another meaning: all packages share one list of words', function () {
     expect(array_keys(array_diff_assoc(array_intersect_key($this->ours, $this->theirs), $this->theirs)))->toBe([]);
+
+    // Words of packages that are not installed here: what they mean there.
+    $elsewhere = ['Review' => 'Ulasan', 'Weight' => 'Berat', 'Copied' => 'Disalin', 'Something went wrong.' => 'Terjadi kesalahan.'];
+    expect(array_diff_assoc(array_intersect_key($this->ours, $elsewhere), $elsewhere))->toBe([]);
 });
 
 it('saves, imports and publishes the same bytes in both languages', function () {

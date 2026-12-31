@@ -106,7 +106,7 @@ try {
             await designer.getByText('More options').click();
             await designer.getByLabel('Keep the file’s own CSS').check();
         }
-        await click(designer, 'Review');
+        await click(designer, 'Check what comes along');
         await button(designer, 'Create private draft').waitFor();
         assert.ok(await button(designer, 'Create private draft').isDisabled());
         await designer.getByLabel(/I have compared both pages/).check();

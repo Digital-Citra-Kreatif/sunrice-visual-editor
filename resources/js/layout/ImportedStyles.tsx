@@ -127,7 +127,7 @@ export function ImportedStyles({ node, patch, width = 1024, widths, styles = [] 
         {node.type === 'image' && row('object-position',t('Focus'), <Focus value={paint['object-position']} disabled={disabled('object-position')} set={value => set('object-position', value)}/>)}
         {text && <>
             {number('font-size',t('Font size'),8,160)}
-            {number('font-weight',t('Weight'),100,999,'number')}
+            {number('font-weight',t('Font weight'),100,999,'number')}
             {number('line-height',t('Line height'),8,240)}
             {number('letter-spacing',t('Letter spacing'),-4,16)}
             {choice('text-align',t('Align'),['left','center','right','start','end','justify'])}
