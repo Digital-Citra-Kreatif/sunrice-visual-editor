@@ -70,7 +70,7 @@ it('knows what every type of field gives a template', function () {
         ->and($by['see_also']->shape->item->of)->toBe(['articles', 'pages'])
         ->and($by['topics']->shape->item->of)->toBe(['topics'])
         ->and($by['sections']->shape->item->of)->toBe(['hero', 'text', 'cta'])
-        ->and(shapes($by['details']->children()))->toBe(['material' => 'text', 'weight' => 'number', 'picture' => 'file'])
+        ->and(shapes($by['details']->children()))->toBe(['material' => 'text', 'weight' => 'numeric', 'picture' => 'file'])
         ->and(shapes($by['steps']->children()))->toBe(['label' => 'text', 'text' => 'rich text', 'icon' => 'file'])
         ->and($by['summary']->children())->toBe([])
         ->and($by['summary']->multiple())->toBeFalse();
