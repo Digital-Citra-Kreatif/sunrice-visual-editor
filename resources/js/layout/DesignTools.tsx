@@ -162,7 +162,7 @@ export function DesignTools({
                         </button>
                     )}
                     {numeric('size', t('Size (px)'), sizes)}
-                    {numeric('weight', t('Weight'), weights)}
+                    {numeric('weight', t('Font weight'), weights)}
                     {numeric('line', t('Line height'), leading)}
                     <button onClick={() => update(null)}>{t('Reset style')}</button>
                     {!individual && devices?.[device(width)] && <small>{t('The style for :device counts here.', { device: deviceNames[device(width).toLowerCase() as keyof typeof deviceNames].toLowerCase() })}</small>}

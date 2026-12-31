@@ -323,7 +323,7 @@ export function GuidedImport({ inline, page, opened, disabled, pending, back }: 
         {error && <p role="alert">{error}</p>}
         <div className="sv-row sv-steps-foot">
             <button type="button" disabled={locked} onClick={() => { fail(''); if (proof) prove(undefined); else if (source && !opened) open(undefined); else back(); }}>{t('Back')}</button>
-            {at === 1 && <button type="button" className="sv-primary" disabled={locked || waiting.length > 0} title={waiting.length ? t('Choose a photo for each open one, or leave it out') : undefined} onClick={() => void review()}>{t('Review')}</button>}
+            {at === 1 && <button type="button" className="sv-primary" disabled={locked || waiting.length > 0} title={waiting.length ? t('Choose a photo for each open one, or leave it out') : undefined} onClick={() => void review()}>{t('Check what comes along')}</button>}
             {at === 2 && <button type="button" className="sv-primary" disabled={locked || (!!proof?.plan && !verdict) || !read} onClick={() => void create()}>{verdict?.level === 'far' ? t('Create the draft anyway') : t('Create private draft')}</button>}
         </div>
     </section>;

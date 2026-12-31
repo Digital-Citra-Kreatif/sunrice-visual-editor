@@ -111,7 +111,7 @@ try {
     if (design) {
         await page.getByLabel('Size (px)', { exact: true }).selectOption('48');
         await page.getByLabel('Color', { exact: true }).fill('#fff1cd');
-        await page.getByLabel('Weight', { exact: true }).selectOption('700');
+        await page.getByLabel('Font weight', { exact: true }).selectOption('700');
         await page.getByLabel('Line height', { exact: true }).selectOption('1.2');
         await direct.locator('h1 span').first().waitFor();
         await page.screenshot({ path: dir + '/' + engine + '-type.png' });

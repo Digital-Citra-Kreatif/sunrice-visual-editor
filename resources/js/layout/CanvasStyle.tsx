@@ -125,10 +125,10 @@ export const CanvasStyle = memo(function CanvasStyle({ node, tree, inline, width
                 {picture && control(t('Crop'), cropped.length > 0, () => patch(node.id, clearPaint(node, scope, cropped)), opener('crop', t('Crop')))}
                 {!picture && !node.children.length && <>
                     {stepper('font-size', t('Text size'), 8, 160)}
-                    {control(t('Weight'), !!local['font-weight'], () => apply('font-weight'),
-                        <select aria-label={t('Weight')} value={weight ?? ''} disabled={!settable(node, scope, 'font-weight')}
+                    {control(t('Font weight'), !!local['font-weight'], () => apply('font-weight'),
+                        <select aria-label={t('Font weight')} value={weight ?? ''} disabled={!settable(node, scope, 'font-weight')}
                             onChange={event => apply('font-weight', event.target.value ? ['number', Number(event.target.value)] : undefined)}>
-                            {weight === undefined && <option value="">{weights.find(([value]) => value === measured['font-weight'])?.[1] ?? measured['font-weight'] ?? t('Weight')}</option>}
+                            {weight === undefined && <option value="">{weights.find(([value]) => value === measured['font-weight'])?.[1] ?? measured['font-weight'] ?? t('Font weight')}</option>}
                             {weight !== undefined && !weights.some(([value]) => value === weight) && <option value={weight}>{weight}</option>}
                             {weights.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                         </select>)}
