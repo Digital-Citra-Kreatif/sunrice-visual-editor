@@ -1,3 +1,4 @@
+import { answer, selectChoice } from './panel.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile, mkdtemp, rm } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
@@ -100,7 +101,7 @@ try {
     await click(designer, 'Use in Sunrice');
     if (full) {
         await click(designer, 'Import the whole page');
-        await designer.getByLabel('Photo for Greenhouse').selectOption('cover');
+        await selectChoice(designer.getByLabel('Photo for Greenhouse'), 'cover');
         await shot(designer, 'mapping');
         if (!adapt) {
             await designer.getByText('More options').click();
@@ -134,7 +135,7 @@ try {
     assert.ok(!(await publicPage()).includes(title));
     const reviewer = await login('reviewer');
     const compare = async (p) => {
-        await p.getByLabel('Version to review').selectOption(revision);
+        await selectChoice(p.getByLabel('Version to review'), revision);
         await p.frameLocator('iframe[title=Proposed]').getByText(title).waitFor();
     };
     await compare(reviewer);
@@ -145,15 +146,12 @@ try {
     await compare(publisher);
     await publisher.getByText(/^Approved for /).waitFor();
     await shot(publisher, 'approved');
-    publisher.once('dialog', (d) => d.dismiss());
     await click(publisher, 'Publish now');
+    await answer(publisher, 'Cancel');
     assert.ok(!(await publicPage()).includes(title));
-    publisher.once('dialog', (d) => {
-        assert.ok(d.message().includes(revision.slice(0, 6)));
-        return d.accept();
-    });
     const published = publisher.waitForResponse((r) => r.url() === layout + '/activate');
     await click(publisher, 'Publish now');
+    assert.ok((await answer(publisher, 'Publish now')).includes(revision.slice(0, 6)));
     assert.equal((await published).status(), 200);
     try {
         const html = await publicPage();
@@ -267,9 +265,9 @@ try {
         }
     } finally {
         await publisher.getByText(/^Live now · (?!Original page)/).first().waitFor();
-        publisher.once('dialog', (d) => d.accept());
-        await publisher.getByLabel('Go back to').selectOption('original');
+        await selectChoice(publisher.getByLabel('Go back to'), 'original');
         await click(publisher, 'Restore this version');
+        await answer(publisher, 'Restore this version');
         await publisher.getByText('Restored. Visitors see the original page now.').waitFor();
     }
     assert.ok((await publicPage()).includes('Seeds for coastal gardens.'));

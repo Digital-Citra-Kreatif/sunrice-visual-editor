@@ -1,3 +1,6 @@
+import { Button } from '@imajiner/admin-sdk/ui';
+import { Choice, Option } from './Choice';
+import { PanelDialog } from './PanelDialog';
 import type { Destination } from './DocumentTransfer';
 import { DocumentDialog } from './DocumentDialog';
 import { SiteKit } from './SiteKit';
@@ -12,7 +15,7 @@ import { kind } from './names';
 type Report = { count: number; warnings: string[]; tree: Section[]; ticket: string };
 
 export function FragmentDialog({ url, inline, disabled, destination }: { destination: Destination; url: string; inline: Inline; disabled: boolean }) {
-    const dialog = useRef<HTMLDialogElement>(null);
+    const [visible, show] = useState(false);
     const files = useRef<HTMLInputElement>(null);
     const source = useRef('');
     const [mapping, setMapping] = useState<Record<string,string>>();
@@ -85,9 +88,8 @@ export function FragmentDialog({ url, inline, disabled, destination }: { destina
         }
     }
     return <>
-        <button aria-haspopup="dialog" disabled={disabled} onClick={() => dialog.current?.showModal()}>{t('Import HTML')}</button>
-        <dialog className="sv-library sv-import" aria-label={t('Import HTML')} ref={dialog} onClose={() => { if (!dialog.current?.open) reset(); }} onPaste={event => { if (!kit && !guided && !report && !mapping && !busy) { event.preventDefault(); void convert(event.clipboardData.getData('text/plain')); } }}
-            onKeyDown={event => event.stopPropagation()} onCancel={event => { if (busy) event.preventDefault(); }}>
+        <Button variant="outline" size="sm" aria-haspopup="dialog" disabled={disabled} onClick={() => show(true)}>{t('Import HTML')}</Button>
+        <PanelDialog open={visible} close={() => { show(false); reset(); }} busy={busy} className="sv-library sv-import" title={t('Import HTML')} onPaste={event => { if (!kit && !guided && !report && !mapping && !busy) { event.preventDefault(); void convert(event.clipboardData.getData('text/plain')); } }}>
             <div className="sv-row"><h2>{guided ? t('Import a website') : kit ? t('Import several pages') : report ? t('Review conversion') : mapping ? t('Match images') : t('Import HTML')}</h2><strong>{guided ? t('Private draft') : kit ? t('Private drafts') : report ? t('Private draft · 2 / 2') : t('Private draft · 1 / 2')}</strong></div>
             {guided ? <GuidedImport inline={inline} page={destination.page} disabled={disabled} pending={pending} back={() => guide(false)}/> : kit ? <SiteKit {...{url, inline, disabled, busy, pending}}/> : report ? <div className="sv-review">
                 <div>
@@ -104,16 +106,16 @@ export function FragmentDialog({ url, inline, disabled, destination }: { destina
             </div> : mapping ? <>
                 <p>{t('Choose a published image for each path. Repeated paths use the same image. Files are never fetched.')}</p>
                 {Object.entries(mapping).map(([path, field]) => <label key={path} style={{overflowWrap:'anywhere'}}>{path}
-                    <select disabled={busy} value={field} onChange={event => setMapping({...mapping, [path]:event.target.value})}>
-                        <option value="">{t('Choose image…')}</option>
+                    <Choice disabled={busy} value={field} onChange={nextValue => setMapping({...mapping, [path]:nextValue})}>
+                        <Option value="">{t('Choose image…')}</Option>
                         {Object.entries(inline.images).map(([key, image]) =>
-                            <option key={key} value={key}>{key} · #{image.id} {image.alt}</option>)}
-                    </select>
+                            <Option key={key} value={key}>{key} · #{image.id} {image.alt}</Option>)}
+                    </Choice>
                 </label>)}
             </> : <>
-                <button className="sv-primary" disabled={busy} onClick={() => { reset(); guide(true); }}>{t('Import a website folder')}</button>
+                <Button size="sm" disabled={busy} onClick={() => { reset(); guide(true); }}>{t('Import a website folder')}</Button>
                 <p>{t('A finished design with its photos, in three steps. You see what comes along before anything is made.')}</p>
-                <button disabled={busy} onClick={() => {reset(); site(true);}}>{t('Import several pages')}</button>
+                <Button variant="outline" size="sm" disabled={busy} onClick={() => {reset(); site(true);}}>{t('Import several pages')}</Button>
                 <DocumentDialog destination={destination} disabled={busy || disabled}/>
                 <h3>{t('Paste HTML')}</h3>
                 <p>{t('Creates a separate copy. Your current draft stays here.')}</p>
@@ -121,9 +123,9 @@ export function FragmentDialog({ url, inline, disabled, destination }: { destina
                     <input ref={files} type="file" multiple accept=".css" disabled={busy} onChange={() => message('')}/>
                 </label>
                 <p>{t('Choose all files first, then paste HTML including its stylesheet links. Filenames must match exactly. Links set the order. Nothing is fetched.')}</p>
-                <button className="sv-paste" disabled={busy} onClick={event => event.currentTarget.focus()}>
+                <Button variant="outline" size="sm" className="sv-paste" disabled={busy} onClick={event => event.currentTarget.focus()}>
                     {busy ? t('Checking the HTML…') : t('Focus here and paste HTML with Ctrl + V or ⌘ V')}
-                </button>
+                </Button>
                 <details><summary>{t('More options')}</summary>
                     <p>{t('Up to 100 KB of HTML and CSS together. Scripts stay behind. A heading with a paragraph under it, cards in a list, and links to pages of this site come along best.')}</p>
                     <p>{Object.keys(inline.images).length ? t('Images are matched after pasting. Or write the name of an image of this page, such as:') : t('This page has no published images to match with.')}
@@ -132,13 +134,13 @@ export function FragmentDialog({ url, inline, disabled, destination }: { destina
             </>}
             {error && <p role="alert">{error}</p>}
             <div className="sv-row">
-                <button disabled={busy} onClick={() => dialog.current?.close()}>{kit ? t('Close') : t('Cancel')}</button>
-                {kit && <button disabled={busy} onClick={reset}>{t('Start over')}</button>}
-                {mapping && <><button disabled={busy} onClick={reset}>{t('Paste again')}</button>
-                    <button className="sv-primary" disabled={busy || disabled || Object.values(mapping).includes('')} onClick={() => void convert(source.current)}>{t('Review matches')}</button></>}
-                {report && <><button disabled={busy} onClick={reset}>{t('Paste again')}</button>
-                    <button className="sv-primary" disabled={busy || disabled} onClick={() => void convert(source.current)}>{busy ? t('Creating…') : t('Create private draft')}</button></>}
+                <Button variant="outline" size="sm" disabled={busy} onClick={() => { show(false); reset(); }}>{kit ? t('Close') : t('Cancel')}</Button>
+                {kit && <Button variant="outline" size="sm" disabled={busy} onClick={reset}>{t('Start over')}</Button>}
+                {mapping && <><Button variant="outline" size="sm" disabled={busy} onClick={reset}>{t('Paste again')}</Button>
+                    <Button size="sm" disabled={busy || disabled || Object.values(mapping).includes('')} onClick={() => void convert(source.current)}>{t('Review matches')}</Button></>}
+                {report && <><Button variant="outline" size="sm" disabled={busy} onClick={reset}>{t('Paste again')}</Button>
+                    <Button size="sm" disabled={busy || disabled} onClick={() => void convert(source.current)}>{busy ? t('Creating…') : t('Create private draft')}</Button></>}
             </div>
-        </dialog>
+        </PanelDialog>
     </>;
 }

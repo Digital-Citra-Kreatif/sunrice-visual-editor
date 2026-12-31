@@ -1,3 +1,5 @@
+import { Button } from '@imajiner/admin-sdk/ui';
+import { Choice, Option } from './Choice';
 import { mediaIds, photoPaths } from './localMedia';
 import { DesignTools, type Selection } from './DesignTools';
 import {
@@ -224,11 +226,11 @@ export function DirectDocument({
     return (
         <>
             <div className="sv-row" inert={writing}>
-                <select aria-label={t('Edit width')} value={width} onChange={(e) => resize(+e.target.value)}>
-                    <option value="1440">{t('Desktop · 1440')}</option>
-                    <option value="768">{t('Tablet · 768')}</option>
-                    <option value="390">{t('Mobile · 390')}</option>
-                </select>
+                <Choice aria-label={t('Edit width')} value={width} onChange={nextValue => resize(+nextValue)}>
+                    <Option value="1440">{t('Desktop · 1440')}</Option>
+                    <Option value="768">{t('Tablet · 768')}</Option>
+                    <Option value="390">{t('Mobile · 390')}</Option>
+                </Choice>
                 <span role="status">
                     {ready
                         ? t('Click a text to change it, or an image to select it. Enter keeps the text, Esc takes it back. Texts changed: :texts. Looks changed: :looks.', {
@@ -237,16 +239,16 @@ export function DirectDocument({
                           })
                         : t('Preparing editor…')}
                 </span>
-                <button disabled={busy} onClick={cancel}>
+                <Button variant="outline" size="sm" disabled={busy} onClick={cancel}>
                     {t('Discard changes')}
-                </button>
-                <button className="sv-primary" disabled={!ready || busy} onClick={() => apply(false)}>
+                </Button>
+                <Button size="sm" disabled={!ready || busy} onClick={() => apply(false)}>
                     {t('Apply to local preview')}
-                </button>
+                </Button>
                 {canSave && (
-                    <button className="sv-primary" disabled={!ready || busy} onClick={() => apply(true)}>
+                    <Button size="sm" disabled={!ready || busy} onClick={() => apply(true)}>
                         {t('Save to CMS')}
-                    </button>
+                    </Button>
                 )}
             </div>
             {message && <span role="status">{message}</span>}

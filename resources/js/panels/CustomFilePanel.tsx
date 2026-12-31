@@ -1,3 +1,4 @@
+import { useConfirm, Button } from '@imajiner/admin-sdk/ui';
 import { useEffect, useMemo, useState } from 'react';
 import { ApiError, readCustomCss, readCustomJs, saveCustomJs, saveStylesheet, type CustomFile, type Loaded } from '../lib/api';
 import { PlainCode, RichCode, useCodeScript } from './CodePanel';
@@ -89,6 +90,7 @@ export function CustomFilePanel({ kind, shown = true, mayEdit, editorScript, onU
     useEffect(() => onUnsaved(changed), [changed]);
     const typedText = file.state === 'ready' && file.data.source !== null ? (draft ?? file.data.source) : '';
     /** What the editor's JavaScript parser could not read, as it last read the text: a hint, Node.js decides. */
+    const [ask, question] = useConfirm();
     const [parsed, setParsed] = useState<Problem[]>([]);
     /** What the check as it is typed finds: marked before Save is pressed. Brackets, strings and comments first, then the parser. */
     const checked = useMemo(() => (mayEdit ? how.problem(typedText) : null), [typedText, mayEdit, kind]);
@@ -106,11 +108,13 @@ export function CustomFilePanel({ kind, shown = true, mayEdit, editorScript, onU
     const readOnly = !mayEdit;
     const typed = (now: string) => setDraft(now === saved ? null : now);
 
-    const save = () => {
+    const save = (approved = false) => {
         if (!changed || saving || readOnly) {
             return;
         }
-        if (problem !== null && !window.confirm(`${t('Line :line: :problem', { line: problem.line, problem: problem.message })}\n\n${t('Save anyway?')}`)) {
+        if (problem !== null && !approved) {
+            ask(`${t('Line :line: :problem', { line: problem.line, problem: problem.message })}\n\n${t('Save anyway?')}`,
+                () => save(true), { label: t('Save anyway') });
             return;
         }
         setSaving(true);
@@ -132,6 +136,7 @@ export function CustomFilePanel({ kind, shown = true, mayEdit, editorScript, onU
 
     return (
         <section className={`sve-code sve-code--beside sve-custom sve-custom-${kind}`} aria-label={how.label()}>
+            {question}
             <header className="sve-code__bar">
                 <span className="sve-code__name" title={css.url}>
                     {css.displayPath}
@@ -140,12 +145,12 @@ export function CustomFilePanel({ kind, shown = true, mayEdit, editorScript, onU
                 <span className="sve-code__space" />
                 {!readOnly && (
                     <>
-                        <button type="button" className="sve-button sve-button--quiet" disabled={!changed || saving} onClick={() => { setTrouble(null); setDraft(null); }}>
+                        <Button variant="outline" size="sm" type="button" className="sve-button" disabled={!changed || saving} onClick={() => { setTrouble(null); setDraft(null); }}>
                             {t('Revert')}
-                        </button>
-                        <button type="button" className="sve-button" disabled={!changed || saving} onClick={save} title={t('Ctrl+S or ⌘S')}>
+                        </Button>
+                        <Button size="sm" type="button" className="sve-button" disabled={!changed || saving} onClick={() => save()} title={t('Ctrl+S or ⌘S')}>
                             {saving ? t('Saving…') : t('Save')}
-                        </button>
+                        </Button>
                     </>
                 )}
             </header>
@@ -161,9 +166,9 @@ export function CustomFilePanel({ kind, shown = true, mayEdit, editorScript, onU
                         {t('Line :line: :problem', { line: problem.line, problem: problem.message })}
                     </span>
                     {script !== 'none' && script !== 'waiting' && (
-                        <button type="button" className="sve-button sve-button--quiet" onClick={() => goToLine(problem.line)}>
+                        <Button variant="outline" size="sm" type="button" className="sve-button" onClick={() => goToLine(problem.line)}>
                             {t('Go to line :line', { line: problem.line })}
-                        </button>
+                        </Button>
                     )}
                 </p>
             )}
@@ -178,14 +183,14 @@ export function CustomFilePanel({ kind, shown = true, mayEdit, editorScript, onU
                         {troubleParts(trouble.message).output !== null && <pre className="sve-code__trouble-output">{troubleParts(trouble.message).output}</pre>}
                     </div>
                     {trouble.line !== null && script !== 'none' && script !== 'waiting' && (
-                        <button type="button" className="sve-button sve-button--quiet" onClick={() => goToLine(trouble.line as number)}>
+                        <Button variant="outline" size="sm" type="button" className="sve-button" onClick={() => goToLine(trouble.line as number)}>
                             {t('Go to line :line', { line: trouble.line })}
-                        </button>
+                        </Button>
                     )}
                     {trouble.conflict && (
-                        <button
+                        <Button variant="outline" size="sm"
                             type="button"
-                            className="sve-button sve-button--quiet"
+                            className="sve-button"
                             onClick={() => {
                                 setDraft(null);
                                 setTrouble(null);
@@ -193,7 +198,7 @@ export function CustomFilePanel({ kind, shown = true, mayEdit, editorScript, onU
                             }}
                         >
                             {t('Load the file as it is now')}
-                        </button>
+                        </Button>
                     )}
                 </div>
             )}

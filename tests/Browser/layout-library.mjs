@@ -1,3 +1,4 @@
+import { selectChoice } from './panel.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
@@ -26,14 +27,17 @@ try {
     const saved = () => page.getByText('Draft saved', { exact: true }).waitFor();
     await page.goto(base + '/admin/visual-editor/layout?copy=' + crypto.randomUUID());
     await open();
+    await page.getByRole('dialog', { name: 'Section library' }).waitFor();
+    assert.ok(await page.locator('.sv-work button:visible, .sv-library button:visible').evaluateAll(buttons =>
+        buttons.every(button => Math.min(button.offsetHeight, button.offsetWidth) >= 32)));
     await shot('library');
-    await page.getByLabel('Look of this block').selectOption('1');
+    await selectChoice(page.getByLabel('Look of this block'), '1');
     await button('Insert Hero').click();
     const hero = page.locator('.sv-stage .preset-hero');
     await hero.locator('h1').press('Enter');
     await page.keyboard.insertText('Coastal gardens');
     await page.keyboard.press('Enter');
-    await page.getByLabel('Spacing · Desktop').selectOption('compact');
+    await selectChoice(page.getByLabel('Spacing · Desktop'), 'compact');
     await saved();
     await button('Preview upgrade').click();
     assert.ok(await button('Apply version 2').isDisabled());
@@ -41,7 +45,7 @@ try {
     await button('Cancel').click();
     await hero.and(page.locator('.edition-1')).waitFor();
     await button('Preview upgrade').click();
-    await page.getByLabel('Other settings decide the spacing').selectOption('keep');
+    await selectChoice(page.getByLabel('Other settings decide the spacing'), 'keep');
     await button('Apply version 2').click();
     await shot('upgraded');
     await button('Undo').click();
@@ -54,7 +58,7 @@ try {
     // The frame of what is selected lies over it, above the page.
     const [frame, section] = await Promise.all([page.locator('.sv-selected').boundingBox(), hero.boundingBox()]);
     for (const side of ['x', 'y', 'width', 'height']) assert.ok(Math.abs(frame[side] - section[side]) < 1, side);
-    assert.equal(await page.getByLabel('Spacing · Desktop').inputValue(), 'compact');
+    assert.equal(await page.getByLabel('Spacing · Desktop').getAttribute('data-value'), 'compact');
     for (const name of ['Card grid', 'Call to action', 'Article header']) {
         await open();
         await button('Insert ' + name).click();
@@ -72,9 +76,9 @@ try {
     await page.setViewportSize({ width: 360, height: 780 });
     await open();
     await shot('library-narrow');
-    assert.ok(await page.locator('dialog[open]').evaluate(el => el.scrollWidth <= el.clientWidth));
+    assert.ok(await page.locator('[role=dialog][data-state=open]').evaluate(el => el.scrollWidth <= el.clientWidth));
     await page.keyboard.press('Escape');
-    assert.ok(await button('＋ Sections').evaluate(el => document.activeElement === el));
+    await page.waitForSelector('.sv-library-open:focus');
     await page.close();
     console.log('Library browser checks passed');
 } finally {

@@ -1,3 +1,4 @@
+import { answer, selectChoice } from './panel.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
@@ -37,10 +38,12 @@ try {
     const choose = async (page, name) => {
         await page.goto(layout);
         const list = page.getByLabel('Version to review');
-        const option = list.locator('option').filter({ hasText: name });
-        await list.selectOption(await option.getAttribute('value'));
+        await list.click();
+        const option = page.getByRole('option').filter({ hasText: name });
+        const text = await option.innerText();
+        await option.click();
         await page.locator('iframe[title=Proposed]').waitFor();
-        return option.innerText();
+        return text;
     };
 
     await designer.goto(layout + '?copy=' + crypto.randomUUID());
@@ -82,27 +85,29 @@ try {
     const chosen = await choose(publisher, again);
     await publisher.getByText(/^Approved for /).waitFor();
     const asked = [];
-    publisher.on('dialog', dialog => { asked.push(dialog.message()); void dialog.accept(); });
-    await Promise.all([publisher.waitForEvent('load'), button(publisher, 'Publish now').click()]);
+    await button(publisher, 'Publish now').click();
+    asked.push(await answer(publisher, 'Publish now'));
     await publisher.getByText('Published. Visitors see this version now.').waitFor();
     assert.ok(asked[0].includes(chosen), 'The question before publishing names the version as the list does: ' + asked[0]);
     await publisher.getByText('Live now · ' + chosen).first().waitFor();
 
     // Nothing is chosen to go back to until someone does.
     const back = publisher.getByLabel('Go back to');
-    assert.equal(await back.inputValue(), '');
+    assert.equal(await back.getAttribute('data-value'), '');
     assert.ok(await button(publisher, 'Restore this version').isDisabled());
     await publisher.getByText('Publishing history').click();
     assert.ok((await publisher.locator('details li').first().innerText()).includes(chosen));
     assert.ok(!/account \d/.test(await publisher.locator('main').innerText()), 'People go by their names.');
     await shot(publisher, 'published');
-    await back.selectOption('original');
+    await selectChoice(back, 'original');
     await publisher.frameLocator('iframe[title=Proposed]').locator('body').waitFor();
-    await Promise.all([publisher.waitForEvent('load'), button(publisher, 'Restore this version').click()]);
+    await button(publisher, 'Restore this version').click();
+    asked.push(await answer(publisher, 'Restore this version'));
     await publisher.getByText('Restored. Visitors see the original page now.').waitFor();
-    assert.ok(asked[1].startsWith('Put the original page back'));
+    assert.ok(asked[1].includes('Put the original page back'));
     const { history } = (await props(publisher)).release;
-    assert.ok((await back.locator('option').nth(1).innerText()).includes(' · published ') && history[0].by);
+    await back.click();
+    assert.ok((await publisher.getByRole('option').nth(1).innerText()).includes(' · published ') && history[0].by);
     assert.deepEqual(errors, []);
     console.log('Layout review: sent by name, sent back with a note, approved, published and taken back.');
 } finally {

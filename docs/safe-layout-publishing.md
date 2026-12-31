@@ -82,7 +82,7 @@ mistake in it is left out, and the other pages keep working. Each page's templat
 described under [Rehearse an internal release](#rehearse-an-internal-release).
 
 **Visual editor** in the panel (*Structure*) opens the canvas for a page's designers, reviewers and
-publishers. Those of them with `visual-editor.open` find the template editor as **Template code (for developers)**.
+publishers. Those of them with `visual-editor.open` find the template editor as **Template code**.
 The canvas offers a hero, an image bound to a published local media field, and card groups containing cards. **For developers** names the
 developer-owned region. Review compares the configured Git section baseline and
 the selected immutable revision. Preview uses the script-free sandbox fallback.

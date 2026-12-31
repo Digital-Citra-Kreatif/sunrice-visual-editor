@@ -20,7 +20,7 @@ await build({
         export { FieldsPanel } from './resources/js/panels/FieldsPanel.tsx';
         export { NoticeBar } from './resources/js/canvas/Notice.tsx';`, resolveDir: root },
     outfile: join(directory, 'components.mjs'), bundle: true, format: 'esm', platform: 'node', jsx: 'automatic',
-    alias: { react: join(root, 'tests/Frontend/support/hooks.mjs'), 'react/jsx-runtime': join(root, 'tests/Frontend/support/hooks.mjs'), '@inertiajs/react': join(root, 'tests/Frontend/support/inertia.mjs') },
+    alias: { '@imajiner/admin-sdk/ui': join(root, 'tests/Frontend/support/ui.mjs'), react: join(root, 'tests/Frontend/support/hooks.mjs'), 'react/jsx-runtime': join(root, 'tests/Frontend/support/hooks.mjs'), '@inertiajs/react': join(root, 'tests/Frontend/support/inertia.mjs') },
 });
 const { harness, Editor, CodePanel, PlainCode, CustomFilePanel, TemplatesPanel, LayersPanel, FieldsPanel, NoticeBar } = await import(pathToFileURL(join(directory, 'components.mjs')).href);
 
@@ -49,7 +49,7 @@ function environment() {
         localStorage: { getItem: () => null, setItem() {} },
         addEventListener(type, listener) { (listeners[type] ??= new Set()).add(listener); },
         removeEventListener(type, listener) { listeners[type]?.delete(listener); },
-        setTimeout: () => 0, clearTimeout() {}, confirm: () => true,
+        setTimeout: () => 0, clearTimeout() {}, ask: (_, run) => run(),
     };
     globalThis.document = { cookie: '', visibilityState: 'visible', addEventListener() {}, removeEventListener() {} };
     globalThis.Sunrice = { adminUrl: (path) => '/admin/' + (path ?? ''), t };
@@ -343,7 +343,7 @@ test('the Templates tab finds templates by path, name and role, Unicode included
 test('custom CSS marks a syntax problem before saving, and asks before saving it', async () => {
     environment();
     const asked = [];
-    window.confirm = (text) => { asked.push(text); return false; };
+    window.ask = (text, run, options) => { asked.push({ text, run, options }); };
     const saves = [];
     globalThis.fetch = async (url, options) => {
         if (options?.method === 'PUT') { saves.push(url); return { ok: true, json: async () => ({ file: { version: 'c2' } }) }; }
@@ -359,7 +359,8 @@ test('custom CSS marks a syntax problem before saving, and asks before saving it
     button(state.output, 'Save').props.onClick();
     await flush(state);
     assert.equal(asked.length, 1);
-    assert.match(asked[0], /Save anyway\?/);
+    assert.equal(asked[0].options.label, 'Save anyway');
+    assert.match(asked[0].text, /Save anyway\?/);
     assert.equal(saves.length, 0);
 });
 

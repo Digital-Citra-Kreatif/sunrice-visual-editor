@@ -1,3 +1,4 @@
+import { selectChoice } from './panel.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium, firefox, webkit } from 'playwright-core';
@@ -45,7 +46,7 @@ try {
         file('_footer.html',targets ? '<footer><p>North Coast</p></footer>' : '<footer><img src="images/shore.jpg" alt="Coast"><p>North Coast</p></footer>'),
         file('base.css','header,footer{background-color:#123c30;color:#ffffff;padding:16px}main{padding:32px;background-color:#e5eedc}h1{color:#163e31;font-size:42px}'),
     ]);
-    await page.locator(".sv-import select").selectOption("garden");
+    await selectChoice(page.locator(".sv-import [role=combobox]"), "garden");
     await button("Review pages").click();
     await page.locator('.sv-proof, .sv-import [role=alert]').first().waitFor();
     assert.equal(await page.locator('.sv-import [role=alert]').count(), 0, await page.locator('.sv-import').innerText());

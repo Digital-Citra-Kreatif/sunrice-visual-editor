@@ -1,4 +1,5 @@
-import { MediaPickerInput } from '@imajiner/admin-sdk/ui';
+import { Button, MediaPickerInput } from '@imajiner/admin-sdk/ui';
+import { Choice, Option } from './Choice';
 import { useEffect, useMemo, useRef, useState, type SyntheticEvent } from 'react';
 import { convertPage } from './convertPage';
 import { importFonts } from './fontImport';
@@ -212,32 +213,7 @@ export function GuidedImport({ inline, page, opened, disabled, pending, back }: 
         link.click();
         setTimeout(() => URL.revokeObjectURL(link.href), 10000);
     }
-    // This window is modal, and the browser keeps everything else under it, the media library too.
-    // So it steps down while that is open, with the window it was opened from, and is modal again
-    // after. Their close handlers look whether they are still open: nothing is thrown away.
-    const stepDown = useRef<MutationObserver>(undefined);
-    useEffect(() => () => stepDown.current?.disconnect(), []);
-    function makeRoom(event: { target: EventTarget }) {
-        const pressed = (event.target as Element).closest('button');
-        const windows = Array.from(document.querySelectorAll<HTMLDialogElement>('dialog:modal'));
-        if (!windows.length || !pressed) return;
-        const again = (open: 'show' | 'showModal') => {
-            for (const each of windows) if (each.open) { each.close(); each[open](); }
-            pressed.focus();
-        };
-        again('show');
-        let seen = false;
-        stepDown.current?.disconnect();
-        stepDown.current = new MutationObserver((_, observer) => {
-            if (document.querySelector('[role=dialog]:not(dialog)')) seen = true;
-            else if (seen) {
-                observer.disconnect();
-                again('showModal');
-            }
-        });
-        stepDown.current.observe(document.body, { childList: true });
-    }
-    const picker = (label: string, id: string, multiple: boolean, change: (value: number | number[] | null) => void) => inline.mediaLibrary && <div className="sv-from-library" onClickCapture={makeRoom} onKeyDown={stop} onClick={stop} onFocus={stop} onPointerDown={stop}>
+    const picker = (label: string, id: string, multiple: boolean, change: (value: number | number[] | null) => void) => inline.mediaLibrary && <div className="sv-from-library" onKeyDown={stop} onClick={stop} onFocus={stop} onPointerDown={stop}>
         <span id={id}>{label}</span>
         <MediaPickerInput id={id + '-input'} triggerLabelId={id} value={null} multiple={multiple} max={null} types={['image']} disabled={locked} invalid={false} onChange={change}/>
     </div>;
@@ -276,20 +252,20 @@ export function GuidedImport({ inline, page, opened, disabled, pending, back }: 
                         <figure>{chosen ? <img loading="lazy" src={chosen.url} alt=""/> : <span className="sv-empty-photo">{skipped.has(photo.path) ? t('Left out') : t('Open')}</span>}</figure>
                         <div>
                             <strong>{photo.alt || t('Photo :number', { number: i + 1 })}</strong>
-                            <select aria-label={t('Photo for :name', { name: photo.alt || photo.path })} disabled={locked} value={key || (skipped.has(photo.path) ? '-' : '')} onChange={event => {
-                                const value = event.target.value;
+                            <Choice aria-label={t('Photo for :name', { name: photo.alt || photo.path })} disabled={locked} value={key || (skipped.has(photo.path) ? '-' : '')} onChange={nextValue => {
+                                const value = nextValue;
                                 setFields(({ [photo.path]: _, ...rest }) => value && value !== '-' ? { ...rest, [photo.path]: value } : rest);
                                 skip(now => { const next = new Set(now); if (value === '-') next.add(photo.path); else next.delete(photo.path); return next; });
                             }}>
-                                <option value="">{t('Choose a photo…')}</option>
-                                <option value="-">{t('Leave this photo out')}</option>
-                                {options.map(([name, picture]) => <option key={name} value={name}>{picture.name || picture.alt || name}</option>)}
-                            </select>
+                                <Option value="">{t('Choose a photo…')}</Option>
+                                <Option value="-">{t('Leave this photo out')}</Option>
+                                {options.map(([name, picture]) => <Option key={name} value={name}>{picture.name || picture.alt || name}</Option>)}
+                            </Choice>
                             {!key && !skipped.has(photo.path) && picker(t('or from the media library'), 'sv-photo-' + i, false, value => void pickOne(photo.path, value))}
                         </div>
                     </li>;
                 })}</ul>
-                {waiting.length > 1 && <button type="button" disabled={locked} onClick={() => skip(new Set([...skipped, ...waiting.map(photo => photo.path)]))}>{t('Leave out the :count open photos', { count: waiting.length })}</button>}
+                {waiting.length > 1 && <Button variant="outline" size="sm" type="button" disabled={locked} onClick={() => skip(new Set([...skipped, ...waiting.map(photo => photo.path)]))}>{t('Leave out the :count open photos', { count: waiting.length })}</Button>}
             </>}
             <details><summary>{t('More options')}</summary>
                 <label><input type="checkbox" checked={strict} disabled={locked} onChange={event => setStrict(event.target.checked)}/>{' '}{t('Keep the file’s own CSS. Only for simple pages without buttons, forms or scripts.')}</label>
@@ -314,7 +290,7 @@ export function GuidedImport({ inline, page, opened, disabled, pending, back }: 
                     </details>;
                 })}
                 {!strict && proof.report.length === 0 && <p>{t('Everything in the file came along.')}</p>}
-                {proof.report.length > 0 && <button type="button" onClick={download}>{t('Save this list as a file')}</button>}
+                {proof.report.length > 0 && <Button variant="outline" size="sm" type="button" onClick={download}>{t('Save this list as a file')}</Button>}
                 {proof.warnings.length > 0 && <details><summary>{strict ? t('Notes on styles') : t('Good to know')} · {new Set(proof.warnings).size}</summary>{[...new Set(proof.warnings)].map(line => <p key={line}>{line}</p>)}</details>}
             </div>
         </div>}
@@ -322,9 +298,9 @@ export function GuidedImport({ inline, page, opened, disabled, pending, back }: 
         <p role="status">{busy}</p>
         {error && <p role="alert">{error}</p>}
         <div className="sv-row sv-steps-foot">
-            <button type="button" disabled={locked} onClick={() => { fail(''); if (proof) prove(undefined); else if (source && !opened) open(undefined); else back(); }}>{t('Back')}</button>
-            {at === 1 && <button type="button" className="sv-primary" disabled={locked || waiting.length > 0} title={waiting.length ? t('Choose a photo for each open one, or leave it out') : undefined} onClick={() => void review()}>{t('Check what comes along')}</button>}
-            {at === 2 && <button type="button" className="sv-primary" disabled={locked || (!!proof?.plan && !verdict) || !read} onClick={() => void create()}>{verdict?.level === 'far' ? t('Create the draft anyway') : t('Create private draft')}</button>}
+            <Button variant="outline" size="sm" type="button" disabled={locked} onClick={() => { fail(''); if (proof) prove(undefined); else if (source && !opened) open(undefined); else back(); }}>{t('Back')}</Button>
+            {at === 1 && <Button size="sm" type="button" disabled={locked || waiting.length > 0} title={waiting.length ? t('Choose a photo for each open one, or leave it out') : undefined} onClick={() => void review()}>{t('Check what comes along')}</Button>}
+            {at === 2 && <Button size="sm" type="button" disabled={locked || (!!proof?.plan && !verdict) || !read} onClick={() => void create()}>{verdict?.level === 'far' ? t('Create the draft anyway') : t('Create private draft')}</Button>}
         </div>
     </section>;
 }

@@ -13,7 +13,7 @@
     "require": {
         "php": "^8.4",
         "stillat/blade-parser": "^2.1",
-        "sunrice/admin": "^0.8 || dev-main",
+        "sunrice/admin": "^0.8.32 || dev-main",
         "sunrice/cms": "^0.8.1 || dev-main"
     },
     "require-dev": {

@@ -1,3 +1,4 @@
+import { answer, selectChoice } from './panel.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
@@ -24,7 +25,6 @@ async function login(email) {
     const session = await context();
     const page = await session.newPage();
     page.setDefaultTimeout(45000);
-    page.on('dialog', dialog => dialog.accept());
     await page.goto(site + '/admin/login');
     await page.locator('#email').fill(email + '@example.com');
     await page.locator('#password').fill('Sunrice-Demo-2026!');
@@ -63,8 +63,9 @@ try {
         await shot(anonymous, 'anonymous-active-release');
         await shot(publisher, 'publisher-active-release');
         const rollbackStarted = performance.now();
-        await publisher.getByLabel('Go back to').selectOption('original');
+        await selectChoice(publisher.getByLabel('Go back to'), 'original');
         await button(publisher, 'Restore this version').click();
+        await answer(publisher, 'Restore this version');
         await publisher.getByText('Restored. Visitors see the original page now.').waitFor();
         await anonymous.reload();
         await anonymous.locator('figcaption').first().waitFor();
@@ -116,7 +117,6 @@ try {
         assert.equal((await reviewer.request.get(site + signed, { headers: { Accept: 'application/json' } })).status(), 404);
 
         const second = await session.newPage();
-        second.on('dialog', dialog => dialog.accept());
         await open(second);
         await expand(second);
         await expand(designer);
@@ -128,7 +128,7 @@ try {
             return section?.caption === updated && section?.spacing === 'roomy';
         });
         await caption(designer).fill(updated);
-        await designer.locator('.sve-layout-fields select').last().selectOption('roomy');
+        await selectChoice(designer.locator('.sve-layout-fields [role=combobox]').last(), 'roomy');
         const result = await saved;
         assert.equal(result.status(), 200);
         const revision = (await result.json()).revision.id;
@@ -196,7 +196,7 @@ try {
         }, { times: 1 });
         await Promise.all([
             publisher.waitForResponse(res => res.url().endsWith(adminPath + '/activate') && res.status() === 200),
-            button(publisher, 'Publish now').click(),
+            button(publisher, 'Publish now').click().then(() => answer(publisher, 'Publish now')),
         ]);
         assert.deepEqual(metrics.concurrentPromotionStatuses, [200, 409]);
         await publisher.getByText('Published. Visitors see this version now.').waitFor();
@@ -214,8 +214,9 @@ try {
 
         if (!process.env.LEAVE_ACTIVE) {
             const rollbackStarted = performance.now();
-            await publisher.getByLabel('Go back to').selectOption('original');
+            await selectChoice(publisher.getByLabel('Go back to'), 'original');
             await button(publisher, 'Restore this version').click();
+            await answer(publisher, 'Restore this version');
             await publisher.getByText('Restored. Visitors see the original page now.').waitFor();
             await anonymous.reload();
             assert.equal(await anonymous.locator('figcaption').first().innerText(), old);

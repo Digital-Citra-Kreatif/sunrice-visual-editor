@@ -1,3 +1,4 @@
+import { selectChoice } from './panel.mjs';
 import { canvasTools } from './canvas-tools.mjs';
 import { responsiveEdits, waitForViewport } from './responsive-edits.mjs';
 import assert from 'node:assert/strict';
@@ -103,9 +104,9 @@ try {
             await page.locator('.sv-layers').getByRole('button',{name:'Header',exact:true}).click();
             await page.locator('.sv-stage header[data-selected=true]').waitFor();
             assert.equal(await page.locator('.sv-stage header').evaluate(el=>document.activeElement===el),true);
-            await page.getByLabel('Zoom',{exact:true}).selectOption('1');
+            await selectChoice(page.getByLabel('Zoom',{exact:true}), '1');
             for(const width of widths) {
-                await page.getByLabel('Preview width').selectOption(String(width));
+                await selectChoice(page.getByLabel('Preview width'), String(width));
                 const dims = await stage.locator('.sve-layout').evaluate(body=>[body.clientWidth,body.scrollWidth,...['h1','img'].map(tag=>body.querySelector(tag).getBoundingClientRect().toJSON())]);
                 canvas.set(width, dims);
                 if (linked && [1440,768,390].includes(width)) await shot(name+'-'+width+'-editor');
@@ -119,7 +120,7 @@ try {
         if (linked) {
             // Check the unmodified, scaled preview with the browser still at desktop width.
             for (const width of widths) {
-                await page.getByLabel('Preview width').selectOption(String(width));
+                await selectChoice(page.getByLabel('Preview width'), String(width));
                 await waitForViewport(page, frame, width);
                 assert.equal(await frame.locator('body').evaluate(body => body.clientWidth), width);
                 const geometry = await frame.locator('img').evaluate(img => img.getBoundingClientRect().width);
@@ -176,7 +177,7 @@ try {
             await page.keyboard.insertText('Revised title');
             await page.keyboard.press('Enter');
             await stage.locator('h1').click();
-            await page.getByLabel('Change it on').selectOption('all');
+            await selectChoice(page.getByLabel('Change it on'), 'all');
             await page.getByLabel('Settings of the selected layer', { exact: true }).getByLabel('Text color',{exact:true}).fill('#bc3679');
             await stage.locator('img').click();
             const saving=page.waitForResponse(r=>r.url().endsWith('/layout/save'));
@@ -195,7 +196,7 @@ try {
             await other.keyboard.insertText('Separate revision');
             await other.keyboard.press('Enter');
             if (responsive) {
-                await other.getByLabel('Preview width').selectOption('390');
+                await selectChoice(other.getByLabel('Preview width'), '390');
                 await stale.click();
                 await other.getByLabel('Font size · px', { exact: true }).fill('29');
             }
@@ -204,7 +205,7 @@ try {
             await other.reload();
             await other.locator('.sv-stage').getByText('Separate revision').waitFor();
             if (responsive) {
-                await other.getByLabel('Preview width').selectOption('390');
+                await selectChoice(other.getByLabel('Preview width'), '390');
                 assert.equal(await stale.evaluate(el => getComputedStyle(el).fontSize), '29px');
             }
             assert.equal(await other.locator('.sv-stage img').evaluate(el=>el.src),src);

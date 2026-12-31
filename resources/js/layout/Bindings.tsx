@@ -1,3 +1,4 @@
+import { Choice, Option } from './Choice';
 import { publishedCards, type Inline, type Section } from './model';
 import { t } from '../lib/i18n.ts';
 
@@ -31,20 +32,20 @@ export function Bindings({ node, inline, patch }: {
             const fallback = slot === 'cards' ? count(node.children.length) : node[slot];
             return <div key={slot}>
                 <label>{labels[slot]}
-                    <select value={selected} onChange={event => {
+                    <Choice value={selected} onChange={nextValue => {
                         if (heading) {
-                            patch({ field: event.target.value || null });
+                            patch({ field: nextValue || null });
                             return;
                         }
                         const bindings = { ...node.bindings };
-                        if (event.target.value) bindings[slot] = event.target.value;
+                        if (nextValue) bindings[slot] = nextValue;
                         else delete bindings[slot];
                         patch({ bindings: Object.keys(bindings).length ? bindings : undefined });
                     }}>
-                        <option value="">{slot === 'cards' ? t('Cards on this page') : t('Typed on the page')}</option>
-                        {selected && !options.includes(selected) && <option disabled value={selected}>{selected} · {t('not available')}</option>}
-                        {options.map(key => <option key={key}>{key}</option>)}
-                    </select>
+                        <Option value="">{slot === 'cards' ? t('Cards on this page') : t('Typed on the page')}</Option>
+                        {selected && !options.includes(selected) && <Option disabled value={selected}>{selected} · {t('not available')}</Option>}
+                        {options.map(key => <Option key={key} value={key}>{key}</Option>)}
+                    </Choice>
                 </label>
                 {selected && <div aria-live="polite">
                     {options.includes(selected)

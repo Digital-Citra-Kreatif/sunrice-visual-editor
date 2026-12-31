@@ -1,4 +1,6 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { Button } from '@imajiner/admin-sdk/ui';
+import { PanelDialog } from './PanelDialog';
+import { useState, type FormEvent } from 'react';
 import { moment, type Version } from './names';
 import { t } from '../lib/i18n.ts';
 
@@ -6,7 +8,7 @@ import { t } from '../lib/i18n.ts';
 export function RequestReview({ disabled, title, label, primary, send }: {
     disabled: boolean; title?: string; label: string; primary?: boolean; send(name: string): Promise<string | undefined>;
 }) {
-    const dialog = useRef<HTMLDialogElement>(null);
+    const [visible, show] = useState(false);
     const [name, setName] = useState('');
     const [busy, setBusy] = useState(false);
     const [error, fail] = useState('');
@@ -20,11 +22,11 @@ export function RequestReview({ disabled, title, label, primary, send }: {
         // The name stays for another try.
         if (problem) return;
         setName('');
-        dialog.current?.close();
+        show(false);
     }
     return <>
-        <button type="button" className={primary ? 'sv-primary' : undefined} disabled={disabled} title={title} onClick={() => dialog.current?.showModal()}>{label}</button>
-        <dialog ref={dialog} className="sve-review-dialog" aria-labelledby="sve-review-title" onKeyDown={event => event.stopPropagation()}>
+        <Button variant={primary ? 'default' : 'outline'} type="button" disabled={disabled} title={title} onClick={() => show(true)}>{label}</Button>
+        <PanelDialog open={visible} close={() => show(false)} busy={busy} className="sve-review-dialog" title={t('Send this draft for review')}>
             <form onSubmit={event => void submit(event)}>
                 <h2 id="sve-review-title">{t('Send this draft for review')}</h2>
                 <label>{t('Name of this version (optional)')}
@@ -33,11 +35,11 @@ export function RequestReview({ disabled, title, label, primary, send }: {
                 <p>{t('The name, the time and who made it are shown wherever this version is listed.')}</p>
                 {error && <p role="alert">{error}</p>}
                 <div className="sve-layout-actions">
-                    <button type="button" onClick={() => dialog.current?.close()}>{t('Cancel')}</button>
-                    <button type="submit" className="sv-primary" disabled={busy}>{busy ? t('Sending…') : t('Send for review')}</button>
+                    <Button variant="outline" size="sm" type="button" onClick={() => show(false)}>{t('Cancel')}</Button>
+                    <Button type="submit" disabled={busy}>{busy ? t('Sending…') : t('Send for review')}</Button>
                 </div>
             </form>
-        </dialog>
+        </PanelDialog>
     </>;
 }
 
@@ -45,7 +47,7 @@ export function RequestReview({ disabled, title, label, primary, send }: {
 export function AskForChanges({ disabled, approved, send }: { disabled: boolean; approved: boolean; send(note: string): Promise<void> }) {
     const [open, setOpen] = useState(false);
     const [note, setNote] = useState('');
-    if (!open) return <button type="button" disabled={disabled} onClick={() => setOpen(true)}>{t('Ask for changes')}</button>;
+    if (!open) return <Button variant="outline" size="sm" type="button" disabled={disabled} onClick={() => setOpen(true)}>{t('Ask for changes')}</Button>;
     return <form className="sve-layout-fields" onSubmit={event => {
         event.preventDefault();
         void send(note.trim());
@@ -55,8 +57,8 @@ export function AskForChanges({ disabled, approved, send }: { disabled: boolean;
         </label>
         <p>{t('The designer sees this on the canvas.')}{approved ? ' ' + t('The approval you gave this version is taken back.') : ''}</p>
         <div className="sve-layout-actions">
-            <button type="button" onClick={() => setOpen(false)}>{t('Cancel')}</button>
-            <button type="submit" disabled={disabled || !note.trim()}>{t('Send back to the designer')}</button>
+            <Button variant="outline" size="sm" type="button" onClick={() => setOpen(false)}>{t('Cancel')}</Button>
+            <Button variant="outline" size="sm" type="submit" disabled={disabled || !note.trim()}>{t('Send back to the designer')}</Button>
         </div>
     </form>;
 }
@@ -69,6 +71,6 @@ export function ReturnedNotice({ version, name }: { version?: Version; name: str
         <strong>{t('The reviewer asked for changes.')}</strong>
         <p className="sve-review-note">{version.returned.note}</p>
         <p>{moment(version.returned.at)} · {name}<br/>{t('Change the draft and send it for review again.')}</p>
-        <button type="button" onClick={() => hide(true)}>{t('Hide')}</button>
+        <Button variant="outline" size="sm" type="button" onClick={() => hide(true)}>{t('Hide')}</Button>
     </div>;
 }

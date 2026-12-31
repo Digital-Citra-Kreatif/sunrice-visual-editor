@@ -12,7 +12,7 @@ writes the files themselves.
   and belong in the project's git repository. Use it on a local copy of the
   site, or on a staging copy, then commit and deploy. It is off on
   production unless you turn it on.
-- PHP 8.4 or newer, and a site that already runs Sunrice 0.8 (0.8.1 or newer):
+- PHP 8.4 or newer, and a site that already runs Sunrice Admin 0.8.32 or newer and CMS 0.8.1 or newer:
   the panel and the CMS, installed
   with `php artisan sunrice:install` (Laravel 13). The entry pages' link
   to the editor uses the CMS's `Cms::entryLinksUsing()`.
@@ -82,7 +82,7 @@ The permissions exist only where the editor is on, so run the second
 command there: on a staging copy, after setting
 `SUNRICE_VISUAL_EDITOR=true`.
 
-**Template code (for developers)** now appears in the panel's sidebar, under *Structure*,
+**Template code** now appears in the panel's sidebar, under *Structure*,
 for Super Admins and for anyone given one of its permissions. It is also
 at `/admin/visual-editor` (`/admin` being the panel's path), and
 `/admin/visual-editor?url=/about` opens it on that page. An entry's page

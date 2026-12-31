@@ -1,3 +1,4 @@
+import { selectChoice } from './panel.mjs';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 
@@ -39,13 +40,13 @@ try {
 
     // Only the desktop, and then all screens, from the same toolbar.
     const reach = bar.getByLabel('Changes count for');
-    assert.equal(await reach.locator('option:checked').innerText(), 'Desktop only');
+    assert.equal(await reach.innerText(), 'Desktop only');
     await color('#aa0000');
     await button('Mobile').click();
     assert.equal(await css('color'), 'rgb(34, 51, 68)');
     await button('Desktop').click();
-    await reach.selectOption('all');
-    assert.equal(await page.getByRole('complementary', { name: 'Settings of the selected layer' }).getByLabel('Change it on').inputValue(), 'all', 'The side panel follows.');
+    await selectChoice(reach, 'all');
+    assert.equal(await page.getByRole('complementary', { name: 'Settings of the selected layer' }).getByLabel('Change it on').getAttribute('data-value'), 'all', 'The side panel follows.');
     await color('#0000aa');
     assert.equal(await css('color'), 'rgb(0, 0, 170)');
     await button('Mobile').click();
@@ -62,13 +63,13 @@ try {
     // A width for all screens that they have already still takes the place of the desktop's.
     const layer = page.getByRole('group', { name: 'Layer actions' });
     const wide = () => page.locator('.sv-stage h1').evaluate(element => Math.round(element.offsetWidth / element.parentElement.offsetWidth * 20));
-    await reach.selectOption('all');
+    await selectChoice(reach, 'all');
     await layer.getByRole('button', { name: 'Narrow layer' }).click();
     const everywhere = await wide();
-    await reach.selectOption('device');
+    await selectChoice(reach, 'device');
     await layer.getByRole('button', { name: 'Narrow layer' }).click();
     assert.ok(await wide() < everywhere);
-    await reach.selectOption('all');
+    await selectChoice(reach, 'all');
     await layer.getByRole('button', { name: 'Widen layer' }).click();
     assert.equal(await wide(), everywhere);
 
@@ -138,13 +139,10 @@ try {
     const publish = page.getByRole('button', { name: 'Publish now' }).and(page.locator(':enabled'));
     await publish.waitFor();
     const drawn = page.waitForResponse(answer => /\/layout\/preview\//.test(new URL(answer.url()).pathname + '/') && !answer.url().includes('preview-link'));
-    await list.evaluate(select => {
-        const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
-        const choose = value => { set.call(select, value); select.dispatchEvent(new Event('change', { bubbles: true })); };
-        const [first, other] = [select.value, Array.from(select.options, option => option.value).find(value => value !== select.value)];
-        choose(other);
-        return new Promise(done => setTimeout(() => { choose(first); done(); }, 20));
-    });
+    const first = await list.getAttribute('data-value');
+    await list.click();
+    await page.getByRole('option').and(page.locator('[aria-selected=false]')).first().click();
+    await selectChoice(list, first);
     await (await drawn).finished();
     await page.waitForTimeout(300);
     await publish.waitFor({ timeout: 5000 }).catch(() => assert.fail('Publish now stays off after going to another version and back.'));

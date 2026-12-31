@@ -1,3 +1,5 @@
+import { Button } from '@imajiner/admin-sdk/ui';
+import { Choice, Option } from './Choice';
 import { useState } from 'react';
 import { manageProject, type ProjectCard, projectError } from './canvasProject';
 import { t } from '../lib/i18n.ts';
@@ -51,13 +53,13 @@ export function ProjectManager({
                 {free.length > 0 && (
                     <label>
                         {t('Destination for new projects')}{' '}
-                        <select value={space} onChange={(e) => select(+e.target.value)}>
+                        <Choice value={space} onChange={nextValue => select(+nextValue)}>
                             {free.map((i) => (
-                                <option key={i} value={i}>
+                                <Option key={i} value={i}>
                                     {t('Space :number', { number: i + 1 })}
-                                </option>
+                                </Option>
                             ))}
-                        </select>
+                        </Choice>
                     </label>
                 )}
             </div>
@@ -85,32 +87,31 @@ export function ProjectManager({
                                         />
                                     </label>
                                     <div className="sv-row">
-                                        <button
+                                        <Button variant="outline" size="sm"
                                             onClick={() => {
                                                 edit(undefined);
                                                 fail('');
                                             }}
                                         >
                                             {t('Cancel')}
-                                        </button>
-                                        <button
-                                            className="sv-primary"
+                                        </Button>
+                                        <Button size="sm"
                                             disabled={!name.trim()}
                                             onClick={() => void apply()}
                                         >
                                             {editing.copy ? t('Create copy') : t('Save name')}
-                                        </button>
+                                        </Button>
                                     </div>
                                 </>
                             ) : (
                                 <div className="sv-row">
-                                    <button className="sv-primary" onClick={() => resume(card)}>
+                                    <Button size="sm" onClick={() => resume(card)}>
                                         {t('Open')}
-                                    </button>
-                                    <button onClick={() => start(card, false)}>{t('Rename')}</button>
-                                    <button disabled={!free.length} onClick={() => start(card, true)}>
+                                    </Button>
+                                    <Button variant="outline" size="sm" onClick={() => start(card, false)}>{t('Rename')}</Button>
+                                    <Button variant="outline" size="sm" disabled={!free.length} onClick={() => start(card, true)}>
                                         {t('Duplicate')}
-                                    </button>
+                                    </Button>
                                 </div>
                             )}
                         </section>

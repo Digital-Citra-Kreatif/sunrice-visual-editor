@@ -1,3 +1,5 @@
+import { Button } from '@imajiner/admin-sdk/ui';
+import { Choice, Option } from './Choice';
 import { useState } from 'react';
 import { LocalPicker } from './LocalPicker';
 import { changePicture, pictureAt, type Picture, device, changeStyle, type StyledText } from './localDesign';
@@ -40,20 +42,20 @@ export function DesignTools({
         return (
             <label>
                 {label}
-                <select
+                <Choice
                     aria-label={label}
                     value={style[key] ?? ''}
-                    onChange={(e) => update({ ...style, [key]: e.target.value ? Number(e.target.value) : undefined })}
+                    onChange={nextValue => update({ ...style, [key]: nextValue ? Number(nextValue) : undefined })}
                 >
-                    <option value="">
+                    <Option value="">
                         {individual ? t('Same as all devices') + (base[key] ? ' · ' + base[key] : '') : t('Original')}
-                    </option>
+                    </Option>
                     {choices.map((n) => (
-                        <option key={n} value={n}>
+                        <Option key={n} value={n}>
                             {n}
-                        </option>
+                        </Option>
                     ))}
-                </select>
+                </Choice>
             </label>
         );
     }
@@ -62,53 +64,53 @@ export function DesignTools({
             {doc.images.length > 0 && (
                 <label>
                     {t('Image on page')}
-                    <select
+                    <Choice
                         aria-label={t('Image on page')}
                         value={image ? target!.id : ''}
-                        onChange={(e) => {
-                            if (e.target.value !== '') patch({ kind: 'images', id: +e.target.value }, undefined);
+                        onChange={nextValue => {
+                            if (nextValue !== '') patch({ kind: 'images', id: +nextValue }, undefined);
                         }}
                     >
-                        <option value="">{t('Choose image…')}</option>
+                        <Option value="">{t('Choose image…')}</Option>
                         {doc.images.map((pic, i) => (
-                            <option key={i} value={i}>
+                            <Option key={i} value={i}>
                                 {i + 1} · {pic.alt || pic.path}
-                            </option>
+                            </Option>
                         ))}
-                    </select>
+                    </Choice>
                 </label>
             )}
             {target && image ? (
                 <>
                     <label>
                         {t('Apply image to')}
-                        <select
+                        <Choice
                             aria-label={t('Apply image to')}
                             value={specific ? 'device' : 'all'}
-                            onChange={(e) => setSpecific(e.target.value === 'device')}
+                            onChange={nextValue => setSpecific(nextValue === 'device')}
                         >
-                            <option value="all">{t('All devices')}</option>
-                            <option value="device">{onlyHere}</option>
-                        </select>
+                            <Option value="all">{t('All devices')}</Option>
+                            <Option value="device">{onlyHere}</Option>
+                        </Choice>
                     </label>
                     <label>
                         {t('Replace with')}
-                        <select
+                        <Choice
                             aria-label={t('Replace with')}
                             value={image.path}
-                            onChange={(e) => replace({ ...image, path: e.target.value })}
+                            onChange={nextValue => replace({ ...image, path: nextValue })}
                         >
                             {image.path.startsWith('@cms/') && (
-                                <option value={image.path}>{t('From the media library')} · #{image.path.split('/')[1]}</option>
+                                <Option value={image.path}>{t('From the media library')} · #{image.path.split('/')[1]}</Option>
                             )}
                             {Array.from(doc.assets.keys())
                                 .filter((p) => !p.startsWith('@cms/'))
                                 .map((path) => (
-                                    <option key={path} value={path}>
+                                    <Option key={path} value={path}>
                                         {path}
-                                    </option>
+                                    </Option>
                                 ))}
-                        </select>
+                        </Choice>
                     </label>
                     {picker && (
                         <LocalPicker
@@ -128,7 +130,7 @@ export function DesignTools({
                             onChange={(e) => replace({ ...image, alt: e.target.value })}
                         />
                     </label>
-                    <button onClick={() => replace(null)}>{t('Reset image')}</button>
+                    <Button variant="outline" size="sm" onClick={() => replace(null)}>{t('Reset image')}</Button>
                     {design.images[target.id]?.devices?.[device(width)] ? (
                         <small>{t('The image for :device counts here.', { device: deviceNames[device(width).toLowerCase() as keyof typeof deviceNames].toLowerCase() })}</small>
                     ) : specific ? (
@@ -139,14 +141,14 @@ export function DesignTools({
                 <>
                     <label>
                         {t('Apply style to')}
-                        <select
+                        <Choice
                             aria-label={t('Apply style to')}
                             value={individual ? 'device' : 'all'}
-                            onChange={(e) => selectScope(e.target.value === 'device')}
+                            onChange={nextValue => selectScope(nextValue === 'device')}
                         >
-                            <option value="all">{t('All devices')}</option>
-                            <option value="device">{onlyHere}</option>
-                        </select>
+                            <Option value="all">{t('All devices')}</Option>
+                            <Option value="device">{onlyHere}</Option>
+                        </Choice>
                     </label>
                     <label>
                         {t('Color')}
@@ -157,14 +159,14 @@ export function DesignTools({
                         />
                     </label>
                     {style.color && (
-                        <button onClick={() => update({ ...style, color: undefined })}>
+                        <Button variant="outline" size="sm" onClick={() => update({ ...style, color: undefined })}>
                             {individual ? t('Inherit color') : t('Original color')}
-                        </button>
+                        </Button>
                     )}
                     {numeric('size', t('Size (px)'), sizes)}
                     {numeric('weight', t('Font weight'), weights)}
                     {numeric('line', t('Line height'), leading)}
-                    <button onClick={() => update(null)}>{t('Reset style')}</button>
+                    <Button variant="outline" size="sm" onClick={() => update(null)}>{t('Reset style')}</Button>
                     {!individual && devices?.[device(width)] && <small>{t('The style for :device counts here.', { device: deviceNames[device(width).toLowerCase() as keyof typeof deviceNames].toLowerCase() })}</small>}
                 </>
             ) : (

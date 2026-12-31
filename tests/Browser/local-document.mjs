@@ -1,3 +1,4 @@
+import { answer, selectChoice } from './panel.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, readFile, readdir } from 'node:fs/promises';
 import { chromium, firefox, webkit } from 'playwright-core';
@@ -31,6 +32,13 @@ try {
     await button('Import HTML').click();
     await button('Open local website').click();
     const panel = page.locator('.sv-document');
+    const closeWebsite = async () => {
+        await button('Close website').click();
+        const question = page.getByRole('alertdialog');
+        await page.waitForFunction(() => document.querySelector('[role=alertdialog]') || !document.querySelector('.sv-document'));
+        if (await question.isVisible()) await answer(page, 'Discard');
+        await panel.waitFor({ state: 'hidden' });
+    };
     const choose = async (folder) => {
         const input = panel.locator('input[webkitdirectory]');
         if (engine !== 'webkit') return input.setInputFiles(folder);
@@ -109,17 +117,17 @@ try {
     const design = process.env.TEST_LOCAL_DESIGN === '1';
     const alt = 'Teknisi memeriksa sistem pemadam kebakaran';
     if (design) {
-        await page.getByLabel('Size (px)', { exact: true }).selectOption('48');
+        await selectChoice(page.getByLabel('Size (px)', { exact: true }), '48');
         await page.getByLabel('Color', { exact: true }).fill('#fff1cd');
-        await page.getByLabel('Font weight', { exact: true }).selectOption('700');
-        await page.getByLabel('Line height', { exact: true }).selectOption('1.2');
+        await selectChoice(page.getByLabel('Font weight', { exact: true }), '700');
+        await selectChoice(page.getByLabel('Line height', { exact: true }), '1.2');
         await direct.locator('h1 span').first().waitFor();
         await page.screenshot({ path: dir + '/' + engine + '-type.png' });
         const width = page.getByLabel('Edit width');
-        await width.selectOption('390');
-        await page.getByLabel('Apply style to').selectOption('device');
+        await selectChoice(width, '390');
+        await selectChoice(page.getByLabel('Apply style to'), 'device');
         const size = page.getByLabel('Size (px)', { exact: true });
-        await size.selectOption('32');
+        await selectChoice(size, '32');
         const checkSize = async (value) =>
             direct
                 .locator('h1 span[style*="font-size: ' + value + 'px"]')
@@ -128,22 +136,22 @@ try {
         await checkSize(32);
         await button('Reset style').click();
         await checkSize(48);
-        await size.selectOption('28');
+        await selectChoice(size, '28');
         await checkSize(28);
         await headingInPage.scrollIntoViewIfNeeded();
         await page.screenshot({ path: dir + '/' + engine + '-phone.png' });
-        await width.selectOption('768');
+        await selectChoice(width, '768');
         await checkSize(48);
-        await width.selectOption('1440');
+        await selectChoice(width, '1440');
         await checkSize(48);
-        await page.getByLabel('Image on page').selectOption('0');
-        await page.getByLabel('Replace with').selectOption('assets/images/p2.webp');
+        await selectChoice(page.getByLabel('Image on page'), '0');
+        await selectChoice(page.getByLabel('Replace with'), 'assets/images/p2.webp');
         await page.getByLabel('Alt text', { exact: true }).fill(alt);
         await direct.getByAltText(alt, { exact: true }).evaluate((img) => img.decode());
         await headingInPage.scrollIntoViewIfNeeded();
         await page.screenshot({ path: dir + '/' + engine + '-image.png' });
     }
-    await page.getByLabel('Edit width').selectOption('390');
+    await selectChoice(page.getByLabel('Edit width'), '390');
     await headingInPage.scrollIntoViewIfNeeded();
     assert.equal(await headingInPage.innerText(), 'Deteksi dini kebakaran di area produksi');
     await clickText();
@@ -170,11 +178,14 @@ try {
     if (design) await button('Reset style').click();
     await button('Discard changes').click();
     await frame.getByText(original, { exact: true }).first().waitFor();
-    await page.getByLabel('Document width').selectOption('1440');
+    await selectChoice(page.getByLabel('Document width'), '1440');
     await panel.getByRole('searchbox').fill(original.slice(0, 6));
     assert.ok(await panel.locator('select[size] option').count());
     await panel.locator('select[size]').selectOption(index);
     await panel.locator('textarea').fill('Edited <b>text</b>');
+    await button('Close website').click();
+    await answer(page, 'Keep editing');
+    assert.equal(await panel.locator('textarea').inputValue(), 'Edited <b>text</b>');
     await button('Apply text').click();
     await frame.getByText('Edited <b>text</b>', { exact: true }).first().waitFor();
     if (process.env.TEST_DOCUMENT_TRANSFER === '1') {
@@ -226,7 +237,7 @@ try {
             await stale.locator('input[webkitdirectory]').setInputFiles(folder);
             await stale.locator('select[size]').selectOption(index);
             await stale.locator('summary').click();
-            await stale.getByLabel('Draft text', { exact: true }).selectOption('1');
+            await selectChoice(stale.getByLabel('Draft text', { exact: true }), '1');
             await stale.getByRole('button', { name: 'Use in local preview' }).click();
             await stale.frameLocator('iframe').getByText(edited).waitFor();
             await stale.getByRole('button', { name: 'Use in Sunrice' }).click();
@@ -256,7 +267,7 @@ try {
         await frame.locator('h1').first().waitFor();
         await panel.locator('select[size]').selectOption(index);
         await panel.locator('summary').click();
-        await page.getByLabel('Draft text', { exact: true }).selectOption('0');
+        await selectChoice(page.getByLabel('Draft text', { exact: true }), '0');
         await button('Use in local preview').click();
         await frame.getByText(nextTitle).waitFor();
         await page.screenshot({ path: dir + '/' + engine + '-restored.png' });
@@ -264,7 +275,7 @@ try {
     } else {
         const [download] = await Promise.all([page.waitForEvent('download'), button('Download local draft').click()]);
         await download.path();
-        await button('Close website').click();
+        await closeWebsite();
         await button('Open local website').click();
         await choose(folder);
         await frame.getByText(original, { exact: true }).first().waitFor();
@@ -309,9 +320,9 @@ try {
                 '700',
             );
         }
-        await page.getByLabel('Document width').selectOption('390');
+        await selectChoice(page.getByLabel('Document width'), '390');
         assert.equal(await frame.locator('body').evaluate(() => innerWidth), 390);
-        await button('Close website').click();
+        await closeWebsite();
         await button('Open local website').click();
         const { mkdtemp, writeFile } = await import('node:fs/promises');
         const fixture = await mkdtemp(dir + '/inert-');
@@ -338,7 +349,7 @@ try {
         await choose(fixture);
         await frame.getByText('Static only').waitFor();
         assert.equal(await frame.locator('a').isVisible(), false);
-        await page.getByLabel('Document width').selectOption('390');
+        await selectChoice(page.getByLabel('Document width'), '390');
         await frame.locator('a').waitFor();
         assert.equal(
             await frame.locator('script,iframe,embed,object,[onclick],a[href],form[action],img[src]').count(),
@@ -363,7 +374,7 @@ try {
         if (design) {
             await clickText(paragraph);
             await editor.press('Enter');
-            await page.getByLabel('Line height', { exact: true }).selectOption('1');
+            await selectChoice(page.getByLabel('Line height', { exact: true }), '1');
             await direct.locator('p span[style]').waitFor();
             assert.ok((await height(paragraph)) < before * 0.75);
         }
@@ -375,7 +386,7 @@ try {
         assert.equal(await frame.locator('script,b').count(), 0);
         assert.deepEqual(events, []);
         if (design) {
-            await button('Close website').click();
+            await closeWebsite();
             await button('Open local website').click();
             const photos = await mkdtemp(dir + '/images-');
             await writeFile(photos + '/index.html', '<main><img src="one.webp" width="240" alt="Original"></main>');
@@ -387,7 +398,7 @@ try {
             const picture = direct.locator('img').first();
             await picture.evaluate((img) => img.decode());
             await clickText(picture);
-            await page.getByLabel('Replace with').selectOption('two.webp');
+            await selectChoice(page.getByLabel('Replace with'), 'two.webp');
             await page.getByLabel('Alt text', { exact: true }).fill('Second');
             await direct.getByAltText('Second').waitFor();
             await button('Reset image').click();
@@ -425,7 +436,7 @@ try {
                 return route.abort();
             });
             await button('Edit on page').click();
-            await page.getByLabel('Image on page').selectOption('0');
+            await selectChoice(page.getByLabel('Image on page'), '0');
             await button('Media Library').click();
             await page
                 .getByRole('button', { name: /cover.png/ })
@@ -449,8 +460,7 @@ try {
             const buffer = await readFile(await download.path());
             assert.ok(!buffer.includes('data:image') && !buffer.includes('/storage/'));
             const restore = panel.locator('input[accept=".json"]');
-            page.on('dialog', (d) => d.accept());
-            await button('Close website').click();
+            await closeWebsite();
             await button('Open local website').click();
             const site = await mkdtemp(dir + '/restore-');
             await writeFile(site + '/index.html', '<main><img src="one.webp" width="240" alt="Original"></main>');
@@ -460,18 +470,21 @@ try {
             const file = { name: 'media.json', mimeType: 'application/json', buffer };
             deny = true;
             await restore.setInputFiles(file);
+            await answer(page, 'Reload images');
             await panel.getByRole('alert').waitFor();
             await frame.getByAltText('Original').waitFor();
             deny = false;
             const changed = JSON.parse(buffer.toString());
             changed.design.images[0].path = '@cms/2/' + '0'.repeat(64);
             await restore.setInputFiles({ ...file, buffer: Buffer.from(JSON.stringify(changed)) });
+            await answer(page, 'Reload images');
             await panel.getByRole('alert').waitFor();
             await frame.getByAltText('Original').waitFor();
             await restore.setInputFiles(file);
+            await answer(page, 'Reload images');
             await frame.getByAltText(alt).waitFor();
             if (cms) {
-                await button('Close website').click();
+                await closeWebsite();
                 await button('Open local website').click();
                 await choose(folder);
                 await frame.locator('h1').first().waitFor();
@@ -481,13 +494,13 @@ try {
                 const title = 'Private device draft';
                 await editor.fill(title);
                 await editor.press('Enter');
-                await page.getByLabel('Size (px)', { exact: true }).selectOption('32');
+                await selectChoice(page.getByLabel('Size (px)', { exact: true }), '32');
                 const width = page.getByLabel('Edit width');
                 const originalImage = await direct.locator('img[data-sv-picture="0"]').getAttribute('src');
-                await page.getByLabel('Image on page').selectOption('0');
-                await width.selectOption('390');
-                await page.getByLabel('Apply image to').selectOption('device');
-                await page.getByLabel('Replace with').selectOption('assets/images/p2.webp');
+                await selectChoice(page.getByLabel('Image on page'), '0');
+                await selectChoice(width, '390');
+                await selectChoice(page.getByLabel('Apply image to'), 'device');
+                await selectChoice(page.getByLabel('Replace with'), 'assets/images/p2.webp');
                 await button('Reset image').click();
                 await button('Media Library').click();
                 await garden.click();
@@ -498,13 +511,13 @@ try {
                 await headingInPage.scrollIntoViewIfNeeded();
                 await page.screenshot({ path: dir + '/' + engine + '-cms-phone.png' });
                 for (const w of ['768', '1440']) {
-                    await width.selectOption(w);
+                    await selectChoice(width, w);
                     await photo.waitFor({ state: 'detached' });
                     assert.equal(await direct.locator('img[data-sv-picture="0"]').getAttribute('src'), originalImage);
                 }
                 await headingInPage.scrollIntoViewIfNeeded();
                 await page.screenshot({ path: dir + '/' + engine + '-cms-desktop.png' });
-                await width.selectOption('390');
+                await selectChoice(width, '390');
                 await photo.waitFor();
                 assert.equal(requests.length, 0);
                 const start = Date.now();
@@ -519,16 +532,17 @@ try {
                 const payload = JSON.parse(requests[0]);
                 assert.deepEqual(Object.values(payload.draft.changes), [title]);
                 assert.ok(!requests[0].includes('data:image') && !requests[0].includes('<html'));
-                await button('Close website').click();
+                await closeWebsite();
                 await button('Open local website').click();
                 await choose(folder);
                 await frame.locator('h1').first().waitFor();
                 await button('Load CMS draft').click();
+                await answer(page, 'Replace preview');
                 await panel.getByText('Private draft loaded.').waitFor();
                 await frame.locator('h1 span').first().waitFor({ state: 'attached' });
                 await frame.getByText(title, { exact: true }).first().waitFor();
                 assert.equal(await frame.locator('img').first().getAttribute('src'), originalImage);
-                await page.getByLabel('Document width').selectOption('390');
+                await selectChoice(page.getByLabel('Document width'), '390');
                 assert.equal(await frame.getByAltText(alt, { exact: true }).getAttribute('src'), changedImage);
                 assert.equal(
                     await frame
@@ -584,13 +598,13 @@ try {
                     await preview.getByText(title, { exact: true }).first().waitFor();
                     console.log('reopen', Date.now() - now);
                     assert.equal(await preview.locator('img').first().getAttribute('src'), originalImage);
-                    await fresh.getByLabel('Document width').selectOption('390');
+                    await selectChoice(fresh.getByLabel('Document width'), '390');
                     await preview.getByAltText(alt, { exact: true }).waitFor();
                     assert.equal(await preview.getByAltText(alt, { exact: true }).getAttribute('src'), changedImage);
                     await fresh.screenshot({ path: dir + '/' + engine + '-project.png' });
                     await hit('Edit on page');
-                    await fresh.getByLabel('Image on page').selectOption('0');
-                    await fresh.getByLabel('Apply image to').selectOption('device');
+                    await selectChoice(fresh.getByLabel('Image on page'), '0');
+                    await selectChoice(fresh.getByLabel('Apply image to'), 'device');
                     await hit('Reset image');
                     await hit('Save to CMS');
                     await fresh.getByText('Private draft saved in Sunrice.').waitFor();
@@ -598,18 +612,21 @@ try {
                     assert.ok(calls[2].length < 1024 && !calls[2].includes('files'));
                     await hit('Apply to local preview');
                     assert.equal(await preview.locator('img').first().getAttribute('src'), originalImage);
-                    fresh.on('dialog', (d) => d.accept());
                     await hit('History');
-                    await fresh.getByLabel('Saved version').selectOption({ index: 1 });
+                    await selectChoice(fresh.getByLabel('Saved version'), { index: 1 });
+                    await answer(fresh, 'Replace preview');
                     await fresh.getByText(/Previous version loaded in preview/).waitFor();
                     await preview.getByAltText(alt, { exact: true }).waitFor();
                     await fresh.screenshot({ path: dir + '/' + engine + '-version.png' });
                     await hit('Save to CMS');
                     await fresh.getByText('Private draft saved in Sunrice.').waitFor();
                     await hit('History');
-                    await fresh.getByLabel('Saved version').locator('option').nth(2).waitFor({ state: 'attached' });
+                    await fresh.getByLabel('Saved version').click();
+                    await fresh.getByRole('option').nth(2).waitFor();
+                    await fresh.keyboard.press('Escape');
                     await hit('Hide history');
                     await hit('Remove stored files');
+                    await answer(fresh, 'Remove stored files');
                     await fresh.getByText('Stored files removed. The private draft is unchanged.').waitFor();
                     await fresh.close();
                 }

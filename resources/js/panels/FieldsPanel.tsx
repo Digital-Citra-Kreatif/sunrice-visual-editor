@@ -1,3 +1,4 @@
+import { Button } from '@imajiner/admin-sdk/ui';
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { readFieldCatalog, readFieldEditors, type CmsFieldEditor, type CmsFieldEditors, type FieldCatalog, type ReferenceGroup, type Loaded, type ReferenceVariable, type TemplateData } from '../lib/api';
 import { cmsEditorHref, fieldExamples, fieldLabel, filterFields, templateFieldSources, type FieldReference } from '../lib/fields';
@@ -103,7 +104,7 @@ export function FieldsPanel({ active, template, node, entry, unsaved, onBack, on
                 <p className="sve-fields__lead">{woven(node === null ? t('What :file can read.') : t('What :file can read at the selected layer.'), { file: <code key="file">{template.path}</code> })}{' '}
                     {woven(t('Open one for Blade to copy, or press :keys in the code.'), { keys: <Fragment key="keys"><kbd>Ctrl</kbd>+<kbd>{t('Space')}</kbd></Fragment> })}</p>
             </div>
-            <button type="button" className="sve-button sve-button--quiet" onClick={refresh}>{t('Refresh fields')}</button>
+            <Button variant="outline" size="sm" type="button" className="sve-button" onClick={refresh}>{t('Refresh fields')}</Button>
         </header>
         {unsaved && <p className="sve-fields__note sve-fields__note--warn">{t('This follows the saved template. Completions in the code also know variables added in what is not saved yet.')}</p>}
         {editing && <section className="sve-fields__cms" aria-label={t('Edit in the CMS')}>
@@ -122,7 +123,7 @@ export function FieldsPanel({ active, template, node, entry, unsaved, onBack, on
         <span className="sve-fields__status" role="status">{copied ? t('Copied :name.', { name: copied }) : ''}</span>
         {copyProblem && <p className="sve-fields__note sve-fields__note--warn" role="alert">{copyProblem}</p>}
         {data === null && loaded.state !== 'failed' && <p className="sve-empty" role="status">{t('Loading CMS fields…')}</p>}
-        {loaded.state === 'failed' && <div role="alert"><p>{loaded.error}</p><button type="button" className="sve-button" onClick={() => { refresh(); onReload(); }}>{t('Reload template and fields')}</button></div>}
+        {loaded.state === 'failed' && <div role="alert"><p>{loaded.error}</p><Button size="sm" type="button" className="sve-button" onClick={() => { refresh(); onReload(); }}>{t('Reload template and fields')}</Button></div>}
         {data && variables.length === 0 && <p className="sve-empty">{t('No fields match your search.')}</p>}
         {sets.map((set, index) => <section className="sve-fields__set" key={`${set.from}:${index}`} aria-label={fromLabel(set.from)}>
             <h3>{fromLabel(set.from)}</h3>
@@ -153,12 +154,12 @@ function FieldRow({ value, editors, searching, copied, onCopy, onOpen, footer }:
     const label = fieldLabel(value);
     const show = expanded || searching;
     return <div className="sve-fields__row">
-        <button type="button" className="sve-fields__toggle" aria-expanded={show} onClick={() => setExpanded(!show)}><span className="sve-fields__name">{label}</span><small className="sve-fields__what">{value.what}</small><code>{value.code}</code></button>
+        <Button variant="ghost" size="sm" type="button" className="sve-fields__toggle" aria-expanded={show} onClick={() => setExpanded(!show)}><span className="sve-fields__name">{label}</span><small className="sve-fields__what">{value.what}</small><code>{value.code}</code></Button>
         {footer && <div className="sve-fields__foot">{footer}</div>}
         {show && <div className="sve-fields__body">
             {'note' in value && value.note && <p className="sve-fields__note">{value.note}</p>}
             {'sure' in value && !value.sure && <p className="sve-fields__note">{t('Inferred from the template; confirm that this variable is passed when the template is rendered.')}</p>}
-            {fieldExamples(value).map((example) => <div className="sve-fields__example" key={example.blade}><div><strong>{example.title}</strong><button type="button" className="sve-button sve-button--quiet" aria-label={t('Copy :name: :way', { name: label, way: example.title })} onClick={() => onCopy(example.blade, label)}>{copied === example.blade ? t('Copied') : t('Copy Blade')}</button></div><pre><code>{example.blade}</code></pre></div>)}
+            {fieldExamples(value).map((example) => <div className="sve-fields__example" key={example.blade}><div><strong>{example.title}</strong><Button variant="outline" size="sm" type="button" className="sve-button" aria-label={t('Copy :name: :way', { name: label, way: example.title })} onClick={() => onCopy(example.blade, label)}>{copied === example.blade ? t('Copied') : t('Copy Blade')}</Button></div><pre><code>{example.blade}</code></pre></div>)}
             {value.groups.map((group, index) => <Group key={`${group.title}:${index}`} group={group} editors={editors} searching={searching} copied={copied} onCopy={onCopy} onOpen={onOpen} />)}
             {value.groups.length === 0 && fieldExamples(value).length === 0 && <p className="sve-fields__note">{woven(t('Read as :code. This value has no printable Blade example.'), { code: <code key="code">{value.code}</code> })}</p>}
         </div>}
