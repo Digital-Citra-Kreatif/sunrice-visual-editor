@@ -74,6 +74,8 @@ await step('show a page whose CSS comes from the dev server, marked for the edit
     await page.waitForSelector('.sve-template', { state: 'attached' });
     await frame.locator('script[src*="@vite/client"]').first().waitFor({ state: 'attached' });
     await frame.locator('[data-sve]').first().waitFor({ state: 'attached' });
+    // The preview can be marked before the editor has opened the page’s own template.
+    await page.locator('.sve-code__editor .cm-editor').first().waitFor();
 });
 
 await step('add a Tailwind class no rule was written for yet, and see its colour on the page', async () => {
