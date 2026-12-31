@@ -51,7 +51,7 @@ $checkFile = function (string $key, string $name, string $path) use ($classifier
         $template = Template::open($source);
         $row['opens'] = true;
         $row['identical'] = $template->print() === $source;
-        $row['strays'] = array_map(fn ($node) => $node->stray, $template->strays());
+        $row['strays'] = array_map(fn ($node) => (string) $node->stray, $template->strays());
     } catch (Unsupported $e) {
         $row['reason'] = $e->getMessage();
     }
