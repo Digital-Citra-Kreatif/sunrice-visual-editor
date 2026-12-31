@@ -31,7 +31,7 @@ export async function responsiveEdits(page, shot) {
     const scope = page.getByLabel('Change it on');
     assert.equal(await scope.inputValue(), 'phone');
     await shot('phone-original');
-    await page.getByLabel('Font size · px').fill('32');
+    await page.getByLabel('Font size · px', { exact: true }).fill('32');
     assert.equal((await read(title))[1], '32px');
     await click('Undo');
     assert.deepEqual(await read(title), before.get(390));
@@ -42,7 +42,7 @@ export async function responsiveEdits(page, shot) {
     const viewport = page.viewportSize();
     await page.setViewportSize({width:390,height:844});
     await click('Layers');
-    await page.getByLabel('Font size · px').scrollIntoViewIfNeeded();
+    await page.getByLabel('Font size · px', { exact: true }).scrollIntoViewIfNeeded();
     await shot('narrow-inspector');
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
         [...document.querySelectorAll('.sv-work header, .sv-work aside')].every(el => el.scrollWidth <= el.clientWidth)));
@@ -69,9 +69,9 @@ export async function responsiveEdits(page, shot) {
     await click('Compare');
     await width(768);
     await title.click();
-    await page.getByLabel('Font size · px').fill('44');
+    await page.getByLabel('Font size · px', { exact: true }).fill('44');
     await scope.selectOption('all');
-    await page.getByLabel('Font size · px').fill('54');
+    await page.getByLabel('Font size · px', { exact: true }).fill('54');
     await saved();
     await page.reload();
     for (const w of edges) {
